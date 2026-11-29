@@ -240,7 +240,7 @@ summary:focus-visible {
 }
 .site-header summary { cursor: pointer; list-style: none; }
 .site-header summary::-webkit-details-marker { display: none; }
-.site-header summary:hover, .site-header details[open] summary {
+.site-header summary:active, .site-header details[open] summary {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
 }
@@ -288,7 +288,7 @@ summary:focus-visible {
   border-radius: 4px;
 }
 
-.section-options a:hover, .language-options a:hover,
+.section-options a:active, .language-options a:active,
 .language-options a[aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
@@ -1077,7 +1077,14 @@ h2 {
   cursor: pointer;
 }
 .theme-toggle[hidden] { display: none; }
-.theme-toggle:hover { background: var(--accent-soft); color: var(--accent-soft-text); }
+.theme-toggle:active { background: var(--accent-soft); color: var(--accent-soft-text); }
+@media (hover: hover) and (pointer: fine) {
+  .site-header summary:hover, .site-header .theme-toggle:hover,
+  .section-options a:hover, .language-options a:hover {
+    background: var(--accent-soft);
+    color: var(--accent-soft-text);
+  }
+}
 .theme-toggle:focus-visible { outline: 2px solid var(--focus-ring); }
 .theme-toggle-icon {
   display: none;
@@ -1133,11 +1140,11 @@ html[data-theme-choice="dark"] .theme-toggle-icon-dark {
 @media (max-width: 720px) {
   .capture-desktop { display: none; }
   .passage-frame.capture-phone { display: block; width: min(100%, 360px); margin-inline: auto; }
-  .site-header { padding-inline-start: 6px; }
+  .site-header-navigation { width: min(calc(100% - 16px), 30rem); padding-inline-start: 6px; }
   .sections-menu summary { gap: 2px; }
-  .header-actions { gap: 0; }
+  .header-actions { flex: 1; justify-content: space-between; gap: 4px; }
 
-  .download-pill { padding-inline: 10px; }
+  .download-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding-inline: 10px; }
   .walk-step { grid-template-columns: 1fr; gap: 4px; }
 
   .intro { padding: 40px 16px 32px; }
@@ -1218,10 +1225,19 @@ html[data-theme-choice="dark"] .theme-toggle-icon-dark {
 }
 
 @media (max-width: 420px) {
-  .site-header { max-width: calc(100% - 4px); padding-inline: 4px; gap: 4px; }
-  .brand img { width: 28px; height: 28px; }
-  .wordmark { font-size: 14px; }
+  .site-header-navigation { padding-inline: 4px; gap: 4px; }
+  .site-header-navigation .brand img { width: 28px; height: 28px; }
+  .site-header-navigation .wordmark { font-size: 14px; }
   .sections-menu summary { gap: 2px; padding-inline-start: 2px; }
   .chevron-slot { width: 14px; }
   .download-pill { font-size: 13px; padding-inline: 8px; }
+}
+
+@media (max-width: 340px) {
+  .site-header-navigation { width: calc(100% - 8px); max-width: none; }
+  .download-pill { padding-inline: 4px; }
+}
+
+@media (max-width: 300px) {
+  .sections-menu .wordmark { display: none; }
 }
