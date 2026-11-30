@@ -20,19 +20,19 @@
 }
 
 @media screen and (min-width: 768px) and (forced-colors: none) {
-  body:has(.app) {
+  body:has(.app-browse) {
     isolation: isolate;
   }
 
-  .app::before,
-  .app::after {
+  .app-browse::before,
+  .app-browse::after {
     position: fixed;
     inset-inline: 0;
     z-index: -1;
     pointer-events: none;
   }
 
-  .app::before {
+  .app-browse::before {
     content: '';
     inset-block-end: clamp(0px, (100vh - 500px) / 4, 8rem);
     inline-size: min(100%, 144rem);
@@ -44,13 +44,13 @@
     opacity: 0.68;
   }
 
-  html[data-theme="dark"] .app::before {
+  html[data-theme="dark"] .app-browse::before {
     opacity: 0.56;
   }
 }
 
 @media screen and (768px <= width < 1120px) and (min-height: 720px) and (forced-colors: none) {
-  .app::before {
+  .app-browse::before {
     inset-block-end: 0;
     block-size: min(63vh, 74vw);
     max-block-size: none;
@@ -60,7 +60,7 @@
 }
 
 @media screen and (min-width: 1280px) and (forced-colors: none) {
-  .app::after {
+  .app-browse::after {
     --corner-width: calc((100vw - var(--app-max-width)) / 2 + 2rem);
     content: '';
     inset-block-start: 0;
@@ -177,11 +177,11 @@
 }
 
 @media screen and (max-width: 767px) and (orientation: portrait) and (forced-colors: none) {
-  .app {
+  .app-browse {
     isolation: isolate;
   }
 
-  .app::before {
+  .app-browse::before {
     --mobile-wave: url('./assets/portrait-dot-wave.png');
     content: '';
     position: fixed;
@@ -196,13 +196,13 @@
     opacity: 0.68;
   }
 
-  html[data-theme="dark"] .app::before {
+  html[data-theme="dark"] .app-browse::before {
     opacity: 0.56;
   }
 }
 
 @media screen and (min-width: 600px) and (max-width: 767px) and (orientation: portrait) and (min-aspect-ratio: 2 / 3) and (forced-colors: none) {
-  .app::before {
+  .app-browse::before {
     --mobile-wave: url('./assets/compact-dot-wave.png');
   }
 }
