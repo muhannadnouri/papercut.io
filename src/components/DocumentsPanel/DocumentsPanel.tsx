@@ -6,6 +6,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { HeadphonesIcon } from '../icons'
 import { Button } from 'react-aria-components'
 import type { DocumentInfo } from '../../types/search'
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
@@ -264,11 +265,13 @@ export function DocumentsPanel({
           {onAudioSavedOnlyChange && (
             <button
               type="button"
-              className="audio-filter-toggle"
+              className="audio-filter-toggle saved-audio-filter-toggle"
+              aria-label={t('library.documents.savedAudio')}
+              title={t('library.documents.savedAudio')}
               aria-pressed={audioSavedOnly}
               onClick={() => onAudioSavedOnlyChange(!audioSavedOnly)}
             >
-              <SavedAudioIcon />
+              <HeadphonesIcon />
               <span>{t('library.documents.savedAudio')}</span>
             </button>
           )}
@@ -373,14 +376,6 @@ function ViewIcon({ view }: { view: LibraryView }) {
           <rect x="14" y="14" width="7" height="7" rx="1" />
         </>
       )}
-    </svg>
-  )
-}
-
-function SavedAudioIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h4v7H6a2 2 0 0 1-2-2zm16 0h-4v7h2a2 2 0 0 0 2-2z" />
     </svg>
   )
 }

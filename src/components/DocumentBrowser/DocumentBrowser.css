@@ -959,6 +959,18 @@
   }
 }
 
+@media (max-width: 400px) {
+  .document-browser-panel .saved-audio-filter-toggle {
+    min-inline-size: max(44px, 2.75rem);
+    min-block-size: max(44px, 2.75rem);
+    justify-content: center;
+  }
+
+  .saved-audio-filter-toggle > span {
+    display: none;
+  }
+}
+
 html[dir="rtl"] .document-import-option[data-focused],
 html[dir="rtl"] .document-item-selected,
 html[dir="rtl"] .document-item-opening {

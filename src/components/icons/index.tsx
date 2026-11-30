@@ -72,3 +72,11 @@ export function FolderIcon({ className }: { className?: string }) {
     </svg>
   )
 }
+
+export function HeadphonesIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h4v7H6a2 2 0 0 1-2-2zm16 0h-4v7h2a2 2 0 0 0 2-2z" />
+    </svg>
+  )
+}

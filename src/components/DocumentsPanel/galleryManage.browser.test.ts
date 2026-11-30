@@ -56,7 +56,7 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
           onDeleteLibraryFolder={noop} onMoveLibraryItems={noop} onRenameLibraryFolder={noop}/>);
         const manage = '.document-manage-btn';
         while (!q(manage)) await frame();
-        if ([360,412,480].includes(innerWidth)) {
+        if ([360,393,412,480].includes(innerWidth)) {
           q('#root').classList.add('app');
           const layouts = [];
           for (const locale of ['en','ar']) {
@@ -68,11 +68,15 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
               const buttons = [...document.querySelectorAll('.documents-list-header button')];
               const rects = buttons.map(button => button.getBoundingClientRect());
               const [first, manage, view, bookmark, audio] = rects;
+              const audioButton = buttons[4];
+              const audioLabel = audioButton.querySelector('span');
               const edge = locale === 'ar' ? 'right' : 'left';
               const end = locale === 'ar' ? 'left' : 'right';
               const filter = q('.document-filter-input').getBoundingClientRect();
               layouts.push({
                 locale, fontSize,
+                iconOnly: audioLabel.getBoundingClientRect().width === 0,
+                audioNamed: !!audioLabel.textContent && audioButton.getAttribute('aria-label') === audioLabel.textContent,
                 oneRow: rects.every(r => Math.abs(r.top-first.top) < 1) &&
                   Math.abs(first[edge]-filter[edge]) < 1 && Math.abs(audio[end]-filter[end]) < 1,
                 cleanWrap: manage.top === first.top && view.top >= first.bottom &&
@@ -80,7 +84,7 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
                     (audio.top >= bookmark.bottom && Math.abs(audio[edge]-first[edge]) < 1)),
                 visible: rects.length === 5 && rects.every((r,i) => r.left >= filter.left-1 &&
                   r.right <= filter.right+1 && r.width >= 44 && r.height >= 44 && buttons[i].scrollWidth <= buttons[i].clientWidth+1) &&
-                  ['svg','span'].every(selector => buttons[4].querySelector(selector).getBoundingClientRect().width > 0),
+                  audioButton.querySelector('svg').getBoundingClientRect().width > 0,
               });
             }
           }
@@ -216,17 +220,19 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
       },
     })
     cpSync(resolve('public/fonts/ui'), join(directory, 'dist/fonts/ui'), { recursive: true })
-    for (const width of [480, 412, 360]) {
+    for (const width of [480, 412, 393, 360]) {
       const layouts = await runBrowserFixture(join(directory, String(width)), join(directory, 'dist/index.html'), {
         width,
         mobile: true,
       })
       for (const locale of ['en', 'ar']) {
         for (const fontSize of [16, 24]) {
-          const oneRow = width >= 412 && fontSize === 16
+          const oneRow = fontSize === 16
           expect(layouts, width + 'px').toContainEqual({
             locale,
             fontSize,
+            iconOnly: width <= 400,
+            audioNamed: true,
             oneRow,
             cleanWrap: !oneRow,
             visible: true,
