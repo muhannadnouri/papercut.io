@@ -26,7 +26,6 @@
   --text-on-accent: #ffffff;
   --success-bg: #f0fdf4;
   --success-text: #166534;
-  --disabled-bg: #e2e8f0;
   --shadow-popover: rgb(15 23 42 / 0.14);
   --shadow-preview: rgb(15 23 42 / 0.1);
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -60,7 +59,6 @@ html[lang="ar"] {
     --text-on-accent: #ffffff;
     --success-bg: #123322;
     --success-text: #bbf7d0;
-    --disabled-bg: #1e293b;
     --shadow-popover: rgb(0 0 0 / 0.48);
     --shadow-preview: rgb(0 0 0 / 0.34);
   }
@@ -88,7 +86,6 @@ html[data-theme="light"] {
   --text-on-accent: #ffffff;
   --success-bg: #f0fdf4;
   --success-text: #166534;
-  --disabled-bg: #e2e8f0;
   --shadow-popover: rgb(15 23 42 / 0.14);
   --shadow-preview: rgb(15 23 42 / 0.1);
 }
@@ -115,7 +112,6 @@ html[data-theme="dark"] {
   --text-on-accent: #ffffff;
   --success-bg: #123322;
   --success-text: #bbf7d0;
-  --disabled-bg: #1e293b;
   --shadow-popover: rgb(0 0 0 / 0.48);
   --shadow-preview: rgb(0 0 0 / 0.34);
 }
@@ -515,7 +511,7 @@ h2 {
 
 .quick-downloads {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   padding: 16px;
   border-bottom: 1px solid var(--soft-line);
@@ -524,6 +520,7 @@ h2 {
 
 .quick-downloads article {
   display: grid;
+  grid-column: span 2;
   grid-template-rows: auto 1fr auto;
   gap: 8px;
   align-content: start;
@@ -532,6 +529,10 @@ h2 {
   border: 1px solid var(--soft-line);
   border-radius: 14px;
   background: var(--surface-subtle);
+}
+
+@media (width > 720px) {
+  .quick-downloads article:nth-child(-n + 2) { grid-column: span 3; }
 }
 
 .quick-downloads strong {
@@ -561,6 +562,7 @@ h2 {
   color: var(--text-on-accent);
   font-size: 12px;
   font-weight: 700;
+  text-align: center;
 }
 
 .quick-downloads a:hover,
@@ -719,14 +721,6 @@ h2 {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
   color: var(--text-on-accent);
-}
-
-.download-row .download-disabled,
-.download-row .download-disabled:hover {
-  border-color: var(--line);
-  background: var(--disabled-bg);
-  color: var(--muted);
-  cursor: not-allowed;
 }
 
 /* ── FAQ ───────────────────── */
@@ -1140,9 +1134,10 @@ html[data-theme-choice="dark"] .theme-toggle-icon-dark {
 @media (max-width: 720px) {
   .capture-desktop { display: none; }
   .passage-frame.capture-phone { display: block; width: min(100%, 360px); margin-inline: auto; }
-  .site-header-navigation { width: min(calc(100% - 16px), 30rem); padding-inline-start: 6px; }
-  .sections-menu summary { gap: 2px; }
-  .header-actions { flex: 1; justify-content: space-between; gap: 4px; }
+  .site-header-navigation { padding-inline-start: 6px; }
+  .sections-menu summary { gap: 2px; padding-inline-start: 6px; }
+  .chevron-slot { width: 20px; }
+  .header-actions { gap: 6px; }
 
   .download-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding-inline: 10px; }
   .walk-step { grid-template-columns: 1fr; gap: 4px; }
@@ -1163,6 +1158,7 @@ html[data-theme-choice="dark"] .theme-toggle-icon-dark {
   }
 
   .quick-downloads article {
+    grid-column: auto;
     min-height: 0;
   }
 
@@ -1228,13 +1224,14 @@ html[data-theme-choice="dark"] .theme-toggle-icon-dark {
   .site-header-navigation { padding-inline: 4px; gap: 4px; }
   .site-header-navigation .brand img { width: 28px; height: 28px; }
   .site-header-navigation .wordmark { font-size: 14px; }
+  .header-actions { gap: 4px; }
   .sections-menu summary { gap: 2px; padding-inline-start: 2px; }
   .chevron-slot { width: 14px; }
   .download-pill { font-size: 13px; padding-inline: 8px; }
 }
 
 @media (max-width: 340px) {
-  .site-header-navigation { width: calc(100% - 8px); max-width: none; }
+  .site-header-navigation { max-width: calc(100% - 8px); }
   .download-pill { padding-inline: 4px; }
 }
 

@@ -19,7 +19,10 @@ const assets = {
   tar: `${tag}.tar.gz`,
 }
 
-export const release = { 'release.tag': tag }
+export const release = {
+  'release.tag': tag,
+  'release.ios.url': 'https://apps.apple.com/app/id6787487788',
+}
 for (const [key, filename] of Object.entries(assets)) {
   const base = key === 'zip' || key === 'tar' ? archives : download
   release[`release.${key}.name`] = filename
