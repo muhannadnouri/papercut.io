@@ -200,23 +200,12 @@
   display: none;
 }
 
-.library-transfer-content summary::before {
-  content: "▶";
-  font-size: 0.72rem;
-  line-height: 1.4;
-  transition: transform 120ms ease;
+.library-transfer-content > summary > .chevron-icon {
+  margin-block-start: 0.15rem;
 }
 
-.library-transfer-content[open] summary::before {
+.library-transfer-content[open] > summary > .chevron-icon {
   transform: rotate(90deg);
-}
-
-html[dir="rtl"] .library-transfer-content summary::before {
-  content: "◀";
-}
-
-html[dir="rtl"] .library-transfer-content[open] summary::before {
-  transform: rotate(-90deg);
 }
 
 .library-transfer-content summary > span {

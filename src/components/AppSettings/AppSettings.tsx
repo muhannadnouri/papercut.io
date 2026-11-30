@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import { useTranslation } from 'react-i18next'
 import { getVersion } from '@tauri-apps/api/app'
 import { isTauri } from '@tauri-apps/api/core'
@@ -189,7 +190,7 @@ export function AppSettings({
                 }}
               >
                 <span>{t('settings.privacyPolicy')}</span>
-                <span className="app-settings-chevron" aria-hidden="true" />
+                <ChevronIcon direction="end" />
               </a>
               {legalNotices.map((notice) => (
                 <button
@@ -199,7 +200,7 @@ export function AppSettings({
                   onClick={() => setSelectedLegalNotice(notice.id)}
                 >
                   <span>{notice.title}</span>
-                  <span className="app-settings-chevron" aria-hidden="true" />
+                  <ChevronIcon direction="end" />
                 </button>
               ))}
             </nav>
@@ -311,7 +312,7 @@ export function AppSettings({
                     {t(`settings.semantic.summary.${semanticSearchStatus(semanticSearch)}`)}
                   </span>
                 </span>
-                <span className="app-settings-chevron" aria-hidden="true" />
+                <ChevronIcon direction="end" />
               </button>
             </section>
           )}
@@ -328,7 +329,7 @@ export function AppSettings({
                 }}
               >
                 <span className="app-settings-row-label"><TransferIcon />{t('settings.transferLibrary')}</span>
-                <span className="app-settings-chevron" aria-hidden="true" />
+                <ChevronIcon direction="end" />
               </button>
               <button
                 type="button"
@@ -339,7 +340,7 @@ export function AppSettings({
                   <TrashIcon className="app-settings-data-icon" />
                   {t('settings.erase.open')}
                 </span>
-                <span className="app-settings-chevron" aria-hidden="true" />
+                <ChevronIcon direction="end" />
               </button>
             </section>
           )}
@@ -366,7 +367,7 @@ export function AppSettings({
               onClick={() => setLegalNoticesOpen(true)}
             >
               <span>{t('settings.privacyAndLegal')}</span>
-              <span className="app-settings-chevron" aria-hidden="true" />
+              <ChevronIcon direction="end" />
             </button>
             <div className="app-settings-version">
               <span>{t('settings.version')}</span>

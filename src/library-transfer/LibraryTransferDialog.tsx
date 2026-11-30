@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { AppSelect } from '../components/AppSelect/AppSelect'
 import { AppDialog } from '../components/AppDialog/AppDialog'
+import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
 import {
   cancelNetworkTransfer,
   dismissNetworkTransfer,
@@ -722,6 +723,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported }: LibraryTr
                         {documents.length > 0 && (
                           <details className="library-transfer-content">
                             <summary>
+                              <ChevronIcon direction="end" />
                               <span>
                                 <strong aria-live="polite">
                                   {t('libraryTransfer.includeDocuments', {
@@ -830,6 +832,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported }: LibraryTr
                         {savedAudiobooks.length > 0 && (
                           <details className="library-transfer-content">
                             <summary>
+                              <ChevronIcon direction="end" />
                               <span>
                                 <strong aria-live="polite">
                                   {t('libraryTransfer.includeAudiobooks', {

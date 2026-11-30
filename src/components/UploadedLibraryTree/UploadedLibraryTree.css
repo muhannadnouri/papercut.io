@@ -48,10 +48,6 @@
   text-align: start;
 }
 
-.uploaded-library-heading .toggle-arrow {
-  font-size: 0.9rem;
-}
-
 .uploaded-library-title {
   color: var(--text-heading);
   font-size: 0.85rem;
@@ -301,17 +297,6 @@
   transition: transform 0.15s, background 0.15s;
 }
 
-.uploaded-library-chevron svg {
-  display: block;
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .uploaded-library-item[data-expanded] .uploaded-library-chevron {
   transform: rotate(90deg);
 }
@@ -523,10 +508,6 @@
 }
 
 @media (pointer: coarse) {
-  .uploaded-library-heading .toggle-arrow {
-    font-size: 0.95rem;
-  }
-
   .uploaded-library-chevron {
     width: 2.75rem;
     height: 2.75rem;

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import { useTranslation } from 'react-i18next'
 import {
   Button,
@@ -40,7 +41,7 @@ export function DocumentImportMenu({ importOptions, importBusy }: DocumentImport
       >
         <span className="document-import-btn-label" aria-hidden={importBusy ? true : undefined}>
           {t('library.documents.import')}
-          <span className={`toggle-arrow ${importMenuOpen ? 'open' : ''}`} aria-hidden="true">&#9662;</span>
+          <ChevronIcon direction={importMenuOpen ? 'up' : 'down'} />
         </span>
         {importBusy && <span className="spinner document-import-btn-spinner" aria-hidden="true" />}
       </Button>

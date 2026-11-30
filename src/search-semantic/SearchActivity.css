@@ -31,17 +31,8 @@
 }
 
 .search-activity-chevron {
-  flex-shrink: 0;
-  width: 0.35rem;
-  height: 0.35rem;
-  margin-inline: 0.15rem;
-  border-block-start: 2px solid currentcolor;
-  border-inline-end: 2px solid currentcolor;
-  rotate: 45deg;
   color: var(--accent-text);
 }
-
-[dir='rtl'] .search-activity-chevron { rotate: -135deg; }
 
 .search-activity[data-review] { color: var(--accent-text); }
 

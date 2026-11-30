@@ -167,15 +167,6 @@
   }
 }
 
-.toggle-arrow {
-  font-size: 0.8rem;
-  transition: transform 0.2s;
-}
-
-.toggle-arrow.open {
-  transform: rotate(180deg);
-}
-
 @media (max-width: 767px) {
   .app {
     --mobile-tab-clearance: calc(5.75rem + env(safe-area-inset-bottom));

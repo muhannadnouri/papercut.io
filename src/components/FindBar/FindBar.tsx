@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import './FindBar.css'
 
 interface FindBarProps {
@@ -57,8 +58,8 @@ export function FindBar({
             })}
         </span>
       )}
-      <button className="find-nav-btn" onClick={onPrev} disabled={matchCount === 0} title={t('reader.findBar.previous')} aria-label={t('reader.findBar.previous')}>&#9650;</button>
-      <button className="find-nav-btn" onClick={onNext} disabled={matchCount === 0} title={t('reader.findBar.next')} aria-label={t('reader.findBar.next')}>&#9660;</button>
+      <button className="find-nav-btn" onClick={onPrev} disabled={matchCount === 0} title={t('reader.findBar.previous')} aria-label={t('reader.findBar.previous')}><ChevronIcon direction="up" /></button>
+      <button className="find-nav-btn" onClick={onNext} disabled={matchCount === 0} title={t('reader.findBar.next')} aria-label={t('reader.findBar.next')}><ChevronIcon direction="down" /></button>
       <button className="find-close" onClick={onClose} aria-label={t('reader.findBar.close')}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="m6 6 12 12M18 6 6 18" />

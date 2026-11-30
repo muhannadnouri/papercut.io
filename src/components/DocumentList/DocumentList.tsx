@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import type { DocumentInfo } from '../../types/search'
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
 
@@ -62,8 +63,8 @@ export function DocumentList({
         return (
           <div key={author} className="author-group">
             <div className="author-group-header">
-              <button className="author-group-toggle" onClick={() => onToggleAuthor(author)}>
-                <span className={'toggle-arrow ' + (collapsed ? '' : 'open')}>&#9662;</span>
+              <button type="button" className="author-group-toggle" aria-expanded={!collapsed} onClick={() => onToggleAuthor(author)}>
+                <ChevronIcon direction={collapsed ? 'end' : 'down'} />
                 <bdi className="author-group-title">{author}</bdi>
                 <span className="author-group-count">
                   ({docs.length.toLocaleString(i18n.resolvedLanguage ?? i18n.language)})
@@ -130,6 +131,7 @@ function DocumentRow({
   const sourceIcon = doc.source === 'audiobook-upload' && (
     <span
       className="document-source-icon document-source-audiobook"
+      role="img"
       aria-label={t('library.documents.audiobookImport')}
       title={t('library.documents.audiobookImport')}
     >

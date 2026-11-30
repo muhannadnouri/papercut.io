@@ -1,0 +1,18 @@
+.chevron-icon {
+  display: block;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.chevron-icon[data-direction="down"] {
+  transform: rotate(90deg);
+}
+
+.chevron-icon[data-direction="up"] {
+  transform: rotate(-90deg);
+}
+
+html[dir="rtl"] .chevron-icon[data-direction="end"] {
+  transform: rotate(180deg);
+}

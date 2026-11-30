@@ -1,8 +1,8 @@
 import {
   SearchIcon,
   ConceptualIcon,
-  ChevronDownIcon,
 } from '../icons'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import {
   useLayoutEffect,
   useRef,
@@ -291,7 +291,7 @@ function KeywordMatchingMenu({ mode, onChange }: { mode: SearchMode;
       <MenuTrigger>
         <Button className="search-matching-trigger"
           aria-label={`${t('search.input.modeLabel')}: ${t(mode === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')}`}>
-          <ChevronDownIcon />
+          <ChevronIcon direction="down" />
         </Button>
         <Popover className="search-matching-popover" placement="bottom start" offset={6} containerPadding={8} shouldFlip>
           <Menu className="search-matching-menu" aria-label={t('search.input.modeLabel')}

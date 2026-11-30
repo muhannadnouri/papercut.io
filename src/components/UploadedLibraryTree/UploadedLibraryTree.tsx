@@ -455,7 +455,7 @@ export function UploadedLibraryTree({
             aria-expanded={!rootCollapsed}
             onClick={() => setRootCollapsed((value) => !value)}
           >
-            <span className={'toggle-arrow ' + (rootCollapsed ? '' : 'open')}>&#9662;</span>
+            <ChevronIcon direction={rootCollapsed ? 'end' : 'down'} />
             <span className="uploaded-library-title">{t('library.groups.userUploads')}</span>
             <span className="uploaded-library-count">({documents.length.toLocaleString(locale)})</span>
           </button>
