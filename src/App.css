@@ -40,7 +40,7 @@
     max-block-size: max(20rem, 42vw);
     margin-inline: auto;
     background: var(--accent-text);
-    mask: url('./assets/desktop-dot-wave.png') center / 100% 100% no-repeat;
+    mask: url('./assets/desktop-dot-wave.svg') center / 100% 100% no-repeat;
     opacity: 0.68;
   }
 
@@ -54,7 +54,7 @@
     inset-block-end: 0;
     block-size: min(63vh, 74vw);
     max-block-size: none;
-    mask-image: url('./assets/compact-dot-wave.png');
+    mask-image: url('./assets/compact-dot-wave.svg');
     mask-size: contain;
   }
 }
@@ -182,7 +182,7 @@
   }
 
   .app-browse::before {
-    --mobile-wave: url('./assets/portrait-dot-wave.png');
+    --mobile-wave: url('./assets/portrait-dot-wave.svg');
     content: '';
     position: fixed;
     inset-inline: 0;
@@ -203,6 +203,6 @@
 
 @media screen and (min-width: 600px) and (max-width: 767px) and (orientation: portrait) and (min-aspect-ratio: 2 / 3) and (forced-colors: none) {
   .app-browse::before {
-    --mobile-wave: url('./assets/compact-dot-wave.png');
+    --mobile-wave: url('./assets/compact-dot-wave.svg');
   }
 }
