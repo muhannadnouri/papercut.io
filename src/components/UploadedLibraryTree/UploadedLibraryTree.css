@@ -60,6 +60,12 @@
   font-weight: 500;
 }
 
+.uploaded-library-item .uploaded-library-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .uploaded-library-edit-btn,
 .uploaded-library-actions button {
   min-height: 2rem;
@@ -241,7 +247,7 @@
 }
 
 .uploaded-library-item[data-hovered] .uploaded-library-content,
-.uploaded-library-item[data-focus-visible] .uploaded-library-content {
+.uploaded-library-item[data-focus-visible] :is(.uploaded-library-content, .uploaded-library-toolbar) {
   background: var(--surface-hover);
   box-shadow: inset 3px 0 0 var(--border-strong);
 }
