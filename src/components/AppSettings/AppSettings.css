@@ -59,12 +59,11 @@
   border-top: 1px solid var(--border);
 }
 
-/* Keep reset review distinct from transfer, even within the same data group. */
 .app-settings-data-action.app-settings-erase-action {
+  --settings-action-highlight: var(--surface-danger);
+  --settings-action-ink: var(--danger-strong);
   margin-block-start: 0.25rem;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--danger-strong);
+  color: var(--settings-action-ink);
 }
 
 .app-settings-data-action {
@@ -130,7 +129,7 @@
 
 .app-settings-data-action:focus-visible {
   border-color: transparent;
-  background: var(--surface-accent);
+  background: var(--settings-action-highlight, var(--surface-accent));
   outline: none;
   box-shadow: 0 0 0 3px var(--shadow-focus);
 }
@@ -304,12 +303,8 @@
 
   .app-settings-data-action:hover:not(:disabled) {
     border-color: transparent;
-    color: var(--accent-text);
-    background: var(--surface-accent);
-  }
-
-  .app-settings-data-action.app-settings-erase-action:hover {
-    color: var(--danger-strong);
+    color: var(--settings-action-ink, var(--accent-text));
+    background: var(--settings-action-highlight, var(--surface-accent));
   }
 
   .app-setting-select .app-select-button:hover:not(:disabled) {
