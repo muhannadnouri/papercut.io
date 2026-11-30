@@ -1,3 +1,8 @@
+.tab-panel[data-tab="search"] {
+  background: var(--app-bg);
+  box-shadow: 0 0.5rem 1.5rem 0.375rem var(--app-bg);
+}
+
 .search-result-selector {
   /* Keep initial layout independent of subgrid intrinsic sizing. */
   width: 22rem;

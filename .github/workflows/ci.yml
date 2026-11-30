@@ -279,7 +279,7 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.98.1
 
-      - name: Verify waived Rust dependency is inactive
+      - name: Verify Rust audit waiver conditions
         run: |
           # rkyv 0.7 remains in Cargo.lock through rust_decimal's optional feature.
           # Fail if any Papercut feature or target activates that vulnerable edge.
@@ -297,6 +297,15 @@ jobs:
             exit 1
           fi
 
+          # RustSec's stable-compiler workaround applies to the locked Dalek 4.1.3.
+          dalek_versions="$(awk '$1 == "curve25519-dalek" { print $2 }' <<<"$dependency_tree" | sort -u)"
+          rustc_version="$(rustc --version --verbose)"
+          if [[ "$dalek_versions" != v4.1.3 || "${RUSTC_BOOTSTRAP:-0}" != 0 ]] ||
+             ! grep -qE '^release: [0-9]+\.[0-9]+\.[0-9]+$' <<<"$rustc_version"; then
+            echo "::error::Re-evaluate the RUSTSEC-2026-0620 waiver for this Dalek version or compiler"
+            exit 1
+          fi
+
       - name: Install Rust audit tool
         uses: taiki-e/install-action@v2
         with:
@@ -304,11 +313,13 @@ jobs:
 
       - name: Audit Rust dependencies
         # Use the CLI exit status; audit-check's secondary Check API update can fail.
-        # The preceding graph check prevents the rkyv waiver from hiding an active edge.
+        # The preceding check verifies the rkyv and Dalek waiver conditions.
         # RUSTSEC-2026-0459 waives the C SQLite bundled through rusqlite's active
         # `bundled` edge; the committed rusqlite 0.41 migration removes it.
         # Triage and removal conditions: docs/library-transfer.md.
-        run: cargo audit --file src-tauri/Cargo.lock --ignore RUSTSEC-2026-0235 --ignore RUSTSEC-2026-0459
+        run: >-
+          cargo audit --file src-tauri/Cargo.lock
+          --ignore RUSTSEC-2026-0235 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0620
 
       - name: Rust tests
         run: |

@@ -167,6 +167,8 @@ export function BundledDocumentTree({
     const selected = folderDocuments.length > 0 &&
       folderDocuments.every((document) => selectedFilters?.has(document.url))
     const expanded = visibleExpandedKeys.has(key)
+    const sectionHeading = !filterMode && topFolderKeys.includes(key)
+    const count = folder.documentCount.toLocaleString(locale)
     return (
       <TreeItem
         key={key}
@@ -179,7 +181,21 @@ export function BundledDocumentTree({
         ].filter(Boolean).join(' ')}
       >
         <TreeItemContent>
-          <div className="uploaded-library-content">
+          {sectionHeading && (
+            <div className="uploaded-library-toolbar">
+              <Button
+                slot="chevron"
+                className="uploaded-library-heading"
+                aria-label={`${folder.name} (${count})`}
+                aria-expanded={expanded}
+              >
+                <ChevronIcon direction={expanded ? 'down' : 'end'} />
+                <bdi className="uploaded-library-title">{folder.name}</bdi>
+                <span className="uploaded-library-count">({count})</span>
+              </Button>
+            </div>
+          )}
+          {!sectionHeading && <div className="uploaded-library-content">
             <Button slot="chevron" className="uploaded-library-chevron">
               <ChevronIcon />
             </Button>
@@ -200,7 +216,7 @@ export function BundledDocumentTree({
                   <span className="uploaded-library-selection-text">
                     <bdi>{folder.name}</bdi>{' '}
                     <span className="uploaded-library-folder-count">
-                      ({folder.documentCount.toLocaleString(locale)})
+                      ({count})
                     </span>
                   </span>
                 </span>
@@ -216,12 +232,12 @@ export function BundledDocumentTree({
                 >
                   <bdi>{folder.name}</bdi>{' '}
                   <span className="uploaded-library-folder-count">
-                    ({folder.documentCount.toLocaleString(locale)})
+                    ({count})
                   </span>
                 </button>
               )}
             </div>
-          </div>
+          </div>}
         </TreeItemContent>
         {folder.folders.map(renderFolder)}
         {folder.documents.map(renderDocument)}

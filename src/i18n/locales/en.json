@@ -108,7 +108,7 @@
       "keyword": "Keyword",
       "conceptual": "Conceptual",
       "showMore": "Show More",
-      "documentsShown": "Showing {{shown, number}} of {{total, number}} returned documents",
+      "documentsShown": "Showing {{shown, number}} of {{total, number}}",
       "count": "{{count, number}}",
       "welcomeHint": "Wrap a phrase in double quotes for exact-match search."
     },
@@ -1051,8 +1051,8 @@
     }
   },
   "imageIssues": {
-    "summary": "Images unavailable: {{count}}",
-    "placeholder": "Image unavailable: {{reason}}",
+    "summary": "Images Unavailable: {{count}}",
+    "placeholder": "Image Unavailable: {{reason}}",
     "reasons": {
       "unavailable": "The image could not be retained.",
       "missing": "The image file is missing or not declared in the book.",

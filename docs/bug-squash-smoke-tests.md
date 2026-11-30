@@ -154,6 +154,23 @@ Reset alignment. Verify search consent/status, transfer Back, and erase Cancel.
 Local browser checks used mocked native calls; installed-device acceptance remains
 pending.
 
+## Browsing wave zoom
+
+The wide, compact, and portrait browsing layouts use static SVG masks. The
+maintainer reported good pinch-zoom results.
+
+1. On the affected device, compare the SVG with the PNG from the preceding
+   build at the same window width and theme. Check portrait, compact, and wide
+   layouts with open space below the Library panel.
+2. Compare the dot edges while pinching and after releasing. Scroll and repeat
+   the pinch to check for stutter. Record the device, WebView, zoom level, and
+   any visible change.
+3. Confirm the wave stays behind Search text and clears when a document opens.
+   Check that forced-colors mode hides both the wave and the corner dots.
+
+Chromium verifies layout and simulated zoom. Native rendering cost has not been
+profiled.
+
 ## Temporary npm audit exception
 
 The CI npm audit checks the full dependency tree. Until December 1, 2026 at

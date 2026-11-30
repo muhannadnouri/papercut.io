@@ -20,14 +20,6 @@ export function ConceptualIcon({ className }: IconProps) {
   )
 }
 
-export function ChevronDownIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path d="m4 6 4 4 4-4" />
-    </svg>
-  )
-}
-
 export function OutlineIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -77,6 +69,14 @@ export function FolderIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
       <path d="M2 4h4l2 2h6v7H2Z" />
+    </svg>
+  )
+}
+
+export function HeadphonesIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h4v7H6a2 2 0 0 1-2-2zm16 0h-4v7h2a2 2 0 0 0 2-2z" />
     </svg>
   )
 }

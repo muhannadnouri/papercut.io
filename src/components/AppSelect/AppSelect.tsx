@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import { Popover } from 'react-aria-components'
 import './AppSelect.css'
 
@@ -137,7 +138,7 @@ export function AppSelect({
         onClick={() => (open ? close() : openAt(selectedIndex))}
       >
         <span className="app-select-value" style={selectedOption?.style} dir="auto">{selectedOption?.label ?? value}</span>
-        <span className="app-select-chevron" aria-hidden="true">▾</span>
+        <ChevronIcon className="app-select-chevron" direction={open ? 'up' : 'down'} />
       </button>
 
       <Popover

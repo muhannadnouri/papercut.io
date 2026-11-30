@@ -193,7 +193,7 @@ execution required by the bundled PDF/OCR engines. Remote scripts, frames,
 objects, forms, and network connections remain blocked. Tauri continues to
 inject hashes and nonces for bundled scripts rather than allowing inline script.
 
-There are two RustSec waivers. `RUSTSEC-2026-0235`: `rkyv` 0.7 remains in the
+`RUSTSEC-2026-0235`: `rkyv` 0.7 remains in the
 lockfile through `tauri-plugin-log` -> `byte-unit` -> `rust_decimal`, but
 `rust_decimal`'s optional `rkyv` feature is inactive. CI checks Papercut's
 complete feature/target dependency graph and fails if that edge becomes active.
@@ -212,6 +212,13 @@ Unlike the rkyv waiver, this one covers an edge that is active by design.
 Remove the waiver as soon as the lockfile carries `libsqlite3-sys` 0.39 or
 newer via the rusqlite upgrade, cleaning up this paragraph and the CI audit
 comment together.
+
+`RUSTSEC-2026-0620` flags `curve25519-dalek` 4.1.3, which Library Transfer uses
+through `spake2` 0.4. The affected AVX-512 backend on this version requires
+nightly on x86-64. Papercut's release workflows pin stable Rust, the
+[RustSec workaround](https://rustsec.org/advisories/RUSTSEC-2026-0620.html).
+CI checks the locked dependency graph and compiler before applying the waiver.
+Remove the waiver and its guard when `spake2` can resolve Dalek 5.1.0 or later.
 
 The October 12, 2026 audit repair upgrades Ammonia to 4.2.3 and the locked
 `quinn-proto` to 0.11.18 without new waivers. Compatible `anyhow`,

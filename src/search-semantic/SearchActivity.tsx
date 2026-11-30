@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
 import type { SemanticSearchController } from './useSemanticSearch'
 import './SearchActivity.css'
 
@@ -35,7 +36,7 @@ export function SearchActivity({ semantic, onManage }: {
       <span className="search-activity-label">{label}</span>
       {progress && <span className="search-activity-count" aria-hidden="true">{index!.indexedDocuments} / {index!.eligibleDocuments}</span>}
       {review && <span>{action}</span>}
-      <span className="search-activity-chevron" aria-hidden="true" />
+      <ChevronIcon className="search-activity-chevron" direction="end" />
     </button>}
   </>
 }

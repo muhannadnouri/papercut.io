@@ -48,10 +48,6 @@
   text-align: start;
 }
 
-.uploaded-library-heading .toggle-arrow {
-  font-size: 0.9rem;
-}
-
 .uploaded-library-title {
   color: var(--text-heading);
   font-size: 0.85rem;
@@ -62,6 +58,12 @@
   color: var(--text-muted);
   font-size: 0.82rem;
   font-weight: 500;
+}
+
+.uploaded-library-item .uploaded-library-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .uploaded-library-edit-btn,
@@ -245,7 +247,7 @@
 }
 
 .uploaded-library-item[data-hovered] .uploaded-library-content,
-.uploaded-library-item[data-focus-visible] .uploaded-library-content {
+.uploaded-library-item[data-focus-visible] :is(.uploaded-library-content, .uploaded-library-toolbar) {
   background: var(--surface-hover);
   box-shadow: inset 3px 0 0 var(--border-strong);
 }
@@ -299,17 +301,6 @@
   font-size: 0.9rem;
   line-height: 1;
   transition: transform 0.15s, background 0.15s;
-}
-
-.uploaded-library-chevron svg {
-  display: block;
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .uploaded-library-item[data-expanded] .uploaded-library-chevron {
@@ -523,10 +514,6 @@
 }
 
 @media (pointer: coarse) {
-  .uploaded-library-heading .toggle-arrow {
-    font-size: 0.95rem;
-  }
-
   .uploaded-library-chevron {
     width: 2.75rem;
     height: 2.75rem;

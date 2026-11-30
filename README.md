@@ -17,9 +17,10 @@
 | **Homepage** | 👉 [https://trypapercut.app](https://trypapercut.app) 👈 |
 | Backup | [Netlify](https://trypapercut.netlify.app) |
 | Android | [![Download for Android](https://img.shields.io/badge/Download-Android-3DDC84?logo=android&logoColor=white)](https://trypapercut.netlify.app/#downloads-title) |
+| iOS / iPadOS | [![Download on the App Store](https://img.shields.io/badge/Download-App_Store-000000?logo=apple&logoColor=white)](https://apps.apple.com/app/id6787487788) |
+| macOS | [![Download for macOS](https://img.shields.io/badge/Download-macOS-000000?logo=apple&logoColor=white)](https://trypapercut.netlify.app/#downloads-title) |
 | Linux | [![Download for Linux](https://img.shields.io/badge/Download-Linux-FCC624?logo=linux&logoColor=black)](https://trypapercut.netlify.app/#downloads-title) |
 | Windows | [![Download for Windows](https://img.shields.io/badge/Download-Windows-0078D4?logo=windows11&logoColor=white)](https://trypapercut.netlify.app/#downloads-title) |
-| macOS | [![Download for macOS](https://img.shields.io/badge/Download-macOS-000000?logo=apple&logoColor=white)](https://trypapercut.netlify.app/#downloads-title) |
 
 
 

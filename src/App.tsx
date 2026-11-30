@@ -617,7 +617,7 @@ function App() {
   }
 
   return (
-    <div className="app">
+    <div className="app app-browse">
       <div
         className={audiobookActionBusy ? 'app-header-shell app-header-shell-busy' : 'app-header-shell'}
         inert={audiobookActionBusy ? true : undefined}
