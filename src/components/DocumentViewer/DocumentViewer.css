@@ -682,8 +682,10 @@ html[dir="rtl"] .back-icon {
 }
 
 .reader-bookmark-notice {
+  --bookmark-notice-control-size: 1.9rem;
   bottom: calc(var(--reader-notice-bottom) + env(safe-area-inset-bottom));
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   max-width: min(24rem, calc(100vw - 2rem));
@@ -699,6 +701,19 @@ html[dir="rtl"] .back-icon {
   font-weight: 600;
 }
 
+.reader-bookmark-notice > span {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-bookmark-notice-actions {
+  display: flex;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
 .app-reader[data-reader-tools-layout="beside"] .reader-floating-actions,
 .app-reader[data-reader-tools-layout="beside"] .reader-bookmark-notice {
   inset-inline-end: auto;
@@ -706,11 +721,18 @@ html[dir="rtl"] .back-icon {
 }
 
 .reader-bookmark-notice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--bookmark-notice-control-size);
+  min-inline-size: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--accent-text);
   font: inherit;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
   cursor: pointer;
   padding: 0.28rem 0.55rem;
 }
@@ -760,12 +782,19 @@ html[dir="rtl"] .back-icon {
 }
 
 .reader-bookmark-notice .reader-bookmark-dismiss {
-  width: 1.9rem;
-  height: 1.9rem;
+  flex: none;
+  inline-size: var(--bookmark-notice-control-size);
   padding: 0;
   color: var(--text-muted);
-  font-size: 1.15rem;
-  line-height: 1;
+}
+
+.reader-bookmark-dismiss svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
 }
 
 @media (pointer: coarse) {
@@ -773,9 +802,8 @@ html[dir="rtl"] .back-icon {
     min-height: 2.75rem;
   }
 
-  .reader-bookmark-notice .reader-bookmark-dismiss {
-    width: 2.75rem;
-    height: 2.75rem;
+  .reader-bookmark-notice {
+    --bookmark-notice-control-size: max(44px, 2.75rem);
   }
 }
 

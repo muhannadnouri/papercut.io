@@ -1227,6 +1227,61 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     }
   }, 30_000)
 
+  it.each([
+    {
+      width: 950,
+      font: 16,
+      locale: 'en',
+    },
+    {
+      width: 320,
+      font: 32,
+      locale: 'ar',
+    },
+  ])('centers bookmark dismissal and matches Undo height: %j', async ({ width, font, locale }) => {
+    const frame = join(directory, 'bookmark-notice-actions.html')
+    writeFileSync(frame, `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <style>${css}html{font-size:${font}px}body{margin:0}</style><div id="header-fixture"></div>
+      <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
+      const nextFrame = () => new Promise(requestAnimationFrame);
+      const find = selector => document.querySelector(selector);
+      window.keyboardReady = (async () => {
+        localStorage.clear();
+        await ReaderControls.mountHeader(${JSON.stringify(locale)}, true, 'idle', false);
+        while (!find('.document-html-content p')) await nextFrame();
+        await document.fonts.ready;
+        scrollTo(0, 600);
+        while (!find('.reader-bookmark-btn')) await nextFrame();
+        find('.reader-bookmark-btn').click();
+        while (!find('.reader-bookmark-notice')) await nextFrame();
+        find('.reader-bookmark-btn').focus();
+      })();
+      (async () => {
+        while (!find('.reader-bookmark-menu-item-danger')) await nextFrame();
+        find('.reader-bookmark-menu-item-danger').click();
+        const undoSelector = '.reader-bookmark-notice button:not(.reader-bookmark-dismiss)';
+        while (!find(undoSelector)) await nextFrame();
+        const undo = find(undoSelector).getBoundingClientRect();
+        const dismissButton = find('.reader-bookmark-dismiss');
+        const dismiss = dismissButton.getBoundingClientRect();
+        const icon = dismissButton.querySelector('svg').getBoundingClientRect();
+        const notice = find('.reader-bookmark-notice').getBoundingClientRect();
+        parent.postMessage({type:'capture-result',result:{
+          matching:Math.abs(undo.height-dismiss.height)<0.1 && Math.abs(undo.top-dismiss.top)<0.1,
+          centered:Math.abs(icon.left+icon.right-dismiss.left-dismiss.right)<0.1 &&
+            Math.abs(icon.top+icon.bottom-dismiss.top-dismiss.bottom)<0.1,
+          visible:icon.width>=20 && notice.left>=0 && notice.right<=innerWidth,
+          named:!!dismissButton.getAttribute('aria-label'),
+        }},'*');
+      })();</script>`)
+    expect(await runBrowserFixture(directory, frame, width, undefined, undefined, ['Enter'])).toEqual({
+      matching: true,
+      centered: true,
+      visible: true,
+      named: true,
+    })
+  }, 30_000)
+
   it.each(['en', 'ar'])('recalculates shared-edge layout after live resize and cleans up on Stop: %s', async locale => {
     const child = join(directory, 'live-layout-child.html')
     writeFileSync(child, `<!doctype html><html><meta charset="utf-8"><style>${css}body{margin:0}</style>

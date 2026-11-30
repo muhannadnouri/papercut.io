@@ -765,18 +765,22 @@ export function DocumentViewer({
       {bookmarkNotice && (
         <div className="reader-bookmark-notice" role="status" aria-live="polite">
           <span>{bookmarkNoticeText(bookmarkNotice, t)}</span>
-          {bookmarkNotice === 'restored' && <button type="button" onClick={scrollToTop}>{t('reader.top')}</button>}
-          {canUndoBookmarkChange && (
-            <button type="button" onClick={undoBookmarkChange}>{t('reader.undoBookmarkChange')}</button>
-          )}
-          <button
-            type="button"
-            className="reader-bookmark-dismiss"
-            aria-label={t('reader.dismissBookmarkNotice')}
-            onClick={dismissBookmarkNotice}
-          >
-            &times;
-          </button>
+          <div className="reader-bookmark-notice-actions">
+            {bookmarkNotice === 'restored' && <button type="button" onClick={scrollToTop}>{t('reader.top')}</button>}
+            {canUndoBookmarkChange && (
+              <button type="button" onClick={undoBookmarkChange}>{t('reader.undoBookmarkChange')}</button>
+            )}
+            <button
+              type="button"
+              className="reader-bookmark-dismiss"
+              aria-label={t('reader.dismissBookmarkNotice')}
+              onClick={dismissBookmarkNotice}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <path d="m4 4 12 12M4 16 16 4" />
+              </svg>
+            </button>
+          </div>
         </div>
       )}
 
