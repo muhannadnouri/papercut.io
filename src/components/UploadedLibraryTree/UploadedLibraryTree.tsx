@@ -54,6 +54,7 @@ interface UploadedLibraryTreeProps {
   filterActive?: boolean
   documentOpening?: boolean
   mutationDisabled?: boolean
+  libraryOperationBusy?: boolean
   onDone?: () => void
   onEditorOpenChange?: (open: boolean) => void
   openingDocumentUrl?: string
@@ -89,6 +90,7 @@ export function UploadedLibraryTree({
   filterActive = false,
   documentOpening = false,
   mutationDisabled = false,
+  libraryOperationBusy = false,
   onDone,
   onEditorOpenChange,
   openingDocumentUrl,
@@ -160,6 +162,7 @@ export function UploadedLibraryTree({
   const hasSelection = selectedDocuments.length + selectedFolders.length > 0
   const selectedDocumentIds = selectedDocuments.map(node => node.id)
   const canMoveDocuments = organizing && !mutationDisabled && hasSelection
+  const moveBlocked = mutationDisabled || libraryOperationBusy
   const canDeleteDocuments = !selectedFolders.length && canMoveDocuments && !busy && Boolean(onDeleteDocuments)
   const allDocumentsSelected = documentNodes.length > 0 && documentNodes.every(node => selectedKeys.has(node.key) || coveredKeys.has(node.key))
 
@@ -433,7 +436,7 @@ export function UploadedLibraryTree({
   }
 
   const moveSelectedItems = (documentIds: string[], folderIds: string[], destination: string | null) => {
-    if (!canMoveDocuments || !onMoveItems) {
+    if (!canMoveDocuments || moveBlocked || busy || !onMoveItems) {
       return
     }
     setActionError('')
@@ -443,7 +446,10 @@ export function UploadedLibraryTree({
         setMoving(false)
         clearSelection()
       } catch (err) {
-        setActionError(editErrorMessage(err))
+        // Admission feedback comes from the current Library state, even if this rejection arrives late.
+        if (!(err instanceof Error && err.message === LIBRARY_OPERATION_IN_PROGRESS)) {
+          setActionError(editErrorMessage(err))
+        }
       }
     })()
   }
@@ -608,8 +614,8 @@ export function UploadedLibraryTree({
         </Tree>
       )}
       {moving && organizing && (
-        <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments}
-          error={mutationDisabled ? t('library.documentInfo.operationInProgress') : actionError} fallbackFocusRef={doneRef}
+        <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments || moveBlocked}
+          error={moveBlocked && !busy ? t('library.documentInfo.operationInProgress') : actionError} fallbackFocusRef={doneRef}
           onCancel={() => {
             setMoving(false)
             setActionError('')

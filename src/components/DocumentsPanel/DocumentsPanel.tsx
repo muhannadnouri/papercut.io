@@ -53,6 +53,7 @@ interface DocumentsPanelProps {
   groupedDocs: AuthorGroup[]
   importOptions?: DocumentImportOption[]
   importStatuses?: DocumentsPanelStatus[]
+  libraryOperationBusy?: boolean
   libraryOrganization?: UploadedLibraryOrganization
   manageEditorOpen?: boolean
   onManageEditorOpenChange?: (open: boolean) => void
@@ -86,6 +87,7 @@ export function DocumentsPanel({
   groupedDocs,
   importOptions = [],
   importStatuses = [],
+  libraryOperationBusy,
   libraryOrganization,
   manageEditorOpen = false,
   onManageEditorOpenChange,
@@ -317,6 +319,7 @@ export function DocumentsPanel({
               filterActive={contentFilterActive}
               documentOpening={documentOpening}
               mutationDisabled={operationBusy}
+              libraryOperationBusy={libraryOperationBusy}
               onEditorOpenChange={onManageEditorOpenChange}
               onDone={managing ? () => setManaging(false) : undefined}
               openingDocumentUrl={openingDocumentUrl}

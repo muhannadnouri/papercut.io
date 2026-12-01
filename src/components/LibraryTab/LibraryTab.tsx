@@ -243,6 +243,7 @@ export function LibraryTab({
           manageContext: documentImport.format === 'delete-batch',
           onDismiss: operationBusy ? undefined : onDismissDocumentImportStatus,
         }] : []}
+        libraryOperationBusy={operationBusy}
         libraryOrganization={libraryOrganization}
         manageEditorOpen={manageEditorOpen}
         onManageEditorOpenChange={onManageEditorOpenChange}

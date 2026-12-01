@@ -342,7 +342,7 @@ describe('Library operation admission', () => {
     await act(async () => imported.resolve(emptyImport))
   })
 
-  it('keeps move confirmation and selection if another write holds admission', async () => {
+  it('clears the move dialog busy message after a title write without losing the selection', async () => {
     await prepareMove()
     const held = deferred<typeof book>()
     scene.updateTitle.mockReturnValueOnce(held.promise)
@@ -350,30 +350,40 @@ describe('Library operation admission', () => {
     await act(async () => {
       titleRun = scene.editTitle(book.url, book.title)
     })
-    expect(scene.updateTitle).toHaveBeenCalledExactlyOnceWith(book.url, book.title)
-    await click('.app-dialog-submit')
-    expect(scene.move).not.toHaveBeenCalled()
+
     const dialog = host.querySelector('[role="dialog"]')
-    const observed = {
-      dialogOpen: Boolean(dialog),
-      busyMessage: dialog?.querySelector('[role="alert"]')?.textContent ?? null,
-      selection: host.querySelector('.uploaded-library-selection-count')?.textContent,
-      nativeMoves: scene.move.mock.calls.length,
-    }
+    expect.soft(button('.app-dialog-submit').disabled).toBe(true)
+    expect.soft(dialog?.querySelector('[role="alert"]')?.textContent).toBe('Another Library operation is already in progress.')
+    expect.soft(host.querySelector('.uploaded-library-selection-count')?.textContent).toBe('1 document selected')
+    expect.soft(scene.move).not.toHaveBeenCalled()
+
     await act(async () => {
       held.resolve(book)
       await titleRun
     })
-    expect.soft(observed).toMatchObject({
-      dialogOpen: true,
-      busyMessage: 'Another Library operation is already in progress.',
-      selection: '1 document selected',
-      nativeMoves: 0,
+    expect(host.querySelector('[role="dialog"]')).toBe(dialog)
+    expect(dialog?.querySelector('[role="alert"]')).toBeNull()
+    await click('.app-dialog-submit')
+    expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  it('ignores an admission rejection that settles after the blocking write', async () => {
+    await prepareMove()
+    const held = deferred<typeof book>()
+    scene.updateTitle.mockReturnValueOnce(held.promise)
+    const submit = button('.app-dialog-submit')
+    await act(async () => {
+      const titleRun = scene.editTitle(book.url, book.title)
+      // Submit before React commits the busy state, then release the title write.
+      submit.click()
+      held.resolve(book)
+      await titleRun
     })
-    if (observed.dialogOpen) {
-      await click('.app-dialog-submit')
-      expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
-      expect(host.querySelector('[role="dialog"]')).toBeNull()
-    }
+
+    expect(scene.move).not.toHaveBeenCalled()
+    expect(host.querySelector('[role="dialog"] [role="alert"]')).toBeNull()
+    await click('.app-dialog-submit')
+    expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
   })
 })
