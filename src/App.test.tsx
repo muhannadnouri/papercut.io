@@ -306,6 +306,9 @@ describe('Library operation admission', () => {
     expect(scene.importPaths).toHaveBeenCalledExactlyOnceWith(['opened.epub'])
     expect.soft(host.querySelector('[role="dialog"] h2')?.textContent).toBe('Move these documents to this folder?')
     expect.soft(host.querySelector('.uploaded-library-selection-count')?.textContent).toBe('1 document selected')
+    const confirmation = host.querySelector('[role="dialog"]')
+    expect.soft(confirmation?.querySelector<HTMLButtonElement>('.app-dialog-submit')?.disabled).toBe(true)
+    expect.soft(confirmation?.querySelector('[role="alert"]')?.textContent).toBe('Another Library operation is already in progress.')
 
     await act(async () => imported.resolve({
       ...emptyImport,
@@ -314,6 +317,8 @@ describe('Library operation admission', () => {
     expect(scene.importBundle).toHaveBeenCalledExactlyOnceWith(undefined, 'companion.bundle')
     expect.soft(scene.openDocument).not.toHaveBeenCalled()
     expect(host.querySelector('[role="dialog"] h2')?.textContent).toBe('Move these documents to this folder?')
+    expect(host.querySelector('[role="dialog"] [role="alert"]')).toBeNull()
+    expect(host.querySelector<HTMLButtonElement>('[role="dialog"] .app-dialog-submit')?.disabled).toBe(false)
     await click('.app-dialog-submit')
     expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
   })

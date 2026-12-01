@@ -609,7 +609,7 @@ export function UploadedLibraryTree({
       )}
       {moving && organizing && (
         <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments}
-          error={actionError} fallbackFocusRef={doneRef}
+          error={mutationDisabled ? t('library.documentInfo.operationInProgress') : actionError} fallbackFocusRef={doneRef}
           onCancel={() => {
             setMoving(false)
             setActionError('')
