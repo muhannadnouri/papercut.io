@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import {
+  act,
+  StrictMode,
+  type ComponentProps,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   afterEach,
+  beforeEach,
+  describe,
   expect,
   it,
   vi,
@@ -12,6 +18,18 @@ import App from './App'
 
 const scene = vi.hoisted(() => ({
   selectedDoc: null as string | null,
+  realLibrary: false,
+  closeAudio: vi.fn(),
+  clearDocument: vi.fn(),
+  openDocument: vi.fn(),
+  importBundle: vi.fn(),
+  move: vi.fn(),
+  updateTitle: vi.fn(),
+  importPaths: vi.fn(),
+  drain: vi.fn(),
+  notify: () => {},
+  editTitle: (async () => {}) as (url: string, title: string) => Promise<void>,
+  beforePartition: vi.fn(),
   dismiss: vi.fn(),
   rerun: vi.fn(),
 }))
@@ -21,22 +39,17 @@ vi.mock('./hooks/usePagefind', () => ({
     documentsLoading: false,
   }),
 }))
-vi.mock('./hooks/useUploadedLibrary', () => ({
-  useUploadedLibrary: () => ({
-    uploadedDocuments: [],
-    documentImport: { status: 'idle' },
-  }),
-}))
 vi.mock('./hooks/useDocumentViewerState', () => ({
   useDocumentViewerState: () => ({
     selectedDoc: scene.selectedDoc,
     docContent: '',
+    clearSelectedDocument: scene.clearDocument,
+    openDocument: scene.openDocument,
     documentLoad: { status: 'idle' },
   }),
 }))
 vi.mock('./hooks/useTheme', () => ({ useTheme: () => ({ choice: 'light' }) }))
 vi.mock('./hooks/useSearch', () => ({ useSearch: () => ({ rerunSearch: scene.rerun }) }))
-vi.mock('./hooks/useOpenDocumentRequests', () => ({ useOpenDocumentRequests: () => {} }))
 vi.mock('./search-semantic/useSemanticSearch', () => ({ useSemanticSearch: () => ({ enabled: false }) }))
 vi.mock('./search-semantic/useConceptualSearch', () => ({ useConceptualSearch: () => ({}) }))
 vi.mock('./document-scanner/useDocumentScanner', () => ({
@@ -48,6 +61,8 @@ vi.mock('./document-scanner/useDocumentScanner', () => ({
 vi.mock('./tts/playAnywhere/usePlayAnywhereReader', () => ({ usePlayAnywhereReader: () => ({}) }))
 vi.mock('./tts/hooks/useAudiobookManager', () => ({
   useAudiobookManager: () => ({
+    closeDocumentAudio: scene.closeAudio,
+    importAudiobook: scene.importBundle,
     audioControlsProps: { ttsState: { currentChunkIndex: null } },
     audiobooksPanelProps: { isSaving: false },
     audiobookNotice: {
@@ -60,13 +75,23 @@ vi.mock('./tts/hooks/useAudiobookManager', () => ({
 }))
 vi.mock('./components/AppHeader/AppHeader', () => ({ AppHeader: () => null }))
 vi.mock('./components/AppSettings/AppSettings', () => ({ AppSettings: () => null }))
-vi.mock('./components/LibraryTab/LibraryTab', () => ({ LibraryTab: () => <div>Library surface</div> }))
+vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
+  const { LibraryTab } = await load<typeof import('./components/LibraryTab/LibraryTab')>()
+  return {
+    LibraryTab: (props: ComponentProps<typeof LibraryTab>) => {
+      scene.editTitle = props.onUpdateDocumentTitle
+      return scene.realLibrary ? <LibraryTab {...props} /> : <div>Library surface</div>
+    },
+  }
+})
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
 vi.mock('./components/DocumentViewer/DocumentViewer', () => ({ DocumentViewer: () => <div>Reader surface</div> }))
 vi.mock('./tts/components/AudioControls', () => ({ AudioControls: () => null }))
 
 afterEach(() => {
+  scene.realLibrary = false
+  vi.restoreAllMocks()
   vi.clearAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -95,4 +120,255 @@ it.each(['library', 'search', 'audiobooks', 'reader'])('shows one dismissible im
   } finally {
     await act(async () => root.unmount())
   }
+})
+
+const book = {
+  id: 'aa',
+  title: 'Saved book',
+  url: '/uploads/aa.html',
+  format: 'epub',
+  sourceKind: 'html',
+  sections: [],
+}
+const shelf = {
+  folders: [{
+    id: 'shelf',
+    name: 'Shelf',
+    depth: 0,
+    sortOrder: 0,
+    createdAtMs: 0,
+    updatedAtMs: 0,
+  }],
+  documentLocations: [],
+}
+const emptyImport = {
+  selected: 1,
+  imported: [] as (typeof book)[],
+  failures: [],
+  cancelled: false,
+}
+
+vi.mock('./uploads/DocumentUploads', async (load) => ({
+  ...await load<typeof import('./uploads/DocumentUploads')>(),
+  listUploadedDocuments: async () => scene.realLibrary ? [book] : [],
+  getUploadedLibraryOrganization: async () => shelf,
+  moveUploadedLibraryItems: scene.move,
+  updateUploadedDocumentTitle: scene.updateTitle,
+  importDocumentPaths: scene.importPaths,
+  listenDocumentBatchProgress: async () => () => {},
+  listenOpenDocumentRequests: async (notify: () => void) => {
+    scene.notify = notify
+    return () => {}
+  },
+  takeOpenDocumentSources: scene.drain,
+}))
+
+vi.mock('./tts/api/nativeTts', async (load) => ({
+  ...await load<typeof import('./tts/api/nativeTts')>(),
+  partitionOpenDocumentSources: async (sources: string[]) => {
+    scene.beforePartition()
+    return {
+      documents: sources.filter(source => source.endsWith('.epub')),
+      bundles: sources.filter(source => source.endsWith('.bundle')),
+    }
+  },
+}))
+
+describe('Library operation admission', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void
+    const promise = new Promise<T>(done => {
+      resolve = done
+    })
+    return {
+      promise,
+      resolve,
+    }
+  }
+
+  let host: HTMLDivElement
+  let root: ReturnType<typeof createRoot>
+  beforeEach(async () => {
+    scene.realLibrary = true
+    scene.selectedDoc = null
+    vi.resetAllMocks()
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android')
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, c => '\\\\' + c) })
+    scene.move.mockResolvedValue(shelf)
+    scene.updateTitle.mockResolvedValue(book)
+    scene.drain.mockResolvedValue([])
+    scene.importPaths.mockResolvedValue(emptyImport)
+    scene.importBundle.mockResolvedValue(undefined)
+    localStorage.setItem('papercut.library-view.v1', 'gallery')
+    host = document.body.appendChild(document.createElement('div'))
+    root = createRoot(host)
+    await act(async () => root.render(<StrictMode><App /></StrictMode>))
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+  })
+
+  function button(selector: string) {
+    const result = host.querySelector<HTMLButtonElement>(selector)
+    expect(result, selector).not.toBeNull()
+    return result!
+  }
+
+  async function click(selector: string) {
+    const element = button(selector)
+    expect(element.disabled, selector).toBe(false)
+    await act(async () => element.click())
+  }
+
+  async function prepareMove() {
+    await click('.document-manage-btn')
+    await click('[aria-label="Select Saved book"]')
+    await click('.uploaded-library-task-actions button')
+    await click('.uploaded-library-destination')
+    await click('.app-dialog-submit')
+    expect(host.querySelector('[role="dialog"] h2')?.textContent).toBe('Move these documents to this folder?')
+  }
+
+  async function deliver(...paths: string[]) {
+    scene.drain.mockResolvedValueOnce(paths)
+    await act(async () => scene.notify())
+  }
+
+  it.each(['move', 'title'] as const)('retains Open With documents while a %s holds admission', async holder => {
+    const held = deferred<typeof shelf>()
+    const edited = deferred<typeof book>()
+    let titleRun: Promise<void> | undefined
+    if (holder === 'move') {
+      scene.move.mockReturnValueOnce(held.promise)
+      await prepareMove()
+      await click('.app-dialog-submit')
+      expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
+    } else {
+      scene.updateTitle.mockReturnValueOnce(edited.promise)
+      await act(async () => {
+        titleRun = scene.editTitle(book.url, book.title)
+      })
+      expect(scene.updateTitle).toHaveBeenCalledExactlyOnceWith(book.url, book.title)
+    }
+    await deliver('overlap.epub', 'companion.bundle')
+    expect.soft(scene.importPaths).not.toHaveBeenCalled()
+    expect.soft(scene.importBundle).not.toHaveBeenCalled()
+    expect.soft(scene.clearDocument).not.toHaveBeenCalled()
+    await act(async () => {
+      held.resolve(shelf)
+      edited.resolve(book)
+      await titleRun
+    })
+    expect.soft(scene.importPaths).toHaveBeenCalledExactlyOnceWith(['overlap.epub'])
+    expect(scene.importBundle.mock.calls.map(([, source]) => source)).toEqual(['companion.bundle'])
+  })
+
+  it('waits for a Library write that starts while a bundle is being classified', async () => {
+    const edited = deferred<typeof book>()
+    scene.updateTitle.mockReturnValueOnce(edited.promise)
+    let titleRun: Promise<void> | undefined
+    scene.beforePartition.mockImplementationOnce(() => {
+      titleRun = scene.editTitle(book.url, book.title)
+    })
+    await deliver('pending.bundle')
+    expect(scene.updateTitle).toHaveBeenCalledOnce()
+    expect.soft(scene.importBundle).not.toHaveBeenCalled()
+
+    await act(async () => {
+      edited.resolve(book)
+      await titleRun
+    })
+    expect(scene.importBundle).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 'pending.bundle')
+  })
+
+  it('does not retry an admitted file import that failed', async () => {
+    scene.importPaths.mockRejectedValueOnce(new Error('Import failed'))
+    await deliver('broken.epub', 'companion.bundle')
+
+    expect(scene.importPaths).toHaveBeenCalledExactlyOnceWith(['broken.epub'])
+    expect(scene.importBundle).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 'companion.bundle')
+    expect(host.textContent).toContain('Import failed')
+
+    await deliver('next.epub')
+    expect(scene.importPaths.mock.calls).toEqual([[['broken.epub']], [['next.epub']]])
+  })
+
+  it('keeps an open move confirmation through a successful Open With import', async () => {
+    await prepareMove()
+    const imported = deferred<typeof emptyImport>()
+    scene.importPaths.mockReturnValueOnce(imported.promise)
+    scene.importBundle.mockImplementationOnce(async (open?: (url: string) => Promise<void>) => open?.(book.url))
+    await deliver('opened.epub', 'companion.bundle')
+    expect(scene.importPaths).toHaveBeenCalledExactlyOnceWith(['opened.epub'])
+    expect.soft(host.querySelector('[role="dialog"] h2')?.textContent).toBe('Move these documents to this folder?')
+    expect.soft(host.querySelector('.uploaded-library-selection-count')?.textContent).toBe('1 document selected')
+
+    await act(async () => imported.resolve({
+      ...emptyImport,
+      imported: [book],
+    }))
+    expect(scene.importBundle).toHaveBeenCalledExactlyOnceWith(undefined, 'companion.bundle')
+    expect.soft(scene.openDocument).not.toHaveBeenCalled()
+    expect(host.querySelector('[role="dialog"] h2')?.textContent).toBe('Move these documents to this folder?')
+    await click('.app-dialog-submit')
+    expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
+  })
+
+  it('keeps folder input and explains why it cannot submit during an Open With import', async () => {
+    await click('.document-manage-btn')
+    await click('.uploaded-library-icon-action')
+    const input = host.querySelector<HTMLInputElement>('[role="dialog"] input')!
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(() => {
+      setValue.call(input, 'My folder')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    const imported = deferred<typeof emptyImport>()
+    scene.importPaths.mockReturnValueOnce(imported.promise)
+    await deliver('opened.epub')
+    await click('.app-dialog-submit')
+    expect(input.value).toBe('My folder')
+    expect.soft(host.querySelector('.text-input-dialog-error')?.textContent).toBe('Another Library operation is already in progress.')
+    await act(async () => imported.resolve(emptyImport))
+  })
+
+  it('keeps move confirmation and selection if another write holds admission', async () => {
+    await prepareMove()
+    const held = deferred<typeof book>()
+    scene.updateTitle.mockReturnValueOnce(held.promise)
+    let titleRun!: Promise<void>
+    await act(async () => {
+      titleRun = scene.editTitle(book.url, book.title)
+    })
+    expect(scene.updateTitle).toHaveBeenCalledExactlyOnceWith(book.url, book.title)
+    await click('.app-dialog-submit')
+    expect(scene.move).not.toHaveBeenCalled()
+    const dialog = host.querySelector('[role="dialog"]')
+    const observed = {
+      dialogOpen: Boolean(dialog),
+      busyMessage: dialog?.querySelector('[role="alert"]')?.textContent ?? null,
+      selection: host.querySelector('.uploaded-library-selection-count')?.textContent,
+      nativeMoves: scene.move.mock.calls.length,
+    }
+    await act(async () => {
+      held.resolve(book)
+      await titleRun
+    })
+    expect.soft(observed).toMatchObject({
+      dialogOpen: true,
+      busyMessage: 'Another Library operation is already in progress.',
+      selection: '1 document selected',
+      nativeMoves: 0,
+    })
+    if (observed.dialogOpen) {
+      await click('.app-dialog-submit')
+      expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
+      expect(host.querySelector('[role="dialog"]')).toBeNull()
+    }
+  })
 })

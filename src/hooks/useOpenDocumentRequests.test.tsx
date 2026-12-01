@@ -14,6 +14,7 @@ import {
   vi,
 } from 'vitest'
 import { useOpenDocumentRequests } from './useOpenDocumentRequests'
+import { partitionOpenDocumentSources } from '../tts/api/nativeTts'
 import {
   listenOpenDocumentRequests,
   takeOpenDocumentSources,
@@ -24,10 +25,7 @@ vi.mock('../uploads/DocumentUploads', () => ({
   takeOpenDocumentSources: vi.fn(),
 }))
 vi.mock('../tts/api/nativeTts', () => ({
-  partitionOpenDocumentSources: async (sources: string[]) => ({
-    documents: sources.filter(source => source.endsWith('.epub')),
-    bundles: sources.filter(source => !source.endsWith('.epub')),
-  }),
+  partitionOpenDocumentSources: vi.fn(),
 }))
 
 let queued: string[]
@@ -40,6 +38,10 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   queued = []
+  vi.mocked(partitionOpenDocumentSources).mockImplementation(async sources => ({
+    documents: sources.filter(source => source.endsWith('.epub')),
+    bundles: sources.filter(source => !source.endsWith('.epub')),
+  }))
   vi.mocked(listenOpenDocumentRequests).mockImplementation(async handler => {
     notify = handler
     return stop
@@ -64,7 +66,7 @@ function deferred<T>() {
   }
 }
 
-async function mount(onDocuments: (sources: string[]) => Promise<void>, onBundle: (source: string) => Promise<void>) {
+async function mount(onDocuments: (sources: string[]) => Promise<'deferred' | void>, onBundle: (source: string) => Promise<void>) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
@@ -76,6 +78,7 @@ async function mount(onDocuments: (sources: string[]) => Promise<void>, onBundle
     }, [])
     useOpenDocumentRequests({
       busy,
+      isLibraryBusy: () => false,
       onDocuments,
       onBundle: bundle,
     })
@@ -149,4 +152,34 @@ it('retains sources drained after effect cleanup and stops queued work on unmoun
   await act(async () => importing.resolve())
   expect(bundle.mock.calls.map(([source]) => source)).toEqual(['late.bundle', 'active.bundle'])
   expect(stop).toHaveBeenCalledTimes(2)
+})
+
+it('retries a drained document batch declined before admission and preserves its bundles', async () => {
+  const companion = 'content://documents/opaque'
+  queued = ['book.epub', companion]
+  vi.mocked(partitionOpenDocumentSources)
+    .mockResolvedValueOnce({
+      documents: ['book.epub'],
+      bundles: [companion],
+    })
+    .mockImplementation(async sources => ({
+      documents: [...sources],
+      bundles: [],
+    }))
+  const admission = deferred<'deferred'>()
+  const documents = vi.fn<(sources: string[]) => Promise<'deferred' | void>>()
+    .mockReturnValueOnce(admission.promise)
+    .mockResolvedValue(undefined)
+  const bundle = vi.fn<(source: string) => Promise<void>>(async () => {})
+  const app = await mount(documents, bundle)
+
+  expect(documents).toHaveBeenCalledExactlyOnceWith(['book.epub'])
+  await app.setBusy(true)
+  await act(async () => admission.resolve('deferred'))
+  expect(bundle).not.toHaveBeenCalled()
+  await app.setBusy(false)
+
+  expect(documents.mock.calls).toEqual([[['book.epub']], [['book.epub']]])
+  expect(bundle).toHaveBeenCalledExactlyOnceWith(companion)
+  expect(partitionOpenDocumentSources).toHaveBeenCalledExactlyOnceWith(['book.epub', companion])
 })

@@ -10,16 +10,21 @@ import {
 } from '../uploads/DocumentUploads'
 import { partitionOpenDocumentSources } from '../tts/api/nativeTts'
 
-/** Retain drained requests across import-status changes; run one consumer at a time. */
-export function useOpenDocumentRequests({ busy, onDocuments, onBundle }: {
+type OpenDocumentBatch = { sources: string[] } | Awaited<ReturnType<typeof partitionOpenDocumentSources>>
+
+/** Retain unfinished Open With requests and run one consumer at a time. */
+export function useOpenDocumentRequests({ busy, isLibraryBusy, onDocuments, onBundle }: {
   busy: boolean
-  onDocuments: (sources: string[]) => Promise<void>
+  isLibraryBusy: () => boolean
+  onDocuments: (sources: string[]) => Promise<'deferred' | void>
   onBundle: (source: string) => Promise<void>
 }) {
   const [request, setRequest] = useState(0)
-  const pending = useRef<string[]>([])
+  const pending = useRef<OpenDocumentBatch | null>(null)
   const processing = useRef(false)
   const mounted = useRef(false)
+  // A write can take the guard before React publishes the new availability.
+  const dispatchBlocked = useEffectEvent(() => busy || isLibraryBusy())
   const importDocuments = useEffectEvent(onDocuments)
   const importBundle = useEffectEvent(onBundle)
 
@@ -53,33 +58,45 @@ export function useOpenDocumentRequests({ busy, onDocuments, onBundle }: {
     let disposed = false
     let hasSources = false
     void (async () => {
-      const sources = pending.current.splice(0)
-      if (sources.length === 0) {
-        sources.push(...await takeOpenDocumentSources())
+      let batch = pending.current
+      if (!batch) {
+        const sources = await takeOpenDocumentSources()
+        if (sources.length === 0) {
+          return
+        }
+        batch = { sources }
+        pending.current = batch
       }
-      hasSources = sources.length > 0
-      if (disposed) {
-        pending.current.unshift(...sources)
+      hasSources = true
+      if (disposed || dispatchBlocked()) {
         return
       }
-      if (sources.length === 0) {
+      if ('sources' in batch) {
+        pending.current = null
+        batch = await partitionOpenDocumentSources(batch.sources)
+        pending.current = batch
+      }
+      if (disposed || dispatchBlocked()) {
         return
       }
-      const { documents, bundles } = await partitionOpenDocumentSources(sources)
-      if (disposed) {
-        pending.current.unshift(...sources)
+
+      // A declined admission preserves routing as well as order for opaque provider URLs.
+      const documents = batch.documents
+      batch.documents = []
+      if (documents.length > 0 && await importDocuments(documents) === 'deferred') {
+        batch.documents = documents
         return
       }
-      pending.current.push(...bundles)
-      if (documents.length > 0) {
-        await importDocuments(documents)
-      }
-      while (!disposed && pending.current.length > 0) {
-        await importBundle(pending.current.shift()!)
+      while (!disposed && batch.bundles.length > 0 && !dispatchBlocked()) {
+        await importBundle(batch.bundles.shift()!)
       }
     })().catch(error => console.warn('Unable to import document open request:', error)).finally(() => {
+      const batch = pending.current
+      if (batch && 'documents' in batch && batch.documents.length === 0 && batch.bundles.length === 0) {
+        pending.current = null
+      }
       processing.current = false
-      if (mounted.current && (hasSources || disposed || pending.current.length > 0)) {
+      if (mounted.current && (hasSources || disposed || pending.current)) {
         setRequest(value => value + 1)
       }
     })

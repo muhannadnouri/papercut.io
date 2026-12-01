@@ -74,8 +74,13 @@ A passing DS-011 covers two distinct bundle paths forwarded together to the runn
 1. From the OS file manager, open a valid `.papercut-audiobook` with Papercut both
    closed and already running. Where OS multi-open is available, open an EPUB and
    two distinct bundles together. Also open another bundle while an import or
-   audiobook operation is busy. Each requested item should finish once, with no
-   missing bundle, duplicate work, overlapping import, or stuck busy state.
+   audiobook operation is busy. On a disposable profile, also deliver an EPUB
+   and a companion bundle while a Library move or title edit is pending. Verify
+   that both items wait, import once after the write settles, and leave the
+   Library ready for another request. Repeat with a move confirmation already
+   open and verify that it stays open with the original selection. The frontend
+   regression controls these overlaps with mocked native calls. Keep this
+   check for the OS handoff and provider access.
 2. **Covered by DS-002 on Linux and Windows.** When the case passes on the candidate
    build and OS, record its run URL and skip this manual check there. On other
    platforms or builds without a passing result, make a disposable plain-text file with a `.papercut-audiobook` extension. Open

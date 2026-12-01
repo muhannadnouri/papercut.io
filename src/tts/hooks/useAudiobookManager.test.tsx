@@ -92,6 +92,7 @@ vi.mock('../api/nativeTts', async importOriginal => ({
   saveNativeAudiobook: vi.fn(),
   deleteNativeAudiobook: vi.fn(),
   exportNativeAudiobook: vi.fn(),
+  importNativeAudiobookFrom: vi.fn(),
 }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 beforeEach(() => {
@@ -688,6 +689,33 @@ it.each([0.8, 1.2])('selects the fixed 1x save when regenerating a legacy %sx PD
     await act(async () => mocks.finishSave())
     expect(harness.current.audioControlsProps.canPlayAudiobook).toBe(true)
     expect(harness.current.audioControlsProps.audiobookState.status).toBe('saved')
+  } finally {
+    await harness.dispose()
+  }
+})
+
+it('imports a bundle in the background without changing the current Reader setup', async () => {
+  vi.mocked(api.importNativeAudiobookFrom).mockResolvedValueOnce({
+    documentUrl: '/uploads/import.html',
+    sourceKind: 'html',
+    modelId: DEFAULT_AUDIO_PREFERENCES.modelId,
+    textPreprocessor: 'none',
+    title: 'Imported audiobook',
+    voice: 'af_nicole',
+    speed: 0.8,
+    dtype: 'fp32',
+    chunks: 1,
+    audioDurationSec: 2,
+    wavBytes: 100,
+  })
+  const harness = await mount()
+  try {
+    const before = harness.current.audioControlsProps.selectedAudiobookId
+    await act(async () => harness.current.importAudiobook(undefined, 'fixture.papercut-audiobook'))
+    expect(harness.current.audiobookNotice?.status).toBe('success')
+    expect(harness.current.audioControlsProps.selectedAudiobookId).toBe(before)
+    await act(() => harness.current.prepareDocumentOpen())
+    expect(harness.current.audioControlsProps.selectedAudiobookId).toBe(before)
   } finally {
     await harness.dispose()
   }

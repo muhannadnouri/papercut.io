@@ -1,3 +1,4 @@
+import { LIBRARY_OPERATION_IN_PROGRESS } from '../../hooks/useUploadedLibrary'
 import { MoveToFolderDialog } from './MoveToFolderDialog'
 import {
   FolderIcon,
@@ -6,6 +7,7 @@ import {
 } from '../icons'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -53,6 +55,7 @@ interface UploadedLibraryTreeProps {
   documentOpening?: boolean
   mutationDisabled?: boolean
   onDone?: () => void
+  onEditorOpenChange?: (open: boolean) => void
   openingDocumentUrl?: string
   savedAudiobookDocumentUrls?: ReadonlySet<string>
   /** Existing Manage operation status, placed here so sticky controls keep it visible. */
@@ -87,6 +90,7 @@ export function UploadedLibraryTree({
   documentOpening = false,
   mutationDisabled = false,
   onDone,
+  onEditorOpenChange,
   openingDocumentUrl,
   savedAudiobookDocumentUrls = new Set(),
   managementStatus,
@@ -116,6 +120,13 @@ export function UploadedLibraryTree({
   const filterMode = mode === 'filter'
   const editMode = Boolean(onDone)
   const organizing = mode === 'library' && editMode
+  const editorOpen = organizing && (moving || folderDialog !== null)
+  useLayoutEffect(() => {
+    if (editorOpen) {
+      onEditorOpenChange?.(true)
+      return () => onEditorOpenChange?.(false)
+    }
+  }, [editorOpen, onEditorOpenChange])
   const locale = i18n.resolvedLanguage ?? i18n.language
   const { nodes, folders, nodeByKey } = useMemo(
     () => buildLibraryTree(documents, organization, {
@@ -168,9 +179,6 @@ export function UploadedLibraryTree({
   }, [editMode])
 
   const runEditAction = async (action: () => Promise<void> | void) => {
-    if (mutationDisabled) {
-      return
-    }
     setBusy(true)
     try {
       await action()
@@ -314,8 +322,19 @@ export function UploadedLibraryTree({
     })
   }
 
+  const editErrorMessage = (error: unknown) => {
+    if (error instanceof Error && error.message === LIBRARY_OPERATION_IN_PROGRESS) {
+      return t('library.documentInfo.operationInProgress')
+    }
+    return error instanceof Error ? error.message : String(error)
+  }
+
   const submitFolderDialog = (name: string) => {
-    if (!folderDialog || mutationDisabled) {
+    if (!folderDialog) {
+      return
+    }
+    if (mutationDisabled) {
+      setFolderDialogError(t('library.documentInfo.operationInProgress'))
       return
     }
     const target = folderDialog
@@ -340,7 +359,7 @@ export function UploadedLibraryTree({
         setFolderDialog(null)
         setFolderDialogError('')
       } catch (err) {
-        setFolderDialogError(err instanceof Error ? err.message : String(err))
+        setFolderDialogError(editErrorMessage(err))
       }
     })()
   }
@@ -424,7 +443,7 @@ export function UploadedLibraryTree({
         setMoving(false)
         clearSelection()
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : String(err))
+        setActionError(editErrorMessage(err))
       }
     })()
   }

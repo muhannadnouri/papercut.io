@@ -54,6 +54,8 @@ interface DocumentsPanelProps {
   importOptions?: DocumentImportOption[]
   importStatuses?: DocumentsPanelStatus[]
   libraryOrganization?: UploadedLibraryOrganization
+  manageEditorOpen?: boolean
+  onManageEditorOpenChange?: (open: boolean) => void
   documentOpening?: boolean
   openingDocumentUrl?: string
   savedAudiobookDocumentUrls?: ReadonlySet<string>
@@ -85,6 +87,8 @@ export function DocumentsPanel({
   importOptions = [],
   importStatuses = [],
   libraryOrganization,
+  manageEditorOpen = false,
+  onManageEditorOpenChange,
   documentOpening = false,
   openingDocumentUrl,
   savedAudiobookDocumentUrls = new Set(),
@@ -150,7 +154,7 @@ export function DocumentsPanel({
   useLayoutEffect(() => {
     if (managing) {
       restoreBrowseFocus.current = true
-      if (!canManage || importBusy || !showDocuments || documentsLoading) {
+      if (!canManage || (importBusy && !manageEditorOpen) || !showDocuments || documentsLoading) {
         setManaging(false)
       }
     } else if (restoreBrowseFocus.current) {
@@ -163,7 +167,7 @@ export function DocumentsPanel({
         categoryGroup.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? filterInput.current
       returnTarget?.focus()
     }
-  }, [managing, canManage, importBusy, showDocuments, documentsLoading])
+  }, [managing, canManage, importBusy, manageEditorOpen, showDocuments, documentsLoading])
 
   const switchToView = preferredView === 'gallery' ? 'list' : 'gallery'
   const manageStatusIndex = view !== 'gallery' && showUploadedTree
@@ -313,6 +317,7 @@ export function DocumentsPanel({
               filterActive={contentFilterActive}
               documentOpening={documentOpening}
               mutationDisabled={operationBusy}
+              onEditorOpenChange={onManageEditorOpenChange}
               onDone={managing ? () => setManaging(false) : undefined}
               openingDocumentUrl={openingDocumentUrl}
               savedAudiobookDocumentUrls={savedAudiobookDocumentUrls}

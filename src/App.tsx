@@ -35,7 +35,10 @@ import { useDocumentFilters } from './hooks/useDocumentFilters'
 import { useDocumentViewerState } from './hooks/useDocumentViewerState'
 import { useTheme } from './hooks/useTheme'
 import { useBookmarkedDocumentUrls } from './hooks/useReaderBookmark'
-import { useUploadedLibrary } from './hooks/useUploadedLibrary'
+import {
+  LIBRARY_OPERATION_IN_PROGRESS,
+  useUploadedLibrary,
+} from './hooks/useUploadedLibrary'
 import { useOpenDocumentRequests } from './hooks/useOpenDocumentRequests'
 import type {
   DocumentInfo,
@@ -121,6 +124,7 @@ function App() {
   const bookmarkedDocumentUrls = useBookmarkedDocumentUrls()
   const documentScanner = useDocumentScanner()
   const [activeTab, setActiveTab] = useState<AppTab>('library')
+  const [manageEditorOpen, setManageEditorOpen] = useState(false)
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
@@ -144,8 +148,10 @@ function App() {
     importDocumentPaths,
     importDocumentPhotos,
     importPastedText,
+    isOperationInProgress: isLibraryOperationBusy,
     scanDocument,
     moveLibraryItems,
+    operationInProgress: libraryOperationBusy,
     refreshUploadedLibrary,
     recognizeDocumentText,
     renameLibraryFolder,
@@ -381,19 +387,30 @@ function App() {
     await finishDocumentFileImport(await importDocumentPaths(paths))
   }, [finishDocumentFileImport, importDocumentPaths])
 
-  const libraryOperationBusy = documentImport.status === 'importing' ||
-    documentImport.status === 'recognizing' || documentImport.status === 'deleting'
-  const eraseBlockedBy = libraryOperationBusy ? 'imports' : audiobookActionBusy ? 'audio' : null
+  const eraseBlockedBy = libraryOperationBusy ? 'library' : audiobookActionBusy ? 'audio' : null
 
   useOpenDocumentRequests({
     busy: libraryOperationBusy || audiobookActionBusy,
+    isLibraryBusy: isLibraryOperationBusy,
     onDocuments: async sources => {
-      handleCloseDocument()
-      setActiveTab('library')
-      setShowDocuments(true)
-      await finishDocumentFileImport(await importDocumentPaths(sources, 'open'))
+      let result: Awaited<ReturnType<typeof importDocumentPaths>>
+      try {
+        result = await importDocumentPaths(sources, 'open', () => {
+          handleCloseDocument()
+          setActiveTab('library')
+          setShowDocuments(true)
+        })
+      } catch (error) {
+        if (error instanceof Error && error.message === LIBRARY_OPERATION_IN_PROGRESS) {
+          return 'deferred'
+        }
+        throw error
+      }
+      if (!manageEditorOpen) {
+        await finishDocumentFileImport(result)
+      }
     },
-    onBundle: source => importAudiobookBundle(handleViewDocument, source),
+    onBundle: source => importAudiobookBundle(manageEditorOpen ? undefined : handleViewDocument, source),
   })
 
   const handleImportDocumentFolder = useCallback(async () => {
@@ -708,9 +725,12 @@ function App() {
             groupedDocs={libraryGroupedDocs}
             docFilterLower={libraryDocFilterLower}
             documentImport={documentImport}
+            operationBusy={libraryOperationBusy}
             documentScannerSupported={documentScanner.supported}
             documentPhotoImportSupported={documentScanner.photoImportSupported}
             libraryOrganization={uploadedLibraryOrganization}
+            manageEditorOpen={manageEditorOpen}
+            onManageEditorOpenChange={setManageEditorOpen}
             documentOpening={documentOpening}
             openingDocumentUrl={documentLoad.status === 'loading' ? documentLoad.url : undefined}
             collapsedAuthors={libraryCollapsedAuthors}
