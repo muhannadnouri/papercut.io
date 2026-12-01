@@ -162,7 +162,8 @@ export function UploadedLibraryTree({
   const hasSelection = selectedDocuments.length + selectedFolders.length > 0
   const selectedDocumentIds = selectedDocuments.map(node => node.id)
   const canMoveDocuments = organizing && !mutationDisabled && hasSelection
-  const moveBlocked = mutationDisabled || libraryOperationBusy
+  const libraryWriteBlocked = mutationDisabled || libraryOperationBusy
+  const blockedEditMessage = libraryWriteBlocked && !busy ? t('library.documentInfo.operationInProgress') : ''
   const canDeleteDocuments = !selectedFolders.length && canMoveDocuments && !busy && Boolean(onDeleteDocuments)
   const allDocumentsSelected = documentNodes.length > 0 && documentNodes.every(node => selectedKeys.has(node.key) || coveredKeys.has(node.key))
 
@@ -325,19 +326,12 @@ export function UploadedLibraryTree({
     })
   }
 
-  const editErrorMessage = (error: unknown) => {
-    if (error instanceof Error && error.message === LIBRARY_OPERATION_IN_PROGRESS) {
-      return t('library.documentInfo.operationInProgress')
-    }
-    return error instanceof Error ? error.message : String(error)
-  }
+  // Both editors derive admission feedback from the current Library state.
+  const isLibraryAdmissionError = (error: unknown) =>
+    error instanceof Error && error.message === LIBRARY_OPERATION_IN_PROGRESS
 
   const submitFolderDialog = (name: string) => {
-    if (!folderDialog) {
-      return
-    }
-    if (mutationDisabled) {
-      setFolderDialogError(t('library.documentInfo.operationInProgress'))
+    if (!folderDialog || libraryWriteBlocked || busy) {
       return
     }
     const target = folderDialog
@@ -362,7 +356,9 @@ export function UploadedLibraryTree({
         setFolderDialog(null)
         setFolderDialogError('')
       } catch (err) {
-        setFolderDialogError(editErrorMessage(err))
+        if (!isLibraryAdmissionError(err)) {
+          setFolderDialogError(err instanceof Error ? err.message : String(err))
+        }
       }
     })()
   }
@@ -436,7 +432,7 @@ export function UploadedLibraryTree({
   }
 
   const moveSelectedItems = (documentIds: string[], folderIds: string[], destination: string | null) => {
-    if (!canMoveDocuments || moveBlocked || busy || !onMoveItems) {
+    if (!canMoveDocuments || libraryWriteBlocked || busy || !onMoveItems) {
       return
     }
     setActionError('')
@@ -446,9 +442,8 @@ export function UploadedLibraryTree({
         setMoving(false)
         clearSelection()
       } catch (err) {
-        // Admission feedback comes from the current Library state, even if this rejection arrives late.
-        if (!(err instanceof Error && err.message === LIBRARY_OPERATION_IN_PROGRESS)) {
-          setActionError(editErrorMessage(err))
+        if (!isLibraryAdmissionError(err)) {
+          setActionError(err instanceof Error ? err.message : String(err))
         }
       }
     })()
@@ -614,8 +609,8 @@ export function UploadedLibraryTree({
         </Tree>
       )}
       {moving && organizing && (
-        <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments || moveBlocked}
-          error={moveBlocked && !busy ? t('library.documentInfo.operationInProgress') : actionError} fallbackFocusRef={doneRef}
+        <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments || libraryWriteBlocked}
+          error={blockedEditMessage || actionError} fallbackFocusRef={doneRef}
           onCancel={() => {
             setMoving(false)
             setActionError('')
@@ -643,7 +638,7 @@ export function UploadedLibraryTree({
           initialValue={folderDialog.kind === 'rename' ? folderDialog.initialName : ''}
           confirmLabel={folderDialog.kind === 'rename' ? t('library.tree.rename') : t('common.create')}
           busy={busy}
-          error={folderDialogError}
+          error={blockedEditMessage || folderDialogError}
           onCancel={() => {
             setFolderDialog(null)
             setFolderDialogError('')

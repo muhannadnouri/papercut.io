@@ -24,6 +24,7 @@ const scene = vi.hoisted(() => ({
   openDocument: vi.fn(),
   importBundle: vi.fn(),
   move: vi.fn(),
+  createFolder: vi.fn(),
   updateTitle: vi.fn(),
   importPaths: vi.fn(),
   drain: vi.fn(),
@@ -153,6 +154,7 @@ vi.mock('./uploads/DocumentUploads', async (load) => ({
   listUploadedDocuments: async () => scene.realLibrary ? [book] : [],
   getUploadedLibraryOrganization: async () => shelf,
   moveUploadedLibraryItems: scene.move,
+  createUploadedLibraryFolder: scene.createFolder,
   updateUploadedDocumentTitle: scene.updateTitle,
   importDocumentPaths: scene.importPaths,
   listenDocumentBatchProgress: async () => () => {},
@@ -197,6 +199,7 @@ describe('Library operation admission', () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {})
     vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, c => '\\\\' + c) })
     scene.move.mockResolvedValue(shelf)
+    scene.createFolder.mockResolvedValue(shelf.folders[0])
     scene.updateTitle.mockResolvedValue(book)
     scene.drain.mockResolvedValue([])
     scene.importPaths.mockResolvedValue(emptyImport)
@@ -323,7 +326,7 @@ describe('Library operation admission', () => {
     expect(scene.move).toHaveBeenCalledExactlyOnceWith(['aa'], [], 'shelf')
   })
 
-  it('keeps folder input and explains why it cannot submit during an Open With import', async () => {
+  it('clears the folder dialog busy message and submits the original name after an Open With import', async () => {
     await click('.document-manage-btn')
     await click('.uploaded-library-icon-action')
     const input = host.querySelector<HTMLInputElement>('[role="dialog"] input')!
@@ -339,7 +342,14 @@ describe('Library operation admission', () => {
     await click('.app-dialog-submit')
     expect(input.value).toBe('My folder')
     expect.soft(host.querySelector('.text-input-dialog-error')?.textContent).toBe('Another Library operation is already in progress.')
+    expect(scene.createFolder).not.toHaveBeenCalled()
+
     await act(async () => imported.resolve(emptyImport))
+    expect(input.value).toBe('My folder')
+    expect.soft(host.querySelector('.text-input-dialog-error')).toBeNull()
+    await click('.app-dialog-submit')
+    expect(scene.createFolder).toHaveBeenCalledExactlyOnceWith(null, 'My folder')
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('clears the move dialog busy message after a title write without losing the selection', async () => {
