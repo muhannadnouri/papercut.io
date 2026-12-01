@@ -72,6 +72,15 @@ npm run test:search-eval
 node scripts/checks/__tests__/check-mobile-provider-inference-selftest.mjs
 ```
 
+The [App search handoff test](../src/App.search.test.tsx) exercises the real
+Keyword and Conceptual hooks and document filters together with controlled
+provider responses. While Conceptual is running, it edits the draft and changes
+the filter from include to exclude. Both paths keep the last submitted words and
+quoted phrase, stale responses are discarded, and Conceptual dispatches only the
+latest eligible replacement. The test also records current mode behavior.
+Switching Keyword from All words to Broader advances the shared revision and
+reissues the same Conceptual request.
+
 `test:search-eval` checks the frontend parser and actual native import/store/search
 path in a disposable SQLite database, then writes `dist/search-v2-evaluation.json`.
 The immutable [original baseline](../scripts/fixtures/search-v2/baseline.json) is
