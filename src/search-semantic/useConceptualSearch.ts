@@ -9,8 +9,7 @@ import {
   isTauri,
 } from '@tauri-apps/api/core'
 import type { DocumentInfo } from '../types/search'
-import type { SearchQueryError } from '../hooks/useSearch'
-import { parseSearchQuery } from '../utils/phraseSearch'
+import type { SubmittedSearch } from '../hooks/useSearch'
 import type { SemanticSearchController } from './useSemanticSearch'
 
 export interface SourceContext {
@@ -45,45 +44,28 @@ export type ConceptualState = {
 
 /** Independent opt-in channel: never delays lexical results or reinterprets their counts.
  * Request identity hides old results immediately; cleanup rejects late IPC completion. */
-export function useConceptualSearch({ semantic, submittedQuery, searchRequest, queryError,
-  scopeUrls, scopeActive, library }: {
+export function useConceptualSearch({ semantic, submittedSearch, library }: {
   semantic: SemanticSearchController
-  submittedQuery: string
-  searchRequest: { revision: number;
-    scope: string }
-  queryError: SearchQueryError | null
-  scopeUrls: Set<string>
-  scopeActive: boolean
+  submittedSearch: SubmittedSearch | null
   library: DocumentInfo[]
 }): ConceptualState {
-  const scopeKey = scopeActive ? JSON.stringify([...scopeUrls].sort()) : ''
   const { enabled, format, provider, busy, index } = semantic
   // Index/library snapshots invalidate results after explicit jobs and source mutations.
   const key = useMemo(() => ({
-    searchRequest,
+    submittedSearch,
     library,
     index,
-    parsed: parseSearchQuery(submittedQuery),
     enabled,
-    queryError,
     busy,
     active: !!provider?.compiled && provider.activeFormat === format,
-    urls: scopeKey ? JSON.parse(scopeKey) as string[] : undefined,
-  }), [submittedQuery, searchRequest, queryError, scopeKey, library, enabled, format,
-    provider?.compiled, provider?.activeFormat, busy, index])
+  }), [submittedSearch, library, index, enabled, format, provider?.compiled, provider?.activeFormat, busy])
   const [state, setState] = useState<{ key: typeof key;
     value: ConceptualState } | null>(null)
   const running = useRef(false)
   const latest = useRef<(() => void) | null>(null)
-  // Filter changes hide old results immediately, then wait for the matching lexical submission.
-  const eligible = key.enabled && searchRequest.scope === scopeKey && !key.queryError &&
-    !key.parsed.unmatchedQuote && !!key.parsed.providerQuery
-
   useEffect(() => {
-    if (!eligible) {
-      return
-    }
-    if (!isTauri() || !key.active || key.busy) {
+    const submission = key.submittedSearch
+    if (!key.enabled || !submission || !isTauri() || !key.active || key.busy) {
       return
     }
     let closed = false
@@ -98,9 +80,9 @@ export function useConceptualSearch({ semantic, submittedQuery, searchRequest, q
         }
         return invoke<ConceptualResponse>('search_semantic_query', {
           request: {
-            query: key.parsed.unquotedText,
-            exactPhrases: key.parsed.exactPhrases,
-            documentUrls: key.urls,
+            query: submission.unquotedText,
+            exactPhrases: submission.exactPhrases,
+            documentUrls: submission.documentUrls,
             limit: 50,
           },
         })
@@ -147,9 +129,9 @@ export function useConceptualSearch({ semantic, submittedQuery, searchRequest, q
         latest.current = null
       }
     }
-  }, [key, eligible])
+  }, [key])
 
-  if (!eligible) {
+  if (!key.enabled || !key.submittedSearch) {
     return null
   }
   if (!isTauri() || !key.active) {

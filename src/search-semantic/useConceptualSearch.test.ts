@@ -5,6 +5,7 @@ import {
   it,
   vi,
 } from 'vitest'
+import type { SubmittedSearch } from '../hooks/useSearch'
 import type { SemanticSearchController } from './useSemanticSearch'
 import type { ConceptualResponse } from './useConceptualSearch'
 
@@ -70,6 +71,16 @@ vi.mock('react', () => {
 })
 import { useConceptualSearch } from './useConceptualSearch'
 let options: Parameters<typeof useConceptualSearch>[0]
+
+function submission(revision: number, overrides: Partial<SubmittedSearch> = {}): SubmittedSearch {
+  return {
+    revision,
+    unquotedText: 'evening travel',
+    exactPhrases: ['night-time service'],
+    documentUrls: undefined,
+    ...overrides,
+  }
+}
 const response = (availability: ConceptualResponse['availability'] = 'ready'): ConceptualResponse => ({
   availability,
   indexedDocuments: 1,
@@ -145,20 +156,13 @@ beforeEach(() => {
       },
       index: {},
     } as SemanticSearchController,
-    submittedQuery: 'evening travel "night-time service"',
-    searchRequest: {
-      revision: 1,
-      scope: '',
-    },
-    queryError: null,
-    scopeUrls: new Set(),
-    scopeActive: false,
+    submittedSearch: submission(1),
     library: [],
   }
 })
 afterEach(unmount)
 
-it('does no work and renders no fallback while off, empty or invalid; unavailable/preparing paths never query', async () => {
+it('does no work and renders no fallback while off or without a submission; unavailable/preparing paths never query', async () => {
   expect(render({
     semantic: {
       ...options.semantic,
@@ -172,18 +176,11 @@ it('does no work and renders no fallback while off, empty or invalid; unavailabl
       ...options.semantic,
       enabled: true,
     },
-    submittedQuery: '"unfinished',
-  })
-  expect(await settle()).toBeNull()
-  render({ submittedQuery: '' })
-  expect(await settle()).toBeNull()
-  render({
-    submittedQuery: 'travel',
-    queryError: 'tooLong',
+    submittedSearch: null,
   })
   expect(await settle()).toBeNull()
   render({
-    queryError: null,
+    submittedSearch: submission(2),
     semantic: {
       ...options.semantic,
       provider: undefined,
@@ -235,45 +232,20 @@ it('forwards complete authored clauses and all/empty/filtered scope, and reissue
       limit: 50,
     },
   })
-  render({
-    searchRequest: {
-      revision: 2,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(2) })
   await settle()
   expect(mocked.invoke).toHaveBeenCalledTimes(2)
-  // Scope changes arrive before App reruns lexical search; avoid an extra native reservation.
-  expect(render({
-    scopeActive: true,
-    scopeUrls: new Set(['/uploads/guide.html']),
-  })).toBeNull()
-  await settle()
-  expect(mocked.invoke).toHaveBeenCalledTimes(2)
-  render({
-    searchRequest: {
-      revision: 3,
-      scope: '["/uploads/guide.html"]',
-    },
-  })
+  render({ submittedSearch: submission(3, { documentUrls: ['/uploads/guide.html'] }) })
   await settle()
   expect(mocked.invoke.mock.calls.at(-1)?.[1].request.documentUrls).toEqual(['/uploads/guide.html'])
-  render({
-    scopeUrls: new Set(),
-    searchRequest: {
-      revision: 4,
-      scope: '[]',
-    },
-  })
+  render({ submittedSearch: submission(4, { documentUrls: [] }) })
   await settle()
   expect(mocked.invoke.mock.calls.at(-1)?.[1].request.documentUrls).toEqual([])
   render({
-    scopeActive: false,
-    searchRequest: {
-      revision: 5,
-      scope: '',
-    },
-    submittedQuery: '"electric bus"',
+    submittedSearch: submission(5, {
+      unquotedText: '',
+      exactPhrases: ['electric bus'],
+    }),
   })
   await settle()
   expect(mocked.invoke.mock.calls.at(-1)?.[1].request).toMatchObject({
@@ -289,23 +261,11 @@ it('ignores stale A → B → A, disable, library mutation and unmount completio
   const edited = pending()
   mocked.invoke.mockReturnValueOnce(a.promise)
     .mockReturnValueOnce(latest.promise).mockReturnValueOnce(edited.promise)
-  render({ submittedQuery: 'alpha' })
+  render({ submittedSearch: submission(1, { unquotedText: 'alpha' }) })
   await settle()
-  render({
-    submittedQuery: 'beta',
-    searchRequest: {
-      revision: 2,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(2, { unquotedText: 'beta' }) })
   await settle()
-  render({
-    submittedQuery: 'alpha',
-    searchRequest: {
-      revision: 3,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(3, { unquotedText: 'alpha' }) })
   await settle()
   expect(mocked.invoke).toHaveBeenCalledTimes(1)
   a.resolve(response())
@@ -361,23 +321,14 @@ it('coalesces replacements behind the native single slot and drains the latest s
   })
   render()
   await settle()
-  render({
-    submittedQuery: 'obsolete',
-    searchRequest: {
-      revision: 2,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(2, { unquotedText: 'obsolete' }) })
   await settle()
-  const scope = '["/uploads/guide.html"]'
   render({
-    submittedQuery: 'morning travel "electric bus"',
-    scopeActive: true,
-    scopeUrls: new Set(['/uploads/guide.html']),
-    searchRequest: {
-      revision: 3,
-      scope,
-    },
+    submittedSearch: submission(3, {
+      unquotedText: 'morning travel',
+      exactPhrases: ['electric bus'],
+      documentUrls: ['/uploads/guide.html'],
+    }),
   })
   expect((await settle())?.phase).toBe('loading')
   expect(mocked.invoke).toHaveBeenCalledTimes(1)
@@ -397,18 +348,12 @@ it('coalesces replacements behind the native single slot and drains the latest s
   expect((await settle())?.phase).toBe('ready')
 })
 
-it.each(['disabled', 'invalid', 'scope-pending', 'preparing', 'unavailable', 'unmount'])('drops a queued replacement when %s before the running call settles', async (reason) => {
+it.each(['disabled', 'withdrawn', 'preparing', 'unavailable', 'unmount'])('drops a queued replacement when %s before the running call settles', async (reason) => {
   const first = pending()
   mocked.invoke.mockReturnValue(first.promise)
   render()
   await settle()
-  render({
-    submittedQuery: 'queued travel',
-    searchRequest: {
-      revision: 2,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(2, { unquotedText: 'queued travel' }) })
   await settle()
   if (reason === 'disabled') {
     render({
@@ -418,14 +363,8 @@ it.each(['disabled', 'invalid', 'scope-pending', 'preparing', 'unavailable', 'un
       },
     })
   }
-  if (reason === 'invalid') {
-    render({ submittedQuery: '"unfinished' })
-  }
-  if (reason === 'scope-pending') {
-    render({
-      scopeActive: true,
-      scopeUrls: new Set(),
-    })
+  if (reason === 'withdrawn') {
+    render({ submittedSearch: null })
   }
   if (reason === 'preparing') {
     render({
@@ -456,24 +395,14 @@ it.each(['disabled', 'invalid', 'scope-pending', 'preparing', 'unavailable', 'un
 it('distinguishes empty ready results from missing/incompatible/partial/error lexical fallback', async () => {
   for (const availability of ['missing-index', 'incompatible-index', 'partial'] as const) {
     mocked.invoke.mockResolvedValue(response(availability))
-    render({
-      searchRequest: {
-        revision: options.searchRequest.revision + 1,
-        scope: '',
-      },
-    })
+    render({ submittedSearch: submission(options.submittedSearch!.revision + 1) })
     const state = await settle()
     expect(state?.phase).toBe('fallback')
     expect(state?.reason).toBe(availability)
     expect(state?.response?.indexedDocuments).toBe(1)
   }
   mocked.invoke.mockRejectedValue('native query failed')
-  render({
-    searchRequest: {
-      revision: 9,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(9) })
   expect(await settle()).toEqual({
     phase: 'fallback',
     reason: 'failed',
@@ -482,12 +411,7 @@ it('distinguishes empty ready results from missing/incompatible/partial/error le
     ...response(),
     results: [],
   })
-  render({
-    searchRequest: {
-      revision: 10,
-      scope: '',
-    },
-  })
+  render({ submittedSearch: submission(10) })
   expect((await settle())?.phase).toBe('ready')
 })
 

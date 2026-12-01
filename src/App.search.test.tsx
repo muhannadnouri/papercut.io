@@ -13,6 +13,7 @@ import {
 } from 'vitest'
 import App from './App'
 import './i18n'
+import { parseSearchQuery } from './utils/phraseSearch'
 import type { SearchTab } from './components/SearchTab/SearchTab'
 import type { ConceptualResponse } from './search-semantic/useConceptualSearch'
 import type {
@@ -25,7 +26,7 @@ const providers = vi.hoisted(() => ({
   conceptual: vi.fn(),
 }))
 
-const documents = ['Guide', 'Archive'].map((title): UploadedDocument => ({
+const documents = ['Guide', 'Archive', 'Depot', 'Annex'].map((title): UploadedDocument => ({
   id: title.toLowerCase(),
   url: '/uploads/' + title.toLowerCase() + '.html',
   title,
@@ -36,13 +37,20 @@ const documents = ['Guide', 'Archive'].map((title): UploadedDocument => ({
   sections: 1,
   textStatus: 'ready',
 }))
-const [guide, archive] = documents
+const [guide, archive, depot, annex] = documents
 
 vi.mock('@tauri-apps/api/core', async load => ({
   ...await load<typeof import('@tauri-apps/api/core')>(),
   isTauri: () => true,
   invoke: providers.conceptual,
 }))
+vi.mock('./utils/phraseSearch', async load => {
+  const actual = await load<typeof import('./utils/phraseSearch')>()
+  return {
+    ...actual,
+    parseSearchQuery: vi.fn(actual.parseSearchQuery),
+  }
+})
 vi.mock('./uploads/DocumentUploads', async load => ({
   ...await load<typeof import('./uploads/DocumentUploads')>(),
   searchUploadedDocuments: providers.keyword,
@@ -88,10 +96,12 @@ vi.mock('./components/LibraryTab/LibraryTab', () => ({ LibraryTab: () => null })
 
 // Exercise App's actual composition and observe the state supplied to the result views.
 let search: ComponentProps<typeof SearchTab>
+const searchRenders: ComponentProps<typeof SearchTab>[] = []
 vi.mock('./components/SearchTab/SearchTab', () => ({
   SearchTab: (props: ComponentProps<typeof SearchTab>) => {
     useLayoutEffect(() => {
       search = props
+      searchRenders.push(props)
     }, [props])
     return null
   },
@@ -165,7 +175,7 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
     .mockReturnValueOnce(latestConceptual.promise)
     .mockResolvedValue(conceptualResponse('Current Conceptual result'))
 
-  const submitted = 'evening travel "night-time service"'
+  const submitted = 'evening travel "night–time service"'
   const draft = 'unsubmitted draft'
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
@@ -175,16 +185,18 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
     const tab = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
       .find(button => button.textContent?.includes('Search'))!
     await act(async () => tab.click())
+    vi.mocked(parseSearchQuery).mockClear()
     await act(async () => {
       search.onChangeQuery(submitted)
       search.onSubmitSearch()
     })
+    expect.soft(parseSearchQuery).toHaveBeenCalledExactlyOnceWith(submitted)
     expect(providers.keyword).toHaveBeenNthCalledWith(1, 'evening travel', 50, undefined,
       ['night-time service'], expect.any(Function), 'all')
     expect(providers.conceptual).toHaveBeenCalledExactlyOnceWith('search_semantic_query', {
       request: {
         query: 'evening travel',
-        exactPhrases: ['night-time service'],
+        exactPhrases: ['night–time service'],
         documentUrls: undefined,
         limit: 50,
       },
@@ -193,14 +205,31 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
     await act(async () => search.onChangeQuery(draft))
     expect(providers.keyword).toHaveBeenCalledTimes(1)
     expect(providers.conceptual).toHaveBeenCalledTimes(1)
-    await act(async () => search.onToggleFilter(guide.url))
+    const initialRevision = search.searchRequest.revision
+    searchRenders.length = 0
+    await act(async () => {
+      search.onToggleFilter(guide.url)
+      search.onToggleFilter(depot.url)
+    })
+    expect(searchRenders).toContainEqual(expect.objectContaining({
+      scopeActive: true,
+      searchRequest: expect.objectContaining({ revision: initialRevision }),
+      conceptualState: null,
+    }))
+    const includedRevision = search.searchRequest.revision
+    searchRenders.length = 0
     await act(async () => search.onScopeModeChange('exclude'))
+    expect(searchRenders).toContainEqual(expect.objectContaining({
+      scopeUrls: new Set([archive.url, annex.url]),
+      searchRequest: expect.objectContaining({ revision: includedRevision }),
+      conceptualState: null,
+    }))
     expect(search.query).toBe(draft)
     expect(search.submittedQuery).toBe(submitted)
     expect(providers.keyword).toHaveBeenCalledTimes(3)
-    expect(providers.keyword).toHaveBeenNthCalledWith(2, 'evening travel', 100, [guide.url],
+    expect(providers.keyword).toHaveBeenNthCalledWith(2, 'evening travel', 100, [depot.url, guide.url],
       ['night-time service'], expect.any(Function), 'all')
-    expect(providers.keyword).toHaveBeenNthCalledWith(3, 'evening travel', 100, [archive.url],
+    expect(providers.keyword).toHaveBeenNthCalledWith(3, 'evening travel', 100, [annex.url, archive.url],
       ['night-time service'], expect.any(Function), 'all')
     expect(providers.conceptual).toHaveBeenCalledTimes(1)
 
@@ -214,8 +243,8 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
     const scopedRequest = {
       request: {
         query: 'evening travel',
-        exactPhrases: ['night-time service'],
-        documentUrls: [archive.url],
+        exactPhrases: ['night–time service'],
+        documentUrls: [annex.url, archive.url],
         limit: 50,
       },
     }
@@ -229,14 +258,64 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
     await act(async () => search.onModeChange('broader'))
     expect(search.searchRequest.revision).toBeGreaterThan(scopedRevision)
     expect(providers.keyword).toHaveBeenCalledTimes(4)
-    expect(providers.keyword).toHaveBeenLastCalledWith('evening travel', 100, [archive.url],
+    expect(providers.keyword).toHaveBeenLastCalledWith('evening travel', 100, [annex.url, archive.url],
       ['night-time service'], expect.any(Function), 'broader')
     expect(providers.conceptual).toHaveBeenCalledTimes(3)
     expect(providers.conceptual).toHaveBeenLastCalledWith('search_semantic_query', scopedRequest)
+
+    await act(async () => {
+      search.onToggleFilter(archive.url)
+      search.onToggleFilter(annex.url)
+    })
+    expect(providers.keyword).toHaveBeenCalledTimes(4)
+    expect(search.results).toEqual([])
+    expect(providers.conceptual).toHaveBeenCalledTimes(4)
+    expect(providers.conceptual).toHaveBeenLastCalledWith('search_semantic_query', {
+      request: {
+        ...scopedRequest.request,
+        documentUrls: [],
+      },
+    })
+
+    await act(async () => search.onChangeQuery(''))
+    expect(search.submittedQuery).toBe('')
+    expect(search.conceptualState).toBeNull()
+    await act(async () => {
+      search.onChangeQuery('"unfinished')
+      search.onSubmitSearch()
+    })
+    expect(search.queryError).toBe('unmatchedQuote')
+    expect(search.conceptualState).toBeNull()
+    await act(async () => {
+      search.onChangeQuery('word '.repeat(129))
+      search.onSubmitSearch()
+    })
+    expect(search.queryError).toBe('tooLong')
+    expect(search.conceptualState).toBeNull()
+    expect(providers.keyword).toHaveBeenCalledTimes(4)
+    expect(providers.conceptual).toHaveBeenCalledTimes(4)
+
+    await act(async () => search.onClearFilters())
+    await act(async () => {
+      search.onChangeQuery('"night–time service"')
+      search.onSubmitSearch()
+    })
+    expect(providers.keyword).toHaveBeenCalledTimes(5)
+    expect(providers.keyword).toHaveBeenLastCalledWith('', 50, undefined,
+      ['night-time service'], expect.any(Function), 'broader')
+    expect(providers.conceptual).toHaveBeenCalledTimes(5)
+    expect(providers.conceptual).toHaveBeenLastCalledWith('search_semantic_query', {
+      request: {
+        ...scopedRequest.request,
+        query: '',
+        documentUrls: undefined,
+      },
+    })
   } finally {
     await act(async () => root.unmount())
     host.remove()
     vi.unstubAllGlobals()
+    searchRenders.length = 0
     localStorage.clear()
   }
 })

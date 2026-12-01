@@ -77,7 +77,10 @@ Keyword and Conceptual hooks and document filters together with controlled
 provider responses. While Conceptual is running, it edits the draft and changes
 the filter from include to exclude. Both paths keep the last submitted words and
 quoted phrase, stale responses are discarded, and Conceptual dispatches only the
-latest eligible replacement. The test also records current mode behavior.
+latest eligible replacement. The test verifies that a submission is parsed once
+and that Keyword still normalizes punctuation while Conceptual receives the
+authored phrase. It covers same-size scope replacement, an active empty scope,
+and quote-only and invalid submissions. It also records current mode behavior.
 Switching Keyword from All words to Broader advances the shared revision and
 reissues the same Conceptual request.
 

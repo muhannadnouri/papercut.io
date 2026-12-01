@@ -149,6 +149,14 @@ EPUB plugs in at step 3 by validating the ZIP/container, reading OPF metadata an
 
 The flow below describes Keyword search. [Conceptual search](#conceptual-search) adds an independent opt-in channel; [validation](search-validation.md#automated-checks) documents the original lexical baseline and evaluator.
 
+The frontend shares a validated submission between the two paths. It records
+the submitted clauses, a sorted document scope, and a revision. A draft edit
+does not submit a request. When the live filter changes, the old Conceptual
+result is hidden until the last submitted query is reissued for the new scope.
+A Keyword mode change still advances the revision and reissues Conceptual
+with the same inputs. Each path owns its own provider calls, result counts,
+and fallback behavior.
+
 When a user submits a search:
 
 1. React parses straight or curly quotation marks once for both execution and presentation, preserving differently delimited inner quotes within an outer phrase. In All words mode, every unquoted word is required, while each quoted span adds a literal phrase requirement. Mixed input such as `anne "green gables"` therefore requires both clauses and displays both in the result summary; an unmatched quote is rejected beside the search field. React rejects queries beyond 128 normalized terms or 4,096 Unicode characters across broad and quoted clauses before starting starter/uploaded work; native requests independently enforce the same budget. Valid requests retain complete clauses; larger requests produce an inline error rather than silently searching a prefix. Literal comparison also canonicalizes curly quote glyphs and Unicode hyphen/en/em-dash punctuation to their straight equivalents without rewriting stored source.
