@@ -43,12 +43,15 @@ interface LibraryTabProps {
   docFilterLower: string
   documentFilter: string
   documentImport: DocumentImportStatus
+  operationBusy: boolean
   documentScannerSupported: boolean
   documentPhotoImportSupported: boolean
   documentOpening: boolean
   documentsLoading: boolean
   groupedDocs: AuthorGroup[]
   libraryOrganization: UploadedLibraryOrganization
+  manageEditorOpen: boolean
+  onManageEditorOpenChange: (open: boolean) => void
   openingDocumentUrl?: string
   savedAudiobookDocumentUrls: ReadonlySet<string>
   showDocuments: boolean
@@ -89,12 +92,15 @@ export function LibraryTab({
   docFilterLower,
   documentFilter,
   documentImport,
+  operationBusy,
   documentScannerSupported,
   documentPhotoImportSupported,
   documentOpening,
   documentsLoading,
   groupedDocs,
   libraryOrganization,
+  manageEditorOpen,
+  onManageEditorOpenChange,
   openingDocumentUrl,
   savedAudiobookDocumentUrls,
   showDocuments,
@@ -126,8 +132,6 @@ export function LibraryTab({
   const [infoDocument, setInfoDocument] = useState<DocumentInfo | null>(null)
   const [pasteTextOpen, setPasteTextOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
-  const operationBusy = documentImport.status === 'importing' ||
-    documentImport.status === 'recognizing' || documentImport.status === 'deleting'
   const statusMessage = documentImportStatusMessage(
     documentImport,
     t,
@@ -239,7 +243,10 @@ export function LibraryTab({
           manageContext: documentImport.format === 'delete-batch',
           onDismiss: operationBusy ? undefined : onDismissDocumentImportStatus,
         }] : []}
+        libraryOperationBusy={operationBusy}
         libraryOrganization={libraryOrganization}
+        manageEditorOpen={manageEditorOpen}
+        onManageEditorOpenChange={onManageEditorOpenChange}
         documentOpening={documentOpening}
         openingDocumentUrl={openingDocumentUrl}
         savedAudiobookDocumentUrls={savedAudiobookDocumentUrls}

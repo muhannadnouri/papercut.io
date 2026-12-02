@@ -722,10 +722,13 @@ export function useAudiobookManager({
   }, [confirmAudiobookAction, deleteSavedAudiobook, invalidateCompletedAudiobookDownload, onClearDocument, resetAudiobookDocument, resetSelectedAudiobookState, selectedDoc, stopTts])
 
   const importAudiobook = useCallback(async (
-    openDocument: (url: string) => Promise<void>,
+    openDocument: ((url: string) => Promise<void>) | undefined,
     source?: string,
   ) => {
     await importSavedAudiobook(openDocument, (result) => {
+      if (!openDocument) {
+        return
+      }
       autoSelectedDocumentRef.current = result.documentUrl
       preserveGeneratedSpeedOnOpenRef.current = true
       setTtsModelId(result.modelId)

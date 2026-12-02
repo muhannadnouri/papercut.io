@@ -112,7 +112,9 @@ export function AppResetDialog({
               Messages come first so they can't split the checkbox from the buttons. */}
           {blocker && (
             <p className="app-reset-blocked" role="status">
-              {t(`settings.erase.blocked.${blocker}`)}
+              {t(blocker === 'library'
+                ? 'library.documentInfo.operationInProgress'
+                : `settings.erase.blocked.${blocker}`)}
             </p>
           )}
           {failed && (

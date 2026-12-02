@@ -198,7 +198,7 @@ export function useSavedAudiobookActions({
   }, [onUserUploadsChanged, refreshSavedAudiobooks, showNotice])
 
   const importSaved = useCallback(async (
-    openDocument: (url: string) => Promise<void>,
+    openDocument: ((url: string) => Promise<void>) | undefined,
     onImported: (result: NativeAudiobookImportResult) => void | Promise<void>,
     source?: string,
   ) => {
@@ -270,7 +270,7 @@ export function useSavedAudiobookActions({
         message: i18n.t('tts.audiobooks.imported', { title: result.title }),
       })
       try {
-        await openDocument(result.documentUrl)
+        await openDocument?.(result.documentUrl)
       } catch (error) {
         showNotice({
           id: 'open:' + result.documentUrl,

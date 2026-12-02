@@ -7,7 +7,7 @@ import { forgetNativeAudio } from '../tts/playback/nativeMobileAudio'
 // tesseract.js caches trained data here through idb-keyval. Nothing else uses IndexedDB.
 const TESSERACT_CACHE_DATABASE = 'keyval-store'
 
-export type AppResetBlocker = 'imports' | 'search' | 'audio' | 'transfer'
+export type AppResetBlocker = 'library' | 'imports' | 'search' | 'audio' | 'transfer'
 
 export interface AppResetSummary {
   documents: number

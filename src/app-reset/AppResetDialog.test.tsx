@@ -185,6 +185,15 @@ it.each(['frontend', 'native'] as const)('explains a job reported by the %s and 
     .toBe('settings.erase.blocked.transfer')
 })
 
+it('explains that a local Library write blocks erase', async () => {
+  await renderDialog({ blockedBy: 'library' })
+  await acknowledge()
+
+  expect(confirmButton().disabled).toBe(true)
+  expect(container.querySelector('[role="status"]')?.textContent)
+    .toBe('library.documentInfo.operationInProgress')
+})
+
 it('shows a refusal that arrives after confirming and allows no retry until it clears', async () => {
   mocks.eraseAppData.mockResolvedValue('imports')
   await renderDialog()

@@ -1,3 +1,4 @@
+import { LIBRARY_OPERATION_IN_PROGRESS } from '../../hooks/useUploadedLibrary'
 import { MoveToFolderDialog } from './MoveToFolderDialog'
 import {
   FolderIcon,
@@ -6,6 +7,7 @@ import {
 } from '../icons'
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -52,7 +54,9 @@ interface UploadedLibraryTreeProps {
   filterActive?: boolean
   documentOpening?: boolean
   mutationDisabled?: boolean
+  libraryOperationBusy?: boolean
   onDone?: () => void
+  onEditorOpenChange?: (open: boolean) => void
   openingDocumentUrl?: string
   savedAudiobookDocumentUrls?: ReadonlySet<string>
   /** Existing Manage operation status, placed here so sticky controls keep it visible. */
@@ -86,7 +90,9 @@ export function UploadedLibraryTree({
   filterActive = false,
   documentOpening = false,
   mutationDisabled = false,
+  libraryOperationBusy = false,
   onDone,
+  onEditorOpenChange,
   openingDocumentUrl,
   savedAudiobookDocumentUrls = new Set(),
   managementStatus,
@@ -116,6 +122,13 @@ export function UploadedLibraryTree({
   const filterMode = mode === 'filter'
   const editMode = Boolean(onDone)
   const organizing = mode === 'library' && editMode
+  const editorOpen = organizing && (moving || folderDialog !== null)
+  useLayoutEffect(() => {
+    if (editorOpen) {
+      onEditorOpenChange?.(true)
+      return () => onEditorOpenChange?.(false)
+    }
+  }, [editorOpen, onEditorOpenChange])
   const locale = i18n.resolvedLanguage ?? i18n.language
   const { nodes, folders, nodeByKey } = useMemo(
     () => buildLibraryTree(documents, organization, {
@@ -149,6 +162,8 @@ export function UploadedLibraryTree({
   const hasSelection = selectedDocuments.length + selectedFolders.length > 0
   const selectedDocumentIds = selectedDocuments.map(node => node.id)
   const canMoveDocuments = organizing && !mutationDisabled && hasSelection
+  const libraryWriteBlocked = mutationDisabled || libraryOperationBusy
+  const blockedEditMessage = libraryWriteBlocked && !busy ? t('library.documentInfo.operationInProgress') : ''
   const canDeleteDocuments = !selectedFolders.length && canMoveDocuments && !busy && Boolean(onDeleteDocuments)
   const allDocumentsSelected = documentNodes.length > 0 && documentNodes.every(node => selectedKeys.has(node.key) || coveredKeys.has(node.key))
 
@@ -168,9 +183,6 @@ export function UploadedLibraryTree({
   }, [editMode])
 
   const runEditAction = async (action: () => Promise<void> | void) => {
-    if (mutationDisabled) {
-      return
-    }
     setBusy(true)
     try {
       await action()
@@ -314,8 +326,12 @@ export function UploadedLibraryTree({
     })
   }
 
+  // Both editors derive admission feedback from the current Library state.
+  const isLibraryAdmissionError = (error: unknown) =>
+    error instanceof Error && error.message === LIBRARY_OPERATION_IN_PROGRESS
+
   const submitFolderDialog = (name: string) => {
-    if (!folderDialog || mutationDisabled) {
+    if (!folderDialog || libraryWriteBlocked || busy) {
       return
     }
     const target = folderDialog
@@ -340,7 +356,9 @@ export function UploadedLibraryTree({
         setFolderDialog(null)
         setFolderDialogError('')
       } catch (err) {
-        setFolderDialogError(err instanceof Error ? err.message : String(err))
+        if (!isLibraryAdmissionError(err)) {
+          setFolderDialogError(err instanceof Error ? err.message : String(err))
+        }
       }
     })()
   }
@@ -414,7 +432,7 @@ export function UploadedLibraryTree({
   }
 
   const moveSelectedItems = (documentIds: string[], folderIds: string[], destination: string | null) => {
-    if (!canMoveDocuments || !onMoveItems) {
+    if (!canMoveDocuments || libraryWriteBlocked || busy || !onMoveItems) {
       return
     }
     setActionError('')
@@ -424,7 +442,9 @@ export function UploadedLibraryTree({
         setMoving(false)
         clearSelection()
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : String(err))
+        if (!isLibraryAdmissionError(err)) {
+          setActionError(err instanceof Error ? err.message : String(err))
+        }
       }
     })()
   }
@@ -589,8 +609,8 @@ export function UploadedLibraryTree({
         </Tree>
       )}
       {moving && organizing && (
-        <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments}
-          error={actionError} fallbackFocusRef={doneRef}
+        <MoveToFolderDialog documents={selectedDocuments} folders={selectedFolders} roots={unfilteredTree.nodes} busy={busy} disabled={!canMoveDocuments || libraryWriteBlocked}
+          error={blockedEditMessage || actionError} fallbackFocusRef={doneRef}
           onCancel={() => {
             setMoving(false)
             setActionError('')
@@ -618,7 +638,7 @@ export function UploadedLibraryTree({
           initialValue={folderDialog.kind === 'rename' ? folderDialog.initialName : ''}
           confirmLabel={folderDialog.kind === 'rename' ? t('library.tree.rename') : t('common.create')}
           busy={busy}
-          error={folderDialogError}
+          error={blockedEditMessage || folderDialogError}
           onCancel={() => {
             setFolderDialog(null)
             setFolderDialogError('')
