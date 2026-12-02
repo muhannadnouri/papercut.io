@@ -72,6 +72,18 @@ npm run test:search-eval
 node scripts/checks/__tests__/check-mobile-provider-inference-selftest.mjs
 ```
 
+The [App search handoff test](../src/App.search.test.tsx) exercises the real
+Keyword and Conceptual hooks and document filters together with controlled
+provider responses. While Conceptual is running, it edits the draft and changes
+the filter from include to exclude. Both paths keep the last submitted words and
+quoted phrase, stale responses are discarded, and Conceptual dispatches only the
+latest eligible replacement. The test verifies that a submission is parsed once
+and that Keyword still normalizes punctuation while Conceptual receives the
+authored phrase. It covers same-size scope replacement, an active empty scope,
+and quote-only and invalid submissions. It also records current mode behavior.
+Switching Keyword from All words to Broader advances the shared revision and
+reissues the same Conceptual request.
+
 `test:search-eval` checks the frontend parser and actual native import/store/search
 path in a disposable SQLite database, then writes `dist/search-v2-evaluation.json`.
 The immutable [original baseline](../scripts/fixtures/search-v2/baseline.json) is
@@ -451,6 +463,34 @@ env XDG_DATA_HOME="$task_smoke_dir/data" XDG_CONFIG_HOME="$task_smoke_dir/config
   boundaries where possible; hard bounds may force cuts but never cross role/page/source.
   Repeat quote/scope/cancel/restart; record counts/time/context gaps. Inspect full source
   beyond visually truncated previews; grade answer support separately from window mechanics.
+
+### Packaged Search Submission Smoke
+
+Launch the packaged app with a fresh disposable profile. In Library, use **Paste
+Text** to import the following three documents.
+
+| Title | Body |
+| --- | --- |
+| North Ferry Handbook | Evening travel across the harbor begins at the north pier. The night-time service carries bicycles on the last ferry. The blue lantern signals a safe approach. |
+| South Ferry Handbook | Evening travel from the south pier uses an electric ferry. The night–time service departs after the last bus from the station. A yellow sign marks the passenger entrance. |
+| Day Routes Handbook | Evening travel information lists daytime boat connections. Check the morning service schedule before heading to the ferry terminal. This handbook lists weekday timetables. |
+
+1. Confirm Conceptual starts off. Enable it with a verified Small FP32 model in
+   Search Settings. Choose **Build Index** and wait for coverage of all three imports.
+2. Submit `evening travel "night–time service"`. Confirm Keyword and Conceptual
+   each return North and South. Leave `unsubmitted bicycle draft` in the field without
+   submitting it. Include North, then switch to Exclude. Both views should settle on
+   North and then South while the field keeps the draft. Switch Keyword to Broader
+   and confirm South remains in both views with the draft intact.
+3. Quickly switch Include → Exclude → Include and confirm North is the final result
+   in both views. Exclude all three imports to leave only starter documents, then
+   exclude the starter documents as well. Confirm the active filter leaves an empty
+   scope and Conceptual shows **No conceptual passages in this scope.**
+4. Clear the filters and submit `"unfinished`. Confirm inline validation. Then
+   submit `"night–time service"` and confirm both handbooks return in both views.
+   Open South from Conceptual and confirm Reader shows its yellow-sign sentence.
+5. Disable Conceptual in Search Settings. Clear the search field and submit the
+   quote again. Confirm Keyword returns both handbooks and the Conceptual tab is gone.
 
 ### Layout, Dialogs And Shared Regression Checks
 

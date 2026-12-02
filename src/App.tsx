@@ -299,6 +299,7 @@ function App() {
     searchPhase,
     submittedQuery,
     searchRequest,
+    submittedSearch,
     lastSearchInfo,
     handleSearch,
     rerunSearch,
@@ -313,11 +314,7 @@ function App() {
 
   const conceptualResults = useConceptualSearch({
     semantic: semanticSearch,
-    submittedQuery,
-    searchRequest,
-    queryError,
-    scopeUrls: searchScopeUrls,
-    scopeActive: searchScopeActive,
+    submittedSearch,
     library: uploadedDocuments,
   })
 

@@ -54,8 +54,7 @@ interface SearchTabProps {
   onOpenSearchSettings: () => void
   conceptualState: ConceptualState
   resultView: SearchResultView
-  searchRequest: { revision: number;
-    scope: string }
+  searchRequest: { revision: number }
   onResultViewChange: (view: SearchResultView) => void
   onViewConceptualResult: (url: string, target: SearchOpenTarget) => void
   mode: SearchMode

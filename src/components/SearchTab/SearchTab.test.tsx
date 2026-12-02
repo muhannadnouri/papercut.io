@@ -73,7 +73,6 @@ function props(): ComponentProps<typeof SearchTab> {
     resultView: 'keyword',
     searchRequest: {
       revision: 1,
-      scope: '*',
     },
     onResultViewChange: vi.fn(),
     onViewConceptualResult: vi.fn(),
@@ -321,7 +320,6 @@ it('resets list windows for a new request/scope but retains the chosen view and 
     ...value,
     searchRequest: {
       revision: 2,
-      scope: 'selected',
     },
     scopeActive: true,
     scopeUrls: new Set(value.results.slice(4, 16).map(result => result.url)),
@@ -386,7 +384,6 @@ it('restores each list scroll position after a scrolled switch and forgets posit
     ...value,
     searchRequest: {
       revision: 2,
-      scope: '*',
     },
   })
   await click(tab('conceptual'))

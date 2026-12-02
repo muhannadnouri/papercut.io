@@ -50,6 +50,15 @@ export interface LastSearchInfo {
 
 export type SearchQueryError = 'unmatchedQuote' | 'tooLong'
 
+export interface SubmittedSearch {
+  revision: number
+  unquotedText: string
+  exactPhrases: string[]
+  documentUrls: string[] | undefined
+}
+
+type SearchRequest = SubmittedSearch | { revision: number }
+
 interface PagefindResultSet {
   results: SearchResult[]
   totalDocuments: number
@@ -70,8 +79,8 @@ interface UseSearchReturn {
   searchFailed: boolean
   searchPhase: SearchPhase | null
   submittedQuery: string
-  searchRequest: { revision: number;
-    scope: string }
+  searchRequest: SearchRequest
+  submittedSearch: SubmittedSearch | null
   lastSearchInfo: LastSearchInfo | null
   handleSearch: (searchQuery: string) => void
   rerunSearch: () => void
@@ -89,22 +98,19 @@ export function useSearch(
   const [searchFailed, setSearchFailed] = useState(false)
   const [searchPhase, setSearchPhase] = useState<SearchPhase | null>(null)
   const [submittedQuery, setSubmittedQuery] = useState('')
-  const [searchRequest, setSearchRequest] = useState({
-    revision: 0,
-    scope: '',
-  })
+  const [searchRequest, setSearchRequest] = useState<SearchRequest>({ revision: 0 })
   const [lastSearchInfo, setLastSearchInfo] = useState<LastSearchInfo | null>(null)
 
   const queryRef = useRef(query)
   const submittedQueryRef = useRef('')
   const latestSearchRequestRef = useRef(0)
   const activeSearchKeyRef = useRef<string>('')
+  const scopeUrls = options.scopeUrls
+  const hasScope = options.scopeActive ?? Boolean(scopeUrls?.size)
 
   const performSearch = useCallback(async (rawQuery: string) => {
     const displayQuery = rawQuery.trim()
     const normalized = displayQuery.toLowerCase()
-    const scopeUrls = options.scopeUrls
-    const hasScope = options.scopeActive ?? Boolean(scopeUrls?.size)
     const scopeList = hasScope ? Array.from(scopeUrls ?? []).sort() : undefined
     const mode = options.mode ?? 'all'
     const searchKey = mode + '\0' + normalized + '\0' + (hasScope ? `scope\0${scopeList?.join('\0') ?? ''}` : 'all')
@@ -116,11 +122,8 @@ export function useSearch(
     // A running. A monotonic id keeps that stale completion from winning.
     const requestId = latestSearchRequestRef.current + 1
     latestSearchRequestRef.current = requestId
-    setSearchRequest({
-      revision: requestId,
-      scope: scopeList ? JSON.stringify(scopeList) : '',
-    })
     if (normalized.length === 0) {
+      setSearchRequest({ revision: requestId })
       activeSearchKeyRef.current = ''
       setResults([])
       setQueryError(null)
@@ -131,37 +134,16 @@ export function useSearch(
     }
 
     const parsedQuery = parseSearchQuery(displayQuery)
-    if (parsedQuery.unmatchedQuote) {
-      activeSearchKeyRef.current = ''
-      submittedQueryRef.current = ''
-      setSubmittedQuery('')
-      setResults([])
-      setQueryError('unmatchedQuote')
-      setSearchFailed(false)
-      setLastSearchInfo(null)
-      setSearchPhase(null)
-      return
-    }
-
-    submittedQueryRef.current = displayQuery
-    setSubmittedQuery(displayQuery)
-    setQueryError(null)
-    const displayPhrases = parsedQuery.exactPhrases
-    const phrases = displayPhrases.map(normalizeForPhraseMatch)
+    const phrases = parsedQuery.exactPhrases.map(normalizeForPhraseMatch)
+    const validationError = parsedQuery.unmatchedQuote ? 'unmatchedQuote'
+      : searchQueryWithinLimits(parsedQuery.unquotedText, phrases) ? null : 'tooLong'
     const searchQuery = parsedQuery.providerQuery.toLowerCase()
-    const uploadedQuery = parsedQuery.unquotedText
-    if (!searchQueryWithinLimits(uploadedQuery, phrases)) {
-      activeSearchKeyRef.current = ''
-      submittedQueryRef.current = ''
-      setSubmittedQuery('')
-      setResults([])
-      setQueryError('tooLong')
-      setSearchFailed(false)
-      setLastSearchInfo(null)
-      setSearchPhase(null)
-      return
-    }
-    if (searchQuery.length === 0) {
+    submittedQueryRef.current = validationError ? '' : displayQuery
+    setSubmittedQuery(submittedQueryRef.current)
+    setQueryError(validationError)
+
+    if (validationError || searchQuery.length === 0) {
+      setSearchRequest({ revision: requestId })
       activeSearchKeyRef.current = ''
       setResults([])
       setSearchFailed(false)
@@ -170,14 +152,23 @@ export function useSearch(
       return
     }
 
-    if (hasScope && scopeList?.length === 0) {
+    const submission: SubmittedSearch = {
+      revision: requestId,
+      unquotedText: parsedQuery.unquotedText,
+      exactPhrases: parsedQuery.exactPhrases,
+      documentUrls: scopeList,
+    }
+    setSearchRequest(submission)
+    const { unquotedText: uploadedQuery, exactPhrases: displayPhrases, documentUrls } = submission
+
+    if (documentUrls?.length === 0) {
       activeSearchKeyRef.current = ''
       setResults([])
       setSearchFailed(false)
       setLastSearchInfo({
         mode,
         phrases: displayPhrases,
-        unquotedText: parsedQuery.unquotedText,
+        unquotedText: uploadedQuery,
         uploadedDocuments: 0,
         uploadedMatchingSections: 0,
         starterDocuments: 0,
@@ -185,6 +176,7 @@ export function useSearch(
       setSearchPhase(null)
       return
     }
+    const documentScope = documentUrls && new Set(documentUrls)
     activeSearchKeyRef.current = searchKey
     setSearchFailed(false)
     setSearchPhase('indexes')
@@ -194,8 +186,8 @@ export function useSearch(
         : Promise.resolve({ results: [] })
       const uploadPromise = searchUploadedDocuments(
         uploadedQuery,
-        hasScope ? 100 : 50,
-        scopeList,
+        documentScope ? 100 : 50,
+        documentUrls,
         phrases.length > 0 ? phrases : undefined,
         (stage) => {
           if (latestSearchRequestRef.current === requestId) {
@@ -210,7 +202,7 @@ export function useSearch(
       }
 
       setSearchPhase('results')
-      const pagefind = await pagefindResultsInScope(pagefindSearch.results, scopeUrls, hasScope)
+      const pagefind = await pagefindResultsInScope(pagefindSearch.results, documentScope)
       let pagefindData = pagefind.results.map((result) => ({
         ...result,
         source: 'starter' as const,
@@ -256,7 +248,7 @@ export function useSearch(
       }
 
       const data = [...uploadedData, ...pagefindData]
-        .filter((result) => !hasScope || scopeUrls?.has(result.url))
+        .filter(result => !documentScope || documentScope.has(result.url))
       if (latestSearchRequestRef.current !== requestId) {
         return
       }
@@ -294,7 +286,7 @@ export function useSearch(
       setLastSearchInfo({
         mode,
         phrases: displayPhrases,
-        unquotedText: parsedQuery.unquotedText,
+        unquotedText: uploadedQuery,
         uploadedDocuments: uploadedSearch.totalDocuments,
         uploadedMatchingSections: uploadedSearch.totalMatchingSections,
         starterDocuments: phrases.length > 0
@@ -317,7 +309,7 @@ export function useSearch(
         setSearchPhase(null)
       }
     }
-  }, [options.loadDocumentSource, options.mode, options.scopeActive, options.scopeUrls, pagefindRef])
+  }, [hasScope, options.loadDocumentSource, options.mode, pagefindRef, scopeUrls])
 
   const handleSearch = useCallback((searchQuery: string) => {
     setQuery(searchQuery)
@@ -349,6 +341,18 @@ export function useSearch(
     setResults((current) => current.filter((item) => item.url !== url))
   }, [])
 
+  // A filter can render before App reruns the last submission with its new scope.
+  let submittedSearch: SubmittedSearch | null = null
+  if (submittedQuery && !queryError && 'documentUrls' in searchRequest) {
+    const { documentUrls } = searchRequest
+    const matchesScope = hasScope
+      ? documentUrls?.length === (scopeUrls?.size ?? 0) && documentUrls.every(url => scopeUrls?.has(url))
+      : documentUrls === undefined
+    if (matchesScope) {
+      submittedSearch = searchRequest
+    }
+  }
+
   return {
     query,
     results,
@@ -358,6 +362,7 @@ export function useSearch(
     searchPhase,
     submittedQuery,
     searchRequest,
+    submittedSearch,
     lastSearchInfo,
     handleSearch,
     rerunSearch,
