@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
@@ -139,6 +139,8 @@ export function TranslationPanel({
     !modelRemoveState.removingModelId &&
     !modelRemoveState.result &&
     Boolean(modelRemoveState.message)
+  const latestPassage = startState.checking && startState.progress?.jobId === startState.jobId
+    ? startState.progress.latestPassage : undefined
   const jobMessage = startState.result
     ? startState.result.retainedOriginals !== undefined
       ? t('translation.status.savedWithOriginals', { count: startState.result.retainedOriginals })
@@ -241,6 +243,23 @@ export function TranslationPanel({
                 </button>
               )}
             </div>
+          )}
+
+          {latestPassage && (
+            <details key={startState.jobId} className="translation-latest-passage">
+              <summary>{t('translation.progress.latestPassage')}</summary>
+              {latestPassage.retained && (
+                <p>{t('translation.progress.retainedPassage', {
+                  language: formatLanguageLabel(latestPassage.language, locale, t),
+                })}</p>
+              )}
+              <p lang={latestPassage.language} dir="auto">
+                {latestPassage.runs.map((run, index) => {
+                  const text = run.italic ? <em>{run.text}</em> : run.text
+                  return run.bold ? <strong key={index}>{text}</strong> : <Fragment key={index}>{text}</Fragment>
+                })}
+              </p>
+            </details>
           )}
 
           {!setupOpen && installStatus}

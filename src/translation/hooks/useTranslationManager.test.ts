@@ -73,6 +73,27 @@ async function begin(modelId = request.modelId) {
 }
 
 describe('translation manager cancellation ownership', () => {
+  it('keeps only the active job’s latest passage and clears it on terminal progress', async () => {
+    const latestPassage = { language: 'en', retained: false, runs: [{ text: 'Hello', bold: false, italic: false }] }
+    const progress = {
+      jobId: 'other', status: 'translating', message: '', modelId: request.modelId,
+      elapsedMs: 1, completedSegments: 1, totalSegments: 2, percent: 50,
+    }
+    await act(async () => { mock.progress!({ ...progress, latestPassage }) })
+    expect(manager.startState.progress).toBeNull()
+    const job = await begin()
+    await act(async () => { mock.progress!({ ...progress, latestPassage }) })
+    expect(manager.startState.progress).toBeNull()
+    progress.jobId = manager.startState.jobId
+    await act(async () => { mock.progress!({ ...progress, latestPassage }); mock.progress!(progress) })
+    expect(manager.startState.progress?.latestPassage).toEqual(latestPassage)
+    await act(async () => { mock.progress!({ ...progress, status: 'cancelled' }); mock.progress!({ ...progress, latestPassage }) })
+    expect(manager.startState.progress?.latestPassage).toBeUndefined()
+    expect(container.querySelector('.translation-latest-passage')).toBeNull()
+    await act(async () => { rejectJob(new TranslationError('operation-cancelled', 'Cancelled')); await job.running })
+    expect(manager.startState.progress?.latestPassage).toBeUndefined()
+  })
+
   it('keeps native engine cancellation on the existing Rust command', async () => {
     const native = await begin()
     expect(manager.startState.documentTitle).toBe('Synthetic book')

@@ -188,6 +188,8 @@ pub(crate) struct TranslationStartResponse {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationJobProgress {
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) latest_passage: Option<LatestPassage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
     pub(crate) job_id: String,
     pub(crate) status: String,
@@ -197,6 +199,20 @@ pub(crate) struct TranslationJobProgress {
     pub(crate) completed_segments: usize,
     pub(crate) total_segments: usize,
     pub(crate) percent: u8,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(super) struct LatestPassage {
+    pub(super) language: String,
+    pub(super) retained: bool,
+    pub(super) runs: Vec<PassageRun>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(super) struct PassageRun {
+    pub(super) text: String,
+    pub(super) bold: bool,
+    pub(super) italic: bool,
 }
 
 #[derive(Debug, Deserialize)]

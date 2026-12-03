@@ -83,6 +83,11 @@ export interface TranslationStartResult {
 }
 
 export interface TranslationJobProgress {
+  latestPassage?: {
+    language: string
+    retained: boolean
+    runs: Pick<ParagraphPreviewRun, 'text' | 'bold' | 'italic'>[]
+  }
   device?: string
   jobId: string
   status: string

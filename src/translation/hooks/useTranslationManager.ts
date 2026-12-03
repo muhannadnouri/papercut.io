@@ -209,12 +209,17 @@ export function useTranslationManager({
     void listenTranslationProgress((progress) => {
       if (disposed) return
       setStartState((current) => {
-        if (current.jobId && progress.jobId !== current.jobId) return current
-        // Queued progress cannot overwrite a terminal result, error.
-        if (current.jobId && !current.checking) return current
+        if (!current.checking || current.jobId !== progress.jobId) return current
+        const terminal = ['ready', 'stored', 'completed', 'needs-review', 'failed', 'cancelled']
+        if (current.progress && terminal.includes(current.progress.status)) return current
         return {
           ...current,
-          progress,
+          progress: {
+            ...progress,
+            latestPassage: terminal.includes(progress.status)
+              ? undefined
+              : progress.latestPassage ?? current.progress?.latestPassage,
+          },
           message: progress.message,
         }
       })
@@ -343,6 +348,7 @@ export function useTranslationManager({
         progress: current.jobId === result.jobId && current.progress ? {
           ...current.progress,
           status: result.status,
+          latestPassage: undefined,
           percent: 100,
           completedSegments: current.progress.totalSegments,
         } : null,
@@ -359,7 +365,7 @@ export function useTranslationManager({
         jobId,
         terminalStatus: status,
         // Model-load failures can reject without a final event; keep counts but end the animation.
-        progress: current.jobId === jobId && current.progress ? { ...current.progress, status } : null,
+        progress: current.jobId === jobId && current.progress ? { ...current.progress, status, latestPassage: undefined } : null,
         result: null,
         message: translationErrorMessage(err),
       }))

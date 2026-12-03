@@ -100,6 +100,8 @@
       "description": "ستتم إزالة «{{name}}» و{{size}} من بيانات النموذج المنزلة. ستبقى المستندات المترجمة الحالية محفوظة."
     },
     "progress": {
+      "latestPassage": "آخر مقطع مترجم",
+      "retainedPassage": "تم الاحتفاظ بالمقطع بلغته الأصلية ({{language}})",
       "job": "اكتملت مهمة الترجمة بنسبة {{percent, number}}٪",
       "downloadSize": "{{downloaded}} من {{total}}",
       "modelDownload": "اكتمل تنزيل نموذج الترجمة بنسبة {{percent, number}}٪",

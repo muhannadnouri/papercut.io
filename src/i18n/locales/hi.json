@@ -100,6 +100,8 @@
       "description": "“{{name}}” और डाउनलोड किए गए मॉडल डेटा में से {{size}} हटा दिया जाएगा। मौजूदा अनुवादित दस्तावेज़ बने रहेंगे।"
     },
     "progress": {
+      "latestPassage": "नवीनतम अनूदित अंश",
+      "retainedPassage": "यह अंश मूल भाषा में रखा गया है ({{language}})",
       "job": "अनुवाद कार्य {{percent, number}}% पूरा",
       "downloadSize": "{{total}} में से {{downloaded}}",
       "modelDownload": "अनुवाद मॉडल डाउनलोड {{percent, number}}% पूरा",

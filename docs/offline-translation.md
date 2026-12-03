@@ -21,6 +21,14 @@ the model before announcing installation. During translation, the job card
 shows the document title, progress, device and Cancel action. Cancelling during
 generation discards the unfinished draft. The source stays available for a retry.
 
+Expand **Latest Translated Passage** during a job to read the most recently
+finished passage. It appears after the first passage and updates in place.
+Bold and italic spans come from the paragraph prepared for the saved reader.
+If Papercut keeps the original, the preview labels its language. Long previews
+end with an ellipsis. The full text stays in the document. The preview travels
+in the progress event and disappears when the job ends. The only document
+write is the normal final save.
+
 Papercut loads the weights once per job. Each passage gets its own inference
 context. The saved copy reconstructs validated inline markers with source-owned
 links and formatting. Unsupported passages and drafts that fail the marker checks
@@ -56,6 +64,45 @@ Cancel during generation of the second passage reached the cancelled state in
 0.74 seconds (4.08 seconds in the preceding build). The source file matched
 byte for byte, and no partial translation appeared on disk or in the Library.
 Retrying saved one English document. These timings describe one run per build.
+
+The packaged passage preview showed bold **cat** in an English draft from
+Spanish HTML and italic *clave* in a retained Spanish passage. A French EPUB
+showed bold **clef** with its French fallback label. Its accepted English draft
+rendered “The *chat* is sleeping in the house.” The emphasis survived, but the
+model left the French word for cat in English. A formatting check can accept
+a paragraph containing a lexical error.
+
+## Intel GPU and translation throughput
+
+The Vulkan startup list identifies available devices. The job card identifies
+the device Papercut selected when it loaded the model. On supported Intel
+graphics, Papercut explicitly selects the physical Vulkan device and requests
+all model layers for offload. The CPU still verifies the model file at the
+start of each job, prepares prompts, samples tokens and coordinates decoding.
+
+On this machine a packaged Spanish HTML translation advanced the app process's
+Intel Xe compute counter by 144,705,827 cycles over 201,951,363 elapsed engine
+cycles during a 10.52-second inference interval (71.7%). CPU use for that
+process averaged 0.38 of one core during the same interval. On the same input,
+CPU fallback recorded zero Intel compute cycles, averaged 5.11 CPU cores and
+spent 25.63 seconds in translation. Including startup and saving, completion
+took 29.91 seconds on Vulkan and 37.95 seconds on CPU. Both jobs translated
+both passages. These timings are one observation per device, GPU first. To check another run under Linux, watch the Intel
+compute engine during **Translating**. For process attribution, take two samples
+of the same DRM client in the app PID's `/proc/<pid>/fdinfo/`, then compare the
+changes in `drm-cycles-ccs` and `drm-total-cycles-ccs`. A 3D/render graph
+can stay low during compute work. [Linux Xe counter definitions](https://docs.kernel.org/gpu/xe/xe-drm-usage-stats.html)
+
+The desktop build uses up to six CPU inference threads and translates one
+passage at a time. On this Core Ultra 5 325, a CPU-only sweep with one, four,
+six and eight threads generated 3.23, 8.82, 9.69 and 9.04 tokens/s. A separate
+llama.cpp benchmark shared a resident 7B model across two concurrent Vulkan
+requests. On a short Spanish/French pair, aggregate generation rose from 11.63
+to 14.27 tokens/s, while median individual latency rose from 3.39 to 5.53 s.
+The benchmark used greedy decoding with shorter contexts. Before enabling
+batching in the reader, compare full chapters under the shipping settings for
+elapsed time, peak memory, emphasis, retained counts and cancellation. Keep
+previews and final assembly in reading order if passages finish out of order.
 
 ## Mobile feasibility
 

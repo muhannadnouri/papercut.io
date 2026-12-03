@@ -23,6 +23,25 @@
   gap: 0.5rem;
 }
 
+.translation-latest-passage {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-body);
+}
+
+.translation-latest-passage summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.translation-latest-passage p {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .translation-alert {
   position: relative;
   min-width: 0;

@@ -100,6 +100,8 @@
       "description": "将移除“{{name}}”及 {{size}} 的已下载模型数据。现有翻译文档将保留。"
     },
     "progress": {
+      "latestPassage": "最新翻译段落",
+      "retainedPassage": "此段落保留了原文 ({{language}})",
       "job": "翻译任务已完成 {{percent, number}}%",
       "downloadSize": "{{downloaded}} / {{total}}",
       "modelDownload": "翻译模型已下载 {{percent, number}}%",

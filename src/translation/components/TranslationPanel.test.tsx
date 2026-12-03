@@ -9,8 +9,9 @@ import type { TranslatedDocumentInfo, TranslationModelInfo, TranslationModelStat
 vi.mock('react-i18next', async original => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({
-    t: (key: string, options?: { size?: string; title?: string; device?: string; downloaded?: string; total?: string }) => {
+    t: (key: string, options?: { language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string }) => {
       if (key === 'translation.progress.downloadSize') return options?.downloaded + ' of ' + options?.total
+      if (key === 'translation.progress.retainedPassage') return 'Kept in the original language (' + options?.language + ')'
       if (key === 'translation.progress.device') return 'Using ' + options?.device
       if (key === 'translation.confirmModelRemove.description') return `${key} ${options?.size ?? ''}`
       if (key === 'translation.confirmDelete.description') return `${key} ${options?.title ?? ''}`
@@ -64,6 +65,37 @@ describe('Hy-MT3 desktop workbench', () => {
       elapsedMs: 1, completedSegments: 0, totalSegments: 1,
     } } })
     expect(container.textContent).toContain('Using ' + device)
+  })
+
+  it('keeps the latest passage disclosure focused and open as safe, formatted text changes', async () => {
+    const latestPassage = {
+      language: 'en', retained: false,
+      runs: [{ text: '<hello>', bold: true, italic: true }, { text: ' there', bold: false, italic: false }],
+    }
+    const progress = {
+      jobId: 'hy', modelId: hy.id, status: 'translating', message: '', percent: 50,
+      elapsedMs: 1, completedSegments: 1, totalSegments: 2, latestPassage,
+    }
+    await render({ startState: { ...props.startState, checking: true, jobId: 'hy', progress } })
+    const details = container.querySelector('details')!
+    const summary = details.querySelector('summary')!
+    expect(details.open).toBe(false)
+    expect(summary.textContent).toBe('translation.progress.latestPassage')
+    expect(details.closest('[role="status"]')).toBeNull()
+    summary.focus()
+    summary.click()
+    expect(details.open).toBe(true)
+    expect(details.querySelector('p[lang="en"]')?.textContent).toBe('<hello> there')
+    expect(details.querySelector('strong em')?.textContent).toBe('<hello>')
+    const retained = { language: 'fr', retained: true, runs: [{ text: 'Bonjour', bold: false, italic: true }] }
+    await render({ startState: { ...props.startState, progress: { ...progress, latestPassage: retained } } })
+    expect(document.activeElement).toBe(summary)
+    expect(details.open).toBe(true)
+    expect(details.querySelector('p[lang="fr"] em')?.textContent).toBe('Bonjour')
+    expect(details.textContent).toContain('Kept in the original language (French)')
+    expect(details.textContent).not.toContain('<hello>')
+    await render({ startState: { ...props.startState, checking: false } })
+    expect(container.querySelector('details')).toBeNull()
   })
 
   it('shows the running book and Cancel together through preparation, even if the selection changes', async () => {

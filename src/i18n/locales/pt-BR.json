@@ -100,6 +100,8 @@
       "description": "“{{name}}” e {{size}} de dados baixados do modelo serão removidos. Os documentos traduzidos existentes serão mantidos."
     },
     "progress": {
+      "latestPassage": "Último trecho traduzido",
+      "retainedPassage": "Trecho mantido no idioma original ({{language}})",
       "job": "Tarefa de tradução {{percent, number}}% concluída",
       "downloadSize": "{{downloaded}} de {{total}}",
       "modelDownload": "Download do modelo de tradução {{percent, number}}% concluído",

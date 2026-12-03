@@ -7,8 +7,10 @@ use crate::translation::{
     model_store::{TranslationModelManifest, HY_MT3_FILE},
     passage_markup::plan_block,
     storage::persist_rendered,
+    types::{LatestPassage, PassageRun},
 };
 use kuchikiki::NodeRef;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Hold the model for the whole document, with cancellation allowed until the save
 /// claim. A declined passage retains its source markup; an inference error aborts the job.
@@ -28,12 +30,13 @@ pub(super) fn start<R: tauri::Runtime>(
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
     let dir = resolve_translation_model_dir(app, manifest)?;
     let started = Instant::now();
-    let report = |status: &str, done: usize, total: usize, device: Option<&str>| {
+    let report = |status: &str, done: usize, total: usize, device: Option<&str>, latest_passage| {
         job.check_cancelled()?;
         emit_translation_progress(
             app,
             TranslationJobProgress {
                 job_id: id.into(),
+                latest_passage,
                 status: status.into(),
                 message: status.into(),
                 device: device.map(str::to_owned),
@@ -45,7 +48,7 @@ pub(super) fn start<R: tauri::Runtime>(
             },
         )
     };
-    report("loading-model", 0, 0, None)?;
+    report("loading-model", 0, 0, None, None)?;
     manifest.verify_files(&dir)?;
     job.check_cancelled()?;
     let model = Session::load(&dir.join(HY_MT3_FILE.path))?;
@@ -55,7 +58,7 @@ pub(super) fn start<R: tauri::Runtime>(
         &title,
         &request.source_language,
         |input| model.generate(&request.source_language, input, || job.check_cancelled()),
-        |done, total| report("translating", done, total, Some(&model.device)),
+        |done, total, passage| report("translating", done, total, Some(&model.device), passage),
     )?;
     let _save = state.claim_save(id)?;
     let stored = persist_rendered(app, &request, &source, id, title, html, retained)?;
@@ -77,7 +80,7 @@ fn render(
     title: &str,
     language: &str,
     mut translate: impl FnMut(&str) -> Result<Option<String>, String>,
-    mut progress: impl FnMut(usize, usize) -> Result<(), String>,
+    mut progress: impl FnMut(usize, usize, Option<LatestPassage>) -> Result<(), String>,
 ) -> Result<(String, usize), String> {
     let planning = parse_html_document(html);
     let saved = parse_html_document(html);
@@ -120,8 +123,8 @@ fn render(
         mark_original(&span, label, language);
         retained += 1;
     }
+    progress(0, total, None)?;
     for (i, (block, target)) in blocks.into_iter().zip(targets).enumerate() {
-        progress(i, total)?;
         let mut accepted = false;
         if let Ok(plan) = plan_block(&block, None) {
             if plan.keeps_destinations(&target) {
@@ -141,8 +144,9 @@ fn render(
             mark_original(&target, label, language);
             retained += 1;
         }
+        let passage = latest_passage(&target, if accepted { "en" } else { language }, !accepted);
+        progress(i + 1, total, Some(passage))?;
     }
-    progress(total, total)?;
     if let Ok(el) = saved.select_first("html") {
         el.attributes.borrow_mut().insert("lang", "en".into());
     }
@@ -153,6 +157,75 @@ fn render(
         el.as_node().append(NodeRef::new_text(title));
     }
     Ok((saved.to_string(), retained))
+}
+
+/// Extract only reader text and emphasis. Retained passages already carry a separate
+/// status flag, so omit the review label that was added for the saved document.
+fn latest_passage(block: &NodeRef, language: &str, retained: bool) -> LatestPassage {
+    const MAX_RUNS: usize = 64;
+    let mut remaining_bytes = 1024;
+    let mut runs: Vec<PassageRun> = Vec::new();
+    'nodes: for node in block.descendants() {
+        let text = node.as_text().map(|text| text.borrow());
+        let content = match &text {
+            Some(text) => text.as_str(),
+            None if node
+                .as_element()
+                .is_some_and(|el| el.name.local.as_ref() == "br") =>
+            {
+                "\n"
+            }
+            None => continue,
+        };
+        let mut bold = false;
+        let mut italic = false;
+        for ancestor in node.ancestors().filter_map(|node| node.into_element_ref()) {
+            if ancestor
+                .attributes
+                .borrow()
+                .get("data-papercut-translation-review")
+                == Some("label")
+            {
+                continue 'nodes;
+            }
+            match ancestor.name.local.as_ref() {
+                "b" | "strong" => bold = true,
+                "i" | "em" => italic = true,
+                _ => {}
+            }
+        }
+        for grapheme in content.graphemes(true) {
+            let new_style = runs
+                .last()
+                .is_none_or(|run| run.bold != bold || run.italic != italic);
+            if remaining_bytes < grapheme.len() || (new_style && runs.len() == MAX_RUNS) {
+                if let Some(last) = runs.last_mut() {
+                    last.text.push('…');
+                } else {
+                    runs.push(PassageRun {
+                        text: "…".into(),
+                        bold,
+                        italic,
+                    });
+                }
+                break 'nodes;
+            }
+            if new_style {
+                runs.push(PassageRun {
+                    text: String::new(),
+                    bold,
+                    italic,
+                });
+            }
+            runs.last_mut().unwrap().text.push_str(grapheme);
+            remaining_bytes -= grapheme.len();
+        }
+    }
+    LatestPassage {
+        language: language.into(),
+        retained,
+        runs,
+    }
 }
 
 fn element(name: &str) -> NodeRef {
@@ -197,6 +270,79 @@ fn mark_original(node: &NodeRef, label: &str, language: &str) {
 mod tests {
     use super::*;
     #[test]
+    fn progress_reports_final_english_or_retained_source_with_emphasis() {
+        let mut events = Vec::new();
+        let (_, retained) = render(
+            "<p>La <strong><em>lune</em></strong>.</p><p>Le <b>soleil</b>.</p>",
+            "Sky",
+            "fr",
+            |input| {
+                Ok(Some(if input.contains("lune") {
+                    input.replace("La ", "The ").replace("lune", "moon")
+                } else {
+                    "unmarked rejected text".into()
+                }))
+            },
+            |done, total, passage| {
+                events.push((done, total, passage));
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(retained, 1);
+        assert_eq!(
+            events
+                .iter()
+                .map(|(done, total, _)| (*done, *total))
+                .collect::<Vec<_>>(),
+            [(0, 2), (1, 2), (2, 2)]
+        );
+        assert!(events[0].2.is_none());
+        for (event, language, retained, expected) in [
+            (
+                1,
+                "en",
+                false,
+                [
+                    ("The ", false, false),
+                    ("moon", true, true),
+                    (".", false, false),
+                ],
+            ),
+            (
+                2,
+                "fr",
+                true,
+                [
+                    ("Le ", false, false),
+                    ("soleil", true, false),
+                    (".", false, false),
+                ],
+            ),
+        ] {
+            let preview = events[event].2.as_ref().unwrap();
+            assert_eq!(
+                (preview.language.as_str(), preview.retained),
+                (language, retained)
+            );
+            let runs: Vec<_> = preview
+                .runs
+                .iter()
+                .map(|run| (run.text.as_str(), run.bold, run.italic))
+                .collect();
+            assert_eq!(runs, expected);
+        }
+    }
+
+    #[test]
+    fn bounded_preview_keeps_graphemes_whole() {
+        let prefix = "a".repeat(1023);
+        let doc = parse_html_document(format!("<p>{prefix}👩‍🚀</p>"));
+        let preview = latest_passage(doc.select_first("p").unwrap().as_node(), "fr", true);
+        assert_eq!(preview.runs[0].text, format!("{prefix}…"));
+    }
+
+    #[test]
     fn zero_or_all_refusals_survive_the_storage_sanitizer() {
         for (source, draft, expected) in [
             ("<p>La lune.</p>", Some("<p>The moon.</p>"), 0),
@@ -208,7 +354,7 @@ mod tests {
                 "Moon",
                 "fr",
                 |_| Ok(draft.map(str::to_owned)),
-                |_, _| Ok(()),
+                |_, _, _| Ok(()),
             )
             .unwrap();
             let document = parse_html_document(crate::document_uploads::sanitize_html(&saved));
@@ -241,7 +387,7 @@ mod tests {
                     "A cat.".into()
                 }))
             },
-            |_, _| Ok(()),
+            |_, _, _| Ok(()),
         )
         .unwrap();
         assert_eq!(count, 2);
@@ -271,7 +417,7 @@ mod tests {
             "Test",
             "fr",
             |_| Err("device lost".into()),
-            |_, _| Ok(())
+            |_, _, _| Ok(())
         )
         .is_err());
     }
