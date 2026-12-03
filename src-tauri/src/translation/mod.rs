@@ -23,6 +23,8 @@ mod job;
 mod model_install;
 mod model_store;
 mod models;
+mod paragraph_engine;
+mod paragraph_preview;
 mod quality;
 mod render;
 #[allow(dead_code)]

@@ -1,0 +1,184 @@
+use super::*;
+
+fn source(html: &str) -> TranslationSourceDocument {
+    TranslationSourceDocument {
+        document_id: "doc".into(),
+        document_url: "/user-uploads/book.html".into(),
+        title: "Book".into(),
+        format: "epub".into(),
+        view_html: html.into(),
+        source_formatting: None,
+        assets: Default::default(),
+        blocks: Vec::new(),
+    }
+}
+
+#[test]
+fn keeps_source_marks_when_english_phrases_reorder() {
+    let doc =
+        source("<p data-papercut-section='2'>Lis <b class='secret'>été</b> puis <i>hiver</i>.</p>");
+    let plan = plan(&doc, "Lis   été puis hiver.", Some(2)).unwrap();
+    assert_eq!(
+        plan.model_input(),
+        r#"<p>Lis <strong data-pc="0">été</strong> puis <em data-pc="1">hiver</em>.</p>"#
+    );
+    let preview = plan
+        .finish(r#"Read <em data-pc="1">winter</em> after <strong data-pc="0">summer</strong>."#)
+        .unwrap();
+    assert!(preview.formatting_preserved);
+    assert_eq!(preview.translation[1], run("winter", false, true));
+    assert_eq!(preview.translation[3], run("summer", true, false));
+    assert_eq!(preview.source[1], run("été", true, false));
+}
+
+fn run(text: &str, bold: bool, italic: bool) -> PreviewRun {
+    PreviewRun {
+        text: text.into(),
+        bold,
+        italic,
+    }
+}
+
+#[test]
+fn preserves_nested_and_inherited_emphasis_and_literal_text() {
+    let doc = source("<b><section><p><em>Été &amp; feu</em></p></section></b>");
+    let plan = plan(&doc, "Été & feu", None).unwrap();
+    let preview = plan
+        .finish(r#"<p><strong data-pc="0"><em data-pc="1">Summer &amp; fire</em></strong></p>"#)
+        .unwrap();
+    assert!(preview.formatting_preserved);
+    assert_eq!(preview.translation, [run("Summer & fire", true, true)]);
+    assert_eq!(preview.source, [run("Été & feu", true, true)]);
+}
+
+#[test]
+fn mismatched_or_missing_mappings_keep_the_source_and_plain_draft() {
+    let doc = source("<p>Une <b>bague</b> ici.</p>");
+    let plan = plan(&doc, "Une bague ici.", None).unwrap();
+    for output in [
+        "A ring here.",
+        "<p>A ring here.</p>",
+        "<p>A <em data-pc='0'>ring</em> here.</p>",
+        "<p>A <strong data-pc='2'>ring</strong> here.</p>",
+        "<p>A <strong>ring</strong> here.</p>",
+        "<p>A <strong data-pc='0'>ring</strong> <strong data-pc='0'>here</strong>.</p>",
+        "<p>A ring here<strong data-pc='0'>.</strong></p>",
+        "<p><strong data-pc='0'>A ring here</strong>.</p>",
+    ] {
+        let preview = plan.finish(output).unwrap();
+        assert!(!preview.formatting_preserved, "{output}");
+        assert!(preview.source.iter().any(|r| r.bold && r.text == "bague"));
+        assert_eq!(preview.translation, [run("A ring here.", false, false)]);
+    }
+}
+
+#[test]
+fn refuses_extra_content_and_malformed_or_active_markup() {
+    let doc = source("<p>Bonjour.</p>");
+    let plan = plan(&doc, "Bonjour.", None).unwrap();
+    for output in [
+        "",
+        "<p> </p>",
+        "Explanation: <p>Hello.</p>",
+        "<p>Hello.</p><p>More</p>",
+        "<p>Hello.<img src='x'/></p>",
+        "<p onclick='x'>Hello.</p>",
+        "<p><em data-pc='0' onclick='x'>Hello.</em></p>",
+        "<p>Hello.<!----></p>",
+        "<p xmlns='urn:no'>Hello.</p>",
+        "<p>Hello.</b>",
+        "<p>Hello.",
+        "```html\n<p>Hello.</p>\n```",
+    ] {
+        assert!(plan.finish(output).is_err(), "{output}");
+    }
+}
+
+#[test]
+fn binds_only_the_selected_stored_paragraph_and_rejects_protected_content() {
+    let doc = source("<p data-papercut-section='0'>Même.</p><p data-papercut-section='2'><em>Même.</em></p><section translate='no'><p data-papercut-section='3'>Même.</p></section>");
+    assert!(plan(&doc, "Même.", None).is_err());
+    assert!(plan(&doc, "Missing", Some(0)).is_err());
+    assert!(plan(&doc, "Même.", Some(1)).is_err());
+    assert!(plan(&doc, "Même.", Some(3)).is_err());
+    assert!(plan(&doc, "Même.", Some(2))
+        .unwrap()
+        .model_input()
+        .contains("<em "));
+    for html in [
+        "<h1>Texte</h1>",
+        "<p><code>Texte</code></p>",
+        "<p><a href='#x'>Texte</a></p>",
+        "<p>Texte<img alt='missing image'/></p>",
+        "<p><span translate='no'>Texte</span></p>",
+        "<p>Texte<a role='doc-noteref'>1</a></p>",
+    ] {
+        assert!(plan(&source(html), "Texte", None).is_err(), "{html}");
+    }
+}
+
+#[test]
+fn unverified_word_boundaries_and_parent_changes_drop_target_emphasis() {
+    let doc = source("<p>Une <strong>bague</strong> ici.</p>");
+    let p = plan(&doc, "Une bague ici.", None).unwrap();
+    for output in [
+        "<p>A ri<strong data-pc='0'>n</strong>g here.</p>",
+        "<p>A <strong data-pc='0'>e</strong>\u{301} here.</p>",
+    ] {
+        assert!(!p.finish(output).unwrap().formatting_preserved, "{output}");
+    }
+    let doc = source("<p>Une <strong><em>bague</em></strong> ici.</p>");
+    let p = plan(&doc, "Une bague ici.", None).unwrap();
+    let output = "<p>A <em data-pc='1'><strong data-pc='0'>ring</strong></em> here.</p>";
+    let preview = p.finish(output).unwrap();
+    assert!(!preview.formatting_preserved);
+    assert_eq!(preview.translation, [run("A ring here.", false, false)]);
+}
+
+#[test]
+fn plain_drafts_can_contain_ampersands_but_must_have_one_paragraph() {
+    let doc = source("<p>Été &amp; feu.</p>");
+    let p = plan(&doc, "Été & feu.", None).unwrap();
+    let preview = p.finish("Summer & fire.").unwrap();
+    assert!(preview.formatting_preserved);
+    assert_eq!(preview.translation, [run("Summer & fire.", false, false)]);
+    assert!(p.finish("First paragraph.\n  \nSecond paragraph.").is_err());
+    assert!(p.finish("Only the translation:\n\n<p>Hello.</p>").is_err());
+    assert!(p.finish("Bad\0 output.").is_err());
+}
+
+#[test]
+fn honors_paragraph_translation_override_and_rejects_an_empty_punctuation_mark() {
+    let doc = source("<section translate='no'><p translate='yes'>Salut<em>!</em></p></section>");
+    let p = plan(&doc, "Salut!", None).unwrap();
+    assert!(
+        p.finish("Hi<em data-pc='0'>!</em>")
+            .unwrap()
+            .formatting_preserved
+    );
+    let preview = p.finish("Hi!<em data-pc='0'></em>").unwrap();
+    assert!(!preview.formatting_preserved);
+    assert_eq!(preview.translation, [run("Hi!", false, false)]);
+}
+
+#[test]
+fn retains_one_outer_marker_across_nested_phrases_and_their_whitespace() {
+    let doc = source("<p>Le <i>petit <b>chat</b> noir</i> dort.</p>");
+    let p = plan(&doc, "Le petit chat noir dort.", None).unwrap();
+    assert_eq!(
+        p.model_input(),
+        r#"<p>Le <em data-pc="0">petit <strong data-pc="1">chat</strong> noir</em> dort.</p>"#
+    );
+    assert!(p.finish(r#"<p>The <em data-pc="0">small black <strong data-pc="1">cat</strong></em> sleeps.</p>"#).unwrap().formatting_preserved);
+}
+
+#[test]
+fn a_source_drop_cap_cannot_expand_to_a_whole_english_word() {
+    let doc = source("<p><b>B</b>onjour à tous.</p>");
+    let p = plan(&doc, "Bonjour à tous.", None).unwrap();
+    let preview = p
+        .finish("<p><strong data-pc='0'>Hello</strong> everyone.</p>")
+        .unwrap();
+    assert!(!preview.formatting_preserved);
+    assert_eq!(preview.translation, [run("Hello everyone.", false, false)]);
+}

@@ -157,6 +157,16 @@
       "packMissing": "Ce pack de mise en forme a été retiré. Vous pouvez supprimer ses fichiers stockés. La traduction standard ne le nécessite pas.",
       "unavailable": "Ce pack de mise en forme a été retiré. Vous pouvez supprimer ses fichiers stockés. La traduction standard ne le nécessite pas."
     },
+    "paragraphPreview": {
+      "open": "Aperçu du paragraphe",
+      "title": "Aperçu du paragraphe avec HY-MT3",
+      "generate": "Générer un brouillon en anglais",
+      "chooseLanguage": "Choisir la langue",
+      "draft": "Brouillon en anglais",
+      "ready": "Le brouillon en anglais est prêt.",
+      "plain": "Le brouillon en anglais est disponible en texte brut. Le modèle n’a pas pu conserver les mises en évidence du texte source.",
+      "empty": "Ce document ne contient aucun paragraphe à prévisualiser."
+    },
     "review": {
       "openLabel": "Vérifier la mise en forme de {{title}}",
       "title": "Vérifier la mise en forme",

@@ -854,3 +854,57 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
 .document-html-content .reader-image-error::before {
   content: attr(data-message);
 }
+
+.paragraph-preview-open {
+  box-shadow: 0 6px 18px var(--shadow-strong);
+}
+
+.reader-floating-actions:has(.paragraph-preview-open) {
+  align-items: end;
+}
+
+.reader-floating-actions:has(.paragraph-preview-open) + .reader-bookmark-notice {
+  bottom: calc(12.4rem + env(safe-area-inset-bottom));
+}
+
+.paragraph-preview-dialog {
+  width: min(100%, 58rem);
+}
+
+.paragraph-preview-controls,
+.paragraph-preview-language {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.paragraph-preview-controls button,
+.paragraph-preview-language select {
+  min-height: 2.35rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-control);
+  font: inherit;
+}
+
+.paragraph-preview-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.paragraph-preview-columns section {
+  padding: 0.85rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.paragraph-preview-columns h3 {
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.paragraph-preview-columns p {
+  line-height: 1.6;
+}

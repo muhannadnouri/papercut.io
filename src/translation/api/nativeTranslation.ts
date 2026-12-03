@@ -1,3 +1,4 @@
+import { isMobileUserAgent } from '../../utils/platform'
 import type { ReviewDraft, ReviewEditRequest, ReviewExpected } from '../review/types'
 
 export interface TranslationCapabilities {
@@ -149,6 +150,33 @@ export class TranslationError extends Error {
 
 export function isNativeTranslationRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+export interface ParagraphPreviewRun {
+  text: string
+  bold: boolean
+  italic: boolean
+}
+
+export interface ParagraphPreviewResult {
+  source: ParagraphPreviewRun[]
+  translation: ParagraphPreviewRun[]
+  formattingPreserved: boolean
+}
+
+export async function paragraphPreviewEnabled(): Promise<boolean> {
+  if (!isNativeTranslationRuntime() || isMobileUserAgent()) return false
+  // Older desktop builds have no preview command.
+  return invokeTranslation<boolean>('paragraph_translation_preview_enabled').catch(() => false)
+}
+
+export async function previewTranslationParagraph(request: {
+  documentUrl: string
+  paragraphText: string
+  sectionOrdinal?: number
+  sourceLanguage: 'es' | 'fr'
+}): Promise<ParagraphPreviewResult> {
+  return invokeTranslation<ParagraphPreviewResult>('preview_translation_paragraph', request)
 }
 
 export function resetTranslationCapabilities(): void {

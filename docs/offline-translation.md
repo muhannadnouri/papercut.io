@@ -1,9 +1,78 @@
 # Offline Translation
 
-Current implementation and next work, reconciled against code on 2026-10-21.
+Current implementation and next work. Paragraph preview updated on 2026-12-02.
 This is the maintained guide; historical experiments and per-stage validation
 receipts live in [Git history](#history-and-evidence). Passing structural tests
 is not representative language-quality or packaged-device acceptance.
+
+## Try the local Hy-MT3 7B paragraph preview
+
+The desktop reader can show an English draft beside one Spanish or French paragraph
+from an imported HTML article or EPUB. In the 16-passage AI review, Hy made one
+material meaning error with HTML input and carried the intended emphasis on all
+five marked passages. That supports a source-visible preview. Automatic document
+replacement and reader-facing accuracy percentages would need stronger evidence.
+Read the benchmark decision and find the graded examples with
+`git show cddad29d:experiments/hy-mt3/verifier/review-decision.md`.
+
+1. Point `PAPERCUT_HY_MT3_MODEL` at the local **Hy-MT3-7B Q4_K_M** GGUF. The tested file is 5,145,531,232 bytes with SHA-256 `e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9`. [Tencent’s pinned GGUF release](https://huggingface.co/tencent/Hy-MT3-7B-GGUF/tree/4447cb3fa166b0a9b7219fe942a7fa979ac46423)
+2. From a configured desktop development checkout, start Papercut with the model path in its environment.
+
+   ```sh
+   PAPERCUT_HY_MT3_MODEL="/absolute/path/to/Hy-MT3-7B-Q4_K_M.gguf" npm run tauri:dev
+   ```
+
+3. Open an imported article or book, click or select a paragraph, and choose **Preview paragraph**. Confirm Spanish or French, then **Generate English draft**. The dialog also lets you step between paragraphs. Closing it restores your reading position and discards the draft.
+
+The reader sends a paragraph locator. Rust resolves it against the stored, sanitized
+document and supplies the model with one paragraph and numbered bold/italic tags.
+A complete model response can display English emphasis when the tags pass the
+structure and span checks. If a span fails, the dialog can still show plain English
+beside the formatted source. A malformed or truncated response yields an error.
+Structurally valid emphasis can still land on the wrong English phrase. Paragraphs
+with protected content such as links, code, and illustrations are outside this preview.
+
+The desktop dev command enables `native-translation-llama` when the model path
+is set. The native runtime verifies the file, loads it locally and releases it
+after one request. It selects an available Vulkan device and otherwise uses CPU.
+The preview keeps its draft in memory and creates no library item. Closing a
+dialog discards a pending result, though native inference may finish in the background.
+
+To exercise the real model through the import and native command paths with the
+same environment variable set, run the following from the repository root.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --features native-translation-llama --lib \
+  preview_imported_html_and_epub_with_local_model -- --ignored --nocapture
+```
+
+### What the preview checks established
+
+On a Core Ultra 5 325 using Intel integrated graphics with Vulkan, the import
+and preview commands produced the following drafts. The test compared each
+stored source file byte for byte after inference and counted exactly two library
+items after previewing the two imports.
+
+| Input | Selected source | English draft |
+| --- | --- | --- |
+| Spanish HTML | El **gato** duerme en la casa. | The **cat** is sleeping in the house. |
+| French EPUB | Une clé pendait à un fil de laine. Mina la détacha *sans couper le fil*. | A key was hanging from a wool thread. Mina detached it *without cutting the thread*. |
+
+With other test suites idle, each native request took **6.78 s** (HTML) and
+**6.86 s** (EPUB), including verification, model load, generation, and formatting
+checks. These are single measurements with a warm OS file cache and a fresh model
+instance per request. With concurrent build/test activity the same requests took
+17.22 s and 24.67 s. Webview rendering and import time are outside those timings.
+
+A separate replay of 69 previously generated Hy responses exercised the formatting
+checks. The preview displayed formatted English for 62, fell back to plain English
+for three, and declined four paragraphs containing protected content. This counts
+rendering decisions. The 16-passage review above is the evidence on meaning.
+
+The next acceptance check is a packaged desktop session with longer articles and
+book chapters. Measure the first and subsequent previews on the same device, count
+paragraphs unavailable because of protected content, and check that closing a
+draft returns to the selected passage in the actual webview.
 
 ## Supported scope and admission
 

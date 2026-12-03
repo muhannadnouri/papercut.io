@@ -122,6 +122,8 @@ pub fn run() {
             native_tts::commands::tts_delete_audiobook_native,
             native_tts::commands::tts_probe_silma_sidecar,
             translation::commands::translation_capabilities,
+            translation::commands::paragraph_translation_preview_enabled,
+            translation::commands::preview_translation_paragraph,
             translation::commands::translation_model_status,
             translation::commands::translation_install_model,
             translation::commands::translation_remove_model,

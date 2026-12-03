@@ -157,6 +157,16 @@
       "packMissing": "此格式包已停用。你可以删除其存储的文件。常规翻译不需要此包。",
       "unavailable": "此格式包已停用。你可以删除其存储的文件。常规翻译不需要此包。"
     },
+    "paragraphPreview": {
+      "open": "预览段落",
+      "title": "HY-MT3 段落预览",
+      "generate": "生成英文草稿",
+      "chooseLanguage": "选择语言",
+      "draft": "英文草稿",
+      "ready": "英文草稿已就绪。",
+      "plain": "英文草稿已以纯文本形式生成。模型未能保留原文的强调格式。",
+      "empty": "此文档没有可预览的段落。"
+    },
     "review": {
       "openLabel": "检查《{{title}}》的格式",
       "title": "检查格式",

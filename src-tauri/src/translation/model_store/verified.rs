@@ -67,15 +67,36 @@ fn checked(
         return Err(AssetError::Size);
     }
     let file = fs::File::open(path).map_err(|_| AssetError::Read)?;
+    checked_contents(file, pin.bytes, pin.sha256, retain)
+}
+
+/// Stream a locally configured checkpoint through the same size/digest check as installed packs.
+pub(crate) fn verify_local_model(path: &Path, size: u64, sha256: &str) -> Result<(), AssetError> {
+    if !fs::metadata(path)
+        .map_err(|_| AssetError::Missing)?
+        .is_file()
+    {
+        return Err(AssetError::Path);
+    }
+    let file = fs::File::open(path).map_err(|_| AssetError::Read)?;
+    checked_contents(file, size, sha256, false).map(|_| ())
+}
+
+fn checked_contents(
+    file: fs::File,
+    size: u64,
+    sha256: &str,
+    retain: bool,
+) -> Result<Vec<u8>, AssetError> {
     let opened = file.metadata().map_err(|_| AssetError::Read)?;
-    if !opened.is_file() || opened.len() != pin.bytes {
+    if !opened.is_file() || opened.len() != size {
         return Err(AssetError::Size);
     }
-    let mut input = file.take(pin.bytes + 1);
+    let mut input = file.take(size.checked_add(1).ok_or(AssetError::Size)?);
     let mut bytes = Vec::new();
     if retain {
         bytes
-            .try_reserve_exact(usize::try_from(pin.bytes).map_err(|_| AssetError::Size)?)
+            .try_reserve_exact(usize::try_from(size).map_err(|_| AssetError::Size)?)
             .map_err(|_| AssetError::Read)?;
     }
     let mut hash = Sha256::new();
@@ -92,7 +113,7 @@ fn checked(
             bytes.extend_from_slice(&buffer[..count]);
         }
     }
-    if total != pin.bytes || format!("{:x}", hash.finalize()) != pin.sha256 {
+    if total != size || format!("{:x}", hash.finalize()) != sha256 {
         return Err(AssetError::Integrity);
     }
     Ok(bytes)

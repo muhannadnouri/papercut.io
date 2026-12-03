@@ -67,7 +67,7 @@ pub(crate) use pdf::restore_transferred_pdf;
 pub(crate) use pdf::{get_pdf_source_path, restore_audiobook_pdf};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pipeline::ensure_uploaded_source_exists;
-pub(crate) use pipeline::{restore_transferred_document, stored_reader_asset_paths};
+pub(crate) use pipeline::{get_source, restore_transferred_document, stored_reader_asset_paths};
 pub(crate) use storage::{
     now_ms, upload_dir, upload_id_from_url, upload_source_path, validate_upload_id,
     StoredSourceKind, MAX_PDF_UPLOAD_BYTES,
@@ -76,8 +76,9 @@ pub(crate) use store::list_uploads;
 #[cfg(test)]
 pub(crate) use types::UploadedDocumentLocation;
 pub(crate) use types::{
-    UploadedDocument, UploadedDocumentBatchResult, UploadedLibraryCreateFolderRequest,
-    UploadedLibraryFolder, UploadedLibraryMoveDocumentsRequest, UploadedLibraryOrganization,
+    UploadedDocument, UploadedDocumentBatchResult, UploadedDocumentSourceRequest,
+    UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveDocumentsRequest,
+    UploadedLibraryOrganization,
 };
 
 #[cfg(test)]

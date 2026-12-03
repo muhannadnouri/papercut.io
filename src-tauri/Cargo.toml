@@ -105,6 +105,10 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_NetworkManagement_Dns", "Win32_System_LibraryLoader"] }
 
+# The preview verifies a 5 GB model on every request, including in desktop dev builds.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.dev.package.image]
 opt-level = 2
 

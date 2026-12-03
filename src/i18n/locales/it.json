@@ -157,6 +157,16 @@
       "packMissing": "Questo pacchetto di formattazione è stato ritirato. Puoi rimuovere i file salvati. La traduzione standard non lo richiede.",
       "unavailable": "Questo pacchetto di formattazione è stato ritirato. Puoi rimuovere i file salvati. La traduzione standard non lo richiede."
     },
+    "paragraphPreview": {
+      "open": "Anteprima del paragrafo",
+      "title": "Anteprima del paragrafo con HY-MT3",
+      "generate": "Genera bozza in inglese",
+      "chooseLanguage": "Scegli la lingua",
+      "draft": "Bozza in inglese",
+      "ready": "La bozza in inglese è pronta.",
+      "plain": "La bozza in inglese è disponibile come testo semplice. Il modello non ha potuto conservare le enfasi originali.",
+      "empty": "Questo documento non contiene paragrafi da visualizzare in anteprima."
+    },
     "review": {
       "openLabel": "Rivedi la formattazione di {{title}}",
       "title": "Rivedi formattazione",

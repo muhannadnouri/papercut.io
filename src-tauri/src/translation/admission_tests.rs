@@ -5,6 +5,8 @@ use tauri::{test::MockRuntime, Manager};
 
 #[path = "deletion_tests.rs"]
 mod deletion_tests;
+#[path = "paragraph_command_tests.rs"]
+mod paragraph_command_tests;
 #[path = "review_command_tests.rs"]
 mod review_command_tests;
 #[path = "review_publication_tests.rs"]
@@ -32,8 +34,13 @@ fn fixture() -> (
     let mut context = tauri::test::mock_context(tauri::test::noop_assets());
     context.config_mut().identifier = dir.0.to_str().unwrap().into();
     let app = tauri::test::mock_builder()
+        .plugin(tauri_plugin_fs::init())
+        .manage(crate::document_uploads::DocumentUploadState::default())
         .manage(TranslationState::default())
         .invoke_handler(tauri::generate_handler![
+            paragraph_translation_preview_enabled,
+            preview_translation_paragraph,
+            crate::document_uploads::commands::document_uploads_import_paths,
             translation_capabilities,
             translation_start,
             translation_bergamot_document,

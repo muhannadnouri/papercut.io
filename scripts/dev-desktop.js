@@ -5,7 +5,9 @@ import { tauriCommand } from "./lib/tauri.js"
 
 if (currentDesktopPlatform() === "linux") ensureLinuxSharedResourceDir()
 
-const { command, args } = tauriCommand(["dev", "--features", "native-tts-shared"])
+const features = ["native-tts-shared"]
+if (process.env.PAPERCUT_HY_MT3_MODEL) features.push("native-translation-llama")
+const { command, args } = tauriCommand(["dev", "--features", features.join(",")])
 await run(command, args, {
   env: desktopBuildEnv(currentDesktopPlatform(), process.env),
 })

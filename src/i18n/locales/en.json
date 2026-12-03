@@ -157,6 +157,16 @@
       "packMissing": "This formatting pack is retired. You can remove its stored files. Standard translation does not need it.",
       "unavailable": "This formatting pack is retired. You can remove its stored files. Standard translation does not need it."
     },
+    "paragraphPreview": {
+      "open": "Preview paragraph",
+      "title": "HY-MT3 paragraph preview",
+      "generate": "Generate English draft",
+      "chooseLanguage": "Choose language",
+      "draft": "English draft",
+      "ready": "English draft ready.",
+      "plain": "English draft ready in plain text. The model could not preserve the original emphasis.",
+      "empty": "This document has no paragraphs to preview."
+    },
     "review": {
       "openLabel": "Review formatting for {{title}}",
       "title": "Review formatting",

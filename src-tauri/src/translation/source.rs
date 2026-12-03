@@ -63,6 +63,24 @@ pub(crate) fn load_translation_source_document<R: Runtime>(
     Ok(source)
 }
 
+/// Previews consume reader HTML only. A book's image bytes are needed when saving a variant.
+pub(super) fn load_paragraph_preview_source<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    document_url: &str,
+) -> Result<TranslationSourceDocument, String> {
+    use crate::document_uploads::{get_source, UploadedDocumentSourceRequest};
+    let db = open_document_uploads_db(app)?;
+    let mut source = query_translation_source_document(&db, document_url)?;
+    source.view_html = get_source(
+        app,
+        UploadedDocumentSourceRequest {
+            document_url: document_url.into(),
+        },
+    )?
+    .html;
+    Ok(source)
+}
+
 fn query_translation_source_document(
     db: &rusqlite::Connection,
     document_url: &str,

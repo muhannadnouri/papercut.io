@@ -121,7 +121,7 @@ pub(crate) fn hy_mt2_hardware_acceleration() -> Option<TranslationHardwareAccele
 }
 
 #[cfg(feature = "native-translation-llama")]
-fn preferred_vulkan_device(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
+pub(super) fn preferred_vulkan_device(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
     if !backend.supports_gpu_offload() {
         return None;
     }

@@ -157,6 +157,16 @@
       "packMissing": "Este pacote de formatação foi descontinuado. Você pode remover os arquivos armazenados. A tradução padrão não precisa dele.",
       "unavailable": "Este pacote de formatação foi descontinuado. Você pode remover os arquivos armazenados. A tradução padrão não precisa dele."
     },
+    "paragraphPreview": {
+      "open": "Prévia do parágrafo",
+      "title": "Prévia do parágrafo com HY-MT3",
+      "generate": "Gerar rascunho em inglês",
+      "chooseLanguage": "Escolher idioma",
+      "draft": "Rascunho em inglês",
+      "ready": "O rascunho em inglês está pronto.",
+      "plain": "O rascunho em inglês está disponível em texto simples. O modelo não conseguiu preservar a ênfase do original.",
+      "empty": "Este documento não tem parágrafos para visualizar."
+    },
     "review": {
       "openLabel": "Revisar a formatação de {{title}}",
       "title": "Revisar formatação",

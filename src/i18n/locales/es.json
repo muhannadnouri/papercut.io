@@ -157,6 +157,16 @@
       "packMissing": "Este paquete de formato se ha retirado. Puedes eliminar sus archivos guardados. La traducción estándar no lo necesita.",
       "unavailable": "Este paquete de formato se ha retirado. Puedes eliminar sus archivos guardados. La traducción estándar no lo necesita."
     },
+    "paragraphPreview": {
+      "open": "Vista previa del párrafo",
+      "title": "Vista previa de párrafo con HY-MT3",
+      "generate": "Generar borrador en inglés",
+      "chooseLanguage": "Elegir idioma",
+      "draft": "Borrador en inglés",
+      "ready": "El borrador en inglés está listo.",
+      "plain": "El borrador en inglés está disponible en texto plano. El modelo no pudo conservar el énfasis del original.",
+      "empty": "Este documento no contiene párrafos para previsualizar."
+    },
     "review": {
       "openLabel": "Revisar el formato de {{title}}",
       "title": "Revisar formato",

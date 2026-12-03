@@ -15,6 +15,8 @@ import { ScrollTopButton } from '../ScrollTopButton/ScrollTopButton'
 import { ReaderSettings } from '../ReaderSettings/ReaderSettings'
 import { useReaderSettings } from '../ReaderSettings/useReaderSettings'
 import { ExternalLinkPrompt } from '../ExternalLinkPrompt/ExternalLinkPrompt'
+import { isUploadedHtmlDocumentUrl } from '../../uploads/DocumentUploads'
+import { ParagraphPreview } from './ParagraphPreview'
 import { ReaderBookmarkButton } from './ReaderBookmarkButton'
 import { getExternalLinkUrl, getInternalDocumentHash } from './linkUtils'
 import { useFindInPage } from '../../hooks/useFindInPage'
@@ -420,6 +422,8 @@ export function DocumentViewer({
     return () => window.removeEventListener('scroll', handleScroll)
   }, [plugin.id, url, viewerBookmarkApi])
 
+  const canPreviewParagraph = !loading && !loadError && isUploadedHtmlDocumentUrl(url) &&
+    plugin.id === 'html' && (!format || format === 'html' || format === 'epub')
   const ViewerComponent = plugin.Component
   const appClassName = [
     'app',
@@ -542,21 +546,20 @@ export function DocumentViewer({
         )}
       </main>
 
-      {showScrollTop && (
+      {(canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
-          <ReaderBookmarkButton
-            hasBookmark={hasBookmark}
-            isAtBookmark={isAtBookmark}
-            onMove={moveBookmark}
-            onRemove={removeBookmark}
-            onRestore={returnToBookmark}
-            onSave={saveBookmark}
-          />
-
-          <ScrollTopButton
-            visible={showScrollTop}
-            onClick={scrollToTop}
-          />
+          {canPreviewParagraph && <ParagraphPreview key={url} documentUrl={url} readerRef={readerRef} />}
+          {showScrollTop && <>
+            <ReaderBookmarkButton
+              hasBookmark={hasBookmark}
+              isAtBookmark={isAtBookmark}
+              onMove={moveBookmark}
+              onRemove={removeBookmark}
+              onRestore={returnToBookmark}
+              onSave={saveBookmark}
+            />
+            <ScrollTopButton visible onClick={scrollToTop} />
+          </>}
         </div>
       )}
 
