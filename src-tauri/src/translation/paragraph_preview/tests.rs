@@ -280,3 +280,54 @@ fn an_italic_name_can_follow_an_elided_source_article() {
             .formatting_preserved
     );
 }
+
+#[test]
+fn projects_publication_markup_without_turning_page_targets_into_links() {
+    let doc = source("<p><br>Le <time datetime='1899-12-18'>18 décembre</time>,<br><i>Le<br>Journal</i> cite <a id='page6'></a>5-5 <a href='#note'>Louis</a>.<br></p>");
+    let p = plan(&doc, "Le 18 décembre, Le Journal cite 5-5 Louis.", None).unwrap();
+    assert_eq!(
+        p.model_input(),
+        r#"<p>Le 18 décembre, <em data-pc="0">Le Journal</em> cite 5-5 <a data-pc="1">Louis</a>.</p>"#
+    );
+    let result = p
+        .finish(
+            "On December 18, <em data-pc='0'>Le Journal</em> cites 5-5 <a data-pc='1'>Louis</a>.",
+        )
+        .unwrap();
+    assert!(result.formatting_preserved);
+    assert_eq!(
+        result
+            .translation
+            .iter()
+            .find_map(|r| r.style.link.as_ref())
+            .unwrap()
+            .href,
+        "#note"
+    );
+    for html in [
+        "<p><time translate='no'>Texte</time></p>",
+        "<p><abbr><code>Texte</code></abbr></p>",
+        "<p>Texte<a id='n' role='doc-noteref'></a></p>",
+        "<p><a id='n'>Texte</a></p>",
+    ] {
+        assert!(plan(&source(html), "Texte", None).is_err(), "{html}");
+    }
+}
+
+#[test]
+fn translates_the_ordinal_in_a_link_but_keeps_the_raised_source_suffix_and_note() {
+    let doc = source("<p>Au <a href='#siecle'><abbr><span>XIX</span><sup>e</sup></abbr> siècle</a><sup><a href='#n'>[3]</a></sup>.</p>");
+    let p = plan(&doc, "Au XIXe siècle[3].", None).unwrap();
+    let output =
+        r#"In the <a data-pc="0">19th century</a><sup data-pc="1"><a data-pc="2">[3]</a></sup>."#;
+    let result = p.finish(output).unwrap();
+    assert!(result.formatting_preserved);
+    assert!(result
+        .source
+        .iter()
+        .any(|r| r.text == "e" && r.style.superscript));
+    assert!(p.finish(&output.replace("[3]", "[4]")).is_err());
+    let other = source("<p><abbr>CO<sup>2</sup></abbr></p>");
+    let p = plan(&other, "CO2", None).unwrap();
+    assert!(p.finish("CO<sup data-pc='0'>3</sup>").is_err());
+}

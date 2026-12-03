@@ -2,7 +2,7 @@
 
 Current implementation and next work. Paragraph preview updated on 2026-12-02.
 This is the maintained guide; historical experiments and per-stage validation
-receipts live in [Git history](#history-and-evidence). See the [packaged acceptance and merge decision](#unseen-packaged-reader-acceptance). Passing structural tests
+receipts live in [Git history](#history-and-evidence). See the [packaged replay and merge decision](#packaged-replay-after-the-markup-fix). Passing structural tests
 is not representative language-quality or packaged-device acceptance.
 
 ## Try the local Hy-MT3 7B paragraph preview
@@ -33,7 +33,11 @@ and uses the reader's internal link navigation. Following an external link opens
 confirmation dialog.
 
 A failed mapping can yield a plain English draft beside the linked source.
-For superscripts and explicit noterefs the preview also checks the label text
+Line breaks separate words. Dates and abbreviations contribute their visible
+text. Empty page anchors stay in the reader. A raised French ordinal ending in
+an abbreviation (for example, XIX<sup>e</sup>) stays raised in the source
+pane and can be translated as part of “19th.” For other superscripts and
+explicit noterefs the preview also checks the label text
 and withholds the draft if it cannot validate the references. The checks can
 detect a changed citation number. A structurally valid link or citation can
 still land on the wrong phrase or claim. Code and illustrations remain outside
@@ -878,11 +882,11 @@ and took about 20% longer on CPU. The benchmark receipts are available via
 
 ### Unseen packaged reader acceptance
 
-**Hold the opt-in merge into `feature/offline-translation`.** On December 2 the
+**Initial acceptance decision (before the markup fix).** On December 2 the
 packaged reader returned ten English drafts for sixteen selected paragraphs.
 Nine of the ten retained the material meaning on AI review. One whole Spanish
-chapter yielded no English at all. The next change belongs in the paragraph
-planner. The model never received the six rejected selections.
+chapter yielded no English at all. The merge was held because the planner
+rejected six selections before they reached the model.
 
 | Source | Drafts / requested | Meaning preserved / drafts | Observed wait for a draft |
 | --- | ---: | ---: | ---: |
@@ -946,14 +950,60 @@ Downloaded input hashes, in table order, were:
 5bac0410b26d37e491f7f9a68e2938fb502ec2a116cfec6f9f2dd59101e44320  horla.epub
 ```
 
-**Next stage.** Handle visible line breaks, abbreviation/date text and empty
-page anchors in the preview plan while preserving reading order, editorial
-numbers and real note destinations. Keep the protected-content guard for
-genuinely unsupported content. Rebuild the package, replay these sixteen
-selections and keep a protected negative control. Reconsider the opt-in merge
-after checking the six newly eligible drafts for meaning, emphasis and
-navigation. Whole-document translation and a confidence percentage still lack
-supporting evidence.
+### Packaged replay after the markup fix
+
+The rebuilt Papercut 1.9.2 Linux DEB was opened in a fresh reader profile with
+the four original files, frozen selections, source languages and pinned Hy 7B
+model used above. The package hash is
+`468891d77a4bb7365f0e2be46abf86cd27df6594f1b5d20838c65ab2a395497f`.
+The native library suite with `native-translation-llama` passed 774 tests,
+with seven ignored. Focused regressions cover line breaks without surrounding
+spaces, empty page targets alongside real links, ordinal suffixes beside
+citations and protected content inside the newly supported elements.
+
+**Merge decision. Hold the opt-in preview on the task branch.** All sixteen
+selections produced formatted drafts, up from ten. The protected inline-code
+control still refused generation in 0.16 seconds. The ten previous drafts
+matched their earlier English text, emphasis and links exactly. Of the six
+new drafts, four preserved material meaning on AI review. That brings the
+total to 13/16 on this fixed set. Median click-to-draft time on the Core
+Ultra 5 325 was 18.77 seconds (range 10.52–49.37).
+
+| Previously rejected passage | Meaning grade | What the reader sees |
+| --- | --- | --- |
+| Tatin, 3 and 4 of the selected passages | Both preserved | Linked “19th century,” intact dates, three raised references and the italic newspaper title. |
+| Sombrero, chapter I, paragraph 1 | Material error | A century now drawing to its close becomes one “already doomed.” |
+| Sombrero, chapter I, paragraph 2 | Preserved | The contrast between coins and bulletins survives, with italic emphasis and a working Louis XIV note link. |
+| Sombrero, chapter I, paragraph 3 | Material error | An editorial line label becomes a numerical limit on the towns reached by the mail. |
+| Sombrero, chapter I, paragraph 4 | Preserved | The hypothetical year and italic *ancien régime* survive. The editorial label shifts past “Spain.” |
+
+All 22 English bold/italic ranges landed on the intended words. All 45
+destinations survived, including seven raised citations. Three internal links
+(two article citations and the book note) reached the expected reader targets.
+Two external links opened the expected confirmation. All twelve ordinary
+closes, including the protected control, restored focus and reading position.
+The reader DOM matched its initial hash after each selection. Source-pane
+text and emphasis matched the imported paragraphs after the response,
+allowing for whitespace normalization.
+[Per-passage replay and six new source/draft pairs](paragraph-preview-packaged-acceptance.md#rebuilt-package-replay).
+
+**Why hold the merge.** The Spanish edition explicitly identifies the numbers
+as editorial line labels. The imported reader snapshot retains their text but
+loses that distinction. In a separate copy of the book we removed only the
+eight publisher-marked labels from chapter I, paragraph 3. The same package
+then produced “most of the important towns on the Peninsula.” The opening
+sentence remained mistranslated. This isolates a fixable source of a false
+quantity in one passage. The control is excluded from the 16 grades.
+
+**Next stage.** Preserve the publisher’s explicit line-label metadata during
+import. Keep the labels visible in the original and the source pane, and
+exclude those annotations from the text sent to Hy. For older snapshots
+that lost that metadata, use the original file when available. Guessing from
+digit patterns would also catch real ranges. Rebuild and replay the chapter,
+including a prose range such as “6–10 towns” as a retention control. Revisit
+the opt-in merge when the real quantity survives and the editorial label no
+longer changes the claim. Literary idioms and ingredient names still need a
+source-visible draft even after this repair.
 
 ## Supported scope and admission
 

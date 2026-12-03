@@ -159,3 +159,94 @@ Meaning preserved. The iron cathedral spire, ringing bells and breeze remain dis
 | <i>18 mai.</i>—Je viens d’aller consulter mon médecin, car je ne pouvais plus dormir. Il m’a trouvé le pouls rapide, l’œil dilaté, les nerfs vibrants, mais sans aucun symptôme alarmant. Je dois me soumettre aux douches et boire du bromure de potassium. | <i>May 18.</i>—I have just gone to see my doctor, because I could no longer sleep. He found my pulse rapid, my pupil dilated, and my nerves tense, but with no alarming symptoms. I must undergo showers and drink potassium bromide. |
 
 Meaning preserved. The doctor’s observations, lack of alarming symptoms and treatment survive. The date stays italic.
+
+## Rebuilt package replay
+
+Each row uses the original paragraph and language selection. The ten earlier English drafts are reproduced above. “Same” requires identical English text, styles and link labels/destinations; the new outputs appear below. The protected HTML control contains an inline code element.
+
+| Document | Reader paragraph | Replay result | Wait (s) |
+| --- | ---: | --- | ---: |
+| Horchata | 1 | Same | 37.96 |
+| Horchata | 2 | Same | 22.15 |
+| Horchata | 3 | Same | 26.50 |
+| Horchata | 4 | Same | 18.40 |
+| Tatin | 2 | Same | 18.90 |
+| Tatin | 3 | Same | 22.41 |
+| Tatin | 4 | See grade below | 19.96 |
+| Tatin | 5 | See grade below | 11.74 |
+| Sombrero | 74 | See grade below | 17.86 |
+| Sombrero | 75 | See grade below | 15.72 |
+| Sombrero | 76 | See grade below | 49.37 |
+| Sombrero | 77 | See grade below | 24.21 |
+| Horla | 34 | Same | 18.64 |
+| Horla | 35 | Same | 10.52 |
+| Horla | 36 | Same | 13.32 |
+| Horla | 46 | Same | 10.97 |
+| Protected HTML | 1 | Protected control rejected | 0.16 |
+
+### Tatin, reader paragraph 4
+
+| Source | Rebuilt English preview |
+| --- | --- |
+| À la fin du XIX<sup>e</sup> siècle, la tarte des sœurs Stéphanie (1838-1917) et Caroline Tatin (1847-1911), hôtelières à Lamotte-Beuvron en Sologne, était réputée dans toute la région<sup>[3]</sup>. Elles tiennent l’établissement (l'hôtel Tatin) de 1894 à 1906. Un manuscrit de l'institutrice Marie Souchon indique qu'elles tiennent la recette de la cuisinière anonyme du comte Alfred Leblanc de Chatauvillard<sup>[1]</sup>. | At the end of the 19th century, the tart made by sisters Stéphanie (1838-1917) and Caroline Tatin (1847-1911), hoteliers in Lamotte-Beuvron in Sologne, was renowned throughout the region<sup>[3]</sup>. They ran the establishment (Hotel Tatin) from 1894 to 1906. A manuscript by schoolteacher Marie Souchon indicates that they obtained the recipe from the anonymous cook of Count Alfred Leblanc de Chatauvillard<sup>[1]</sup>. |
+
+Meaning preserved. The linked XIXᵉ siècle becomes “19th century.” The dates, sisters, hotel and chain of attribution survive. Both citation labels remain raised on their respective claims. The source pane still raises the e.
+
+### Tatin, reader paragraph 5
+
+| Source | Rebuilt English preview |
+| --- | --- |
+| Le 18 décembre 1899, le quotidien parisien <i>Le Journal</i> racontait ainsi en première page l'arrivée de la fameuse tarte en fin de repas<sup>[4]</sup> : | On December 18, 1899, the Parisian daily <i>Le Journal</i> reported on its front page as follows the arrival of the famous tart at the end of the meal<sup>[4]</sup>: |
+
+Meaning preserved. The December 18, 1899 date, the front page and the end of the meal survive. Le Journal remains italic and [4] stays attached to the meal.
+
+### Sombrero, reader paragraph 74
+
+| Source | Rebuilt English preview |
+| --- | --- |
+| Comenzaba este largo siglo, que ya va de vencida.—No se sabe fijamente el año: sólo consta que era después del de 4 y antes del de 8. | This long century was beginning, one that was already doomed.—The exact year is not known: it is only recorded that it came after the year 4 and before the year 8. |
+
+Material meaning error. “Que ya va de vencida” looks back from a century now drawing to a close. “Already doomed” predicts its fate and shifts the narrative viewpoint. The uncertain year and its bounds survive.
+
+### Sombrero, reader paragraph 75
+
+| Source | Rebuilt English preview |
+| --- | --- |
+| Reinaba, pues, todavía en España Don Carlos IV de Borbón; <i>por la gracia de Dios</i>, según las monedas, y 5-5 por olvido o gracia especial de Bonaparte, según los boletines franceses.—Los demás soberanos europeos descendientes de Luis XIV habían perdido ya la corona (y el jefe de ellos la cabeza) en la deshecha borrasca que corría esta envejecida parte del mundo desde 1789. 5-10 | Thus, Charles IV of Bourbon still reigned in Spain; <i>by the grace of God</i>, according to the coins, and 5-5 through neglect or special favor of Bonaparte, according to the French bulletins.—The other European sovereigns, descendants of Louis XIV, had already lost the crown (and their leader his head) in the shattered storm that had been raging in this aged part of the world since 1789. 5-10 |
+
+Meaning preserved. The contrast between the coins and French bulletins, the ruler and the loss of crowns survive. The italic phrase stays on “by the grace of God.” Both editorial line labels remain visible in the running English. The Louis XIV link reaches the edition’s notes.
+
+### Sombrero, reader paragraph 76
+
+| Source | Rebuilt English preview |
+| --- | --- |
+| Ni paraba aquí la singularidad de nuestra patria en aquellos tiempos. El Soldado de la Revolución, el hijo de un obscuro abogado corso, el vencedor en Rívoli, en las Pirámides, en Marengo y en otras cien batallas, acababa de ceñirse la corona de Carlo Magno y de 5-15 transfigurar completamente la Europa, creando y suprimiendo naciones, borrando fronteras, inventando dinastías y haciendo mudar de forma, de nombre, de sitio, de costumbres y hasta de traje a los pueblos por donde pasaba en su corcel de guerra como un terremoto animado, 5-20 o como el "<i>Antecristo</i>," que le llamaban las potencias del norte...—Sin embargo, nuestros padres (¡Dios los tenga en su santa gloria!), lejos de odiarlo o de temerle, complacíanse aún en ponderar sus descomunales hazañas, como si se tratase del héroe de un libro de caballerías, 6-5 o de cosas que sucedían en otro planeta, sin que ni por asomos recelasen que pensara nunca en venir por acá a intentar las atrocidades que había hecho en Francia, Italia, Alemania y otros países. Una vez por semana (y dos a lo sumo) llegaba el correo de Madrid a la mayor 6-10 parte de las poblaciones importantes de la Península, llevando algún número de la <i>Gaceta</i> (que tampoco era diaria), y por ella sabían las personas principales (suponiendo que la <i>Gaceta</i> hablase del particular) si existía un estado más o menos allende el Pirineo, si se 6-15 había reñido otra batalla en que peleasen seis ú ocho reyes y emperadores, y si Napoleón se hallaba en Milán, en Bruselas o en Varsovia...—Por lo demás, nuestros mayores seguían viviendo a la antigua española, sumamente despacio, apegados a sus rancias costumbres, 6-20 en paz y en gracia de Dios, con su Inquisición y sus frailes, con su pintoresca desigualdad ante la ley, con sus privilegios, fueros y exenciones personales, con su carencia de toda libertad municipal o política, gobernados simultáneamente por insignes obispos y poderosos 6-25 corregidores (cuyas respectivas potestades no era muy fácil deslindar, pues unos y otros se metían en lo temporal y en lo eterno), y pagando un sinnúmero de contribuciones y tributos, cuya nomenclatura no viene a cuento ahora. 6-30 | This was not where the singularity of our homeland stood at those times. The Soldier of the Revolution, the son of a obscure Corsican lawyer, the victor at Rivoli, at the Pyramids, at Marengo, and at a hundred other battles, had just donned the crown of Charlemagne and 5-15 completely transformed Europe, creating and abolishing nations, erasing borders, inventing dynasties, and causing the peoples through whom he passed on his war steed to change in form, name, location, customs, and even attire, like an animated earthquake, 5-20 or like the "<i>Antichrist</i>," as the powers of the North called him...—Nevertheless, our fathers (may God have them in His holy glory!), far from hating or fearing him, still took pleasure in extolling his enormous feats, as if he were the hero of a chivalric book, 6-5 or of things that happened on another planet, without even in the slightest suspecting that he might ever think of coming here to attempt the atrocities he had committed in France, Italy, Germany, and other countries. Once a week (and at most twice) the mail from Madrid arrived at most 6-10 of the important towns of the Peninsula, carrying some issue of the <i>Gazette</i> (which was not daily either), and through it the principal people would learn (assuming that the <i>Gazette</i> mentioned the matter) whether there was a state more or less beyond the Pyrenees, whether 6-15 another battle had been fought in which six or eight kings and emperors fought, and whether Napoleon was in Milan, Brussels, or Warsaw...—For the rest, our forebears continued to live in the old Spanish manner, extremely slowly, attached to their stale customs, 6-20 in peace and in God's grace, with their Inquisition and their friars, with their picturesque inequality before the law, with their privileges, fueros, and personal exemptions, with their lack of any municipal or political freedom, governed simultaneously by distinguished bishops and powerful 6-25 corregidores (whose respective powers were not very easy to delineate, since both groups interfered in temporal and eternal matters), and paying a countless number of contributions and taxes, the nomenclature of which is not relevant now. 6-30 |
+
+Material meaning error. “A la mayor … parte de las poblaciones” means “to most of the towns.” “At most 6-10 of the important towns” turns an editorial line label into a ceiling on deliveries. The opening also loses “nor did the peculiarities stop there.” All eight line labels, the weekly schedule and the three italic terms survive.
+
+### Sombrero, reader paragraph 77
+
+| Source | Rebuilt English preview |
+| --- | --- |
+| Y aquí termina todo lo que la presente historia tiene que ver con la militar y política de aquella época; pues nuestro único objeto, al referir lo que entonces sucedía en el mundo, ha sido venir a parar a que el año de que se trata (supongamos que el de 1805) imperaba todavía 7-5 en España el <i>antiguo régimen</i> en todas las esferas de la vida pública y particular, como si, en medio de tantas novedades y trastornos, el Pirineo se hubiese convertido en otra Muralla de la China. | And here ends all that this present account has to do with the military and political affairs of that era; for our sole purpose, in recounting what was then happening in the world, has been to arrive at the conclusion that in the year in question (let us suppose 1805), the <i>ancien régime</i> still prevailed in Spain, 7-5, in all spheres of public and private life, as if, amid so many innovations and upheavals, the Pyrenees had turned into another Great Wall of China. |
+
+Meaning preserved. The hypothetical year 1805, the persistence of the ancien régime and the Great Wall simile survive. The italic range is correct. The model moves the editorial label 7-5 past “Spain” and sets it off with commas.
+
+### Line-number comparison outside the acceptance set
+
+A copy of the same Spanish EPUB omitted the eight `span.linenum` elements in
+reader paragraph 76. All other uncompressed chapter bytes and other ZIP member
+contents were preserved. We imported the copy in the rebuilt package and
+generated the paragraph once (45.24 s).
+
+| Reader text around the line break | English draft |
+| --- | --- |
+| a la mayor 6-10 parte de las poblaciones importantes de la Península | at most 6-10 of the important towns of the Peninsula |
+| a la mayor parte de las poblaciones importantes de la Península | at most of the important towns on the Peninsula |
+
+In the second draft the full clause reads “the mail from Madrid would arrive
+at most of the important towns on the Peninsula.” Here “at” belongs to
+“arrive,” and “most of the important towns” is its destination. The numerical
+ceiling disappears. The opening “This was not where the singularity of our
+homeland stood at those times” persisted, and all three italic terms stayed on
+their intended words. The diagnostic book was never used in the 16-passage score.

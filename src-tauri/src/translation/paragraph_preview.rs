@@ -55,6 +55,7 @@ struct Marker {
 pub(super) struct ParagraphPlan {
     input: String,
     source: Vec<PreviewRun>,
+    model_runs: Vec<PreviewRun>,
     markers: Vec<Marker>,
     plain_words: bool,
 }
@@ -102,6 +103,9 @@ pub(super) fn plan(
     let node =
         found.ok_or("The selected paragraph could not be matched to the stored document.")?;
     let (bold, italic) = source_emphasis(&node)?;
+    for line_break in node.select("br").expect("valid selector") {
+        line_break.as_node().insert_before(NodeRef::new_text(" "));
+    }
     ParagraphPlan::from_node(&node, &selected, bold, italic)
 }
 
@@ -140,7 +144,16 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
         if index >= MAX_MARKERS
             || !matches!(
                 el.name.local.as_ref(),
-                "b" | "strong" | "i" | "em" | "span" | "a" | "sup" | "small"
+                "b" | "strong"
+                    | "i"
+                    | "em"
+                    | "span"
+                    | "a"
+                    | "sup"
+                    | "small"
+                    | "abbr"
+                    | "time"
+                    | "br"
             )
             || attrs.get("data-papercut-translation-review").is_some()
             || attrs
@@ -173,11 +186,41 @@ fn push_run(runs: &mut Vec<PreviewRun>, text: &str, style: &RunStyle) {
     }
 }
 
+// A raised French ordinal ending is part of a translated word. Keep its source
+// typography while allowing the English ordinal to be written as one word.
+fn is_abbreviated_ordinal_suffix(node: &NodeRef) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    if !parent
+        .as_element()
+        .is_some_and(|el| el.name.local.as_ref() == "abbr")
+        || node
+            .first_child()
+            .is_none_or(|child| child.as_text().is_none() || child.next_sibling().is_some())
+        || node.next_sibling().is_some()
+    {
+        return false;
+    }
+    let suffix = node.text_contents();
+    if !matches!(suffix.as_str(), "e" | "er" | "re") {
+        return false;
+    }
+    let abbreviation = parent.text_contents();
+    let Some(number) = abbreviation.trim().strip_suffix(&suffix) else {
+        return false;
+    };
+    !number.is_empty()
+        && (number.bytes().all(|c| c.is_ascii_digit())
+            || number.chars().all(|c| "IVXLCDM".contains(c)))
+}
+
 impl ParagraphPlan {
     fn from_node(node: &NodeRef, text: &str, bold: bool, italic: bool) -> Result<Self, String> {
         let mut plan = Self {
             input: String::from("<p>"),
             source: Vec::new(),
+            model_runs: Vec::new(),
             markers: Vec::new(),
             plain_words: false,
         };
@@ -190,6 +233,7 @@ impl ParagraphPlan {
         }
         let mut written = 0;
         let mut previous_space = true;
+        let mut ordinal_suffix = false;
         for edge in node.traverse() {
             let (start, child) = match edge {
                 NodeEdge::Start(child) => (true, child),
@@ -199,7 +243,22 @@ impl ParagraphPlan {
                 let tag = match el.name.local.as_ref() {
                     "b" | "strong" => "strong",
                     "i" | "em" => "em",
+                    "a" if {
+                        let attrs = el.attributes.borrow();
+                        attrs.get("id").is_some_and(|id| !id.is_empty())
+                            && attrs.get("href").is_none()
+                            && attrs.get("role").is_none()
+                            && attrs.get("epub:type").is_none()
+                            && child.first_child().is_none()
+                    } =>
+                    {
+                        continue
+                    }
                     "a" => "a",
+                    "sup" if is_abbreviated_ordinal_suffix(&child) => {
+                        ordinal_suffix = start;
+                        continue;
+                    }
                     "sup" => "sup",
                     "small" => "small",
                     _ => continue,
@@ -232,7 +291,10 @@ impl ParagraphPlan {
                     plan.plain_words |= words;
                     &RunStyle::default()
                 };
-                push_run(&mut plan.source, &normalized, style);
+                push_run(&mut plan.model_runs, &normalized, style);
+                let mut source_style = style.clone();
+                source_style.superscript |= ordinal_suffix;
+                push_run(&mut plan.source, &normalized, &source_style);
                 plan.input.push_str(
                     &normalized
                         .replace('&', "&amp;")
@@ -442,7 +504,7 @@ impl ParagraphPlan {
             return Err(BAD_OUTPUT.into());
         }
         let original: String = self.source.iter().map(|run| run.text.as_str()).collect();
-        preserved &= linked_symbol_boundaries(&original, &self.source, true)
+        preserved &= linked_symbol_boundaries(&original, &self.model_runs, true)
             .zip(linked_symbol_boundaries(&plain, &translation, false))
             .is_some_and(|(source, target)| source == target);
         if !preserved && self.markers.iter().any(|m| m.fixed_label.is_some()) {
