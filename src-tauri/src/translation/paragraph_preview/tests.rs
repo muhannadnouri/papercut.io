@@ -264,3 +264,19 @@ fn a_linked_symbol_may_split_only_the_same_technical_value() {
         );
     }
 }
+
+#[test]
+fn an_italic_name_can_follow_an_elided_source_article() {
+    let doc = source("<p>Sur l’<i>Helvetia</i>.</p>");
+    let p = plan(&doc, "Sur l’Helvetia.", None).unwrap();
+    assert!(
+        p.finish("On the <em data-pc='0'>Helvetia</em>.")
+            .unwrap()
+            .formatting_preserved
+    );
+    assert!(
+        !p.finish("On th<em data-pc='0'>e ship</em>.")
+            .unwrap()
+            .formatting_preserved
+    );
+}

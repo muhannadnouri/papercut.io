@@ -442,8 +442,8 @@ impl ParagraphPlan {
             return Err(BAD_OUTPUT.into());
         }
         let original: String = self.source.iter().map(|run| run.text.as_str()).collect();
-        preserved &= linked_symbol_boundaries(&original, &self.source)
-            .zip(linked_symbol_boundaries(&plain, &translation))
+        preserved &= linked_symbol_boundaries(&original, &self.source, true)
+            .zip(linked_symbol_boundaries(&plain, &translation, false))
             .is_some_and(|(source, target)| source == target);
         if !preserved && self.markers.iter().any(|m| m.fixed_label.is_some()) {
             return Err("The draft could not preserve the paragraph’s reference markers.".into());
@@ -468,6 +468,7 @@ impl ParagraphPlan {
 fn linked_symbol_boundaries<'a>(
     text: &'a str,
     runs: &[PreviewRun],
+    source: bool,
 ) -> Option<Vec<(usize, &'a str, usize)>> {
     let mut words = text.split_word_bound_indices().peekable();
     let mut offset = 0;
@@ -483,8 +484,17 @@ fn linked_symbol_boundaries<'a>(
         if start == offset {
             continue;
         }
-        let link = left.style.link.as_ref()?;
         let prefix_len = offset - start;
+        // French elision leaves the article outside an italicized proper name.
+        if source
+            && matches!(&word[..prefix_len], "l’" | "l'" | "L’" | "L'")
+            && left.style == RunStyle::default()
+            && pair[1].style.italic
+            && word[prefix_len..].starts_with(char::is_uppercase)
+        {
+            continue;
+        }
+        let link = left.style.link.as_ref()?;
         if pair[1].style != RunStyle::default()
             || left.text != word[..prefix_len]
             || !left.text.bytes().all(|c| c.is_ascii_alphabetic())

@@ -14,6 +14,7 @@ pub(super) const MAX_DOM_DEPTH: usize = 256;
 pub(super) enum Property {
     Weight,
     Style,
+    VerticalAlign,
     FontShorthand,
     AllShorthand,
 }

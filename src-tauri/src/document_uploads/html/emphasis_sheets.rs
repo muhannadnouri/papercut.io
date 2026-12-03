@@ -16,7 +16,7 @@ pub(super) struct Sheet {
 pub(super) struct Rule {
     selectors: Selectors,
     components: Vec<usize>,
-    pub(super) selected: [Option<Declaration>; 2],
+    pub(super) selected: [Option<Declaration>; 3],
     pub(super) html_type_folding: bool,
 }
 
@@ -88,8 +88,8 @@ pub(super) fn parse_charged(css: &str, budget: &mut Budget) -> Result<Sheet, &'s
 pub(super) fn declarations(
     input: &mut Parser<'_, '_>,
     budget: &mut Budget,
-) -> Result<[Option<Declaration>; 2], &'static str> {
-    let mut selected: [Option<Declaration>; 2] = [None, None];
+) -> Result<[Option<Declaration>; 3], &'static str> {
+    let mut selected: [Option<Declaration>; 3] = [None; 3];
     let mut declarations = DeclarationListParser::new(input, InlineDeclarations);
     while !declarations.input.is_exhausted() {
         charge(
@@ -105,7 +105,12 @@ pub(super) fn declarations(
         if let Some(declaration) =
             parsed.map_err(|(error, _)| error_reason(error, "unsupported-value"))?
         {
-            let index = usize::from(declaration.property == Property::Style);
+            let index = match declaration.property {
+                Property::Weight => 0,
+                Property::Style => 1,
+                Property::VerticalAlign => 2,
+                _ => unreachable!("Only longhands are admitted"),
+            };
             if selected[index].is_none_or(|previous| declaration.important || !previous.important) {
                 selected[index] = Some(declaration);
             }
@@ -184,7 +189,7 @@ impl<'i> QualifiedRuleParser<'i> for Rules<'_> {
                     html_type_folding |= name.bytes().any(|byte| byte.is_ascii_uppercase());
                 }
                 Token::IDHash(_) => (),
-                Token::Colon if matches!(input.next_including_whitespace()?, Token::Ident(name) if name.eq_ignore_ascii_case("link")) =>
+                Token::Colon if matches!(input.next_including_whitespace()?, Token::Ident(name) if name.eq_ignore_ascii_case("link") || name.eq_ignore_ascii_case("visited")) =>
                 {
                     link_state = true;
                 }
@@ -280,6 +285,28 @@ impl<'i> DeclarationParser<'i> for InlineDeclarations {
         name: CowRcStr<'i>,
         input: &mut Parser<'i, 't>,
     ) -> Result<Self::Declaration, ParseError<'i, Self::Error>> {
+        if name.eq_ignore_ascii_case("vertical-align") {
+            // Only an explicit raised value is evidence for a semantic note marker.
+            let raised = input.parse_until_before(cssparser::Delimiter::Bang, |value| {
+                let raised = value.try_parse(|p| p.expect_ident_cloned()).is_ok_and(|v| {
+                    v.eq_ignore_ascii_case("text-top") || v.eq_ignore_ascii_case("super")
+                });
+                let single = value.is_exhausted();
+                while value.next().is_ok() {}
+                Ok(raised && single)
+            })?;
+            let important = input.try_parse(parse_important).is_ok();
+            input.expect_exhausted()?;
+            return Ok(Some(Declaration {
+                property: Property::VerticalAlign,
+                value: if raised {
+                    policy::SpecifiedValue::On
+                } else {
+                    policy::SpecifiedValue::Off
+                },
+                important,
+            }));
+        }
         let property = if name.eq_ignore_ascii_case("font-weight") {
             Property::Weight
         } else if name.eq_ignore_ascii_case("font-style") {

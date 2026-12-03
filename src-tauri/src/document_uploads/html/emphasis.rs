@@ -39,6 +39,8 @@ struct XhtmlContext {
 struct Frame {
     effective: FontState,
     authored: FontState,
+    raised: bool,
+    inside_sup: bool,
     inert: bool,
 }
 
@@ -129,9 +131,9 @@ impl Normalizer {
         let template = document
             .select_first("html")
             .expect("HTML parser supplies a root");
-        for (node, font) in wrappers {
+        for (node, font, note) in wrappers {
             let mut parent = node.clone();
-            for (enabled, tag) in [(font.bold, "b"), (font.italic, "i")] {
+            for (enabled, tag) in [(font.bold, "b"), (font.italic, "i"), (note, "sup")] {
                 if enabled {
                     let mut name = template.name.clone();
                     name.local = tag.into();
@@ -312,7 +314,7 @@ impl Normalizer {
         sheets: &[Rc<Sheet>],
         legacy_html: bool,
         source_warning: Option<&'static str>,
-    ) -> Result<Vec<(NodeRef, FontState)>, &'static str> {
+    ) -> Result<Vec<(NodeRef, FontState, bool)>, &'static str> {
         let mut stack = vec![Frame::default()];
         let mut wrappers = Vec::new();
         let mut literal_roundtrip = false;
@@ -383,8 +385,9 @@ impl Normalizer {
                         if !state.inert {
                             table |= tag == "table";
                             // Sheet occurrences retain document order; only winners carry importance.
-                            let mut selected: [Option<(Declaration, Option<Specificity>)>; 2] =
-                                [None, None];
+                            state.inside_sup |= tag == "sup";
+                            let mut selected: [Option<(Declaration, Option<Specificity>)>; 3] =
+                                [None; 3];
                             let element_ref =
                                 node.clone().into_element_ref().expect("Element node");
                             for sheet in sheets {
@@ -429,6 +432,10 @@ impl Normalizer {
                                         state.effective.italic =
                                             declaration.value.resolve(inherited.italic)
                                     }
+                                    Property::VerticalAlign => {
+                                        state.raised |= matches!(tag, "span" | "a")
+                                            && declaration.value == policy::SpecifiedValue::On;
+                                    }
                                     _ => unreachable!("Only longhands are admitted"),
                                 }
                             }
@@ -445,7 +452,9 @@ impl Normalizer {
                             bold: state.effective.bold && !state.authored.bold,
                             italic: state.effective.italic && !state.authored.italic,
                         };
-                        let count = usize::from(font.bold) + usize::from(font.italic);
+                        let note = state.raised && !state.inside_sup && is_numbered_note(&node);
+                        let count =
+                            usize::from(font.bold) + usize::from(font.italic) + usize::from(note);
                         if count != 0 && can_wrap(&node)? {
                             if stack.len() + count > policy::MAX_DOM_DEPTH {
                                 return Err("dom-depth-limit");
@@ -454,7 +463,7 @@ impl Normalizer {
                                 node_work: count,
                                 ..Work::default()
                             })?;
-                            wrappers.push((node.clone(), font));
+                            wrappers.push((node.clone(), font, note));
                         }
                     }
                     stack.push(state);
@@ -645,7 +654,7 @@ impl Normalizer {
     }
 
     /// Inline bytes use the same declaration tokenizer and importance policy as local sheets.
-    fn declarations(&mut self, style: &str) -> Result<[Option<Declaration>; 2], &'static str> {
+    fn declarations(&mut self, style: &str) -> Result<[Option<Declaration>; 3], &'static str> {
         self.charge(Work {
             css_bytes: style.len(),
             ..Work::default()
@@ -671,6 +680,35 @@ fn cascade(
     {
         *selected = Some((declaration, specificity));
     }
+}
+
+// Normalize raised, single-text fragment references to the reader's superscript typography.
+fn is_numbered_note(text: &NodeRef) -> bool {
+    let Some(anchor) = text.parent().and_then(|node| node.into_element_ref()) else {
+        return false;
+    };
+    if anchor.name.local.as_ref() != "a"
+        || text.previous_sibling().is_some()
+        || text.next_sibling().is_some()
+    {
+        return false;
+    }
+    let attrs = anchor.attributes.borrow();
+    if !attrs.get("href").is_some_and(|href| {
+        href.split_once('#').is_some_and(|(path, fragment)| {
+            !path.contains(':') && !path.starts_with("//") && !fragment.is_empty()
+        })
+    }) {
+        return false;
+    }
+    let value = text.as_text().expect("text node").borrow();
+    let value = value.trim();
+    let number = value
+        .strip_prefix('(')
+        .and_then(|v| v.strip_suffix(')'))
+        .or_else(|| value.strip_prefix('[').and_then(|v| v.strip_suffix(']')))
+        .unwrap_or(value);
+    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Keep wrappers within HTML content models: table space must stay in place,

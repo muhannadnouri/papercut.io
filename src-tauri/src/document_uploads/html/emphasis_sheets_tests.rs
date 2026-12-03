@@ -58,6 +58,7 @@ fn every_selector_outside_the_compound_subset_rejects_the_whole_sheet() {
         "[class=x]",
         "p:hover",
         "a:link",
+        "a:visited",
         "*",
         "svg|p",
         "|p",

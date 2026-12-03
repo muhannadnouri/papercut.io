@@ -324,13 +324,44 @@ The French pairs use the Verne edition credited above. Reader text was
 extracted from the imports, and English was machine translated. Replay with
 `python3 scripts/experiments/quantity_check.py < docs/paragraph-quantity-sample.jsonl`.
 
-Keep the paragraph preview opt-in. Next, repair the Verne import and verify
-the eight publisher italics and three reference labels in both languages.
-For a later semantic benchmark, compare a compact translation-quality
-estimator against these rules and the existing MetricX and Qwen results at
-the same review budget, with paragraph alerts and exact error locations
-graded separately. No reader-facing confidence percentage follows from these
-AI-reviewed samples.
+### Verne italics and endnote labels after reimport
+
+The illustrated edition's shared stylesheet includes a visited-link color.
+The previous importer rejected that selector and skipped the entire sheet.
+The importer now accepts inert visited-link declarations while still declining
+state-dependent emphasis. It maps a raised numeric fragment link to a reader
+superscript when a span or anchor specifies `vertical-align: text-top` or
+`super`. The reader supplies its own superscript size and position. The EPUB
+uses smaller, text-top labels. The preview also recognizes a French article
+outside an italicized name, as in l’*Helvetia*, while still checking English
+word boundaries.
+
+The test used a fresh library because opening an already imported EPUB reuses
+its stored reader snapshot. The previous eleven-pair benchmark retains its
+original English for future verifier comparisons.
+
+In the rebuilt Linux package, WebKit's computed styles in the French reader
+and the preview source matched the EPUB on every non-whitespace character in
+these three paragraphs, including the surrounding plain text. Local Hy-MT3
+7B on Intel Vulkan produced the following English results.
+
+| Reader paragraph | Verified English italics, in order | Raised note | Draft time |
+| ---: | --- | --- | ---: |
+| 23 | *Helvetia*, *Compagnie Nationale*, *Shannon*, *Royal-Mail*, *Shannon*, *Helvetia* | (1), after “English feet” | 29.52 s |
+| 121 | *Abraham Lincoln* | (2), after “pier” | 21.82 s |
+| 137 | *Abraham-Lincoln* | (3), after “tenders” | 16.02 s |
+
+All three English labels rendered in superscript at 13.33 px beside 16 px
+body text. Each click brought the matching French endnote into view. The
+model removed the ship name's hyphen in paragraph 121 while keeping the name
+italic. In paragraph 23 it still missed the opposing directions in “marchant
+à contrebord”, rendering it “sailing with their beam at sea”. Formatting
+improved independently of that meaning error.
+
+Next, benchmark a compact translation-quality estimator on the saved drafts
+and previously graded passages. Compare errors caught, false alarms, latency
+and peak memory at the same review budget as MetricX and Qwen before exposing
+a reader warning.
 
 ## Supported scope and admission
 

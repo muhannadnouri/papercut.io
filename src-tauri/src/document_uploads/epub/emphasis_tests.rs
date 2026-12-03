@@ -385,3 +385,19 @@ fn select_chapter_fallback_preserves_readable_source_and_does_not_warn_for_plain
         assert!(prepared.source_formatting.unwrap().warnings.is_empty());
     }
 }
+
+#[test]
+fn inert_visited_color_keeps_italics_and_raised_numbered_endnotes() {
+    let html = r##"<html><head><style>a:visited{color:purple}.name{font-style:italic}.ref{font-size:smaller;vertical-align:text-top}.plain{vertical-align:baseline!important}</style></head><body><p>l’<span class="name">Helvetia</span><span class="ref"><a href="#n">(1)</a></span><a class="ref plain" href="#n">(2)</a><a class="ref" href="#n">ordinary</a><sup><a class="ref" href="#n">3</a></sup></p><p id="n">Note</p></body></html>"##;
+    let parsed = parse_epub_document(&book(&[html]), "Book").unwrap();
+    assert!(parsed.source_formatting.unwrap().warnings.is_empty());
+    let dom = parse_html().one(parsed.view_html).document_node;
+    assert_eq!(dom.select_first("i").unwrap().text_contents(), "Helvetia");
+    assert_eq!(
+        dom.select_first("a[href='#ch0-n'] > sup")
+            .unwrap()
+            .text_contents(),
+        "(1)"
+    );
+    assert_eq!(dom.select("sup").unwrap().count(), 2);
+}
