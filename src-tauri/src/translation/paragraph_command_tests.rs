@@ -1,6 +1,6 @@
 use super::{fixture, invoke};
 use serde_json::json;
-#[cfg(feature = "native-translation-llama")]
+#[cfg(all(not(mobile), feature = "native-translation-llama"))]
 use {crate::document_uploads::open_document_uploads_db, serde_json::Value, std::fs};
 
 #[test]
@@ -24,7 +24,7 @@ fn paragraph_preview_status_matches_native_opt_in() {
 }
 
 #[test]
-#[cfg(feature = "native-translation-llama")]
+#[cfg(all(not(mobile), feature = "native-translation-llama"))]
 #[ignore = "uses real local PAPERCUT_HY_MT3_MODEL weights and the native desktop filesystem"]
 fn preview_imported_html_and_epub_with_local_model() {
     let (dir, app, window) = fixture();

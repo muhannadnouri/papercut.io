@@ -27,8 +27,7 @@ const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
 const initProject = buildArgs.includes("--init")
 const nativeTts = buildArgs.includes("--native-tts")
 const ciCheck = buildArgs.includes("--ci-check")
-const translationWorker = buildArgs.includes("--translation-worker")
-const extraArgs = buildArgs.filter((arg) => arg !== "--init" && arg !== "--native-tts" && arg !== "--ci-check" && arg !== "--translation-worker")
+const extraArgs = buildArgs.filter((arg) => arg !== "--init" && arg !== "--native-tts" && arg !== "--ci-check")
 const requestedTarget = optionValue(extraArgs, "--target")
 const effectiveTarget = ciCheck ? "aarch64-sim" : requestedTarget
 const forwardedExtraArgs = [...(ciCheck ? withoutOption(extraArgs, "--target") : extraArgs), ...runnerArgs]
@@ -44,10 +43,6 @@ if (process.platform !== "darwin") {
 
 if (ciCheck && initProject) {
   fail("Use either --ci-check or --init, not both.")
-}
-
-if (initProject && translationWorker) {
-  fail("--translation-worker is a build option; it cannot be used with --init.")
 }
 
 if (ciCheck && requestedTarget && requestedTarget !== "aarch64-sim") {
@@ -75,10 +70,6 @@ if (initProject) {
     // iOS uses linked ORT; compiling the provider does not enable saved user consent.
     features.push("native-tts-ios", "experimental-search-embeddings-linked")
     console.log("[ios-build] native TTS enabled with SHERPA_ONNX_LIB_DIR=" + env.SHERPA_ONNX_LIB_DIR)
-  }
-  // The base host runs WASM workers; it does not pull native CT2/llama runtimes into mobile builds.
-  if (translationWorker) {
-    features.push("native-translation")
   }
   const featureArgs = features.length ? ["--features", features.join(",")] : []
 

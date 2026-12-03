@@ -2,13 +2,6 @@ import i18n from '../../i18n'
 import { TranslationError } from '../api/nativeTranslation'
 
 const ERROR_KEYS = {
-  'provider-acceptance-pending': 'translation.models.acceptancePending',
-  'formatting-unavailable': 'translation.formatting.unavailable',
-  'formatting-unsupported': 'translation.formatting.unsupported',
-  'alignment-assets-invalid': 'translation.formatting.packMissing',
-  'alignment-runtime-error': 'translation.errors.alignmentRuntime',
-  'alignment-unit-unsupported': 'translation.errors.alignmentUnit',
-  'alignment-mapping-failed': 'translation.errors.alignmentMapping',
   'translation-unavailable': 'translation.errors.unavailable',
   'model-not-installed': 'translation.errors.modelNotInstalled',
   'unsupported-translation-option': 'translation.errors.unsupportedOption',
@@ -20,6 +13,7 @@ const ERROR_KEYS = {
   'translated-document-not-found': 'translation.errors.documentNotFound',
 } as const
 
+// Localize recognized native error codes and retain the diagnostic for unknown errors.
 export function translationErrorMessage(error: unknown): string {
   if (error instanceof TranslationError) {
     const key = ERROR_KEYS[error.code as keyof typeof ERROR_KEYS]
@@ -28,10 +22,12 @@ export function translationErrorMessage(error: unknown): string {
   return translationErrorDetail(error)
 }
 
+// Preserve a readable diagnostic from both Error instances and plain IPC rejections.
 export function translationErrorDetail(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+// Describe a Library refresh failure separately from the translation operation that triggered it.
 export function translationLibraryRefreshError(error: unknown): string {
   return i18n.t('translation.errors.libraryRefresh', {
     detail: translationErrorDetail(error),

@@ -7,113 +7,7 @@ fn progress_percent_clamps_and_handles_zero_total() {
     assert_eq!(download_percent(250, 100), 100);
 }
 
-#[test]
-fn explicit_mozilla_urls_do_not_change_hugging_face_pins() {
-    use crate::translation::model_store::manifest_by_id;
-    let opus = manifest_by_id("opus-mt-fr-en-ctranslate2").unwrap();
-    assert_eq!(super::model_file_url(opus, &opus.files[0]),
-        "https://huggingface.co/michaelfeil/ct2fast-opus-mt-fr-en/resolve/cb3b2d680bf35591a508d8479e2c99c44e281ef3/config.json");
-    let worker = manifest_by_id("bergamot-fr-en-worker").unwrap();
-    assert_eq!(
-        super::model_file_url(worker, &worker.files[0]),
-        worker.files[0].download_url.unwrap()
-    );
-}
-
-#[test]
-fn retired_auxiliary_is_manageable_in_every_build_but_never_an_engine_entry() {
-    let id = "alignment-awesome-align-int8";
-    assert!(crate::translation::model_store::manifest_by_id(id).is_some());
-    assert!(crate::translation::models::find_planned_model(id).is_none());
-    assert!(crate::translation::model_store::manifest_by_id("unknown-model").is_none());
-    assert!(
-        !crate::translation::capabilities::translation_capabilities()
-            .models
-            .iter()
-            .any(|m| m.id == id)
-    );
-}
-
-/// Reject retired installs before leases/I/O, while keeping empty/partial files removable under normal leases.
-#[test]
-fn retired_pack_commands_preserve_saved_content_and_allow_only_explicit_removal() {
-    use super::*;
-    use crate::translation::{
-        capabilities::translation_model_status, commands, types::TranslationModelStatusRequest,
-    };
-    use tauri::Manager;
-    let mut nonce = [0; 16];
-    getrandom::fill(&mut nonce).unwrap();
-    let root = std::env::temp_dir().join(format!("papercut-retired-pack-{nonce:x?}"));
-    fs::create_dir(&root).unwrap();
-    let _cleanup = WorkDirGuard::new(root.clone());
-    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
-    context.config_mut().identifier = root.to_string_lossy().into_owned();
-    let app = tauri::test::mock_builder()
-        .manage(TranslationState::default())
-        .build(context)
-        .unwrap();
-    let manifest = manifest_by_id("alignment-awesome-align-int8").unwrap();
-    manifest.validate().unwrap();
-    assert_eq!(manifest.total_bytes(), 153_652_432);
-    let dir = installed_translation_model_dir(app.handle(), manifest).unwrap();
-    for name in ["saved.html", "audio.wav", "timings.json"] {
-        fs::write(root.join(name), b"saved content").unwrap();
-    }
-    for payload in [None, Some(b"".as_slice()), Some(b"partial".as_slice())] {
-        fs::create_dir_all(&dir).unwrap();
-        if let Some(bytes) = payload {
-            fs::write(dir.join("model.onnx"), bytes).unwrap();
-        }
-        let state = app.state::<TranslationState>();
-        let status = translation_model_status(
-            app.handle(),
-            &state,
-            TranslationModelStatusRequest {
-                model_id: manifest.model_id.into(),
-            },
-        );
-        assert!(!status.installed);
-        assert!(status.has_stored_files);
-        assert_eq!(
-            status.installed_bytes,
-            payload.map_or(0, |v| v.len() as u64)
-        );
-        let lease = state.claim_model_read(manifest.directory_name).unwrap();
-        let before = fs::read_dir(&dir).unwrap().count();
-        let error = tauri::async_runtime::block_on(commands::translation_install_model(
-            app.handle().clone(),
-            app.state(),
-            manifest.model_id.into(),
-        ))
-        .unwrap_err();
-        assert!(format!("{error:?}").contains("retired"));
-        assert_eq!(fs::read_dir(&dir).unwrap().count(), before);
-        assert!(
-            tauri::async_runtime::block_on(commands::translation_remove_model(
-                app.handle().clone(),
-                app.state(),
-                manifest.model_id.into()
-            ))
-            .is_err()
-        );
-        drop(lease);
-        let removed = tauri::async_runtime::block_on(commands::translation_remove_model(
-            app.handle().clone(),
-            app.state(),
-            manifest.model_id.into(),
-        ))
-        .unwrap();
-        assert!(removed.removed);
-        assert_eq!(removed.bytes_freed, payload.map_or(0, |v| v.len() as u64));
-        assert!(!dir.exists());
-        for name in ["saved.html", "audio.wav", "timings.json"] {
-            assert_eq!(fs::read(root.join(name)).unwrap(), b"saved content");
-        }
-    }
-}
-
-#[cfg(feature = "native-translation")]
+#[cfg(feature = "native-translation-llama")]
 #[test]
 fn actual_downloader_transaction_and_leases_round_trip_without_touching_app_data() {
     use super::*;
@@ -167,7 +61,6 @@ fn actual_downloader_transaction_and_leases_round_trip_without_touching_app_data
         source_url: "",
         revision: "fixture",
         files,
-        installable: true,
     };
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).unwrap();
@@ -206,7 +99,7 @@ fn actual_downloader_transaction_and_leases_round_trip_without_touching_app_data
     assert!(state.claim_model_install(manifest.directory_name).is_ok());
 }
 
-#[cfg(feature = "native-translation")]
+#[cfg(feature = "native-translation-llama")]
 #[test]
 fn actual_downloader_verifies_bytes_and_rejects_oversize_before_writing() {
     use crate::translation::model_store::{manifest_by_id, TranslationModelFile};
@@ -249,7 +142,7 @@ fn actual_downloader_verifies_bytes_and_rejects_oversize_before_writing() {
             .unwrap();
             socket.write_all(&body).unwrap();
         });
-        let manifest = manifest_by_id("bergamot-fr-en-worker").unwrap();
+        let manifest = manifest_by_id("hy-mt3-7b-q4-k-m").unwrap();
         let pin = TranslationModelFile {
             path: "fixture.bin",
             download_url: Some(url),

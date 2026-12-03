@@ -24,16 +24,11 @@ import {
 const { values } = parseArgs({
   options: {
     features: { type: "string" },
-    "translation-worker": {
-      type: "boolean",
-      default: false,
-    },
   },
 })
 // Validate the shipping linked provider, retaining the packaged frontend protocol and extra CI features.
 const cargoFeatures = [
   "native-tts-ios", "experimental-search-embeddings-linked", "tauri/custom-protocol",
-  ...(values["translation-worker"] ? ["native-translation"] : []),
   values.features,
 ].filter(Boolean).join(",")
 

@@ -13,7 +13,7 @@ export function formatLanguageLabel(language: string, locale: string, t: TFuncti
   return language.toUpperCase()
 }
 
-// Saved rows use ready; job results use stored. Both share the localized completion label.
+// Older variants marked for formatting review remain available as saved reader documents.
 export function formatStatusLabel(status: string, t: TFunction): string {
   const labels: Record<string, string> = {
     'loading-model': t('translation.progress.status.loadingModel'),
@@ -24,7 +24,8 @@ export function formatStatusLabel(status: string, t: TFunction): string {
     ready: t('translation.progress.status.completed'),
     stored: t('translation.progress.status.completed'),
     completed: t('translation.progress.status.completed'),
-    'needs-review': t('translation.status.translationNeedsReview'),
+    'needs-review': t('translation.status.saved'),
+    failed: t('translation.status.translationFailed'),
     cancelled: t('translation.progress.status.cancelled'),
   }
   return labels[status] ?? status.charAt(0).toUpperCase() + status.slice(1)

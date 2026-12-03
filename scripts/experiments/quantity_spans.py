@@ -75,6 +75,7 @@ def detached(text, bounds, items):
 
 
 def compare(source, draft, language):
+    """Pair quantities by sentence and order. Abstain when that pairing cannot isolate one changed occurrence."""
     warnings = []
     abstentions = []
     src, tgt = list(sentences(source)), list(sentences(draft))

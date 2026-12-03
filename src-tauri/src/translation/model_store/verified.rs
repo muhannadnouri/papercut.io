@@ -14,18 +14,9 @@ pub(crate) enum AssetError {
     Integrity,
 }
 
-/// Keep worker bytes from the same bounded read whose digest was checked.
-pub(crate) fn read(
-    dir: &Path,
-    pin: &TranslationModelFile,
-    limit: u64,
-) -> Result<Vec<u8>, AssetError> {
-    checked(dir, pin, limit, true)
-}
-
 /// Stream large weights without retaining a second model-sized buffer; this grants no future load lease.
 pub(crate) fn verify(dir: &Path, pin: &TranslationModelFile, limit: u64) -> Result<(), AssetError> {
-    checked(dir, pin, limit, false).map(|_| ())
+    checked(dir, pin, limit)
 }
 
 /// Manifest names are single normal components on every supported OS, not relative paths.
@@ -37,12 +28,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
 }
 
 /// Paths are flat manifest-owned names, never caller input or a URL-derived filename.
-fn checked(
-    dir: &Path,
-    pin: &TranslationModelFile,
-    limit: u64,
-    retain: bool,
-) -> Result<Vec<u8>, AssetError> {
+fn checked(dir: &Path, pin: &TranslationModelFile, limit: u64) -> Result<(), AssetError> {
     if pin.bytes == 0 || pin.bytes > limit || pin.bytes.checked_add(1).is_none() {
         return Err(AssetError::Size);
     }
@@ -67,7 +53,7 @@ fn checked(
         return Err(AssetError::Size);
     }
     let file = fs::File::open(path).map_err(|_| AssetError::Read)?;
-    checked_contents(file, pin.bytes, pin.sha256, retain)
+    checked_contents(file, pin.bytes, pin.sha256)
 }
 
 /// Stream a locally configured checkpoint through the same size/digest check as installed packs.
@@ -79,26 +65,17 @@ pub(crate) fn verify_local_model(path: &Path, size: u64, sha256: &str) -> Result
         return Err(AssetError::Path);
     }
     let file = fs::File::open(path).map_err(|_| AssetError::Read)?;
-    checked_contents(file, size, sha256, false).map(|_| ())
+    checked_contents(file, size, sha256)
 }
 
-fn checked_contents(
-    file: fs::File,
-    size: u64,
-    sha256: &str,
-    retain: bool,
-) -> Result<Vec<u8>, AssetError> {
+/// Read one byte beyond the declared size to catch growth after the metadata check.
+/// Stream large models so verification uses bounded memory.
+fn checked_contents(file: fs::File, size: u64, sha256: &str) -> Result<(), AssetError> {
     let opened = file.metadata().map_err(|_| AssetError::Read)?;
     if !opened.is_file() || opened.len() != size {
         return Err(AssetError::Size);
     }
     let mut input = file.take(size.checked_add(1).ok_or(AssetError::Size)?);
-    let mut bytes = Vec::new();
-    if retain {
-        bytes
-            .try_reserve_exact(usize::try_from(size).map_err(|_| AssetError::Size)?)
-            .map_err(|_| AssetError::Read)?;
-    }
     let mut hash = Sha256::new();
     let mut total = 0u64;
     let mut buffer = [0; 64 * 1024];
@@ -109,14 +86,11 @@ fn checked_contents(
         }
         total += count as u64;
         hash.update(&buffer[..count]);
-        if retain {
-            bytes.extend_from_slice(&buffer[..count]);
-        }
     }
     if total != size || format!("{:x}", hash.finalize()) != sha256 {
         return Err(AssetError::Integrity);
     }
-    Ok(bytes)
+    Ok(())
 }
 
 #[cfg(test)]

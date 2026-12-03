@@ -106,15 +106,8 @@ fn remove(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Reclaim only an obsolete installer-owned cache directory, without following links.
-pub(super) fn clear_legacy(path: &Path) -> Result<(bool, u64), String> {
-    let snapshot = storage(path)?;
-    remove(path)?;
-    Ok(snapshot)
-}
-
 /// Presence is independent of model integrity; inspection shares removal's directory/symlink checks.
-pub(super) fn storage(path: &Path) -> Result<(bool, u64), String> {
+fn storage(path: &Path) -> Result<(bool, u64), String> {
     if !exists(path)? {
         return Ok((false, 0));
     }
@@ -146,13 +139,7 @@ pub(super) fn install(
     let mut total = 0;
     for file in manifest.files {
         let target = paths.staging.join(file.path);
-        if let Some(bytes) = manifest.bundled_file(file.path) {
-            // validate() checked the compiled bytes; verify_files() checks the resulting disk snapshot.
-            fs::write(&target, bytes).map_err(|e| format!("Could not stage model notice: {e}"))?;
-            total += bytes.len() as u64;
-        } else {
-            download(file, &target, &mut total)?;
-        }
+        download(file, &target, &mut total)?;
     }
     manifest.verify_files(&paths.staging)?;
     for file in manifest.files {

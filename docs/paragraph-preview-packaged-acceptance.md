@@ -1,6 +1,6 @@
 # Packaged Hy paragraph preview acceptance, 2026-12-02
 
-The [acceptance decision and protocol](offline-translation.md#unseen-packaged-reader-acceptance) describe the build, selection and timing. Reader paragraph numbers below are one-based within each imported document. Text and emphasis come from rendered WebKit text runs. Whitespace is folded for display. The source pane was captured before generation. Grades are a bilingual AI reading of the source and draft.
+The [acceptance decision and protocol](offline-translation-experiment-history.md#unseen-packaged-reader-acceptance) describe the build, selection and timing. Reader paragraph numbers below are one-based within each imported document. Text and emphasis come from rendered WebKit text runs. Whitespace is folded for display. The source pane was captured before generation. Grades are a bilingual AI reading of the source and draft.
 
 The article text and its English adaptations are attributed to Wikipedia contributors under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Sources are [Horchata de chufa, revision 175667290](https://es.wikipedia.org/w/index.php?oldid=175667290), [Tarte Tatin, revision 238778446](https://fr.wikipedia.org/w/index.php?oldid=238778446), [Alarcón, Gutenberg 29506](https://www.gutenberg.org/ebooks/29506) and [Maupassant, Gutenberg 67158](https://www.gutenberg.org/ebooks/67158).
 

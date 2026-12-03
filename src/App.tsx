@@ -339,6 +339,17 @@ function App() {
     onDocumentLibraryChanged: handleTranslationDocumentLibraryChanged,
   })
 
+  const actionNotice = audiobookNotice || translation.showModelInstalledNotice
+    ? <ActionNotice
+      notice={audiobookNotice ?? {
+        status: 'success',
+        message: t('translation.status.modelInstalledMessage'),
+      }}
+      dismissLabel={audiobookNotice ? t('tts.audiobooks.dismissNotice') : t('translation.status.dismissModelInstall')}
+      onDismiss={audiobookNotice ? dismissAudiobookNotice : translation.dismissModelInstalledNotice}
+    />
+    : null
+
   useEffect(() => {
     rerunSearch()
   }, [rerunSearch])
@@ -657,7 +668,7 @@ function App() {
           />
         </div>
         {audiobookActionBusy && <AppBusyOverlay message={audiobookActionMessage} />}
-        <AudiobookActionNotice notice={audiobookNotice} onDismiss={dismissAudiobookNotice} />
+        {actionNotice}
         {readerAudioSetupOpen && (
           <AudioSetupDialog
             audioSetup={{
@@ -830,7 +841,7 @@ function App() {
         )}
       </div>
       {audiobookActionBusy && <AppBusyOverlay message={audiobookActionMessage} />}
-      <AudiobookActionNotice notice={audiobookNotice} onDismiss={dismissAudiobookNotice} />
+      {actionNotice}
       {scanSetupSource && (
         <ScanSetupDialog
           source={scanSetupSource}
@@ -846,18 +857,18 @@ function App() {
   )
 }
 
-function AudiobookActionNotice({ notice, onDismiss }: {
+function ActionNotice({ notice, dismissLabel, onDismiss }: {
   notice: { status: 'success' | 'cancelled' | 'error';
-    message: string } | null
+    message: string }
+  dismissLabel: string
   onDismiss: () => void
 }) {
-  const { t } = useTranslation()
-  return notice && (
+  return (
     <div className={'audiobook-action-toast audiobook-action-toast-' + notice.status}
       role={notice.status === 'error' ? 'alert' : 'status'} aria-live="polite">
       <span dir="auto">{notice.message}</span>
       <button type="button" className="audiobook-action-toast-dismiss"
-        aria-label={t('tts.audiobooks.dismissNotice')} onClick={onDismiss}>×</button>
+        aria-label={dismissLabel} onClick={onDismiss}>×</button>
     </div>
   )
 }

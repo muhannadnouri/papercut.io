@@ -1,6 +1,7 @@
 //! Rendering helpers for the generated single-file EPUB reader HTML.
 
-/// Wrap one rewritten spine item with a stable chapter anchor and source marker.
+/// Give each spine item a stable anchor and carry its inherited language, direction,
+/// and translation preference onto the section that replaces its document root.
 pub(super) fn render_chapter(
     index: usize,
     path: &str,

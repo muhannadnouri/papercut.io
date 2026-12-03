@@ -19,7 +19,7 @@ const ttsFeature = isStatic ? "native-tts-static" : "native-tts-shared"
 const feature = [
   ttsFeature,
   ...(!isStatic ? ["experimental-search-embeddings"] : []),
-  ...(translationEnabled ? ["native-translation-ctranslate2", "native-translation-llama"] : []),
+  ...(translationEnabled ? ["native-translation-llama"] : []),
 ].join(",")
 const platform = currentDesktopPlatform()
 

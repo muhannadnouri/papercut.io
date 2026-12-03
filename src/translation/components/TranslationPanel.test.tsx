@@ -3,14 +3,15 @@ import { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TranslationPanel } from './TranslationPanel'
-import en from '../../i18n/locales/en.json'
 import type { TranslatedDocumentInfo, TranslationModelInfo, TranslationModelStatus } from '../api/nativeTranslation'
 
 // Interpolate confirmation payloads so refresh tests can detect a stale document title.
 vi.mock('react-i18next', async original => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({
-    t: (key: string, options?: { size?: string; title?: string }) => {
+    t: (key: string, options?: { size?: string; title?: string; device?: string; downloaded?: string; total?: string }) => {
+      if (key === 'translation.progress.downloadSize') return options?.downloaded + ' of ' + options?.total
+      if (key === 'translation.progress.device') return 'Using ' + options?.device
       if (key === 'translation.confirmModelRemove.description') return `${key} ${options?.size ?? ''}`
       if (key === 'translation.confirmDelete.description') return `${key} ${options?.title ?? ''}`
       return key
@@ -19,14 +20,12 @@ vi.mock('react-i18next', async original => ({
   }),
 }))
 vi.mock('../../i18n', () => ({ default: { t: (key: string) => key }, currentAppLocale: () => 'en' }))
-const opus: TranslationModelInfo = {
-  id: 'opus-mt-fr-en-ctranslate2', name: 'OPUS French', engine: 'ctranslate2', available: true,
-  tier: 'fast', manifestState: 'pinned-file-manifest', sourceLanguages: ['fr'], targetLanguages: ['en'],
+const hy: TranslationModelInfo = {
+  id: 'hy-mt3-7b-q4-k-m', name: 'Hy-MT3', engine: 'llama.cpp', available: true,
+  tier: 'quality', manifestState: 'pinned-file-manifest', sourceLanguages: ['fr', 'es'], targetLanguages: ['en'],
   defaultQualityMode: 'balanced', recommendedPlatforms: ['desktop'], licenseNotes: '', sizeNotes: '', notes: '',
 }
-const french: TranslationModelInfo = { ...opus, id: 'bergamot-fr-en-worker', name: 'Bergamot French (Experimental)', engine: 'bergamot' }
-const spanish: TranslationModelInfo = { ...french, id: 'bergamot-es-en-worker', name: 'Bergamot Spanish (Experimental)', sourceLanguages: ['es'] }
-const installed: TranslationModelStatus = { modelId: french.id, installed: true, installing: false, sourceUrl: '', sourceLabel: '', archiveBytes: 42, installedBytes: 42, sha256: '', message: '' }
+const installed: TranslationModelStatus = { modelId: hy.id, installed: true, installing: false, sourceUrl: '', sourceLabel: '', archiveBytes: 42, installedBytes: 42, sha256: '', message: '' }
 let root: Root
 let container: HTMLDivElement
 let props: ComponentProps<typeof TranslationPanel>
@@ -42,300 +41,142 @@ function button(text: string) {
   return found
 }
 async function click(text: string) { await act(async () => { button(text).click() }) }
-function picker() { return container.querySelector('select')! }
-async function select(id: string) {
-  await act(async () => { picker().value = id; picker().dispatchEvent(new Event('change', { bubbles: true })) })
-}
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   props = {
-    capabilities: { available: true, backend: 'test', reason: '', platform: 'android', defaultQualityMode: 'balanced', hardwareAcceleration: null, models: [opus, french, spanish] },
+    capabilities: { available: true, backend: 'test', reason: '', platform: 'linux', defaultQualityMode: 'balanced', models: [hy] },
     deleteState: null, error: '', loading: false, modelInstallState: { installingModelId: '', progress: null, result: null, message: '' },
     modelRemoveState: { removingModelId: '', result: null, message: '' }, modelStatuses: {},
     selectedDocument: { title: 'Book', url: '/uploads/book.html', format: 'html' },
     startState: { checking: false, cancelling: false, jobId: '', progress: null, result: null, message: '' }, translatedDocuments: [],
-    onCancelTranslation: vi.fn(), onDeleteTranslatedDocument: vi.fn(), onOpenTranslatedDocument: vi.fn(), onReviewPublished: vi.fn(),
+    onCancelTranslation: vi.fn(), onDeleteTranslatedDocument: vi.fn(), onOpenTranslatedDocument: vi.fn(),
     onInstallTranslationModel: vi.fn(), onRemoveTranslationModel: vi.fn(), onStartTranslationPreflight: vi.fn(), refresh: vi.fn(),
   }
   await render()
 })
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() })
 
-describe('Bergamot catalog workbench', () => {
-  it('confirms zero stored bytes for an empty model directory without substituting the download estimate', async () => {
-    const model = { ...french, available: false, unavailableReason: 'acceptance-pending' as const, sizeNotes: 'About 42 MB including the runtime' }
-    await render({ capabilities: { ...props.capabilities!, available: false, backend: 'bergamot-worker', models: [model] },
-      modelStatuses: { [model.id]: { ...installed, installed: false, hasStoredFiles: true, installedBytes: 0, archiveBytes: 42000000 } } })
-    await click('translation.models.title')
-    const row = container.querySelector('.translation-model-item')!
-    expect(row.textContent).toContain('0 MB')
-    const remove = row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!
-    expect(remove.disabled).toBe(false)
-    await act(async () => remove.click())
-    const description = document.querySelector('.app-dialog-header p')!.textContent
-    expect(description).toContain('0 MB')
-    expect(description).not.toContain(model.sizeNotes)
-    expect(props.onRemoveTranslationModel).not.toHaveBeenCalled()
-    await act(async () => document.querySelector<HTMLButtonElement>('.app-dialog-danger')!.click())
-    expect(props.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(model.id)
-    expect(props.onInstallTranslationModel).not.toHaveBeenCalled()
+describe('Hy-MT3 desktop workbench', () => {
+  it.each(['Intel Graphics (Vulkan GPU)', 'Core Ultra (CPU)'])('shows the device reported by the running job: %s', async device => {
+    await render({ startState: { ...props.startState, checking: true, jobId: 'hy', message: 'translating', progress: {
+      jobId: 'hy', modelId: 'hy-mt3-7b-q4-k-m', status: 'translating', device, message: '', percent: 0,
+      elapsedMs: 1, completedSegments: 0, totalSegments: 1,
+    } } })
+    expect(container.textContent).toContain('Using ' + device)
   })
 
-  it.each(['bergamot-fr-en-worker', 'hy-mt2-1.8b-q8'])('removes invalid stored %s files without admitting translation or downloads', async id => {
-    const model = { ...french, id, name: id, available: false, unavailableReason: 'acceptance-pending' as const }
-    const partial = { ...installed, modelId: id, installed: false, hasStoredFiles: true, installedBytes: 16, modelDir: null }
-    await render({ capabilities: { ...props.capabilities!, models: [opus, model] }, modelStatuses: { [id]: partial } })
-    await click('translation.models.title')
-    const row = [...container.querySelectorAll('.translation-model-item')].find(r => r.textContent?.includes(model.name))!
-    expect(row.textContent).toContain('translation.models.filesStored')
-    expect(row.querySelector('.translation-model-install-btn')).toBeNull()
-    const remove = row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!
-    expect(remove.disabled).toBe(false)
-    await act(async () => remove.click())
-    await act(async () => document.querySelector<HTMLButtonElement>('.app-dialog-cancel')!.click())
-    expect(props.onRemoveTranslationModel).not.toHaveBeenCalled()
-    await act(async () => remove.click())
-    await act(async () => document.querySelector<HTMLButtonElement>('.app-dialog-danger')!.click())
-    expect(props.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(id)
-    expect(props.onInstallTranslationModel).not.toHaveBeenCalled()
-    expect(props.onStartTranslationPreflight).not.toHaveBeenCalled()
-    await render({ modelStatuses: { [id]: { ...partial, hasStoredFiles: false, installedBytes: 0 } } })
-    expect(row.querySelector('.translation-model-remove-btn')).toBeNull()
-    expect(row.querySelector<HTMLButtonElement>('.translation-model-install-btn')!.disabled).toBe(true)
+  it('shows the running book and Cancel together through preparation, even if the selection changes', async () => {
+    await render({
+      selectedDocument: { title: 'Another book', url: 'another.epub', format: 'epub' },
+      startState: { ...props.startState, checking: true, documentTitle: 'Running book' },
+    })
+    const status = container.querySelector('[role="status"]')!
+    expect(status.textContent).toContain('Running book')
+    expect(status.textContent).not.toContain('Another book')
+    expect(status.querySelector('.spinner')).not.toBeNull()
+    expect(container.querySelector('select')).toBeNull()
+    expect(status.contains(button('common.cancel'))).toBe(true)
+    await click('common.cancel')
+    expect(props.onCancelTranslation).toHaveBeenCalledOnce()
+    await render({ startState: { ...props.startState, cancelling: true } })
+    expect(button('translation.workbench.cancelling').disabled).toBe(true)
   })
 
-  it('keeps explicit repair available for an admitted partial pack while protecting in-progress removal', async () => {
-    const partial = { ...installed, modelId: opus.id, installed: false, hasStoredFiles: true, installing: true }
-    await render({ modelStatuses: { [opus.id]: partial } })
-    await click('translation.models.title')
-    const row = [...container.querySelectorAll('.translation-model-item')].find(r => r.textContent?.includes(opus.name))!
+  it('labels cancellation before the first native progress event', async () => {
+    await render({ startState: { ...props.startState, terminalStatus: 'cancelled', message: 'Translation was cancelled.' } })
+    expect(container.querySelector('.translation-alert strong')?.textContent).toBe('translation.progress.status.cancelled')
+    expect(container.querySelector('.translation-alert')?.textContent).not.toContain('translation.status.translationFailed')
+  })
+
+  it('shows model transfer counts inside Setup and after closing, and clears them on completion', async () => {
+    const trigger = button('translation.models.setup')
+    trigger.focus()
+    await act(async () => trigger.click())
+    expect(container.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true')
+    const progress = { modelId: hy.id, status: 'downloading', downloadedBytes: 30000000, totalBytes: 120000000, percent: 25, message: 'downloading' }
+    await render({ modelInstallState: { installingModelId: hy.id, progress, result: null, message: 'downloading' } })
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('30 MB of 120 MB')
+    expect(dialog.textContent).toContain('25%')
+    expect(dialog.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25')
+    await act(async () => dialog.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
+    expect(document.activeElement).toBe(trigger)
+    expect(container.textContent).toContain('30 MB of 120 MB')
+    await render({ modelInstallState: { ...props.modelInstallState, progress: { ...progress, totalBytes: 0 } } })
+    expect(container.querySelector('.translation-alert .spinner')).not.toBeNull()
+    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    await render({ modelInstallState: { ...props.modelInstallState, progress: { ...progress, status: 'verifying', percent: 100 } } })
+    expect(container.querySelector('.translation-alert')?.textContent).toContain('translation.status.verifyingModel')
+    expect(container.querySelector('.translation-alert .spinner')).not.toBeNull()
+    expect(container.querySelector('[role="progressbar"]')).toBeNull()
+    await render({ modelInstallState: { ...props.modelInstallState, progress: { ...progress, status: 'installed' }, message: 'Installed' } })
+    expect(container.querySelector('.translation-alert')).toBeNull()
+  })
+
+  it('confirms the stored size before removing an incomplete desktop model', async () => {
+    const partial = { ...installed, installed: false, hasStoredFiles: true, installedBytes: 0, archiveBytes: 42000000 }
+    await render({ modelStatuses: { [hy.id]: partial } })
+    await click('translation.models.setup')
+    await click('translation.models.remove')
+    expect(container.querySelector('.app-dialog-header p')?.textContent).toContain('0 MB')
+    expect(props.onRemoveTranslationModel).not.toHaveBeenCalled()
+    await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-danger')!.click())
+    expect(props.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(hy.id)
+  })
+
+  it('keeps explicit repair available for an partially downloaded model while protecting in-progress removal', async () => {
+    const partial = { ...installed, modelId: hy.id, installed: false, hasStoredFiles: true, installing: true }
+    await render({ modelStatuses: { [hy.id]: partial } })
+    await click('translation.models.setup')
+    const row = [...container.querySelectorAll('.translation-model-item')].find(r => r.textContent?.includes(hy.name))!
     expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(true)
     expect(row.querySelector<HTMLButtonElement>('.translation-model-install-btn')!.disabled).toBe(true)
     expect(button('translation.workbench.run').disabled).toBe(true)
-    await render({ modelStatuses: { [opus.id]: { ...partial, installing: false } } })
+    await render({ modelStatuses: { [hy.id]: { ...partial, installing: false } } })
     expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(false)
     await act(async () => row.querySelector<HTMLButtonElement>('.translation-model-install-btn')!.click())
-    expect(props.onInstallTranslationModel).toHaveBeenCalledExactlyOnceWith(opus.id)
+    expect(props.onInstallTranslationModel).toHaveBeenCalledExactlyOnceWith(hy.id)
     // The hook retains terminal progress for its success message; it must not lock removal afterward.
     await render({
-      modelStatuses: { [opus.id]: { ...partial, installed: true, installing: false } },
-      modelInstallState: { ...props.modelInstallState, progress: { modelId: opus.id, status: 'installed', message: '', downloadedBytes: 42, totalBytes: 42, percent: 100 } },
+      modelStatuses: { [hy.id]: { ...partial, installed: true, installing: false } },
+      modelInstallState: { ...props.modelInstallState, progress: { modelId: hy.id, status: 'installed', message: '', downloadedBytes: 42, totalBytes: 42, percent: 100 } },
     })
     expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(false)
   })
 
-  it.each([
-    ['translation-unavailable', false, 'translation.status.unavailableReason'],
-    ['bergamot-worker', false, 'translation.models.acceptancePending'],
-    ['ctranslate2+bergamot-worker', true, null],
-  ] as const)('uses the %s build reason independently of pending catalog rows', async (backend, available, expected) => {
-    await render({ capabilities: { ...props.capabilities!, backend, available, models: [
-      { ...opus, available }, { ...french, available: false, unavailableReason: 'acceptance-pending' },
-    ] } })
-    const banner = container.querySelector('.translation-status-stack .translation-alert')
-    if (expected) {
-      expect(banner?.textContent).toContain(expected)
-    } else {
-      expect(banner).toBeNull()
-      expect(picker().value).toBe(opus.id)
-    }
-  })
-
-  it('gates unqualified jobs/downloads while keeping OPUS and explicit model removal usable', async () => {
-    const hy = { ...french, id: 'hy-mt2-1.8b-q8', name: 'HY-MT2', engine: 'llama.cpp', available: false, unavailableReason: 'acceptance-pending' as const }
-    // Simulate an older selection when a fresh capability response closes admission.
-    await select(french.id)
-    await render({
-      capabilities: { ...props.capabilities!, models: [opus, { ...french, available: false, unavailableReason: 'acceptance-pending' }, hy] },
-      modelStatuses: { [opus.id]: { ...installed, modelId: opus.id }, [french.id]: installed },
-    })
-    expect(picker().value).toBe(opus.id)
-    expect(picker().options[1].disabled).toBe(true)
-    expect(picker().options[2].disabled).toBe(true)
-    await click('translation.workbench.run')
-    expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modelId: opus.id }))
-    await click('translation.models.title')
-    const rows = [...container.querySelectorAll('.translation-model-item')]
-    const hyRow = rows.find(row => row.textContent?.includes(hy.name))!
-    expect(hyRow.textContent).toContain('translation.models.acceptancePending')
-    expect(hyRow.textContent).not.toContain('translation.models.engineUnavailable')
-    await act(async () => hyRow.querySelector<HTMLButtonElement>('button')!.click())
-    expect(hyRow.querySelector<HTMLButtonElement>('button')!.disabled).toBe(true)
-    expect(props.onInstallTranslationModel).not.toHaveBeenCalled()
-    const workerRow = rows.find(row => row.textContent?.includes(french.name))!
-    expect(workerRow.querySelector<HTMLButtonElement>('button')!.disabled).toBe(false)
-    await act(async () => workerRow.querySelector<HTMLButtonElement>('button')!.click())
-    await act(async () => document.querySelector<HTMLButtonElement>('.app-dialog-danger')!.click())
-    expect(props.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(french.id)
-  })
-
-  it('explains acceptance-pending worker-only builds and still opens saved translations', async () => {
-    await render({
-      capabilities: { ...props.capabilities!, available: false, models: [{ ...french, available: false, unavailableReason: 'acceptance-pending' }] },
-      translatedDocuments: [{ id: 'saved', title: 'Saved', documentUrl: '/uploads/translated.html', sourceDocumentUrl: '/uploads/book.html', sourceLanguage: 'fr', targetLanguage: 'en', modelId: french.id, status: 'stored', createdAtMs: 1, updatedAtMs: 1 }],
-    })
-    expect(container.querySelector('select')).toBeNull()
-    expect(container.textContent).toContain('translation.models.acceptancePending')
-    expect(container.textContent).not.toContain('translation.status.unavailableReason')
-    await click('common.view')
-    expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith('/uploads/translated.html')
-  })
-
-  it.each(['runtime-unavailable', 'acceptance-pending'] as const)('ignores old %s setup and permits normal OPUS jobs', async reason => {
-    await render({ capabilities: { ...props.capabilities!, formatting: { available: false, reason, modelId: '', archiveBytes: 0 } }, modelStatuses: { [opus.id]: { ...installed, modelId: opus.id } } })
-    expect(container.textContent).toContain('translation.models.ctranslate2BoundaryNote')
-    const strict = container.querySelector('input[type=checkbox]') as HTMLInputElement
-    expect(strict).toBeNull()
-    expect(button('translation.workbench.run').disabled).toBe(false)
-    await click('translation.workbench.run')
-    expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith({ documentUrl: '/uploads/book.html', modelId: opus.id, sourceLanguage: 'fr', targetLanguage: 'en', qualityMode: 'balanced', useHardwareAcceleration: false })
-  })
-
-  it('explains whole-sentence translation and review fallback only for CTranslate2 without enabling strict formatting', async () => {
-    expect(en.translation.models.ctranslate2BoundaryNote).toContain('Translates whole sentences.')
-    expect(en.translation.models.ctranslate2BoundaryNote).toContain('formatted original is kept beside the translation for review')
-    expect(container.textContent).toContain('translation.models.ctranslate2BoundaryNote')
-    const strict = container.querySelector('input[type=checkbox]') as HTMLInputElement
-    expect(strict).toBeNull()
-    await select(french.id)
-    expect(container.textContent).not.toContain('translation.models.ctranslate2BoundaryNote')
-  })
-
-  it('preserves the native default and requires explicit installation before running', async () => {
-    expect(picker().value).toBe(opus.id)
-    await select(french.id)
+  it('requires installed weights and passes the chosen language to the native job', async () => {
     expect(button('translation.workbench.run').disabled).toBe(true)
-    expect(container.textContent).toContain('translation.errors.modelNotInstalled')
-    expect(props.onInstallTranslationModel).not.toHaveBeenCalled()
-    await click('translation.models.title')
-    const row = [...container.querySelectorAll('.translation-model-item')].find(r => r.textContent?.includes(french.name))!
-    await act(async () => (row.querySelector('button') as HTMLButtonElement).click())
-    expect(props.onInstallTranslationModel).toHaveBeenCalledExactlyOnceWith(french.id)
-    expect(props.onStartTranslationPreflight).not.toHaveBeenCalled()
-  })
-
-  it.each(['html', 'epub'])('runs installed %s with the selected fixed pair and foreground guidance', async format => {
-    await render({ modelStatuses: { [french.id]: installed, [spanish.id]: { ...installed, modelId: spanish.id } }, selectedDocument: { ...props.selectedDocument!, format } })
-    await select(spanish.id)
-    const selectors = container.querySelectorAll('select')
-    expect(selectors[1].value).toBe('es'); expect(selectors[1].disabled).toBe(true)
-    expect(selectors[2].value).toBe('en'); expect(selectors[2].options).toHaveLength(1)
-    expect(container.textContent).toContain('translation.models.bergamotNote')
-    expect(container.querySelector('input[type=checkbox]')).toBeNull()
+    await render({ modelStatuses: { [hy.id]: installed } })
+    const source = container.querySelector('select')!
+    await act(async () => { source.value = 'es'; source.dispatchEvent(new Event('change', { bubbles: true })) })
     await click('translation.workbench.run')
-    expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith({ documentUrl: '/uploads/book.html', modelId: spanish.id, sourceLanguage: 'es', targetLanguage: 'en', qualityMode: 'balanced', useHardwareAcceleration: false })
+    expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith({
+      documentUrl: '/uploads/book.html', modelId: hy.id, sourceLanguage: 'es', targetLanguage: 'en', qualityMode: 'balanced',
+    }, 'Book')
   })
 
-  it('selects a supported worker in worker-only builds and disables uncompiled native choices', async () => {
-    await render({ capabilities: { ...props.capabilities!, models: [{ ...opus, available: false }, french, spanish] } })
-    expect(picker().value).toBe(french.id)
-    expect(picker().options[0].disabled).toBe(true)
-    await click('translation.models.title')
-    expect(container.textContent).toContain('translation.models.engineUnavailable')
-  })
-
-  it('explains failed WebView gates, keeps native translation usable and permits removal of unavailable installed files', async () => {
-    await select(french.id)
-    await render({ capabilities: { ...props.capabilities!, models: [opus, { ...french, available: false, unavailableReason: 'webview' }] }, modelStatuses: { [opus.id]: installed, [french.id]: installed } })
-    expect(picker().value).toBe(opus.id)
-    expect(picker().options[1].disabled).toBe(true)
-    expect(button('translation.workbench.run').disabled).toBe(false)
-    await click('translation.models.title')
-    expect(container.textContent).toContain('translation.models.webviewUnavailable')
-    const workerRow = [...container.querySelectorAll('.translation-model-item')].find(r => r.textContent?.includes(french.name))!
-    expect(workerRow.querySelector<HTMLButtonElement>('button')?.disabled).toBe(false)
-  })
-
-  it('disables document jobs for unsupported formats even with installed worker files', async () => {
-    await render({ selectedDocument: { ...props.selectedDocument!, format: 'pdf' }, modelStatuses: { [french.id]: installed } })
-    await select(french.id)
+  it('keeps unsupported documents out of the queue even when weights are installed', async () => {
+    await render({ modelStatuses: { [hy.id]: installed }, selectedDocument: { title: 'PDF', url: 'file.pdf', format: 'pdf' } })
     expect(button('translation.workbench.run').disabled).toBe(true)
-    expect(container.textContent).toContain('translation.workbench.htmlEpubOnly')
-    await click('translation.workbench.run')
-    expect(props.onStartTranslationPreflight).not.toHaveBeenCalled()
   })
 
-  it('keeps saved variants available when no engine is runnable', async () => {
-    await render({ capabilities: { ...props.capabilities!, available: false, models: [{ ...french, available: false, unavailableReason: 'webview' }] }, translatedDocuments: [{ id: 'saved', title: 'Saved', documentUrl: '/uploads/translated.html', sourceDocumentUrl: '/uploads/book.html', sourceLanguage: 'fr', targetLanguage: 'en', modelId: french.id, status: 'stored', createdAtMs: 1, updatedAtMs: 1 }] })
-    expect(container.querySelector('select')).toBeNull()
+  it('keeps saved documents accessible when the runtime has no supported model', async () => {
+    const doc = savedDocument()
+    await render({ capabilities: { ...props.capabilities!, platform: 'android', available: false, models: [] }, translatedDocuments: [doc] })
+    expect(container.querySelector('.translation-selected-document')).toBeNull()
+    expect(container.querySelector('.translation-model-list')).toBeNull()
     await click('common.view')
-    expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith('/uploads/translated.html')
+    expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith(doc.documentUrl)
   })
 })
-
-describe('saved translations needing formatting review', () => {
-  it.each([['stored', 'ready'], ['stored', 'stored'], ['needs-review', 'needs-review']])('keeps job %s and saved %s outcomes distinct', async (status, savedStatus) => {
-    const jobId = 'sentence-job'
-    await render({
-      startState: {
-        ...props.startState, jobId, message: 'Backend result', result: { jobId, status, message: 'Backend result' },
-        progress: { jobId, status, message: 'Backend result', totalSegments: 0, completedSegments: 0, totalBatches: 0, completedBatches: 0, percent: 100, elapsedMs: 10 } as NonNullable<typeof props.startState.progress>,
-      },
-      translatedDocuments: [{ id: 'saved', title: 'Saved translation', documentUrl: '/uploads/translated.html', sourceDocumentUrl: '/uploads/book.html', sourceLanguage: 'fr', targetLanguage: 'en', modelId: opus.id, status: savedStatus, createdAtMs: 1, updatedAtMs: 1 }],
-    })
-    const review = status === 'needs-review'
-    expect(container.querySelector('.translation-status-stack strong')?.textContent).toBe(`translation.status.${review ? 'translationNeedsReview' : 'translationComplete'}`)
-    expect(container.querySelector('.translation-alert-message')?.textContent).toBe(`translation.status.${review ? 'translationNeedsReviewMessage' : 'translationCompleteMessage'}`)
-    const label = review ? 'translation.status.translationNeedsReview' : 'translation.progress.status.completed'
-    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe(label)
-    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100')
-    expect(container.querySelector('.translation-progress-meter.is-indeterminate')).toBeNull()
-    expect(container.querySelector('.translation-document-item')?.textContent).toContain(label)
-    await click('common.view')
-    expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith('/uploads/translated.html')
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="translation.status.dismissTranslation"]')!.click())
-    expect(container.querySelector('.translation-status-stack')).toBeNull()
-    expect(container.querySelector('.translation-document-item')?.textContent).toContain(label)
-  })
-})
-
-const pack = 'alignment-awesome-align-int8'
-const readyFormatting = { available: true, reason: 'available' as const, modelId: pack, archiveBytes: 153000000 }
-describe('retired formatting-pack management', () => {
-  it.each([false, true])('never offers consent/download or requests strict translation (old capability available=%s)', async available => {
-    await render({ capabilities: { ...props.capabilities!, formatting: { ...readyFormatting, available } }, modelStatuses: { [opus.id]: installed } })
-    expect(container.querySelector('section input[type=checkbox]')).toBeNull()
-    expect(container.textContent).not.toContain('translation.formatting.retired')
-    expect([...picker().options].some(o => o.value === pack)).toBe(false)
-    await click('translation.workbench.run')
-    expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.not.objectContaining({ preserveFormatting: true }))
-    expect(props.onInstallTranslationModel).not.toHaveBeenCalled()
-  })
-
-  it.each([true, false])('keeps complete/partial zero-byte packs removable without a backend or document (installed=%s)', async complete => {
-    await render({
-      selectedDocument: null,
-      capabilities: { ...props.capabilities!, available: false, formatting: { ...readyFormatting, available: false, reason: 'retired' } },
-      modelStatuses: { [pack]: { ...installed, modelId: pack, installed: complete, hasStoredFiles: true, installedBytes: 0 } },
-    })
-    const section = container.querySelector('section[aria-label="translation.formatting.packName"]')!
-    expect(section.textContent).toContain('translation.formatting.retired')
-    expect(section.querySelector('input')).toBeNull()
-    await act(async () => section.querySelector<HTMLButtonElement>('button')!.click())
-    expect(props.onInstallTranslationModel).not.toHaveBeenCalled()
-    expect(props.onRemoveTranslationModel).not.toHaveBeenCalled()
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('translation.confirmModelRemove.title')
-    await act(async () => container.querySelector<HTMLButtonElement>('[role="dialog"] .app-dialog-danger')!.click())
-    expect(props.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(pack)
-  })
-})
-
-  it.each(['loading-alignment', 'aligning-batch', 'reconstructing-batch'])('localizes the %s progress phase and keeps Cancel reachable', async status => {
-    await render({ startState: { ...props.startState, checking: true, jobId: 'strict-job', message: 'Formatting progress', progress: { jobId: 'strict-job', status, message: 'Internal diagnostic', totalSegments: 10, completedSegments: 0, totalBatches: 2, completedBatches: 0, percent: 0, elapsedMs: 0 } as NonNullable<typeof props.startState.progress> } })
-    const key = { 'loading-alignment': 'loadingAlignment', 'aligning-batch': 'aligningBatch', 'reconstructing-batch': 'reconstructingBatch' }[status]!
-    expect(container.textContent).toContain('translation.progress.status.' + key)
-    expect(container.textContent).not.toContain('Formatting progress')
-    await click('common.cancel')
-    expect(props.onCancelTranslation).toHaveBeenCalledOnce()
-  })
 
 /** Model the native saved-row contract, independently of job completion status. */
 function savedDocument(overrides: Partial<TranslatedDocumentInfo> = {}): TranslatedDocumentInfo {
   return {
     id: 'saved-one', title: 'Saved translation', documentUrl: '/uploads/saved-one.html',
     sourceDocumentUrl: '/uploads/source.html', sourceLanguage: 'fr', targetLanguage: 'en',
-    modelId: opus.id, status: 'ready', createdAtMs: 1, updatedAtMs: 1, ...overrides,
+    modelId: hy.id, status: 'ready', createdAtMs: 1, updatedAtMs: 1, ...overrides,
   }
 }
 
@@ -345,9 +186,10 @@ describe('saved-document presentation lifecycle', () => {
     const doc = savedDocument({ status, modelId: 'removed-model' })
     await render({ selectedDocument: null, capabilities: null, modelStatuses: {}, translatedDocuments: [doc] })
     const row = container.querySelector('.translation-document-item')!
-    expect(row.textContent).toContain('removed-model')
+    expect(row.textContent).not.toContain('removed-model')
+    expect([...row.querySelectorAll('button')].map(button => button.textContent)).toEqual(['common.view', 'common.delete'])
     expect(row.textContent).toContain(status === 'needs-review'
-      ? 'translation.status.translationNeedsReview' : 'translation.progress.status.completed')
+      ? 'translation.status.saved' : 'translation.progress.status.completed')
     expect(row.textContent).toContain('French → English')
     await click('common.view')
     expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith(doc.documentUrl)

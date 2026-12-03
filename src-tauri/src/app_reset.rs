@@ -443,8 +443,12 @@ mod tests {
             &roots.data.join("models/sherpa-onnx/kokoro/model.onnx"),
             b"x",
         );
-        put(&roots.data.join("translation/models/hy/model.gguf"), b"x");
-        put(&roots.data.join("translation/segment-cache/book"), b"x");
+        put(
+            &roots
+                .data
+                .join("translation/models/hy-mt3-7b-q4-k-m/Hy-MT3-7B-Q4_K_M.gguf"),
+            b"x",
+        );
         put(
             &roots.cache.join("translation-model-installer/archive"),
             b"x",

@@ -10,6 +10,7 @@ import time
 
 
 def inputs(bench, sample):
+    """Replay the same frozen drafts and grades for each judge so generation variance cannot affect the comparison."""
     grades = {r["id"]: r["meaning"] for r in csv.DictReader(
         (bench / "comparison/scores.csv").read_text().splitlines(keepends=True))
         if r["arm"] == "plain" and r["model"] == "hy"}

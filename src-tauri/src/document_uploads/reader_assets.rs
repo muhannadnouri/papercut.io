@@ -12,7 +12,7 @@ use std::{
 use super::parsed::{is_reader_asset_file_name, ParsedDocumentAsset};
 use super::pipeline::{MAX_STORED_READER_ASSET_BYTES, MAX_TOTAL_READER_ASSET_BYTES};
 
-pub(super) fn referenced_assets(html: &str) -> Result<BTreeSet<String>, String> {
+fn referenced_assets(html: &str) -> Result<BTreeSet<String>, String> {
     let document = parse_html().one(html).document_node;
     let mut names = BTreeSet::new();
     for image in document
@@ -61,21 +61,8 @@ pub(super) fn snapshot_assets(
     html: &str,
     paths: &HashMap<String, String>,
 ) -> Result<Vec<ParsedDocumentAsset>, String> {
-    snapshot_assets_with_evidence(html, None, paths)
-}
-
-/// Source-only images stay owned after the English reading stream no longer embeds its original.
-pub(crate) fn snapshot_assets_with_evidence(
-    html: &str,
-    source_evidence: Option<&str>,
-    paths: &HashMap<String, String>,
-) -> Result<Vec<ParsedDocumentAsset>, String> {
     let mut total = 0;
-    let mut names = referenced_assets(html)?;
-    if let Some(source) = source_evidence {
-        names.extend(referenced_assets(source)?);
-    }
-    names
+    referenced_assets(html)?
         .into_iter()
         .map(|name| {
             let path = paths
@@ -102,18 +89,14 @@ pub(crate) fn snapshot_assets_with_evidence(
         .collect()
 }
 
+/// Publish only images still referenced by the final reader HTML.
+/// Recheck the snapshot bytes against their names before copying them to the derived upload.
 pub(super) fn owned_assets(
     html: &str,
-    source_evidence: Option<&str>,
     assets: &[ParsedDocumentAsset],
 ) -> Result<Vec<ParsedDocumentAsset>, String> {
     let mut total = 0;
-    let mut names = referenced_assets(html)?;
-    if let Some(source) = source_evidence {
-        // Review evidence outlives the original upload, but shares asset ownership.
-        names.extend(referenced_assets(source)?);
-    }
-    names
+    referenced_assets(html)?
         .into_iter()
         .map(|name| {
             let asset = assets
@@ -156,22 +139,13 @@ mod tests {
         let paths = HashMap::from([(asset.file_name.clone(), path.to_str().unwrap().into())]);
         let snapshot = snapshot_assets(&html, &paths).unwrap();
         assert_eq!(snapshot, vec![asset]);
-        assert_eq!(
-            snapshot_assets_with_evidence("<p>English only.</p>", Some(&html), &paths).unwrap(),
-            snapshot
-        );
-        assert_eq!(
-            snapshot_assets_with_evidence(&html, Some(&html), &paths).unwrap(),
-            snapshot,
-            "source and target own the same image once"
-        );
         fs::write(&path, b"tampered content").unwrap();
         assert!(snapshot_assets(&html, &paths).unwrap_err().contains("hash"));
         fs::remove_file(&path).unwrap();
         assert!(snapshot_assets(&html, &paths).is_err());
-        assert_eq!(owned_assets(&html, None, &snapshot).unwrap(), snapshot);
-        assert!(owned_assets(&html, None, &[]).is_err());
-        assert!(owned_assets("<p>No image</p>", None, &snapshot)
+        assert_eq!(owned_assets(&html, &snapshot).unwrap(), snapshot);
+        assert!(owned_assets(&html, &[]).is_err());
+        assert!(owned_assets("<p>No image</p>", &snapshot)
             .unwrap()
             .is_empty());
         fs::remove_dir_all(root).unwrap();

@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
+import { SettingsIcon } from '../../components/SettingsIcon/SettingsIcon'
 import { Panel } from '../../components/Panel/Panel'
-import { formatStorageSize } from '../../utils/formatUtils'
 import { TranslatedDocumentsPanel } from './TranslatedDocumentsPanel'
 import { formatLanguageLabel, formatStatusLabel } from '../utils/presentation'
 import './TranslationPanel.css'
@@ -46,6 +46,8 @@ interface TranslationPanelProps {
   modelStatuses: Record<string, TranslationModelStatus>
   selectedDocument: TranslationSeedDocument | null
   startState: {
+    terminalStatus?: 'cancelled' | 'failed'
+    documentTitle?: string
     cancelling: boolean
     checking: boolean
     jobId: string
@@ -56,14 +58,14 @@ interface TranslationPanelProps {
   translatedDocuments: TranslatedDocumentInfo[]
   onCancelTranslation: () => Promise<void>
   onDeleteTranslatedDocument: (id: string) => Promise<void>
-  onReviewPublished: (document: TranslatedDocumentInfo) => Promise<void>
   onOpenTranslatedDocument: (url: string) => void | Promise<void>
   onInstallTranslationModel: (modelId: string) => Promise<void>
   onRemoveTranslationModel: (modelId: string) => Promise<void>
-  onStartTranslationPreflight: (request: TranslationStartRequest) => Promise<void>
+  onStartTranslationPreflight: (request: TranslationStartRequest, documentTitle: string) => Promise<void>
   refresh: () => Promise<void>
 }
 
+// Derive runnable choices from native capabilities while keeping stored model files removable.
 export function TranslationPanel({
   capabilities,
   deleteState,
@@ -77,7 +79,6 @@ export function TranslationPanel({
   translatedDocuments,
   onCancelTranslation,
   onDeleteTranslatedDocument,
-  onReviewPublished,
   onOpenTranslatedDocument,
   onInstallTranslationModel,
   onRemoveTranslationModel,
@@ -86,57 +87,24 @@ export function TranslationPanel({
 }: TranslationPanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? i18n.language
-  const webviewUnavailable = capabilities?.models.some(model => model.unavailableReason === 'webview') ?? false
-  const acceptancePending = capabilities?.models.some(model => model.unavailableReason === 'acceptance-pending') ?? false
-  const runtimeUnavailable = capabilities?.backend === 'translation-unavailable'
   const statusLabel = loading
     ? t('translation.status.checking')
     : capabilities?.available
       ? t('translation.status.available')
-      : t(!runtimeUnavailable && (webviewUnavailable || acceptancePending) ? 'translation.models.unavailable' : 'translation.status.unavailable')
-  const modelOptions = useMemo(() => capabilities?.models ?? [], [capabilities])
-  const installableModels = useMemo(
-    () => modelOptions.filter((model) => model.manifestState === 'pinned-file-manifest'),
-    [modelOptions],
-  )
-  const plannedModels = useMemo(
-    () => modelOptions.filter((model) => model.manifestState !== 'pinned-file-manifest'),
-    [modelOptions],
-  )
-  const runnableModels = useMemo(
-    () => installableModels.filter(model => model.available),
-    [installableModels],
-  )
+      : t('translation.status.unavailable')
+  const modelOptions = capabilities?.models ?? []
+  const selectedModel = capabilities?.available ? modelOptions.find(model => model.available) : undefined
+  const activeModelId = selectedModel?.id ?? ''
+  const [setupOpen, setSetupOpen] = useState(false)
   const [confirmingModelId, setConfirmingModelId] = useState('')
-  const confirmingModel = useMemo(
-    () => installableModels.find(model => model.id === confirmingModelId)
-      ?? (confirmingModelId && capabilities?.formatting?.modelId === confirmingModelId
-        ? { id: confirmingModelId, name: t('translation.formatting.packName'), sizeNotes: '' } : null),
-    [confirmingModelId, installableModels, capabilities, t],
-  )
+  const confirmingModel = modelOptions.find(model => model.id === confirmingModelId)
   // Local-only dismissal of finished status messages; a new message (different
   // key) reappears without needing hook state changes.
   const [dismissedStatusKeys, setDismissedStatusKeys] = useState<string[]>([])
-  const [modelId, setModelId] = useState('')
   const [sourceLanguage, setSourceLanguage] = useState('')
   const [targetLanguage, setTargetLanguage] = useState('en')
-  const [useHardwareAcceleration, setUseHardwareAcceleration] = useState(false)
-  // Preserve catalog ordering/defaults, but never fall back to an unavailable engine.
-  const activeModelId = runnableModels.some((model) => model.id === modelId)
-    ? modelId
-    : runnableModels[0]?.id ?? ''
-  const selectedModel = useMemo(
-    () => installableModels.find((model) => model.id === activeModelId) ?? null,
-    [activeModelId, installableModels],
-  )
-  const sourceLanguages = useMemo(
-    () => uniqueOptions(selectedModel?.sourceLanguages ?? []),
-    [selectedModel],
-  )
-  const targetLanguages = useMemo(
-    () => uniqueOptions(selectedModel?.targetLanguages.length ? selectedModel.targetLanguages : ['en']),
-    [selectedModel],
-  )
+  const sourceLanguages = selectedModel?.sourceLanguages ?? []
+  const targetLanguages = selectedModel?.targetLanguages ?? []
   const activeSourceLanguage = sourceLanguages.includes(sourceLanguage)
     ? sourceLanguage
     : sourceLanguages[0] ?? ''
@@ -144,41 +112,24 @@ export function TranslationPanel({
   const activeQualityMode = selectedModel?.defaultQualityMode
     ?? capabilities?.defaultQualityMode
     ?? 'balanced'
-  const bergamotSelected = selectedModel?.engine === 'bergamot'
-  const formatting = capabilities?.formatting
-  const formattingStatus = formatting?.modelId ? modelStatuses[formatting.modelId] : undefined
   const supportedDocument = Boolean(selectedDocument && ['html', 'epub'].includes(selectedDocument.format ?? ''))
-  const hardwareAcceleration = selectedModel?.id === 'hy-mt2-1.8b-q8'
-    ? capabilities?.hardwareAcceleration ?? null
-    : null
-  const modelNameById = useMemo(
-    () => new Map(modelOptions.map((model) => [model.id, model.name])),
-    [modelOptions],
-  )
-  const modelsSummary = formatModelsSummary(
-    installableModels,
-    plannedModels,
-    modelStatuses,
-    modelInstallState.progress,
-    t,
-  )
+  const modelNameById = new Map(modelOptions.map(model => [model.id, model.name]))
   const jobStatusKey = 'job:' + startState.message
-  const installStatusKey = 'install:' + modelInstallState.message
   const removeStatusKey = 'remove:' + modelRemoveState.message
+  // Dismiss this specific result so a later operation can display a different message.
   const dismissStatus = (key: string) => {
     setDismissedStatusKeys((previous) => (previous.includes(key) ? previous : [...previous, key]))
   }
   const showJobStatus =
-    Boolean(startState.message) && !(startState.result && dismissedStatusKeys.includes(jobStatusKey))
-  const showInstallStatus =
-    Boolean(modelInstallState.message) &&
-    !(modelInstallState.result && dismissedStatusKeys.includes(installStatusKey))
+    (startState.checking || Boolean(startState.message)) && !(startState.result && dismissedStatusKeys.includes(jobStatusKey))
+  const showInstallStatus = !modelInstallState.result && modelInstallState.progress?.status !== 'installed' &&
+    Boolean(modelInstallState.installingModelId || modelInstallState.progress || modelInstallState.message)
   const showRemoveStatus =
     Boolean(modelRemoveState.message) &&
     !(modelRemoveState.result && dismissedStatusKeys.includes(removeStatusKey))
   const backendUnavailable = Boolean(capabilities && !capabilities.available)
   const jobFailed = !startState.checking && !startState.result && Boolean(startState.message)
-  const jobNeedsReview = startState.result?.status === 'needs-review'
+  const jobCancelled = jobFailed && (startState.terminalStatus ?? startState.progress?.status) === 'cancelled'
   const installFailed =
     !modelInstallState.installingModelId &&
     !modelInstallState.result &&
@@ -191,28 +142,29 @@ export function TranslationPanel({
   const jobMessage = startState.result
     ? startState.result.retainedOriginals !== undefined
       ? t('translation.status.savedWithOriginals', { count: startState.result.retainedOriginals })
-      : t(jobNeedsReview ? 'translation.status.translationNeedsReviewMessage' : 'translation.status.translationCompleteMessage')
+      : t('translation.status.translationCompleteMessage')
     : startState.cancelling
       ? t('translation.status.cancellingJob')
       : startState.checking && !startState.progress
         ? t('translation.status.preparingJob')
-        : startState.checking && startState.progress && ['loading-alignment', 'aligning-batch', 'reconstructing-batch'].includes(startState.progress.status)
-          ? formatProgressStatusLabel(startState.progress, t)
-          : startState.message
-  const installMessage = modelInstallState.result
-    ? t('translation.status.modelInstalledMessage')
-    : modelInstallState.installingModelId && !modelInstallState.progress
-      ? t('translation.status.preparingModel')
-      : modelInstallState.progress
-        ? formatInstallProgressMessage(modelInstallState.progress, t)
-        : modelInstallState.message
+        : startState.message
   const removeMessage = modelRemoveState.result
     ? t('translation.status.modelRemovedMessage', {
-        size: formatStorageSize(modelRemoveState.result.bytesFreed) ?? '0 B',
+        size: formatDownloadSize(modelRemoveState.result.bytesFreed, locale),
       })
     : modelRemoveState.removingModelId
       ? t('translation.status.removingModel')
       : modelRemoveState.message
+
+  const installStatus = showInstallStatus && (
+    <div className={'translation-alert' + (installFailed ? ' translation-alert-error' : '')}
+      role={installFailed ? 'alert' : 'status'}>
+      <strong>{t(installFailed ? 'translation.status.modelInstallFailed' : 'translation.status.modelInstall')}</strong>
+      {installFailed
+        ? <span className="translation-alert-message">{modelInstallState.message}</span>
+        : <ModelInstallProgress progress={modelInstallState.progress} locale={locale} t={t} />}
+    </div>
+  )
 
   return (
     <Panel
@@ -225,7 +177,7 @@ export function TranslationPanel({
       defaultOpen
     >
       <div className="translation-body">
-      {(error || backendUnavailable || showJobStatus || showInstallStatus || showRemoveStatus) && (
+      {(error || backendUnavailable || showJobStatus || (!setupOpen && showInstallStatus) || showRemoveStatus) && (
         <div className="translation-status-stack">
           {error && (
             <div className="translation-alert translation-alert-error" role="alert">
@@ -243,12 +195,7 @@ export function TranslationPanel({
 
           {backendUnavailable && capabilities && (
             <div className="translation-alert">
-              <span>{t(runtimeUnavailable
-                ? 'translation.status.unavailableReason'
-                : acceptancePending
-                ? 'translation.models.acceptancePending'
-                : webviewUnavailable ? 'translation.models.webviewUnavailable'
-                : 'translation.status.unavailableReason')}</span>
+              <span>{t('translation.status.unavailableReason')}</span>
             </div>
           )}
 
@@ -259,11 +206,11 @@ export function TranslationPanel({
             >
               <strong>
                 {startState.result
-                  ? t(jobNeedsReview ? 'translation.status.translationNeedsReview' : 'translation.status.translationComplete')
-                  : jobFailed
-                    ? t('translation.status.translationFailed')
-                    : t('translation.status.translationInProgress')}
+                  ? t('translation.status.translationComplete')
+                  : jobCancelled ? t('translation.progress.status.cancelled')
+                    : jobFailed ? t('translation.status.translationFailed') : t('translation.status.translationInProgress')}
               </strong>
+              {startState.checking && <strong className="translation-job-title">{startState.documentTitle ?? selectedDocument?.title}</strong>}
               {startState.result && (
                 <button
                   type="button"
@@ -274,54 +221,29 @@ export function TranslationPanel({
                   ×
                 </button>
               )}
-              {(startState.result || !startState.progress || jobFailed) && (
+              {(startState.result || !startState.progress || startState.cancelling || jobFailed) && (
                 <span className="translation-alert-message" title={jobMessage}>
+                  {startState.checking && !startState.progress && <span className="spinner" aria-hidden="true" />}
                   {jobMessage}
                 </span>
               )}
               {startState.progress && (
                 <TranslationProgressMeter progress={startState.progress} t={t} />
               )}
+              {startState.checking && (
+                <button
+                  type="button"
+                  className="translation-cancel-btn"
+                  disabled={startState.cancelling}
+                  onClick={() => { void onCancelTranslation() }}
+                >
+                  {startState.cancelling ? t('translation.workbench.cancelling') : t('common.cancel')}
+                </button>
+              )}
             </div>
           )}
 
-          {showInstallStatus && (
-            <div
-              className={'translation-alert' + (modelInstallState.result ? '' : ' translation-alert-neutral')}
-              role="status"
-            >
-              <strong>
-                {modelInstallState.result
-                  ? t('translation.status.modelInstalled')
-                  : installFailed
-                    ? t('translation.status.modelInstallFailed')
-                    : t('translation.status.modelInstall')}
-              </strong>
-              {modelInstallState.result && (
-                <button
-                  type="button"
-                  className="translation-alert-dismiss"
-                  aria-label={t('translation.status.dismissModelInstall')}
-                  onClick={() => dismissStatus(installStatusKey)}
-                >
-                  ×
-                </button>
-              )}
-              <span className="translation-alert-message" title={installMessage}>
-                {installMessage}
-              </span>
-              {modelInstallState.progress && modelInstallState.progress.status !== 'installed' && (
-                <div
-                  className="translation-progress-meter"
-                  aria-label={t('translation.progress.modelDownload', {
-                    percent: modelInstallState.progress.percent,
-                  })}
-                >
-                  <span style={{ width: modelInstallState.progress.percent + '%' }} />
-                </div>
-              )}
-            </div>
-          )}
+          {!setupOpen && installStatus}
 
           {showRemoveStatus && (
             <div
@@ -351,26 +273,7 @@ export function TranslationPanel({
         </div>
       )}
 
-      {/* Retired resources remain removable even without a runnable backend or selected document. */}
-      {formatting?.modelId && (formattingStatus?.installed || formattingStatus?.hasStoredFiles) && (
-        <section className="translation-resource-note" aria-label={t('translation.formatting.packName')}>
-          <strong>{t('translation.formatting.packName')}</strong>
-          <p>{t('translation.formatting.retired')}</p>
-          <TranslationModelInstallButton
-            model={{ id: formatting.modelId, name: t('translation.formatting.packName'), manifestState: 'pinned-file-manifest', available: false }}
-            disabled={startState.checking || Boolean(modelInstallState.installingModelId) || Boolean(modelRemoveState.removingModelId)}
-            status={formattingStatus}
-            progress={null}
-            onInstall={onInstallTranslationModel}
-            onRequestRemove={setConfirmingModelId}
-            t={t}
-          />
-        </section>
-      )}
-
-      {/* Without a working backend the translate workbench is a dead end;
-          models can still be pre-installed and stored variants stay usable. */}
-      {backendUnavailable ? null : selectedDocument ? (
+      {!selectedModel || startState.checking ? null : selectedDocument ? (
         <div className="translation-selected-document">
           <span className="translation-kicker">{t('translation.workbench.selectedDocument')}</span>
           <strong>{selectedDocument.title}</strong>
@@ -384,32 +287,10 @@ export function TranslationPanel({
             aria-label={t('translation.workbench.readinessOptions')}
           >
             <label>
-              <span>{t('translation.workbench.model')}</span>
-              <select
-                value={activeModelId}
-                disabled={!runnableModels.length || startState.checking}
-                onChange={(event) => {
-                  const nextModelId = event.target.value
-                  const nextModel = installableModels.find((model) => model.id === nextModelId)
-                  setModelId(nextModelId)
-                  setSourceLanguage(nextModel?.sourceLanguages[0] ?? '')
-                  setTargetLanguage(nextModel?.targetLanguages[0] ?? 'en')
-                }}
-              >
-                {installableModels.length ? installableModels.map((model) => (
-                  <option key={model.id} value={model.id} disabled={!model.available}>
-                    {model.name}{model.available ? '' : ' · ' + t('translation.models.unavailable')}
-                  </option>
-                )) : (
-                  <option value="">{t('translation.workbench.noSupportedModels')}</option>
-                )}
-              </select>
-            </label>
-            <label>
               <span>{t('translation.workbench.source')}</span>
               <select
                 value={activeSourceLanguage}
-                disabled={startState.checking || sourceLanguages.length <= 1}
+                disabled={sourceLanguages.length <= 1}
                 onChange={(event) => { setSourceLanguage(event.target.value) }}
               >
                 {sourceLanguages.map((language) => (
@@ -423,7 +304,7 @@ export function TranslationPanel({
               <span>{t('translation.workbench.target')}</span>
               <select
                 value={activeTargetLanguage}
-                disabled={startState.checking}
+                disabled={targetLanguages.length <= 1}
                 onChange={(event) => { setTargetLanguage(event.target.value) }}
               >
                 {targetLanguages.map((language) => (
@@ -434,46 +315,15 @@ export function TranslationPanel({
               </select>
             </label>
           </div>
-          {selectedModel?.engine === 'ctranslate2' && (
-            <p className="translation-resource-note">{t('translation.models.ctranslate2BoundaryNote')}</p>
-          )}
-          {bergamotSelected && (
-            <p className="translation-resource-note">{t('translation.models.bergamotNote')}</p>
-          )}
           {!supportedDocument ? (
             <p role="status">{t('translation.workbench.htmlEpubOnly')}</p>
-          ) : selectedModel && !modelStatuses[activeModelId]?.installed && (
+          ) : !modelStatuses[activeModelId]?.installed && (
             <p role="status">{t('translation.errors.modelNotInstalled')}</p>
-          )}
-          {selectedModel?.id === 'hy-mt2-1.8b-q8' && (
-            <p className="translation-resource-note">
-              <strong>{t('translation.models.highResourceTitle')}</strong>{' '}
-              {t('translation.models.hyMt2ResourceNote')}
-            </p>
-          )}
-          {hardwareAcceleration && (
-            <label className="translation-acceleration-option">
-              <input
-                type="checkbox"
-                checked={useHardwareAcceleration}
-                disabled={startState.checking}
-                onChange={(event) => setUseHardwareAcceleration(event.target.checked)}
-              />
-              <span>
-                <strong>{t('translation.workbench.hardwareAcceleration')}</strong>
-                <small>
-                  {t('translation.workbench.hardwareAccelerationDescription', {
-                    device: hardwareAcceleration.device,
-                  })}
-                </small>
-              </span>
-            </label>
           )}
           <div className="translation-action-row">
             <button
               type="button"
               disabled={
-                startState.checking ||
                 Boolean(modelInstallState.installingModelId) ||
                 Boolean(modelRemoveState.removingModelId) ||
                 !activeModelId ||
@@ -488,24 +338,11 @@ export function TranslationPanel({
                   targetLanguage: activeTargetLanguage,
                   modelId: activeModelId,
                   qualityMode: activeQualityMode,
-                  useHardwareAcceleration: Boolean(hardwareAcceleration && useHardwareAcceleration),
-                })
+                }, selectedDocument.title)
               }}
             >
-              {startState.checking
-                ? t('translation.workbench.translating')
-                : t('translation.workbench.run')}
+              {t('translation.workbench.run')}
             </button>
-            {startState.checking && (
-              <button
-                type="button"
-                className="translation-cancel-btn"
-                disabled={startState.cancelling}
-                onClick={() => { void onCancelTranslation() }}
-              >
-                {startState.cancelling ? t('translation.workbench.cancelling') : t('common.cancel')}
-              </button>
-            )}
           </div>
         </div>
       ) : (
@@ -514,61 +351,49 @@ export function TranslationPanel({
         </div>
       )}
 
-      <Panel
-        className="translation-subpanel"
-        ariaLabel={t('translation.models.ariaLabel')}
-        title={t('translation.models.title')}
-        meta={modelsSummary}
-      >
-        <div className="translation-model-list">
-          {installableModels.map((model) => {
-            const size = formatModelSize(modelStatuses[model.id], locale)
-            return (
-              <div key={model.id} className="translation-model-item">
-                <div>
-                  <strong title={model.notes}>{model.name}</strong>
-                  <span>{formatModelLanguagePair(model, locale, t)}{size ? ' · ' + size : ''}</span>
-                  {!model.available && (
-                    <small>{t(model.unavailableReason === 'acceptance-pending'
-                      ? 'translation.models.acceptancePending'
-                      : model.unavailableReason === 'webview' ? 'translation.models.webviewUnavailable'
-                      : 'translation.models.engineUnavailable')}</small>
-                  )}
+      {modelOptions.length > 0 && !startState.checking && (
+        <button type="button" className="translation-setup-button" aria-haspopup="dialog"
+          onClick={() => setSetupOpen(true)}>
+          <SettingsIcon />
+          <span>
+            <strong>{t('translation.models.setup')}</strong>
+            <small>{(selectedModel ?? modelOptions[0]).name}</small>
+          </span>
+        </button>
+      )}
+
+      {setupOpen && modelOptions.length > 0 && !confirmingModel && (
+        <AppDialog title={t('translation.models.setup')} className="translation-setup-dialog"
+          showCloseButton onCancel={() => setSetupOpen(false)}>
+          {installStatus}
+          <div className="translation-model-list">
+            {modelOptions.map((model) => {
+              const size = formatModelSize(modelStatuses[model.id], locale)
+              return (
+                <div key={model.id} className="translation-model-item">
+                  <div>
+                    <strong title={model.notes}>{model.name}</strong>
+                    <span>{formatModelLanguagePair(model, locale, t)}{size ? ' · ' + size : ''}</span>
+                  </div>
+                  <TranslationModelInstallButton
+                    model={model}
+                    progress={modelInstallState.progress?.modelId === model.id ? modelInstallState.progress : null}
+                    status={modelStatuses[model.id]}
+                    disabled={Boolean(
+                      modelInstallState.installingModelId ||
+                      modelRemoveState.removingModelId ||
+                      startState.checking || (!model.available && !modelStatuses[model.id]?.installed && !modelStatuses[model.id]?.hasStoredFiles)
+                    )}
+                    onInstall={onInstallTranslationModel}
+                    onRequestRemove={setConfirmingModelId}
+                    t={t}
+                  />
                 </div>
-                <TranslationModelInstallButton
-                  model={model}
-                  progress={modelInstallState.progress?.modelId === model.id ? modelInstallState.progress : null}
-                  status={modelStatuses[model.id]}
-                  disabled={Boolean(
-                    modelInstallState.installingModelId ||
-                    modelRemoveState.removingModelId ||
-                    startState.checking || (!model.available && !modelStatuses[model.id]?.installed && !modelStatuses[model.id]?.hasStoredFiles)
-                  )}
-                  onInstall={onInstallTranslationModel}
-                  onRequestRemove={setConfirmingModelId}
-                  t={t}
-                />
-              </div>
-            )
-          })}
-          {plannedModels.length > 0 && (
-            <div className="translation-planned-models">
-              <span className="translation-kicker">{t('translation.models.planned')}</span>
-              {plannedModels.map((model) => (
-                <div key={model.id} className="translation-planned-model-row" title={model.notes}>
-                  <strong>{model.name}</strong>
-                  <span>
-                    {formatModelLanguagePair(model, locale, t)} · {formatTierLabel(model.tier, t)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-          {!modelOptions.length && (
-            <p className="translation-section-empty">{t('translation.models.noMetadata')}</p>
-          )}
-        </div>
-      </Panel>
+              )
+            })}
+          </div>
+        </AppDialog>
+      )}
 
       <TranslatedDocumentsPanel
         translatedDocuments={translatedDocuments}
@@ -576,7 +401,6 @@ export function TranslationPanel({
         deleteState={deleteState}
         onDeleteTranslatedDocument={onDeleteTranslatedDocument}
         onOpenTranslatedDocument={onOpenTranslatedDocument}
-        onReviewPublished={onReviewPublished}
       />
       </div>
 
@@ -602,6 +426,7 @@ export function TranslationPanel({
                 className="app-dialog-danger"
                 onClick={() => {
                   setConfirmingModelId('')
+                  setSetupOpen(false)
                   void onRemoveTranslationModel(confirmingModel.id)
                 }}
               >
@@ -615,6 +440,7 @@ export function TranslationPanel({
   )
 }
 
+// Expose indeterminate progress during startup and a settled meter for terminal states.
 function TranslationProgressMeter({
   progress,
   t,
@@ -622,62 +448,41 @@ function TranslationProgressMeter({
   progress: TranslationJobProgress
   t: TFunction
 }) {
-  const statusLabel = formatProgressStatusLabel(progress, t)
-  const indeterminate = progress.completedSegments === 0 && ![
-    'completed',
-    'needs-review',
-    'validating',
-    'stored',
-    'cancelled',
-    'failed',
-  ].includes(progress.status)
+  const statusLabel = formatStatusLabel(progress.status, t)
+  const indeterminate = !['stored', 'completed', 'cancelled', 'failed'].includes(progress.status) &&
+    (progress.status !== 'translating' || progress.totalSegments <= 0)
 
   return (
     <div className="translation-job-progress">
       <div className="translation-job-progress-header">
-        <span>{statusLabel}</span>
-        <span>{progress.percent}%</span>
+        <span>{indeterminate && <span className="spinner" aria-hidden="true" />}{statusLabel}</span>
+        {!indeterminate && <span>{progress.percent}%</span>}
       </div>
-      <div
-        className={'translation-progress-meter' + (indeterminate ? ' is-indeterminate' : '')}
+      {!indeterminate && <div
+        className="translation-progress-meter"
         role="progressbar"
         aria-label={t('translation.progress.job', { percent: progress.percent })}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={indeterminate ? undefined : progress.percent}
+        aria-valuenow={progress.percent}
         aria-valuetext={statusLabel}
       >
-        <span style={indeterminate ? undefined : { width: progress.percent + '%' }} />
-      </div>
-      <small>
+        <span style={{ width: progress.percent + '%' }} />
+      </div>}
+      {progress.totalSegments > 0 && <small>
         {t('translation.progress.counts', {
           completedSegments: progress.completedSegments,
           totalSegments: progress.totalSegments,
-          completedBatches: progress.completedBatches,
-          totalBatches: progress.totalBatches,
         })}
-      </small>
-      {progress.cachedSegments > 0 && (
-        <small>
-          {t('translation.progress.reusedCached', { count: progress.cachedSegments })}
-          {progress.translatedSegments > 0
-            ? ' · ' + t('translation.progress.translatedFresh', { count: progress.translatedSegments })
-            : ''}
-          {progress.reusedSegmentsInBatch > 0
-            ? ' · ' + t('translation.progress.currentBatchReused', {
-                count: progress.reusedSegmentsInBatch,
-              })
-            : ''}
-        </small>
-      )}
-      {progress.preview && <small>{t('translation.progress.preview', { preview: progress.preview })}</small>}
+      </small>}
+      {progress.device && <small>{t('translation.progress.device', { device: progress.device })}</small>}
     </div>
   )
 }
 
 interface TranslationModelInstallButtonProps {
   disabled: boolean
-  model: Pick<TranslationModelInfo, 'id' | 'name' | 'manifestState' | 'available'>
+  model: Pick<TranslationModelInfo, 'id' | 'name' | 'available'>
   progress: TranslationModelInstallProgress | null
   status?: TranslationModelStatus
   onInstall: (modelId: string) => Promise<void>
@@ -685,6 +490,7 @@ interface TranslationModelInstallButtonProps {
   t: TFunction
 }
 
+// Keep removal available for partial downloads of the desktop model.
 function TranslationModelInstallButton({
   disabled,
   model,
@@ -694,7 +500,6 @@ function TranslationModelInstallButton({
   onRequestRemove,
   t,
 }: TranslationModelInstallButtonProps) {
-  const installable = model.manifestState === 'pinned-file-manifest'
   const installing = (progress !== null && progress.status !== 'installed') || status?.installing
   const installButton = (
     <button
@@ -704,9 +509,7 @@ function TranslationModelInstallButton({
       disabled={disabled || installing || !model.available}
       onClick={() => { void onInstall(model.id) }}
     >
-      {installing
-        ? t('translation.models.installing', { percent: progress?.percent ?? 0 })
-        : t('translation.models.install')}
+      {t('translation.models.install')}
     </button>
   )
   if (status?.installed || status?.hasStoredFiles) {
@@ -726,21 +529,16 @@ function TranslationModelInstallButton({
       </div>
     )
   }
-  if (!installable) {
-    return (
-      <span className="translation-model-badge translation-model-badge-muted">
-        {t('translation.models.planned')}
-      </span>
-    )
-  }
   return installButton
 }
 
+// Use the generic document label when the selected Library entry omits the format.
 function formatDocumentFormat(format: string | undefined, t: TFunction): string {
   if (!format) return t('translation.workbench.document')
   return format.toUpperCase()
 }
 
+// Preserve the catalog direction when displaying localized source and target names.
 function formatModelLanguagePair(
   model: TranslationModelInfo,
   locale: string,
@@ -753,90 +551,6 @@ function formatModelLanguagePair(
   )
 }
 
-function formatTierLabel(tier: string, t: TFunction): string {
-  switch (tier) {
-    case 'fast':
-      return t('translation.tiers.fast')
-    case 'quality':
-      return t('translation.tiers.highQuality')
-    case 'context':
-      return t('translation.tiers.contextRich')
-    default:
-      return formatStatusLabel(tier, t)
-  }
-}
-
-// One-line state summary for the collapsed models disclosure.
-function formatModelsSummary(
-  installableModels: TranslationModelInfo[],
-  plannedModels: TranslationModelInfo[],
-  modelStatuses: Record<string, TranslationModelStatus>,
-  installProgress: TranslationModelInstallProgress | null,
-  t: TFunction,
-): string {
-  if (!installableModels.length && !plannedModels.length) {
-    return t('translation.models.none')
-  }
-  const pieces: string[] = []
-  if (installProgress && installProgress.status !== 'installed') {
-    pieces.push(t('translation.models.installing', { percent: installProgress.percent }))
-  }
-  const installed = installableModels.filter((model) => modelStatuses[model.id]?.installed).length
-  const installable = installableModels.filter(model => model.available && !modelStatuses[model.id]?.installed).length
-  if (installed) pieces.push(t('translation.models.installedCount', { count: installed }))
-  if (installable) pieces.push(t('translation.models.installableCount', { count: installable }))
-  if (plannedModels.length) {
-    pieces.push(t('translation.models.plannedCount', { count: plannedModels.length }))
-  }
-  return pieces.join(' · ')
-}
-
-function formatProgressStatusLabel(progress: TranslationJobProgress, t: TFunction): string {
-  const nextBatch = Math.min(progress.completedBatches + 1, progress.totalBatches)
-  switch (progress.status) {
-    case 'loading-alignment':
-      return t('translation.progress.status.loadingAlignment')
-    case 'aligning-batch':
-      return t('translation.progress.status.aligningBatch')
-    case 'reconstructing-batch':
-      return t('translation.progress.status.reconstructingBatch')
-    case 'loading-model':
-      return t('translation.progress.status.loadingModel')
-    case 'starting':
-      return t('translation.progress.status.starting')
-    case 'preparing-batch':
-      return t('translation.progress.status.preparingBatch', {
-        current: nextBatch,
-        total: progress.totalBatches,
-      })
-    case 'translating-batch':
-      return t('translation.progress.status.translatingBatch', {
-        current: nextBatch,
-        total: progress.totalBatches,
-      })
-    case 'batch-complete':
-      return t('translation.progress.status.batchComplete', {
-        current: progress.completedBatches,
-        total: progress.totalBatches,
-      })
-    case 'validating':
-      return t('translation.progress.status.validating')
-    case 'storing':
-      return t('translation.progress.status.storing')
-    case 'stored':
-    case 'completed':
-      return t('translation.progress.status.completed')
-    case 'needs-review':
-      return t('translation.status.translationNeedsReview')
-    case 'failed':
-      return t('translation.status.translationFailed')
-    case 'cancelled':
-      return t('translation.progress.status.cancelled')
-    default:
-      return progress.status.charAt(0).toUpperCase() + progress.status.slice(1)
-  }
-}
-
 // Size only: installed/installing state is already carried by the row's
 // badge or button, so repeating it in text would be redundant.
 function formatModelSize(status: TranslationModelStatus | undefined, locale: string): string {
@@ -845,25 +559,48 @@ function formatModelSize(status: TranslationModelStatus | undefined, locale: str
   const bytes = stored ? status.installedBytes : status.archiveBytes
   // A known empty directory must not fall back to the full download estimate in confirmation.
   if (stored && bytes === 0) return new Intl.NumberFormat(locale).format(0) + ' MB'
-  return bytes > 0 ? formatStorageSize(bytes) ?? '' : ''
+  return bytes > 0 ? formatDownloadSize(bytes, locale) : ''
 }
 
-function formatInstallProgressMessage(
-  progress: TranslationModelInstallProgress,
-  t: TFunction,
-): string {
-  switch (progress.status) {
-    case 'starting':
-      return t('translation.status.preparingModel')
-    case 'downloading':
-      return t('translation.status.downloadingModel')
-    case 'installed':
-      return t('translation.status.modelInstalledMessage')
-    default:
-      return progress.message
+function ModelInstallProgress({ progress, locale, t }: {
+  progress: TranslationModelInstallProgress | null
+  locale: string
+  t: TFunction
+}) {
+  const downloading = progress?.status === 'downloading'
+  const label = downloading ? t('translation.status.downloadingModel')
+    : progress?.status === 'verifying' ? t('translation.status.verifyingModel')
+      : !progress || progress.status === 'starting' ? t('translation.status.preparingModel') : progress.message
+  if (!downloading || progress.totalBytes <= 0) {
+    return <span><span className="spinner" aria-hidden="true" />{label}</span>
   }
+  const percent = progress.percent
+  return <>
+    <span>{label}</span>
+    <div className="translation-job-progress-header">
+      <span>{t('translation.progress.downloadSize', {
+        downloaded: formatDownloadSize(progress.downloadedBytes, locale),
+        total: formatDownloadSize(progress.totalBytes, locale),
+      })}</span>
+      <span>{new Intl.NumberFormat(locale, { style: 'percent' }).format(percent / 100)}</span>
+    </div>
+    <div className="translation-progress-meter" role="progressbar"
+      aria-label={t('translation.progress.modelDownload', { percent })}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <span style={{ width: percent + '%' }} />
+    </div>
+  </>
 }
 
-function uniqueOptions(values: string[]): string[] {
-  return values.filter((value, index) => value && values.indexOf(value) === index)
+function formatDownloadSize(bytes: number, locale: string): string {
+  const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte']
+  let value = bytes
+  let index = 0
+  while (value >= 1000 && index < units.length - 1) {
+    value /= 1000
+    index++
+  }
+  return new Intl.NumberFormat(locale, {
+    style: 'unit', unit: units[index], unitDisplay: 'short', maximumFractionDigits: 2,
+  }).format(value)
 }

@@ -23,6 +23,7 @@ function paragraphOf(node: Node | null) {
   return (node instanceof Element ? node : node?.parentElement)?.closest('p') ?? null
 }
 
+// Stop language inheritance at the reader so the app's UI locale cannot select a source language.
 function paragraphLanguage(paragraph: HTMLElement | undefined, reader: HTMLElement) {
   const declared = paragraph?.closest<HTMLElement>('[lang]')
   const language = declared && reader.contains(declared) ? declared.lang.toLowerCase().split('-')[0] : ''
@@ -65,6 +66,7 @@ function localSourceRuns(paragraph: HTMLElement | undefined): ParagraphPreviewRu
   return runs
 }
 
+// One source anchor can span several emphasis runs. Its ID keeps adjacent links to the same URL distinct.
 function Runs({ runs, onFollow }: { runs: ParagraphPreviewRun[]; onFollow: (href: string) => void }) {
   const pieces = []
   for (let i = 0; i < runs.length;) {
@@ -127,6 +129,7 @@ export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncer
     return () => { style.overflow = previous }
   }, [open])
 
+  // Native work can finish after navigation or dismissal. Invalidate its result before resetting the UI.
   function clearDraft() {
     request.current++
     setBusy(false)
@@ -175,6 +178,7 @@ export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncer
   const localSource = useMemo(() => localSourceRuns(paragraph), [paragraph])
   const paragraphText = (paragraph?.innerText ?? paragraph?.textContent ?? '').replace(/\s+/gu, ' ').trim()
 
+  // Native preview matches visible text against the saved HTML. A section ordinal disambiguates repeated prose.
   async function generate() {
     if (!paragraph || !paragraphText || !language || busy) return
     const token = ++request.current
@@ -210,11 +214,11 @@ export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncer
         {paragraph ? <>
           <div className="paragraph-preview-controls">
             <button type="button" className="app-dialog-cancel" disabled={index === 0} onClick={() => select(paragraphs, index - 1)}>
-              {t('translation.review.previous')}
+              {t('translation.paragraphPreview.previous')}
             </button>
-            <span>{t('translation.review.paragraph', { index: index + 1, total: paragraphs.length })}</span>
+            <span>{t('translation.paragraphPreview.paragraph', { index: index + 1, total: paragraphs.length })}</span>
             <button type="button" className="app-dialog-cancel" disabled={index === paragraphs.length - 1} onClick={() => select(paragraphs, index + 1)}>
-              {t('translation.review.next')}
+              {t('translation.paragraphPreview.next')}
             </button>
           </div>
           <label className="paragraph-preview-language">{t('translation.workbench.source')}
@@ -238,7 +242,7 @@ export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncer
           <div role="status">{busy ? t('translation.workbench.translating')
             : result ? t(result.formattingPreserved ? 'translation.paragraphPreview.ready' : 'translation.paragraphPreview.plain') : ''}
             {result && !result.formattingPreserved && result.source.some(run => run.link) &&
-              <> {t('translation.review.blocker.link')}</>}
+              <> {t('translation.paragraphPreview.link')}</>}
           </div>
           {error && <p role="alert" className="app-dialog-error">{error}</p>}
         </> : <p>{t('translation.paragraphPreview.empty')}</p>}

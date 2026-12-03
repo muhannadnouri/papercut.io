@@ -10,7 +10,6 @@ import {
   listTranslatedDocuments,
   removeTranslationModel,
   startTranslationJob,
-  isBergamotModel,
   TranslationError,
   type TranslatedDocumentInfo,
   type TranslationCapabilities,
@@ -26,6 +25,8 @@ import {
 import { translationErrorMessage, translationLibraryRefreshError } from '../utils/errors'
 
 interface TranslationStartState {
+  documentTitle?: string
+  terminalStatus?: 'cancelled' | 'failed'
   cancelling: boolean
   checking: boolean
   jobId: string
@@ -54,15 +55,16 @@ interface TranslationManagerState {
   loading: boolean
   modelInstallState: TranslationModelInstallState
   modelRemoveState: TranslationModelRemoveState
+  showModelInstalledNotice: boolean
+  dismissModelInstalledNotice: () => void
   modelStatuses: Record<string, TranslationModelStatus>
   startState: TranslationStartState
   translatedDocuments: TranslatedDocumentInfo[]
   onDeleteTranslatedDocument: (id: string) => Promise<void>
-  onReviewPublished: (document: TranslatedDocumentInfo) => Promise<void>
   onInstallTranslationModel: (modelId: string) => Promise<void>
   onRemoveTranslationModel: (modelId: string) => Promise<void>
   onCancelTranslation: () => Promise<void>
-  onStartTranslationPreflight: (request: TranslationStartRequest) => Promise<void>
+  onStartTranslationPreflight: (request: TranslationStartRequest, documentTitle: string) => Promise<void>
   refresh: () => Promise<void>
 }
 
@@ -71,12 +73,31 @@ interface TranslationManagerOptions {
   onDocumentLibraryChanged?: (changedDocumentUrl?: string) => Promise<void>
 }
 
+// Coordinate native job and install events with the translation panel and Library.
 export function useTranslationManager({
   enabled,
   onDocumentLibraryChanged,
 }: TranslationManagerOptions): TranslationManagerState {
-  const workerJob = useRef<{ jobId: string; controller: AbortController } | null>(null)
   const finishedModelInstalls = useRef(new Set<string>())
+  const [showModelInstalledNotice, setShowModelInstalledNotice] = useState(false)
+  const dismissModelInstalledNotice = useCallback(() => setShowModelInstalledNotice(false), [])
+
+  const finishModelInstall = useCallback((modelId: string) => {
+    if (finishedModelInstalls.current.has(modelId)) {
+      return
+    }
+    finishedModelInstalls.current.add(modelId)
+    setShowModelInstalledNotice(true)
+  }, [])
+
+  useEffect(() => {
+    if (!showModelInstalledNotice) {
+      return
+    }
+    const timer = window.setTimeout(dismissModelInstalledNotice, 5000)
+    return () => window.clearTimeout(timer)
+  }, [showModelInstalledNotice, dismissModelInstalledNotice])
+
   const [capabilities, setCapabilities] = useState<TranslationCapabilities | null>(null)
   const [translatedDocuments, setTranslatedDocuments] = useState<TranslatedDocumentInfo[]>([])
   const [loading, setLoading] = useState(true)
@@ -103,6 +124,7 @@ export function useTranslationManager({
     message: '',
   })
 
+  // Read installed file status for the desktop model alongside the saved document list.
   const refresh = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -111,10 +133,8 @@ export function useTranslationManager({
         getTranslationCapabilities(),
         listTranslatedDocuments(),
       ])
-      const statusIds = new Set(nextCapabilities.models.map(model => model.id))
-      if (nextCapabilities.formatting?.modelId) statusIds.add(nextCapabilities.formatting.modelId)
       const statusEntries = await Promise.all(
-        [...statusIds].map(async id => [id, await getTranslationModelStatus(id)] as const),
+        nextCapabilities.models.map(async ({ id }) => [id, await getTranslationModelStatus(id)] as const),
       )
       setCapabilities(nextCapabilities)
       setTranslatedDocuments(nextDocuments)
@@ -126,6 +146,7 @@ export function useTranslationManager({
     }
   }, [])
 
+  // Refresh both document lists while reporting a Library refresh failure separately.
   const refreshGeneratedDocuments = useCallback(async (changedDocumentUrl?: string) => {
     await refresh()
     if (!onDocumentLibraryChanged) return
@@ -148,7 +169,7 @@ export function useTranslationManager({
     void listenTranslationModelInstallProgress((progress) => {
       // Queued progress from a finished install must not relock its retry controls.
       if (disposed || finishedModelInstalls.current.has(progress.modelId)) return
-      if (progress.status === 'installed') finishedModelInstalls.current.add(progress.modelId)
+      if (progress.status === 'installed') finishModelInstall(progress.modelId)
       setModelInstallState((current) => ({
         ...current,
         installingModelId: progress.status === 'installed' ? '' : progress.modelId,
@@ -179,7 +200,7 @@ export function useTranslationManager({
       disposed = true
       if (unlisten) unlisten()
     }
-  }, [enabled])
+  }, [enabled, finishModelInstall])
 
   useEffect(() => {
     if (!enabled) return
@@ -189,7 +210,7 @@ export function useTranslationManager({
       if (disposed) return
       setStartState((current) => {
         if (current.jobId && progress.jobId !== current.jobId) return current
-        // Queued progress cannot overwrite a terminal result, error or unknown outcome.
+        // Queued progress cannot overwrite a terminal result, error.
         if (current.jobId && !current.checking) return current
         return {
           ...current,
@@ -209,6 +230,7 @@ export function useTranslationManager({
     }
   }, [enabled])
 
+  // Capture the Library URL before its saved translation disappears from native storage.
   const onDeleteTranslatedDocument = useCallback(async (id: string) => {
     setDeleteState(null)
     const deletedDocumentUrl = translatedDocuments.find((doc) => doc.id === id)?.documentUrl
@@ -226,12 +248,9 @@ export function useTranslationManager({
     }
   }, [refreshGeneratedDocuments, translatedDocuments])
 
-  /** Publication keeps URL/audio identity; refresh Library metadata and invalidate existing search caches. */
-  const onReviewPublished = useCallback(async (document: TranslatedDocumentInfo) => {
-    await refreshGeneratedDocuments(document.documentUrl)
-  }, [refreshGeneratedDocuments])
-
+  // Reopen progress for this install attempt and reconcile readiness with native storage.
   const onInstallTranslationModel = useCallback(async (modelId: string) => {
+    setShowModelInstalledNotice(false)
     finishedModelInstalls.current.delete(modelId)
     setModelInstallState({
       installingModelId: modelId,
@@ -241,7 +260,7 @@ export function useTranslationManager({
     })
     try {
       const result = await installTranslationModel(modelId)
-      finishedModelInstalls.current.add(modelId)
+      finishModelInstall(modelId)
       setModelInstallState({
         installingModelId: '',
         progress: {
@@ -263,7 +282,7 @@ export function useTranslationManager({
         const status = await getTranslationModelStatus(modelId)
         setModelStatuses(current => ({ ...current, [modelId]: status }))
       } catch {
-        // Without verification, release retry but never enable strict formatting.
+        // Release the retry button while treating unverified files as unavailable.
         setModelStatuses(current => current[modelId]
           ? { ...current, [modelId]: { ...current[modelId], installed: false, installing: false } }
           : current)
@@ -275,8 +294,9 @@ export function useTranslationManager({
         message: translationErrorMessage(err),
       })
     }
-  }, [refresh])
+  }, [finishModelInstall, refresh])
 
+  // Refresh catalog status after removal so retained files and runnable models stay accurate.
   const onRemoveTranslationModel = useCallback(async (modelId: string) => {
     setModelRemoveState({
       removingModelId: modelId,
@@ -300,11 +320,11 @@ export function useTranslationManager({
     }
   }, [refresh])
 
-  const onStartTranslationPreflight = useCallback(async (request: TranslationStartRequest) => {
+  // Assign the job ID before dispatch so progress and cancellation can identify it immediately.
+  const onStartTranslationPreflight = useCallback(async (request: TranslationStartRequest, documentTitle: string) => {
     const jobId = createTranslationJobId()
-    const controller = isBergamotModel(request.modelId) ? new AbortController() : undefined
-    if (controller) workerJob.current = { jobId, controller }
     setStartState({
+      documentTitle,
       cancelling: false,
       checking: true,
       jobId,
@@ -313,8 +333,9 @@ export function useTranslationManager({
       message: 'Preparing translation job',
     })
     try {
-      const result = await startTranslationJob({ ...request, jobId }, controller?.signal)
+      const result = await startTranslationJob({ ...request, jobId })
       setStartState((current) => ({
+        documentTitle,
         cancelling: false,
         checking: false,
         jobId: result.jobId,
@@ -324,7 +345,6 @@ export function useTranslationManager({
           status: result.status,
           percent: 100,
           completedSegments: current.progress.totalSegments,
-          completedBatches: current.progress.totalBatches,
         } : null,
         result,
         message: result.message,
@@ -333,22 +353,20 @@ export function useTranslationManager({
     } catch (err) {
       const status = err instanceof TranslationError && err.code === 'operation-cancelled' ? 'cancelled' : 'failed'
       setStartState((current) => ({
+        documentTitle,
         cancelling: false,
         checking: false,
         jobId,
+        terminalStatus: status,
         // Model-load failures can reject without a final event; keep counts but end the animation.
         progress: current.jobId === jobId && current.progress ? { ...current.progress, status } : null,
         result: null,
         message: translationErrorMessage(err),
       }))
-      if (err instanceof TranslationError && err.code === 'translation-outcome-unknown') {
-        await refreshGeneratedDocuments()
-      }
-    } finally {
-      if (workerJob.current?.jobId === jobId) workerJob.current = null
     }
   }, [refreshGeneratedDocuments])
 
+  // Address the active native job by ID when cancellation is requested.
   const onCancelTranslation = useCallback(async () => {
     const jobId = startState.jobId
     if (!jobId || !startState.checking) return
@@ -358,11 +376,6 @@ export function useTranslationManager({
       message: 'Cancelling translation job',
     }))
     try {
-      if (workerJob.current?.jobId === jobId) {
-        // The worker host sends Rust cancellation only once that document job exists.
-        workerJob.current.controller.abort(new TranslationError('operation-cancelled', 'Translation cancelled'))
-        return
-      }
       await cancelTranslationJob(jobId)
     } catch (err) {
       setStartState((current) => ({
@@ -381,10 +394,11 @@ export function useTranslationManager({
     modelInstallState,
     modelRemoveState,
     modelStatuses,
+    showModelInstalledNotice,
+    dismissModelInstalledNotice,
     startState,
     translatedDocuments,
     onDeleteTranslatedDocument,
-    onReviewPublished,
     onInstallTranslationModel,
     onRemoveTranslationModel,
     onCancelTranslation,
@@ -393,6 +407,7 @@ export function useTranslationManager({
   }
 }
 
+// Give progress and cancellation a shared ID even on runtimes without randomUUID.
 function createTranslationJobId(): string {
   const cryptoValue = globalThis.crypto?.randomUUID?.()
   if (cryptoValue) return cryptoValue

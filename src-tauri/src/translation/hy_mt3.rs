@@ -2,37 +2,46 @@
 
 use std::path::Path;
 
-pub(super) const COMPILED: bool = cfg!(feature = "native-translation-llama");
+pub(super) const COMPILED: bool = cfg!(all(not(mobile), feature = "native-translation-llama"));
 
+/// A one-paragraph preview has no saved source fallback, so an unfinished reply becomes an error.
 pub(super) fn translate(path: &Path, lang: &str, html: &str) -> Result<String, String> {
     if !matches!(lang, "es" | "fr") {
         return Err("Choose Spanish or French for English translation.".into());
     }
     Session::load(path)?
-        .generate(lang, html)?
+        .generate(lang, html, || Ok(()))?
         .ok_or_else(|| "Hy-MT3 could not finish this paragraph.".into())
 }
 
 pub(super) struct Session {
-    #[cfg(feature = "native-translation-llama")]
+    pub(super) device: String,
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
     model: llama_cpp_2::model::LlamaModel,
-    #[cfg(feature = "native-translation-llama")]
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
     backend: llama_cpp_2::llama_backend::LlamaBackend,
 }
-#[cfg(not(feature = "native-translation-llama"))]
+#[cfg(any(mobile, not(feature = "native-translation-llama")))]
 impl Session {
     pub(super) fn load(_: &Path) -> Result<Self, String> {
         Err("Hy-MT3 is unavailable in this build.".into())
     }
-    pub(super) fn generate(&self, _: &str, _: &str) -> Result<Option<String>, String> {
+    pub(super) fn generate(
+        &self,
+        _: &str,
+        _: &str,
+        _: impl FnMut() -> Result<(), String>,
+    ) -> Result<Option<String>, String> {
         Err("Hy-MT3 is unavailable in this build.".into())
     }
 }
 
-#[cfg(feature = "native-translation-llama")]
+#[cfg(all(not(mobile), feature = "native-translation-llama"))]
 impl Session {
+    /// Bind the device label to the same offload settings used to load the weights. A
+    /// separate capability probe can see a GPU even when this session runs on the CPU.
     pub(super) fn load(model_path: &Path) -> Result<Self, String> {
-        use super::hy_mt2::preferred_vulkan_device;
+        use super::llama_device::preferred_vulkan_device;
         use llama_cpp_2::{
             llama_backend::LlamaBackend,
             model::{params::LlamaModelParams, LlamaModel},
@@ -40,28 +49,48 @@ impl Session {
         if !model_path.is_file() {
             return Err("The local Hy-MT3 7B weights are missing.".into());
         }
-        // LlamaBackend::init exclusively claims llama.cpp until it is dropped, including across
-        // full-document HY-MT2 jobs. No model, sampler or KV state survives this request.
+        // The llama.cpp backend is process-wide and held for the lifetime of the job.
         let mut backend = LlamaBackend::init()
             .map_err(|_| "The local llama.cpp runtime is busy. Try again shortly.".to_string())?;
         backend.void_logs();
-        let params = if let Some(device) = preferred_vulkan_device(&backend) {
-            log::info!("Hy-MT3 using {} ({})", device.name, device.description);
-            LlamaModelParams::default()
-                .with_devices(&[device.index])
-                .map_err(|e| format!("Could not select the local Vulkan device: {e}"))?
-                .with_n_gpu_layers(99)
+        let (params, device) = if let Some(device) = preferred_vulkan_device(&backend) {
+            let name = if device.description.is_empty() {
+                device.name
+            } else {
+                device.description
+            };
+            (
+                LlamaModelParams::default()
+                    .with_devices(&[device.index])
+                    .map_err(|e| format!("Could not select the local Vulkan device: {e}"))?
+                    .with_n_gpu_layers(99),
+                format!("{name} (Vulkan GPU)"),
+            )
         } else {
-            LlamaModelParams::default().with_n_gpu_layers(0)
+            let cpu = llama_cpp_2::list_llama_ggml_backend_devices()
+                .into_iter()
+                .find(|d| d.backend.eq_ignore_ascii_case("CPU") && !d.description.is_empty())
+                .map(|d| format!("{} (CPU)", d.description))
+                .unwrap_or_else(|| "CPU".into());
+            (LlamaModelParams::default().with_n_gpu_layers(0), cpu)
         };
         let model = LlamaModel::load_from_file(&backend, model_path, &params)
             .map_err(|e| format!("Could not load the Hy-MT3 7B model: {e}"))?;
-        Ok(Self { model, backend })
+        log::info!("Hy-MT3 using {device}");
+        Ok(Self {
+            model,
+            backend,
+            device,
+        })
     }
+
+    /// A fresh context isolates each passage. Only a complete UTF-8 reply ending at a stop token
+    /// reaches the renderer. Returning `None` lets a document job retain this passage and continue.
     pub(super) fn generate(
         &self,
         source_language: &str,
         paragraph_html: &str,
+        mut check_cancelled: impl FnMut() -> Result<(), String>,
     ) -> Result<Option<String>, String> {
         use llama_cpp_2::{
             context::params::LlamaContextParams,
@@ -87,7 +116,7 @@ Translate the user-facing text within the following HTML data into English.
 ";
 
         if !matches!(source_language, "es" | "fr") {
-            return Err("Paragraph preview supports Spanish or French to English.".into());
+            return Err("Choose Spanish or French for English translation.".into());
         }
         let model = &self.model;
         let message =
@@ -118,6 +147,7 @@ Translate the user-facing text within the following HTML data into English.
         batch
             .add_sequence(&tokens, 0, false)
             .map_err(|e| format!("Could not prepare the Hy-MT3 paragraph: {e}"))?;
+        check_cancelled()?;
         let deadline = Instant::now() + Duration::from_secs(240);
         context
             .decode(&mut batch)
@@ -133,6 +163,7 @@ Translate the user-facing text within the following HTML data into English.
         // BPE pieces can each contain only part of a UTF-8 character.
         let mut output = Vec::new();
         for offset in 0..MAX_OUTPUT {
+            check_cancelled()?;
             if Instant::now() >= deadline {
                 return Ok(None);
             }
@@ -166,7 +197,7 @@ Translate the user-facing text within the following HTML data into English.
     }
 }
 
-#[cfg(all(test, feature = "native-translation-llama"))]
+#[cfg(all(not(mobile), test, feature = "native-translation-llama"))]
 mod tests {
     use super::*;
 
@@ -204,20 +235,42 @@ mod tests {
     #[ignore = "requires the pinned local Hy-MT3-7B Q4_K_M weights"]
     fn translates_a_real_spanish_paragraph() {
         let model = std::env::var_os("PAPERCUT_HY_MT3_MODEL").expect("set PAPERCUT_HY_MT3_MODEL");
-        let hardware = super::super::hy_mt2::hy_mt2_hardware_acceleration();
+        let session = Session::load(Path::new(&model)).unwrap();
         let start = std::time::Instant::now();
-        let english = translate(
-            Path::new(&model),
-            "es",
-            "<p>El <em data-pc=\"0\">gato</em> duerme en la casa.</p>",
-        )
-        .unwrap();
+        let english = session
+            .generate(
+                "es",
+                "<p>El <em data-pc=\"0\">gato</em> duerme en la casa.</p>",
+                || Ok(()),
+            )
+            .unwrap();
+        let english = english.expect("translated passage");
+        assert!(!session.device.is_empty());
         println!(
-            "device {hardware:?}, elapsed {:?}, English {english}",
+            "device {}, elapsed {:?}, English {english}",
+            session.device,
             start.elapsed()
         );
         let lower = english.to_lowercase();
         assert!(lower.contains("cat") && lower.contains("sleep") && lower.contains("house"));
+    }
+
+    #[test]
+    #[ignore = "requires the pinned local Hy-MT3-7B Q4_K_M weights"]
+    fn interrupts_a_passage_during_generation() {
+        let model = std::env::var_os("PAPERCUT_HY_MT3_MODEL").expect("set PAPERCUT_HY_MT3_MODEL");
+        let session = Session::load(Path::new(&model)).unwrap();
+        let mut checks = 0;
+        let result = session.generate("es", "<p>El gato duerme en la casa.</p>", || {
+            checks += 1;
+            // The first check admits the prompt, the second admits the first token.
+            if checks == 3 {
+                Err("Translation cancelled".into())
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(result, Err("Translation cancelled".into()));
     }
 
     #[test]

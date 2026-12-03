@@ -33,6 +33,7 @@ ENGLISH = re.compile(r"([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(\.[0-9]+)?\s*([A-Za-z]+
 
 
 def interval(raw, scale):
+    """Treat the final printed digit as rounded to its place before converting to metres."""
     value = Decimal(raw)
     center = value * scale
     half = Decimal(1).scaleb(value.as_tuple().exponent) * scale / 2

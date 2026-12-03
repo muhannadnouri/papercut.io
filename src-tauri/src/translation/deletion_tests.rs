@@ -45,8 +45,8 @@ fn seed(app: &tauri::AppHandle<MockRuntime>, id: &str, source: Option<&str>, for
                 tx.execute("INSERT INTO translated_documents (id, source_document_id,
                     source_document_url, title, source_language, target_language, model_id,
                     engine_id, quality_mode, settings_json, status, source_path, created_at_ms, updated_at_ms)
-                    VALUES (?1, ?2, ?3, 'English', 'fr', 'en', 'opus-mt-fr-en-ctranslate2',
-                    'ctranslate2', 'balanced', '{}', 'ready', ?4, 1, 1)",
+                    VALUES (?1, ?2, ?3, 'English', 'fr', 'en', 'historical-model',
+                    'historical-engine', 'balanced', '{}', 'ready', ?4, 1, 1)",
                     rusqlite::params![id, source, format!("/uploads/{source}.html"), format!("/uploads/{id}.html")])
                     .unwrap();
             }
@@ -581,4 +581,50 @@ fn library_retry_without_metadata_keeps_audio_protection_and_recovers_staging() 
         assert!(!dir.0.join("document_uploads/feed").exists());
         assert!(dir.0.join("document_uploads/abc123/source.html").is_file());
     }
+}
+
+#[test]
+fn repeated_hy_translation_replaces_the_reader_at_the_same_url() {
+    use crate::translation::{
+        source::load_reader_snapshot, storage::persist_rendered, types::TranslationStartRequest,
+    };
+    let (_dir, app, window) = fixture();
+    seed(app.handle(), SOURCE, None, "html");
+    let source = load_reader_snapshot(app.handle(), &format!("/uploads/{SOURCE}.html")).unwrap();
+    let request: TranslationStartRequest = serde_json::from_value(json!({
+        "documentUrl":source.document_url, "modelId":"hy-mt3-7b-q4-k-m",
+        "sourceLanguage":"fr","targetLanguage":"en","qualityMode":"balanced"
+    }))
+    .unwrap();
+    let mut urls = Vec::new();
+    for (job, text, retained) in [("first", "A house.", 1), ("retry", "The house.", 0)] {
+        let result = persist_rendered(
+            app.handle(),
+            &request,
+            &source,
+            job,
+            "English".into(),
+            format!("<p>{text}</p>"),
+            retained,
+        )
+        .unwrap();
+        urls.push(result.document_url.clone());
+        let db = open_document_uploads_db(app.handle()).unwrap();
+        let settings: String = db
+            .query_row(
+                "SELECT settings_json FROM translated_documents WHERE id=?1",
+                [&result.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&settings).unwrap()["retainedOriginals"],
+            retained
+        );
+        let stored = load_reader_snapshot(app.handle(), &result.document_url).unwrap();
+        assert!(stored.view_html.contains(text));
+    }
+    assert_eq!(urls[0], urls[1]);
+    let variants = invoke(&window, "translation_list_documents", json!({})).unwrap();
+    assert_eq!(variants.as_array().unwrap().len(), 1);
 }

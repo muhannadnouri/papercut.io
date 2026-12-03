@@ -16,7 +16,6 @@ struct TranslationModelActivity {
 
 #[derive(Clone)]
 pub struct TranslationState {
-    pub(crate) bergamot: Arc<super::bergamot::WorkerBridge>,
     model_activity: Arc<Mutex<TranslationModelActivity>>,
     pub(crate) cancelled_jobs: Arc<Mutex<HashSet<String>>>,
 }
@@ -24,7 +23,6 @@ pub struct TranslationState {
 impl Default for TranslationState {
     fn default() -> Self {
         Self {
-            bergamot: Arc::default(),
             model_activity: Arc::new(Mutex::new(TranslationModelActivity::default())),
             cancelled_jobs: Arc::new(Mutex::new(HashSet::new())),
         }
@@ -79,14 +77,14 @@ impl TranslationState {
         })
     }
 
-    /// Claim one document/settings cache key until the returned guard drops.
+    /// Claim one document/settings key until the returned guard drops.
     ///
     /// The UI normally starts one job at a time, but the command boundary can
-    /// receive concurrent calls. Keying this guard by cache identity prevents
-    /// those calls from rewriting the same segment cache and stored variant.
+    /// receive concurrent calls. Keying this guard by document and settings prevents
+    /// those calls from replacing the same saved variant concurrently.
     pub(crate) fn claim_job(
         &self,
-        cache_key: &str,
+        settings_key: &str,
         model_id: &str,
     ) -> Result<ActiveTranslationJob, String> {
         let mut activity = self
@@ -98,14 +96,14 @@ impl TranslationState {
                 "Translation model {model_id:?} is already being installed or removed"
             ));
         }
-        if !activity.active_jobs.insert(cache_key.into()) {
+        if !activity.active_jobs.insert(settings_key.into()) {
             return Err(
                 "This document is already being translated with the selected settings".into(),
             );
         }
         Ok(ActiveTranslationJob {
             model_activity: Arc::clone(&self.model_activity),
-            cache_key: cache_key.into(),
+            settings_key: settings_key.into(),
         })
     }
 
@@ -144,7 +142,7 @@ impl TranslationState {
             .unwrap_or(false)
     }
 
-    /// Claim one model mutation under the same lock used to admit jobs.
+    /// Readers, installers and removers all take an exclusive lease on a model directory.
     fn claim_model_operation(
         &self,
         model_id: &str,
@@ -185,13 +183,13 @@ impl Drop for TranslationSave {
 
 pub(crate) struct ActiveTranslationJob {
     model_activity: Arc<Mutex<TranslationModelActivity>>,
-    cache_key: String,
+    settings_key: String,
 }
 
 impl Drop for ActiveTranslationJob {
     fn drop(&mut self) {
         if let Ok(mut activity) = self.model_activity.lock() {
-            activity.active_jobs.remove(&self.cache_key);
+            activity.active_jobs.remove(&self.settings_key);
         }
     }
 }

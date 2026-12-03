@@ -3,20 +3,22 @@ use super::*;
 use crate::document_uploads::reader_block_nodes;
 use crate::translation::{
     html::parse_html_document,
+    hy_mt3::Session,
     model_store::{TranslationModelManifest, HY_MT3_FILE},
-    paragraph_engine::Session,
-    paragraph_preview::plan_block,
+    passage_markup::plan_block,
     storage::persist_rendered,
 };
 use kuchikiki::NodeRef;
 
+/// Hold the model for the whole document, with cancellation allowed until the save
+/// claim. A declined passage retains its source markup; an inference error aborts the job.
 pub(super) fn start<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     state: &TranslationState,
     request: TranslationStartRequest,
     manifest: TranslationModelManifest,
 ) -> Result<TranslationStartResponse, String> {
-    let key = build_translation_cache_key(&request);
+    let key = request.settings_id(&request.document_url);
     let id = request
         .job_id
         .as_deref()
@@ -26,7 +28,7 @@ pub(super) fn start<R: tauri::Runtime>(
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
     let dir = resolve_translation_model_dir(app, manifest)?;
     let started = Instant::now();
-    let report = |status: &str, done: usize, total: usize| {
+    let report = |status: &str, done: usize, total: usize, device: Option<&str>| {
         job.check_cancelled()?;
         emit_translation_progress(
             app,
@@ -34,22 +36,16 @@ pub(super) fn start<R: tauri::Runtime>(
                 job_id: id.into(),
                 status: status.into(),
                 message: status.into(),
+                device: device.map(str::to_owned),
                 model_id: request.model_id.clone(),
                 elapsed_ms: started.elapsed().as_millis() as u64,
-                current_heading: None,
                 completed_segments: done,
                 total_segments: total,
-                cached_segments: 0,
-                translated_segments: done,
-                reused_segments_in_batch: 0,
-                completed_batches: done,
-                total_batches: total,
                 percent: (100 * done / total.max(1)) as u8,
-                preview: String::new(),
             },
         )
     };
-    report("loading-model", 0, 0)?;
+    report("loading-model", 0, 0, None)?;
     manifest.verify_files(&dir)?;
     job.check_cancelled()?;
     let model = Session::load(&dir.join(HY_MT3_FILE.path))?;
@@ -58,29 +54,11 @@ pub(super) fn start<R: tauri::Runtime>(
         &source.view_html,
         &title,
         &request.source_language,
-        |input| model.generate(&request.source_language, input),
-        |done, total| report("translating", done, total),
+        |input| model.generate(&request.source_language, input, || job.check_cancelled()),
+        |done, total| report("translating", done, total, Some(&model.device)),
     )?;
     let _save = state.claim_save(id)?;
-    let stored = persist_rendered(
-        app,
-        PersistTranslationRequest {
-            formatting: FormattingPolicy::Provider,
-            source,
-            source_language: request.source_language.clone(),
-            target_language: request.target_language.clone(),
-            model_id: request.model_id.clone(),
-            quality_mode: request.quality_mode.clone(),
-            repair_mode: request.repair_mode.clone(),
-            job_id: id.into(),
-            glossary: Vec::new(),
-            translated_sections: Vec::new(),
-        },
-        title,
-        html,
-        Some(retained),
-        || Ok(()),
-    )?;
+    let stored = persist_rendered(app, &request, &source, id, title, html, retained)?;
     Ok(TranslationStartResponse {
         job_id: id.into(),
         status: "stored".into(),
@@ -92,6 +70,8 @@ pub(super) fn start<R: tauri::Runtime>(
     })
 }
 
+/// Pair blocks by reader order before planning can change their markup. Count each retained
+/// block and each visible text node outside those blocks for the saved document summary.
 fn render(
     html: &str,
     title: &str,

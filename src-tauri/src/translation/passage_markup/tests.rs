@@ -9,7 +9,6 @@ fn source(html: &str) -> TranslationSourceDocument {
         view_html: html.into(),
         source_formatting: None,
         assets: Default::default(),
-        blocks: Vec::new(),
     }
 }
 

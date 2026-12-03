@@ -25,6 +25,8 @@
 
 .translation-alert {
   position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 0.2rem;
   padding: 0.55rem 2.2rem 0.55rem 0.75rem;
@@ -124,35 +126,75 @@
   transition: width 160ms ease;
 }
 
-.translation-progress-meter.is-indeterminate span {
-  width: 35%;
-  animation: translation-progress-active 1.2s ease-in-out infinite;
+.translation-panel,
+.translation-subpanel {
+  border-color: transparent;
 }
 
-@keyframes translation-progress-active {
-  from {
-    transform: translateX(-100%);
-  }
-
-  to {
-    transform: translateX(286%);
-  }
+.translation-panel > .panel-toggle,
+.translation-subpanel > .panel-toggle {
+  background: var(--control-surface);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .translation-progress-meter.is-indeterminate span {
-    animation: none;
-  }
+.translation-panel .panel-toggle:hover,
+.translation-setup-button:hover {
+  background: var(--surface-accent);
+}
+
+.translation-setup-button {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--accent-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.translation-setup-button > span {
+  display: grid;
+  gap: 0.1rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.translation-setup-button small {
+  color: var(--text-muted);
+}
+
+.translation-setup-button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.translation-setup-dialog {
+  width: min(100%, 38rem);
+}
+
+.translation-alert .spinner {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: 0.4rem;
+}
+
+.translation-job-title {
+  color: var(--text-heading);
+  overflow-wrap: anywhere;
 }
 
 .translation-selected-document,
 .translation-empty-state {
   display: grid;
   gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-subtle);
+  background: var(--surface);
 }
 
 .translation-selected-document strong {
@@ -189,7 +231,7 @@
 
 .translation-preflight-controls {
   display: grid;
-  grid-template-columns: minmax(12rem, 2fr) repeat(2, minmax(8rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   margin-top: 0.4rem;
 }
@@ -210,7 +252,7 @@
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--control-surface);
   color: var(--text-body);
   font: inherit;
   font-size: 0.8rem;
@@ -221,37 +263,6 @@
   outline: none;
 }
 
-.translation-acceleration-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
-  padding: 0.55rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.translation-acceleration-option input {
-  margin-top: 0.2rem;
-}
-
-.translation-acceleration-option span {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.translation-acceleration-option strong {
-  color: var(--text-heading);
-  font-size: 0.82rem;
-}
-
-.translation-acceleration-option small {
-  color: var(--text-muted);
-  font-size: 0.76rem;
-  line-height: 1.35;
-}
-
 .translation-action-row {
   display: flex;
   align-items: center;
@@ -260,14 +271,15 @@
   margin-top: 0.35rem;
 }
 
-.translation-selected-document button {
+.translation-selected-document button,
+.translation-cancel-btn {
   justify-self: start;
   min-height: 2rem;
   padding: 0 0.7rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
-  color: var(--accent);
+  background: var(--control-surface);
+  color: var(--accent-text);
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
@@ -284,12 +296,13 @@
   opacity: 0.7;
 }
 
-.translation-selected-document .translation-cancel-btn {
+.translation-cancel-btn {
   color: var(--danger-accent);
+  margin-top: 0.35rem;
 }
 
-.translation-selected-document .translation-cancel-btn:hover,
-.translation-selected-document .translation-cancel-btn:focus-visible {
+.translation-cancel-btn:hover,
+.translation-cancel-btn:focus-visible {
   border-color: var(--danger-border);
   background: var(--surface-danger);
 }
@@ -319,30 +332,6 @@
 .translation-document-item span,
 .translation-section-empty {
   color: var(--text-muted);
-}
-
-.translation-planned-models {
-  display: grid;
-  gap: 0.35rem;
-  padding-top: 0.5rem;
-}
-
-.translation-planned-model-row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.translation-planned-model-row strong {
-  color: var(--text-body);
-  font-size: 0.86rem;
-  font-weight: 600;
-}
-
-.translation-planned-model-row span {
-  color: var(--text-muted);
-  font-size: 0.8rem;
 }
 
 .translation-model-list,
@@ -438,7 +427,7 @@
 
 .translation-model-item .translation-model-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }
@@ -500,17 +489,6 @@
 .translation-section-empty {
   margin: 0;
   font-size: 0.85rem;
-}
-
-.translation-resource-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
-
-.translation-resource-note strong {
-  color: var(--text-body);
 }
 
 @media (max-width: 767px) {

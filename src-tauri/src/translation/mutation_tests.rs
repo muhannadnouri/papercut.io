@@ -30,7 +30,7 @@ fn replace(
         2,
         |tx| {
             tx.execute("INSERT OR REPLACE INTO translated_documents (id,source_document_id,source_document_url,title,source_language,target_language,model_id,engine_id,quality_mode,settings_json,status,source_path,created_at_ms,updated_at_ms)
-                VALUES ('def456','abc123','/uploads/abc123.html','Replacement','fr','en','opus-mt-fr-en-ctranslate2','ctranslate2','balanced','{}','ready','/uploads/def456.html',2,2)", []).map_err(|e|e.to_string())?;
+                VALUES ('def456','abc123','/uploads/abc123.html','Replacement','fr','en','historical-model','historical-engine','balanced','{}','ready','/uploads/def456.html',2,2)", []).map_err(|e|e.to_string())?;
             at_metadata(tx)
         },
     )

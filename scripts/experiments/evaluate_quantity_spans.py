@@ -51,6 +51,7 @@ def should_abstain(rule, source, draft, language, warning):
 
 
 def evaluate(path, rule=None, *, eligible_editions=None):
+    """Score exact source/draft occurrence pairs. A correct value at a different offset still misses the highlight."""
     totals = defaultdict(Counter)
     for line in path.read_text().splitlines():
         row = json.loads(line)

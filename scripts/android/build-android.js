@@ -30,9 +30,8 @@ const buildArgs = runnerIndex < 0 ? rawArgs : rawArgs.slice(0, runnerIndex)
 const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
 const nativeTts = buildArgs.includes("--native-tts")
 const production = buildArgs.includes("--production")
-const translationWorker = buildArgs.includes("--translation-worker")
-const extraArgs = [...buildArgs.filter((arg) => arg !== "--native-tts" && arg !== "--translation-worker" && arg !== "--production"), ...runnerArgs]
-if (production && (!nativeTts || translationWorker || extraArgs.length > 0)) {
+const extraArgs = [...buildArgs.filter((arg) => arg !== "--native-tts" && arg !== "--production"), ...runnerArgs]
+if (production && (!nativeTts || extraArgs.length > 0)) {
   throw new Error("--production requires --native-tts and uses the fixed arm64 shipping features; use custom arguments without --production")
 }
 
@@ -41,14 +40,6 @@ const args = extraArgs.length > 0
   : nativeTts
     ? ["android", "build", "--apk", ...(production ? [] : ["--debug"]), "--target", SHERPA_DEFAULT_ANDROID_TAURI_TARGET, "--features", "native-tts-shared,experimental-search-embeddings"]
     : ["android", "build", "--apk", "--debug"]
-
-// Tauri accepts repeated feature options; insert before any runner '--' without replacing custom features.
-if (translationWorker) {
-  if (args[0] !== "android" || args[1] !== "build") {
-    throw new Error("--translation-worker requires an Android build command")
-  }
-  args.splice(2, 0, "--features", "native-translation")
-}
 
 if (nativeTts) {
   await runNativeTtsAndroidBuild(args)

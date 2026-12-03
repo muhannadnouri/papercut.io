@@ -743,8 +743,8 @@ pub(super) fn delete_document_rows_in_transaction(
     tx: &rusqlite::Transaction<'_>,
     id: &str,
 ) -> Result<(), String> {
-    // The translation schema is optional. Clean existing v1 provenance on every
-    // Library deletion surface, even before the translation screen is opened.
+    // A variant can be deleted from the Library before the translation tab opens.
+    // Older libraries may have no translation table at all.
     if tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='translated_documents')",
         [], |row| row.get::<_, bool>(0),

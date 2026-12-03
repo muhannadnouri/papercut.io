@@ -1,9 +1,4 @@
-//! Stable non-cryptographic hashing for translation cache identity.
-//!
-//! Cache keys, segment memory keys, and stored provenance hashes must not
-//! change across Rust releases, so `std::hash::DefaultHasher` (algorithm
-//! unspecified) is not suitable. This FNV-1a variant is the single shared
-//! implementation; length prefixes keep multi-part keys unambiguous.
+//! Length-prefixed FNV-1a preserves saved translation identities across application upgrades.
 
 pub(crate) struct StableHasher(u64);
 
@@ -24,22 +19,9 @@ impl StableHasher {
     }
 }
 
-/// Hash one text value into the shared 16-hex-digit key format.
-pub(crate) fn stable_text_hash(text: &str) -> String {
-    let mut hasher = StableHasher::new();
-    hasher.write_str(text);
-    hasher.finish_hex()
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{stable_text_hash, StableHasher};
-
-    #[test]
-    fn text_hash_is_stable_and_distinct() {
-        assert_eq!(stable_text_hash("uno"), stable_text_hash("uno"));
-        assert_ne!(stable_text_hash("uno"), stable_text_hash("dos"));
-    }
+    use super::StableHasher;
 
     #[test]
     fn length_prefix_separates_part_boundaries() {

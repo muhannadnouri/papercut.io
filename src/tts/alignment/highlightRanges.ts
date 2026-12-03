@@ -542,7 +542,8 @@ function rangeTextMatchesChunk(range: Range, chunk: TtsChunk | undefined): boole
   return locatorTextsMatch(readableRangeText(range), chunk?.text ?? '')
 }
 
-// Chunk endpoints may surround a retained original; split live highlights without changing the DOM.
+// A chunk may span a retained original. Paint only readable text and mark block boundaries
+// so word timing and chunk validation count the same spaces as narration.
 function readableRangeParts(range: Range): Array<{ range: Range; breakBefore: boolean }> {
   const doc = range.startContainer.ownerDocument
   if (!doc) return []

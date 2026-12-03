@@ -9,15 +9,14 @@ use std::fs;
 use std::path::Path;
 
 mod transaction;
-#[cfg(test)]
+#[cfg(all(test, feature = "native-translation-llama"))]
 use transaction::WorkDirGuard;
 
 use tauri::{Emitter, Runtime};
 
 use super::config::TRANSLATION_MODEL_INSTALL_PROGRESS_EVENT;
 use super::model_store::{
-    installed_translation_model_dir, manifest_by_id, translation_model_work_dir,
-    TranslationModelFile, TranslationModelManifest,
+    installed_translation_model_dir, manifest_by_id, TranslationModelFile, TranslationModelManifest,
 };
 use super::state::TranslationState;
 use super::types::{
@@ -30,22 +29,10 @@ pub(crate) async fn install_translation_model<R: Runtime>(
     state: tauri::State<'_, TranslationState>,
     model_id: String,
 ) -> Result<TranslationModelInstallResponse, String> {
-    // Retired packs remain manageable, but must reject before leases, disk recovery or network I/O.
     let manifest = manifest_by_id(&model_id)
         .ok_or_else(|| format!("Translation model {model_id:?} is not in the planned catalog"))?;
-    if manifest.is_auxiliary() {
-        return Err("Strict formatting is not available: the alignment pack is retired and cannot be installed or repaired".into());
-    }
-    super::models::admit_provider(&model_id)?;
-    if !cfg!(feature = "native-translation") {
-        return Err("Offline translation model downloads are not compiled in this build".into());
-    }
-
-    if !manifest.installable {
-        return Err(format!(
-            "{} is not installable yet; its model manifest is not pinned for downloads.",
-            manifest.model_id
-        ));
+    if !super::hy_mt3::COMPILED {
+        return Err("Hy-MT3 is not compiled in this build".into());
     }
     let operation = state.claim_model_install(manifest.directory_name)?;
 
@@ -59,7 +46,7 @@ pub(crate) async fn install_translation_model<R: Runtime>(
     .and_then(|inner| inner)
 }
 
-/// Remove one trusted model/auxiliary pack while preserving translations and segment caches.
+/// Remove the Hy-MT3 installation independently of saved translations.
 pub(crate) async fn remove_translation_model<R: Runtime>(
     app: tauri::AppHandle<R>,
     state: tauri::State<'_, TranslationState>,
@@ -67,12 +54,6 @@ pub(crate) async fn remove_translation_model<R: Runtime>(
 ) -> Result<TranslationModelRemoveResponse, String> {
     let manifest = manifest_by_id(&model_id)
         .ok_or_else(|| format!("Translation model {model_id:?} is not in the planned catalog"))?;
-    if !manifest.installable {
-        return Err(format!(
-            "{} does not have installed model files.",
-            manifest.model_id
-        ));
-    }
     let operation = state.claim_model_removal(manifest.directory_name)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _operation = operation;
@@ -88,20 +69,9 @@ pub(super) fn model_storage<R: Runtime>(
     app: &tauri::AppHandle<R>,
     manifest: TranslationModelManifest,
 ) -> Result<(bool, u64), String> {
-    if !manifest.installable {
-        return Ok((false, 0));
-    }
     manifest.validate()?;
     let paths = transaction::Paths::new(installed_translation_model_dir(app, manifest)?)?;
-    let (present, bytes) = paths.storage()?;
-    let (legacy_present, legacy_bytes) =
-        transaction::storage(&translation_model_work_dir(app, manifest)?)?;
-    Ok((
-        present || legacy_present,
-        bytes
-            .checked_add(legacy_bytes)
-            .ok_or("Model storage size overflow")?,
-    ))
+    paths.storage()
 }
 
 /// Delete only installer-owned roots; translated documents and caches live elsewhere.
@@ -111,14 +81,7 @@ fn remove_model_blocking<R: Runtime>(
 ) -> Result<TranslationModelRemoveResponse, String> {
     manifest.validate()?;
     let paths = transaction::Paths::new(installed_translation_model_dir(app, manifest)?)?;
-    let work_dir = translation_model_work_dir(app, manifest)?;
-    let (legacy_exists, legacy_bytes) = transaction::clear_legacy(&work_dir)?;
     let (removed, bytes_freed) = paths.remove()?;
-    let removed = removed || legacy_exists;
-    let bytes_freed = bytes_freed
-        .checked_add(legacy_bytes)
-        .ok_or("Model storage size overflow")?;
-
     Ok(TranslationModelRemoveResponse {
         model_id: manifest.model_id.into(),
         removed,
@@ -132,23 +95,30 @@ fn install_model_blocking<R: Runtime>(
 ) -> Result<TranslationModelInstallResponse, String> {
     manifest.validate()?;
     let paths = transaction::Paths::new(installed_translation_model_dir(&app, manifest)?)?;
-    // A pre-upgrade interrupted download must not consume the space needed by its retry.
-    transaction::clear_legacy(&translation_model_work_dir(&app, manifest)?)?;
     emit_model_progress(
         &app,
         manifest,
         "starting",
-        if manifest.is_auxiliary() {
-            "Preparing auxiliary alignment assets"
-        } else {
-            "Preparing translation model download"
-        },
+        "Preparing translation model download",
         0,
     );
     let bytes = transaction::install(
         &paths,
         manifest,
-        |file, target, total| download_and_verify_file(&app, manifest, file, target, total),
+        |file, target, total| {
+            download_and_verify_file(&app, manifest, file, target, total)?;
+            if *total == manifest.total_bytes() {
+                // The transaction still verifies the staged files and flushes them to disk.
+                emit_model_progress(
+                    &app,
+                    manifest,
+                    "verifying",
+                    "Verifying translation model",
+                    *total,
+                );
+            }
+            Ok(())
+        },
         |parent, bytes| {
             crate::library_transfer::ensure_available_space(parent, bytes)
                 .map_err(|e| e.to_string())
@@ -160,11 +130,7 @@ fn install_model_blocking<R: Runtime>(
         &app,
         manifest,
         "installed",
-        if manifest.is_auxiliary() {
-            "Auxiliary alignment assets installed"
-        } else {
-            "Translation model installed"
-        },
+        "Translation model installed",
         manifest.total_bytes(),
     );
     Ok(TranslationModelInstallResponse {
@@ -174,7 +140,7 @@ fn install_model_blocking<R: Runtime>(
     })
 }
 
-#[cfg(feature = "native-translation")]
+#[cfg(feature = "native-translation-llama")]
 fn download_and_verify_file<R: Runtime>(
     app: &tauri::AppHandle<R>,
     manifest: TranslationModelManifest,
@@ -183,7 +149,7 @@ fn download_and_verify_file<R: Runtime>(
     downloaded_total: &mut u64,
 ) -> Result<(), String> {
     use std::io::{BufWriter, Read, Write};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use sha2::{Digest, Sha256};
 
@@ -219,7 +185,7 @@ fn download_and_verify_file<R: Runtime>(
     let mut writer = BufWriter::new(output);
     let mut hasher = Sha256::new();
     let mut downloaded_file = 0u64;
-    let mut last_percent = download_percent(*downloaded_total, manifest.total_bytes());
+    let mut last_report = Instant::now();
     let mut buffer = [0u8; 256 * 1024];
     loop {
         let read = response
@@ -240,9 +206,9 @@ fn download_and_verify_file<R: Runtime>(
         hasher.update(&buffer[..read]);
         downloaded_file += read as u64;
         *downloaded_total += read as u64;
-        let percent = download_percent(*downloaded_total, manifest.total_bytes());
-        if percent >= last_percent.saturating_add(2) || percent == 100 {
-            last_percent = percent;
+        // A single percent can take minutes on a slow connection with multi-GB weights.
+        if last_report.elapsed() >= Duration::from_millis(500) || downloaded_file == file.bytes {
+            last_report = Instant::now();
             emit_model_progress(app, manifest, "downloading", &message, *downloaded_total);
         }
     }
@@ -269,7 +235,7 @@ fn download_and_verify_file<R: Runtime>(
     Ok(())
 }
 
-#[cfg(not(feature = "native-translation"))]
+#[cfg(not(feature = "native-translation-llama"))]
 fn download_and_verify_file<R: Runtime>(
     _app: &tauri::AppHandle<R>,
     _manifest: TranslationModelManifest,
@@ -282,7 +248,7 @@ fn download_and_verify_file<R: Runtime>(
 
 // Only the feature-gated downloader builds URLs; keep the helper compiled in
 // all builds so it stays reviewed alongside the manifest shape.
-#[cfg_attr(not(feature = "native-translation"), allow(dead_code))]
+#[cfg_attr(not(feature = "native-translation-llama"), allow(dead_code))]
 fn model_file_url(manifest: TranslationModelManifest, file: &TranslationModelFile) -> String {
     if let Some(url) = file.download_url {
         return url.into();

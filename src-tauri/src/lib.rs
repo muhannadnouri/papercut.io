@@ -133,15 +133,9 @@ pub fn run() {
             translation::commands::translation_install_model,
             translation::commands::translation_remove_model,
             translation::commands::translation_start,
-            translation::commands::translation_bergamot_asset,
-            translation::commands::translation_bergamot_document,
-            translation::commands::translation_bergamot_reply,
             translation::commands::translation_cancel,
             translation::commands::translation_list_documents,
             translation::commands::translation_delete_document,
-            translation::commands::translation_review_load,
-            translation::commands::translation_review_save,
-            translation::commands::translation_review_finish,
         ])
         .setup(|app| {
             let erased = app_reset::finish_pending_wipe(app.handle());

@@ -30,6 +30,7 @@ def quantities(text, language):
 
 
 def missing(source, draft, language):
+    """Count missing source occurrences; extra draft quantities fall outside this omission metric."""
     return quantities(source, language) - quantities(draft, "en")
 
 

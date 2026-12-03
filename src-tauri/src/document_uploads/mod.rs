@@ -47,17 +47,13 @@ mod text;
 mod types;
 
 pub(crate) use batch::import_scanner_source;
-#[cfg(test)]
-pub(crate) use derived::persist_derived_document;
 pub(crate) use derived::{
-    delete_derived_document, open_document_uploads_db, persist_derived_document_with_evidence,
-    persist_guarded_derived_document_with_evidence, read_uploaded_document_source,
-    recover_derived_document_locked,
+    delete_derived_document, open_document_uploads_db, persist_derived_document,
+    read_uploaded_document_source,
 };
 pub(crate) use epub::{
     read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
 };
-pub(crate) use reader_assets::snapshot_assets_with_evidence;
 pub(crate) use state::DocumentUploadState;
 pub(crate) use store::schedule_search_index_rebuild;
 
@@ -89,8 +85,5 @@ pub(crate) use types::{
 #[cfg(test)]
 pub(crate) use html::prepare_html_document;
 pub(crate) use html::{
-    is_line_label_text, is_reader_href, normalize_text,
-    parse_html_document as parse_reader_html_document, reader_block_nodes, sanitize_html,
-    tag_separates_text,
+    is_line_label_text, is_reader_href, normalize_text, reader_block_nodes, sanitize_html,
 };
-pub(crate) use search_content::is_note_marker;

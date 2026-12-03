@@ -212,7 +212,8 @@ fn existing_upload<R: Runtime>(
     Ok(source_exists.then_some(existing))
 }
 
-// Exact-file reimport supplies publisher metadata that a legacy snapshot lost.
+// Exact-file reimport can recover publisher line labels lost from a legacy snapshot.
+// Recheck the snapshot under the writer lock because reparsing happens outside it.
 fn refresh_editorial_labels<R: Runtime>(
     app: &tauri::AppHandle<R>,
     existing: &UploadedDocument,
@@ -251,6 +252,7 @@ fn refresh_editorial_labels<R: Runtime>(
     })
 }
 
+// Allow a label-only refresh when stripping the restored classes reproduces the stored DOM.
 fn matches_before_line_labels(stored: &str, fresh: &str) -> bool {
     use kuchikiki::{parse_html, traits::TendrilSink};
     let stored = parse_html().one(stored).document_node;

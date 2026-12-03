@@ -35,50 +35,6 @@ fn translation_error_code(message: &str) -> &'static str {
     if message.contains("cancelled") {
         return "operation-cancelled";
     }
-    // Only the native CAS conflict is reloadable; corrupt evidence must not become a retry instruction.
-    if message == "formatting review changed; reload this saved translation" {
-        return "review-conflict";
-    }
-    if message == "formatting review is unavailable for this saved translation" {
-        return "review-unavailable";
-    }
-    if message == "formatting review still has unresolved obligations" {
-        return "review-pending";
-    }
-    // Public sentence/retired boundary failures do not imply an auxiliary alignment-pack problem.
-    if message.contains("boundary translation failed:")
-        || message.contains("sentence translation failed:")
-    {
-        return "translation-failed";
-    }
-    if message.contains("strict formatting is not available") {
-        return "formatting-unavailable";
-    }
-    if message.contains("translation provider acceptance pending") {
-        return "provider-acceptance-pending";
-    }
-    if message.contains("strict formatting does not support") {
-        return "formatting-unsupported";
-    }
-    if message.contains("alignment session failed: admission")
-        || message.contains("auxiliary alignment assets")
-    {
-        return "alignment-assets-invalid";
-    }
-    if message.contains("alignment session failed") {
-        return "alignment-runtime-error";
-    }
-    if message.contains("alignment admission rejected") || message.contains("exact-piece") {
-        return "alignment-unit-unsupported";
-    }
-    if message.contains("alignment mapping rejected")
-        || message.contains("aligned reconstruction rejected")
-        || message.contains("aligned fragment")
-        || message.contains("aligned cache receipt")
-        || message.contains("aligned output validation failed")
-    {
-        return "alignment-mapping-failed";
-    }
     if message.contains("not compiled") || message.contains("only available in") {
         return "translation-unavailable";
     }
@@ -87,10 +43,7 @@ fn translation_error_code(message: &str) -> &'static str {
     {
         return "model-not-installed";
     }
-    if message.contains("not in the planned catalog")
-        || message.contains("planning candidate")
-        || message.contains("does not support")
-    {
+    if message.contains("not in the planned catalog") || message.contains("does not support") {
         return "unsupported-translation-option";
     }
     if message.contains("already in progress")
@@ -102,14 +55,8 @@ fn translation_error_code(message: &str) -> &'static str {
     if message.contains("source document was not found") {
         return "source-not-found";
     }
-    if message.contains("no translatable text")
-        || message.contains("no translatable sections")
-        || message.contains("produced no sections")
-    {
+    if message.contains("no matching reader passages") {
         return "no-translatable-text";
-    }
-    if message.contains("translation quality check failed") {
-        return "quality-check-failed";
     }
     if message.contains("translated document variant was not found") {
         return "translated-document-not-found";
@@ -125,36 +72,14 @@ pub(crate) struct TranslationCapabilities {
     pub(crate) reason: String,
     pub(crate) platform: String,
     pub(crate) default_quality_mode: String,
-    pub(crate) hardware_acceleration: Option<TranslationHardwareAcceleration>,
     pub(crate) models: Vec<TranslationModelInfo>,
-    pub(crate) formatting: TranslationFormattingCapability,
-}
-
-/// Separate auxiliary setup from the engine catalog; verified files alone never grant admission.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TranslationFormattingCapability {
-    pub(crate) available: bool,
-    pub(crate) reason: &'static str,
-    pub(crate) model_id: Option<String>,
-    pub(crate) archive_bytes: u64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TranslationHardwareAcceleration {
-    pub(crate) backend: String,
-    pub(crate) device: String,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationModelInfo {
     pub(crate) id: String,
-    /// Product and compiled-engine admission; worker models also need a WebView probe.
     pub(crate) available: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) unavailable_reason: Option<&'static str>,
     pub(crate) name: String,
     pub(crate) engine: String,
     pub(crate) tier: String,
@@ -228,46 +153,25 @@ pub(crate) struct TranslationStartRequest {
     pub(crate) target_language: String,
     pub(crate) model_id: String,
     pub(crate) quality_mode: String,
-    #[serde(default)]
-    pub(crate) use_hardware_acceleration: bool,
-    #[serde(default)]
-    pub(crate) preserve_formatting: bool,
-    #[serde(default)]
-    pub(crate) repair_mode: TranslationRepairMode,
-    #[serde(default)]
-    pub(crate) glossary: Vec<TranslationGlossaryEntry>,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) enum TranslationRepairMode {
-    Off,
-    Chapter,
-}
-
-impl Default for TranslationRepairMode {
-    fn default() -> Self {
-        Self::Off
-    }
-}
-
-impl TranslationRepairMode {
-    /// Stable label used in cache identity and stored provenance metadata.
-    pub(crate) fn label(&self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::Chapter => "chapter",
+impl TranslationStartRequest {
+    /// The original Hy-MT3 variant key included the fixed repair setting. Keeping its bytes
+    /// lets a repeated translation replace the same saved reader and Library entry.
+    pub(super) fn settings_id(&self, source: &str) -> String {
+        let mut hash = super::hash::StableHasher::new();
+        for part in [
+            source,
+            &self.source_language,
+            &self.target_language,
+            &self.model_id,
+            &self.quality_mode,
+            "off",
+        ] {
+            hash.write_str(part);
         }
+        hash.finish_hex()
     }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TranslationGlossaryEntry {
-    pub(crate) source: String,
-    pub(crate) target: String,
-    #[serde(default)]
-    pub(crate) note: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -283,22 +187,16 @@ pub(crate) struct TranslationStartResponse {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationJobProgress {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) device: Option<String>,
     pub(crate) job_id: String,
     pub(crate) status: String,
     pub(crate) message: String,
     pub(crate) model_id: String,
     pub(crate) elapsed_ms: u64,
-    /// Source heading of the section currently being translated, when known.
-    pub(crate) current_heading: Option<String>,
     pub(crate) completed_segments: usize,
     pub(crate) total_segments: usize,
-    pub(crate) cached_segments: usize,
-    pub(crate) translated_segments: usize,
-    pub(crate) reused_segments_in_batch: usize,
-    pub(crate) completed_batches: usize,
-    pub(crate) total_batches: usize,
     pub(crate) percent: u8,
-    pub(crate) preview: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -335,122 +233,4 @@ pub(crate) struct TranslationDeleteResponse {
     pub(crate) deleted: bool,
     pub(crate) bytes_freed: u64,
     pub(crate) message: String,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{translation_error_code, TranslationCommandError};
-
-    #[test]
-    fn review_errors_distinguish_reloadable_conflict_from_corrupt_evidence() {
-        for (message, code) in [
-            (
-                "Formatting review changed; reload this saved translation",
-                "review-conflict",
-            ),
-            (
-                "Formatting review is unavailable for this saved translation",
-                "review-unavailable",
-            ),
-            (
-                "Formatting review still has unresolved obligations",
-                "review-pending",
-            ),
-            (
-                "Saved formatting review evidence does not match",
-                "translation-failed",
-            ),
-            (
-                "Formatting review identity does not match this saved translation",
-                "translation-failed",
-            ),
-        ] {
-            assert_eq!(TranslationCommandError::new(message.into()).code, code);
-        }
-    }
-
-    #[test]
-    fn sentence_piece_errors_do_not_request_an_alignment_pack_and_cancel_still_wins() {
-        for prefix in ["Boundary translation failed", "Sentence translation failed"] {
-            assert_eq!(
-                TranslationCommandError::new(format!("{prefix}: Exact-piece target is empty")).code,
-                "translation-failed"
-            );
-            assert_eq!(
-                TranslationCommandError::new(format!("{prefix}: Translation cancelled")).code,
-                "operation-cancelled"
-            );
-        }
-    }
-
-    #[test]
-    fn alignment_errors_keep_actionable_categories_and_cancellation_priority() {
-        for (message, code) in [
-            (
-                "Strict formatting is not available",
-                "formatting-unavailable",
-            ),
-            (
-                "Strict formatting does not support this model",
-                "formatting-unsupported",
-            ),
-            (
-                "Alignment session failed: Admission(Assets(Hash))",
-                "alignment-assets-invalid",
-            ),
-            (
-                "Auxiliary alignment assets unavailable",
-                "alignment-assets-invalid",
-            ),
-            (
-                "Alignment session failed: RuntimeUnavailable",
-                "alignment-runtime-error",
-            ),
-            (
-                "Alignment admission rejected: TooLong",
-                "alignment-unit-unsupported",
-            ),
-            (
-                "Exact-piece target is empty or exceeds its bound",
-                "alignment-unit-unsupported",
-            ),
-            (
-                "Alignment mapping rejected: Ambiguous",
-                "alignment-mapping-failed",
-            ),
-            (
-                "Aligned reconstruction rejected: Hierarchy",
-                "alignment-mapping-failed",
-            ),
-            ("Alignment session failed: Cancelled", "operation-cancelled"),
-        ] {
-            assert_eq!(translation_error_code(message), code);
-        }
-    }
-
-    #[test]
-    fn expected_translation_errors_have_stable_codes() {
-        assert_eq!(
-            translation_error_code("Offline translation model opus is not installed"),
-            "model-not-installed"
-        );
-        assert_eq!(
-            translation_error_code("Source document has no translatable sections"),
-            "no-translatable-text"
-        );
-        assert_eq!(
-            translation_error_code("Translation quality check failed: output was empty"),
-            "quality-check-failed"
-        );
-        assert_eq!(
-            translation_error_code(
-                "Translation model \"opus\" is already being installed or removed"
-            ),
-            "operation-in-progress"
-        );
-        assert_eq!(
-            translation_error_code("unexpected database detail"),
-            "translation-failed"
-        );
-    }
 }

@@ -36,7 +36,8 @@ function isFlatpak() {
   return existsSync("/.flatpak-info") || Boolean(process.env.FLATPAK_ID)
 }
 
-// Re-run desktop packaging on the host so linuxdeploy can resolve host libs.
+// linuxdeploy needs host libraries. Pass build switches as positional arguments so
+// Flatpak preserves the selected bundles and features without shell interpolation.
 function delegateToHost() {
   const command = `
 set -eu

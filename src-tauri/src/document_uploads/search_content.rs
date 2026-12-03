@@ -71,24 +71,6 @@ fn marker_role(attribute: &str, token: &str) -> bool {
     )
 }
 
-/// Inline navigation markers are not prose sent to translation engines.
-pub(crate) fn is_note_marker(node: &kuchikiki::NodeRef) -> bool {
-    let Some(element) = node
-        .as_element()
-        .filter(|element| element.name.local.as_ref() == "a")
-    else {
-        return false;
-    };
-    let attrs = element.attributes.borrow();
-    ["role", "epub:type"].iter().any(|attribute| {
-        attrs.get(*attribute).is_some_and(|value| {
-            value
-                .split_whitespace()
-                .any(|token| marker_role(attribute, token))
-        })
-    })
-}
-
 fn auxiliary_role(attribute: &str, token: &str) -> bool {
     match attribute {
         "role" => matches!(

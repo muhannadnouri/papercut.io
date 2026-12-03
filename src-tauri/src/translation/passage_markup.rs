@@ -362,6 +362,8 @@ impl ParagraphPlan {
         Ok(plan)
     }
 
+    /// Send the model a local marker ID and keep its link destination, attributes and protected
+    /// label here for validation and reconstruction when the English reply comes back.
     fn open_mark(
         &mut self,
         tag: &'static str,
@@ -424,6 +426,8 @@ impl ParagraphPlan {
         &self.input
     }
 
+    /// A preview may show plain text if ordinary emphasis was lost. A changed protected label
+    /// invalidates the draft, and saving a block requires all its markers to survive.
     pub(super) fn finish(&self, output: &str) -> Result<ParagraphPreview, String> {
         let output = output.trim();
         if output.is_empty()

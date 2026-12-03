@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
 import { Panel } from '../../components/Panel/Panel'
-import { TranslationReviewDialog } from './TranslationReviewDialog'
 import type { TranslatedDocumentInfo, TranslationDeleteResult } from '../api/nativeTranslation'
 import { formatLanguageLabel, formatStatusLabel } from '../utils/presentation'
 
@@ -12,7 +11,6 @@ interface TranslatedDocumentsPanelProps {
   deleteState: TranslationDeleteResult | null
   onDeleteTranslatedDocument: (id: string) => Promise<void>
   onOpenTranslatedDocument: (url: string) => void | Promise<void>
-  onReviewPublished: (document: TranslatedDocumentInfo) => Promise<void>
 }
 
 /** Own saved-list presentation only; native deletion and Library refresh stay in the manager. */
@@ -22,14 +20,11 @@ export function TranslatedDocumentsPanel({
   deleteState,
   onDeleteTranslatedDocument,
   onOpenTranslatedDocument,
-  onReviewPublished,
 }: TranslatedDocumentsPanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? i18n.language
   const [docsOpen, setDocsOpen] = useState(true)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState('')
-  // Keep the session open if a different window deletes the row; native Save reports that conflict.
-  const [reviewingDocument, setReviewingDocument] = useState<TranslatedDocumentInfo | null>(null)
   // Refresh can remove or rename a row while its dialog is open; never retain a stale document snapshot.
   const confirmingDocument = useMemo(
     () => translatedDocuments.find((doc) => doc.id === confirmingDeleteId) ?? null,
@@ -39,6 +34,7 @@ export function TranslatedDocumentsPanel({
   const [dismissedStatusKeys, setDismissedStatusKeys] = useState<string[]>([])
   const deleteStatusKey = deleteState ? 'delete:' + deleteState.id + ':' + deleteState.message : ''
   const showDeleteStatus = Boolean(deleteState) && !dismissedStatusKeys.includes(deleteStatusKey)
+  // Remember the dismissed result by ID and message so other deletion results remain visible.
   const dismissStatus = (key: string) => {
     setDismissedStatusKeys(previous => previous.includes(key) ? previous : [...previous, key])
   }
@@ -80,19 +76,11 @@ export function TranslatedDocumentsPanel({
                     {formatLanguageLabel(doc.sourceLanguage, locale, t)}
                     {' → '}
                     {formatLanguageLabel(doc.targetLanguage, locale, t)}
-                    {' · '}{modelNameById.get(doc.modelId) ?? doc.modelId}
+                    {modelNameById.has(doc.modelId) && <> · {modelNameById.get(doc.modelId)}</>}
                     {' · '}{formatStatusLabel(doc.status, t)}
                   </span>
                 </div>
                 <div className="translation-document-actions">
-                  {doc.modelId !== 'hy-mt3-7b-q4-k-m' && <button
-                    type="button"
-                    className="translation-document-view-btn"
-                    aria-label={t('translation.review.openLabel', { title: doc.title })}
-                    onClick={() => setReviewingDocument(doc)}
-                  >
-                    {t('translation.review.title')}
-                  </button>}
                   <button
                     type="button"
                     className="translation-document-view-btn"
@@ -117,14 +105,6 @@ export function TranslatedDocumentsPanel({
           <p className="translation-section-empty">{t('translation.documents.empty')}</p>
         )}
       </Panel>
-      {reviewingDocument && (
-        <TranslationReviewDialog
-          key={reviewingDocument.id}
-          document={reviewingDocument}
-          onClose={() => setReviewingDocument(null)}
-          onPublished={onReviewPublished}
-        />
-      )}
       {confirmingDocument && (
         <AppDialog
           title={t('translation.confirmDelete.title')}

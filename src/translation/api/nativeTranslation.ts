@@ -1,5 +1,6 @@
 import { isMobileUserAgent } from '../../utils/platform'
-import type { ReviewDraft, ReviewEditRequest, ReviewExpected } from '../review/types'
+
+export const HY_MT3_MODEL_ID = 'hy-mt3-7b-q4-k-m'
 
 export interface TranslationCapabilities {
   available: boolean
@@ -7,12 +8,6 @@ export interface TranslationCapabilities {
   reason: string
   platform: string
   defaultQualityMode: string
-  hardwareAcceleration: {
-    backend: string
-    device: string
-  } | null
-  /** Missing on older backends: conservative unavailable, never an engine entry. */
-  formatting?: { available: boolean; reason: 'available' | 'acceptance-pending' | 'runtime-unavailable' | 'retired'; modelId: string | null; archiveBytes: number }
   models: TranslationModelInfo[]
 }
 
@@ -22,8 +17,6 @@ const TRANSLATION_PROGRESS_EVENT = 'translation-progress'
 export interface TranslationModelInfo {
   id: string
   available: boolean
-  /** Backend product admission takes precedence over the local WebView probe. */
-  unavailableReason?: 'acceptance-pending' | 'webview'
   name: string
   engine: string
   tier: string
@@ -54,7 +47,7 @@ export interface TranslationModelStatus {
 
 export interface TranslationModelInstallProgress {
   modelId: string
-  status: 'starting' | 'downloading' | 'installed' | string
+  status: string
   message: string
   downloadedBytes: number
   totalBytes: number
@@ -80,16 +73,6 @@ export interface TranslationStartRequest {
   targetLanguage: string
   modelId: string
   qualityMode: string
-  useHardwareAcceleration?: boolean
-  preserveFormatting?: boolean
-  repairMode?: 'off' | 'chapter'
-  glossary?: TranslationGlossaryEntry[]
-}
-
-export interface TranslationGlossaryEntry {
-  source: string
-  target: string
-  note?: string | null
 }
 
 export interface TranslationStartResult {
@@ -100,21 +83,15 @@ export interface TranslationStartResult {
 }
 
 export interface TranslationJobProgress {
+  device?: string
   jobId: string
-  status: 'loading-model' | 'starting' | 'translating' | 'completed' | 'needs-review' | 'cancelled' | string
+  status: string
   message: string
   modelId: string
   elapsedMs: number
-  currentHeading: string | null
   completedSegments: number
   totalSegments: number
-  cachedSegments: number
-  translatedSegments: number
-  reusedSegmentsInBatch: number
-  completedBatches: number
-  totalBatches: number
   percent: number
-  preview: string
 }
 
 export interface TranslatedDocumentInfo {
@@ -142,6 +119,7 @@ let capabilitiesPromise: Promise<TranslationCapabilities> | null = null
 export class TranslationError extends Error {
   readonly code: string
 
+  // Keep the native error code available for localization and cancellation handling.
   constructor(code: string, message: string) {
     super(message)
     this.name = 'TranslationError'
@@ -149,6 +127,7 @@ export class TranslationError extends Error {
   }
 }
 
+// Gate IPC on the Tauri bridge because the same UI also runs in a browser.
 export function isNativeTranslationRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 }
@@ -168,12 +147,13 @@ export interface ParagraphPreviewResult {
   formattingPreserved: boolean
 }
 
+// Probe desktop preview support so older builds can omit the reader action.
 export async function paragraphPreviewEnabled(): Promise<boolean> {
   if (!isNativeTranslationRuntime() || isMobileUserAgent()) return false
-  // Older desktop builds have no preview command.
   return invokeTranslation<boolean>('paragraph_translation_preview_enabled').catch(() => false)
 }
 
+// Send the reader selection and optional section hint to the native preview command.
 export async function previewTranslationParagraph(request: {
   documentUrl: string
   paragraphText: string
@@ -183,15 +163,18 @@ export async function previewTranslationParagraph(request: {
   return invokeTranslation<ParagraphPreviewResult>('preview_translation_paragraph', request)
 }
 
+// Discard the cached probe so the next caller checks the runtime again.
 export function resetTranslationCapabilities(): void {
   capabilitiesPromise = null
 }
 
+// Share the in-flight capability probe across callers.
 export async function getTranslationCapabilities(): Promise<TranslationCapabilities> {
   if (!capabilitiesPromise) capabilitiesPromise = loadTranslationCapabilities()
   return capabilitiesPromise
 }
 
+// Supply an empty catalog status when the browser has no native model store.
 export async function getTranslationModelStatus(modelId: string): Promise<TranslationModelStatus> {
   if (!isNativeTranslationRuntime()) {
     return {
@@ -204,12 +187,13 @@ export async function getTranslationModelStatus(modelId: string): Promise<Transl
       archiveBytes: 0,
       installedBytes: 0,
       sha256: '',
-      message: 'Offline translation is only available in the desktop or Android app.',
+      message: 'Offline translation is only available in the desktop app.',
     }
   }
   return invokeTranslation<TranslationModelStatus>('translation_model_status', { request: { modelId } })
 }
 
+// Let the native installer resolve the catalog ID and verify the downloaded files.
 export async function installTranslationModel(modelId: string): Promise<TranslationModelInstallResult> {
   if (!isNativeTranslationRuntime()) {
     throw unavailableError()
@@ -217,6 +201,7 @@ export async function installTranslationModel(modelId: string): Promise<Translat
   return invokeTranslation<TranslationModelInstallResult>('translation_install_model', { modelId })
 }
 
+// Ask native storage to remove files belonging to the selected catalog entry.
 export async function removeTranslationModel(modelId: string): Promise<TranslationModelRemoveResult> {
   if (!isNativeTranslationRuntime()) {
     throw unavailableError()
@@ -224,6 +209,7 @@ export async function removeTranslationModel(modelId: string): Promise<Translati
   return invokeTranslation<TranslationModelRemoveResult>('translation_remove_model', { modelId })
 }
 
+// Return an unsubscribe function even when the browser has no native install events.
 export async function listenTranslationModelInstallProgress(
   handler: (progress: TranslationModelInstallProgress) => void,
 ): Promise<() => void> {
@@ -234,6 +220,7 @@ export async function listenTranslationModelInstallProgress(
   })
 }
 
+// Forward native job progress with its job ID so the manager can filter late events.
 export async function listenTranslationProgress(
   handler: (progress: TranslationJobProgress) => void,
 ): Promise<() => void> {
@@ -244,95 +231,57 @@ export async function listenTranslationProgress(
   })
 }
 
-export function isBergamotModel(modelId: string): boolean {
-  return ['bergamot-fr-en-worker', 'bergamot-es-en-worker'].includes(modelId)
-}
-
-export async function startTranslationJob(request: TranslationStartRequest, signal?: AbortSignal): Promise<TranslationStartResult> {
+// The native runner owns the model and chooses its execution device.
+export async function startTranslationJob(request: TranslationStartRequest): Promise<TranslationStartResult> {
   if (!isNativeTranslationRuntime()) {
     throw unavailableError()
-  }
-  if (isBergamotModel(request.modelId)) {
-    const { runInstalledBergamotDocument } = await import('../bergamot/assets')
-    try {
-      return await runInstalledBergamotDocument(request, signal)
-    } catch (error) {
-      throw toTranslationError(error)
-    }
   }
   return invokeTranslation<TranslationStartResult>('translation_start', { request })
 }
 
+// Target a single native job so a late cancellation cannot affect its successor.
 export async function cancelTranslationJob(jobId: string): Promise<void> {
   if (!isNativeTranslationRuntime()) return
   await invokeTranslation('translation_cancel', { request: { jobId } })
 }
 
+// Populate the saved list from native storage, including documents created by earlier versions.
 export async function listTranslatedDocuments(): Promise<TranslatedDocumentInfo[]> {
   if (!isNativeTranslationRuntime()) return []
   return invokeTranslation<TranslatedDocumentInfo[]>('translation_list_documents')
 }
 
+// Return the native deletion receipt so the panel can report the actual bytes freed.
 export async function deleteTranslatedDocument(id: string): Promise<TranslationDeleteResult> {
   if (!isNativeTranslationRuntime()) {
     return {
       id,
       deleted: false,
       bytesFreed: 0,
-      message: 'Offline translation is only available in the desktop or Android app.',
+      message: 'Offline translation is only available in the desktop app.',
     }
   }
   return invokeTranslation<TranslationDeleteResult>('translation_delete_document', { request: { id } })
 }
 
-/** Saved native snapshots remain reviewable without loading an inference model. */
-export async function loadTranslationReview(id: string): Promise<ReviewDraft | null> {
-  if (!isNativeTranslationRuntime()) throw unavailableError()
-  return invokeTranslation<ReviewDraft | null>('translation_review_load', { id })
-}
-
-/** Only revision-bound marks/actions cross IPC; native storage owns the original and translated strings. */
-export async function saveTranslationReview(request: ReviewEditRequest): Promise<ReviewDraft> {
-  if (!isNativeTranslationRuntime()) throw unavailableError()
-  return invokeTranslation<ReviewDraft>('translation_review_save', { request: reviewRequest(request) })
-}
-
-/** Publication accepts the native receipt token, never editor HTML or client approval claims. */
-export async function finishTranslationReview(expected: ReviewExpected): Promise<TranslatedDocumentInfo> {
-  if (!isNativeTranslationRuntime()) throw unavailableError()
-  return invokeTranslation<TranslatedDocumentInfo>('translation_review_finish', { request: reviewRequest(expected) })
-}
-
-function reviewRequest(request: ReviewEditRequest | ReviewExpected): string {
-  const json = JSON.stringify(request)
-  if (new TextEncoder().encode(json).byteLength > 16 * 1024) {
-    throw new TranslationError('translation-review-limit', 'Formatting review exceeds a supported bound')
-  }
-  return json
-}
-
+// Older native catalogs can still list engines this desktop UI no longer offers.
 async function loadTranslationCapabilities(): Promise<TranslationCapabilities> {
   if (!isNativeTranslationRuntime()) {
     return {
       available: false,
       backend: 'translation-unavailable',
-      reason: 'Offline translation is only available in the desktop or Android app.',
+      reason: 'Offline translation is only available in the desktop app.',
       platform: 'browser',
       defaultQualityMode: 'balanced',
-      hardwareAcceleration: null,
       models: [],
     }
   }
 
   try {
     const capabilities = await invokeTranslation<TranslationCapabilities>('translation_capabilities')
-    // Rust knows compiled engines; only this WebView can establish worker prerequisites.
-    const workerUnavailable = capabilities.models.some(model => isBergamotModel(model.id) && model.available)
-      && (await import('../bergamot/assets')).bergamotWorkerUnavailableReason() !== null
-    const models = capabilities.models.map(model => isBergamotModel(model.id) && model.available && workerUnavailable
-      ? { ...model, available: false, unavailableReason: 'webview' as const }
-      : model)
-    return { ...capabilities, models, available: models.some(model => model.available) }
+    const desktop = ['linux', 'macos', 'windows'].includes(capabilities.platform)
+    const models = desktop ? capabilities.models.filter(model => model.id === HY_MT3_MODEL_ID) : []
+    return { ...capabilities, models, available: capabilities.available && models.some(model => model.available) }
   } catch (err) {
     return {
       available: false,
@@ -340,17 +289,18 @@ async function loadTranslationCapabilities(): Promise<TranslationCapabilities> {
       reason: err instanceof Error ? err.message : String(err),
       platform: 'unknown',
       defaultQualityMode: 'balanced',
-      hardwareAcceleration: null,
       models: [],
     }
   }
 }
 
+// Load the IPC implementation lazily for the shared browser and native bundle.
 async function loadTauriInvoke(): Promise<<T>(cmd: string, args?: Record<string, unknown>) => Promise<T>> {
   const mod = await import('@tauri-apps/api/core')
   return mod.invoke
 }
 
+// Normalize command failures at the IPC boundary for every translation caller.
 async function invokeTranslation<T>(
   command: string,
   args?: Record<string, unknown>,
@@ -363,10 +313,11 @@ async function invokeTranslation<T>(
   }
 }
 
+// Give unavailable native operations a stable code for the shared error presenter.
 function unavailableError(): TranslationError {
   return new TranslationError(
     'translation-unavailable',
-    'Offline translation is only available in the desktop or Android app.',
+    'Offline translation is only available in the desktop app.',
   )
 }
 
@@ -387,6 +338,7 @@ function toTranslationError(error: unknown): TranslationError {
   return new TranslationError('translation-failed', String(error))
 }
 
+// Validate the two fields the UI consumes from an untyped IPC rejection.
 function isTranslationErrorPayload(value: unknown): value is { code: string; message: string } {
   if (!value || typeof value !== 'object') return false
   const payload = value as Record<string, unknown>

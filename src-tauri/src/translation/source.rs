@@ -8,7 +8,6 @@ use tauri::Runtime;
 
 use crate::document_uploads::{open_document_uploads_db, read_uploaded_document_source};
 
-use super::dom::DomPlan;
 use crate::document_uploads::{ParsedDocumentAsset, SourceFormatting};
 use std::sync::Arc;
 
@@ -20,43 +19,8 @@ pub(crate) struct TranslationSourceDocument {
     pub(crate) format: String,
     pub(crate) view_html: String,
     pub(crate) source_formatting: Option<SourceFormatting>,
-    pub(crate) blocks: Vec<TranslationSourceBlock>,
     // Share up to 100 MiB of snapshot bytes across runner/persistence clones.
     pub(crate) assets: Arc<Vec<ParsedDocumentAsset>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct TranslationSourceBlock {
-    pub(crate) ordinal: usize,
-    pub(crate) is_heading: bool,
-    pub(crate) heading: Option<String>,
-    pub(crate) text: String,
-}
-
-/// Load the ordered text blocks for an uploaded document URL.
-///
-/// The caller supplies the same virtual document URL used by the reader and
-/// TTS. Looking up by URL keeps translation independent from upload ids while
-/// still letting storage retain the real `document_id` for future joins.
-pub(crate) fn load_translation_source_document<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    document_url: &str,
-) -> Result<TranslationSourceDocument, String> {
-    let mut source = load_reader_snapshot(app, document_url)?;
-    source.blocks = DomPlan::new(&source.view_html)
-        .blocks
-        .into_iter()
-        .map(|block| TranslationSourceBlock {
-            ordinal: block.ordinal,
-            is_heading: block.is_heading,
-            heading: block.heading,
-            text: block.inline.text,
-        })
-        .collect();
-    if source.blocks.is_empty() {
-        return Err("Source document has no translatable sections".into());
-    }
-    Ok(source)
 }
 
 /// Hy plans from the reader DOM, including blocks protected from inference.
@@ -132,7 +96,6 @@ fn query_translation_source_document(
         view_html: String::new(),
         source_formatting,
         assets: Arc::default(),
-        blocks: Vec::new(),
     })
 }
 
@@ -159,7 +122,6 @@ mod tests {
         assert_eq!(source.format, "html");
         assert_eq!(source.view_html, "");
         assert!(source.source_formatting.is_none());
-        assert!(source.blocks.is_empty());
     }
 
     #[test]

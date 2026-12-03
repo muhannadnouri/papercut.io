@@ -40,6 +40,7 @@ def paragraphs(path):
 
 
 def evidence(passages, excluded):
+    """Exclude the graded passages so their own punctuation cannot establish the edition convention."""
     counts = {"grouping": 0, "decimal": 0}
     examples = {}
     scanned = 0
