@@ -2,7 +2,7 @@
 
 Current implementation and next work. Paragraph preview updated on 2026-12-02.
 This is the maintained guide; historical experiments and per-stage validation
-receipts live in [Git history](#history-and-evidence). See the [branch status and quality decision](#branch-status-after-the-quantity-experiments). Passing structural tests
+receipts live in [Git history](#history-and-evidence). See the [packaged acceptance and merge decision](#unseen-packaged-reader-acceptance). Passing structural tests
 is not representative language-quality or packaged-device acceptance.
 
 ## Try the local Hy-MT3 7B paragraph preview
@@ -876,13 +876,84 @@ and took about 20% longer on CPU. The benchmark receipts are available via
 `git show cddad29d:experiments/hy-mt3/comparison/README.md` and
 `git show cddad29d:experiments/hy-mt3/real/README.md`.
 
-**Recommendation.** Keep Hy as an opt-in paragraph preview. Close this numeric
-experiment and run one packaged acceptance pass on previously unseen Spanish
-and French HTML and EPUB. Record what a reader actually sees for each requested
-paragraph, including meaning changes, misplaced emphasis, links and note navigation,
-fallbacks, return-to-source behavior and wait time. Use that report to decide
-whether to merge the experimental preview into the offline-translation feature
-branch. Whole-document Hy translation needs separate quality evidence.
+### Unseen packaged reader acceptance
+
+**Hold the opt-in merge into `feature/offline-translation`.** On December 2 the
+packaged reader returned ten English drafts for sixteen selected paragraphs.
+Nine of the ten retained the material meaning on AI review. One whole Spanish
+chapter yielded no English at all. The next change belongs in the paragraph
+planner. The model never received the six rejected selections.
+
+| Source | Drafts / requested | Meaning preserved / drafts | Observed wait for a draft |
+| --- | ---: | ---: | ---: |
+| Spanish HTML, *Horchata de chufa* | 4/4 | 3/4 | 17.53–42.14 s |
+| French HTML, *Tarte Tatin* | 2/4 | 2/2 | 13.72–15.69 s |
+| Spanish EPUB, *El sombrero de tres picos*, chapter I | 0/4 | — | — |
+| French EPUB, *Le Horla* | 4/4 | 4/4 | 9.48–20.29 s |
+
+**Meaning and emphasis.** The Spanish “tubérculos como la chufa” became
+“tubers such as the nut.” The English link still pointed to the particular
+tuber. The French tart quotation lost its dialect, and parts of Maupassant
+read literally. The two italic diary dates and the article terms and titles
+stayed on the intended English words. All 16 publisher bold/italic ranges in
+the ten returned passages survived (two bold, fourteen italic). Before
+generation, the reader and source pane matched the publisher's explicit
+bold/italic ranges across all sixteen selections, including the six ranges
+with no English counterpart. Every document showed the source-formatting
+advisory. [All sixteen source/draft pairs, grades and timings](paragraph-preview-packaged-acceptance.md).
+
+**Links, closing and opt-in.** All 38 link destinations in the ten drafts
+matched the corresponding reader links, including four raised citations.
+Two clicked citations scrolled to their respective references. Two external
+links opened the expected confirmation and were canceled. In the other
+twelve cases, closing restored focus to the preview button and the same
+paragraph viewport position. The reader content DOM matched its initial
+hash after every case. Without the model environment variable, a fresh
+packaged profile opened the same French article (19 paragraphs) with no
+preview button or dialog.
+
+**Coverage failure.** The two French refusals contained ordinary `abbr` and
+`time` elements. All four paragraphs in the Spanish chapter contained
+publisher `br` line breaks. The longer ones also contained editorial line
+numbers, a note link or page anchors. The planner excludes line breaks,
+abbreviations and times, and rejects destination-only anchors when treating
+them as links. All six selections showed “This paragraph contains protected
+or unsupported content” in 0.16–0.17 seconds. The original remained readable.
+No selection exercised the English plain-text fallback in this pass.
+
+**Protocol.** Four previously unused documents were selected before generation.
+For each article, we took the first four section-prose paragraphs with at
+least twelve whitespace-delimited words. For Alarcón, we took the complete
+opening chapter. From Maupassant's *Le Horla*, we took the opening three
+paragraphs and the 18 May entry. WebKitGTK WebDriver opened each original
+file in the extracted Papercut 1.9.2 Linux DEB on the Core Ultra 5 325.
+The runtime detected Intel Graphics (PTL) via Vulkan. The test selected each
+paragraph in the reader, chose the source language and clicked Generate once.
+Elapsed time includes the wait from click to displayed result, sampled at
+about 150 ms intervals. Median wait for a returned draft was 16.61 seconds.
+These are single observations in one Linux configuration. Meaning grades
+come from a bilingual AI reading. The sample measures these paragraphs only.
+
+Runtime code matches `289895f8`. The DEB SHA-256 was
+`f808a5801ae3297d9ecf3eb0aa591b08e2bf2795dae6f63b7be1137f60bc6f1c`.
+The model pin is in [the setup instructions](#try-the-local-hy-mt3-7b-paragraph-preview).
+Downloaded input hashes, in table order, were:
+
+```text
+2d4456d9c0d812c9449eff8df648d2714e31699dce12e885ee46f74b8e0a77fa  horchata.html
+53acbb538ee9937d1ccb79cc7e1ac78a7dea31511243049cc0a04ed80b095961  tatin.html
+804c4ff8be681d60a42fa8d7d8d626c691098725aafea617c72212d3dcf572b3  sombrero.epub
+5bac0410b26d37e491f7f9a68e2938fb502ec2a116cfec6f9f2dd59101e44320  horla.epub
+```
+
+**Next stage.** Handle visible line breaks, abbreviation/date text and empty
+page anchors in the preview plan while preserving reading order, editorial
+numbers and real note destinations. Keep the protected-content guard for
+genuinely unsupported content. Rebuild the package, replay these sixteen
+selections and keep a protected negative control. Reconsider the opt-in merge
+after checking the six newly eligible drafts for meaning, emphasis and
+navigation. Whole-document translation and a confidence percentage still lack
+supporting evidence.
 
 ## Supported scope and admission
 
