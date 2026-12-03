@@ -2,7 +2,7 @@
 
 Current implementation and next work. Paragraph preview updated on 2026-12-02.
 This is the maintained guide; historical experiments and per-stage validation
-receipts live in [Git history](#history-and-evidence). Passing structural tests
+receipts live in [Git history](#history-and-evidence). See the [branch status and quality decision](#branch-status-after-the-quantity-experiments). Passing structural tests
 is not representative language-quality or packaged-device acceptance.
 
 ## Try the local Hy-MT3 7B paragraph preview
@@ -755,11 +755,9 @@ left 20 grouping cues and eight decimal cues in the same EPUB, including
 “3,000 meters” in the depth passage that motivated the experiment. That book
 is outside the 30-case totals.
 
-**Decision.** Keep the edition rule in the benchmark. Next, test whether a second expression of the *same measurement* in
-the source resolves the occurrence in mixed or unresolved editions. Grade
-the intended quantity and both directions of a 1,000-fold error, allowing for
-rounding in valid conversions. Continue to withhold reader warnings until
-independent data support both their placement and their coverage.
+**Decision.** Keep the edition rule in the benchmark. The
+[paired-measurement experiment](#can-a-second-expression-resolve-one-french-measurement)
+below tests evidence attached to the individual occurrence.
 
 **Replay.** Run `python -B scripts/experiments/french_edition_commas.py` from
 the repository root. It uses the saved drafts and [edition evidence](quantity-comma-editions.json).
@@ -772,6 +770,119 @@ locations use section paragraphs in document order. The Wikipedia excerpts,
 translations and edited variants are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 and attributed to the contributors to the linked revisions. Gutenberg
 supplied the public-domain book editions.
+
+### Can a second expression resolve one French measurement?
+
+**Yes, when a second expression clearly describes the same length and supports
+only one reading.** The published French marathon gives `42,195 km (26 miles,
+385 yards)`. Those miles and yards total 42,194.988 metres, consistent with
+42.195 km rounded to a metre. In another paragraph the same number appears twice.
+Only the first occurrence has its own equivalent. The checker abstained on the
+second.
+
+**Method.** The source parser tests decimal and thousands readings of a single
+comma with three trailing digits. It looks immediately beside that occurrence
+for a supported parenthetical equivalent or one joined by French *soit*, in
+either order. Lengths are converted to metres using decimal arithmetic, with
+1 international mile = 1,609.344 m, 1 yard = 0.9144 m and 1 foot = 0.3048 m.
+Each written number gets half a unit in the last displayed place on either
+side. For miles plus yards only the yards contribute rounding uncertainty.
+Exactly one source reading must overlap the reference by a positive interval.
+An English target is consistent if its own rounding interval overlaps that
+joint interval. For 2,750 metres, “1.7 miles” passes and “1.70 miles” fails because the second claims finer precision. This rounding convention is an experimental
+assumption about the printed digits.
+
+We froze the source meanings and graded the English before running the
+[checker](../scripts/experiments/paired_measurements.py). Each [graded
+case](quantity-paired-measurements.jsonl) marks the source and English
+occurrences under review. **The English span was supplied.** The experiment
+tests interpretation, not automatic English highlight placement. Hy-MT3 7B
+Q4_K_M ran locally on the Core Ultra 5 325 with Intel Vulkan, the existing
+paragraph prompt, seed 42 and no preceding context. Four published paragraphs
+and nine authored ones received new drafts. We reused one published marathon
+draft byte for byte. The second occurrence of the marathon in another draft
+was scored separately.
+
+**Conditional accuracy.** Seven of the 14 distinct paragraphs contained a
+target resolvable by this rule (three published and four authored). For each
+of the seven we also substituted one valid English conversion, one 1,000×
+overstatement and one 1,000× understatement. The comparison below holds the
+English spans, units and rounding policy constant and varies only the French
+reading.
+
+| Result on the seven resolvable occurrences | Assume decimal comma | Use source equivalent |
+| --- | ---: | ---: |
+| Actual Hy errors detected (both on authored sources) | 0/2 | 2/2 |
+| Faithful Hy targets accepted | 5/5 | 5/5 |
+| Valid conversion controls accepted | 5/7 | 7/7 |
+| 1,000× overstatements detected | 7/7 | 7/7 |
+| 1,000× understatements detected | 5/7 | 7/7 |
+
+| French source | Actual English draft | Independent grade |
+| --- | --- | --- |
+| Sentier de `1,250 m (1,25 km)` | Trail of `1.250 m (1.25 km)` | The first length shrank from 1,250 m to 1.25 m. The second length stayed correct. |
+| Règle de `1,250 m (125 cm)` | Ruler of `1.250 m (125 cm)` | Faithful. The same English number is right for this object. |
+| Sentier de `2,750 m (environ 1,7 mile)` | Trail of `2.750 m long (approximately 1.7 miles)` | The rounded mile figure supports 2,750 m. The English primary lost a factor of 1,000. |
+
+All five published primary distances survived translation. The rule could
+check three. It withheld judgment on two historical EPUB passages: the unit
+*lieue* lacks a fixed conversion in this check, and both numbers in
+`7,000 pieds anglais (2,130 mètres)` have ambiguous punctuation. Additional
+controls cover contradictory figures, width beside length, a nearby speed and
+a repeated number without its own equivalent. The check abstains in each.
+A correct primary can still accompany a mistranslated secondary value.
+
+**How often does this apply?** We scanned the narrative paragraphs of the
+seven previously pinned French editions plus two new editions, keeping
+repeated occurrences. The restricted length pattern found 199 candidates.
+Three had a uniquely usable local equivalent: two in the French marathon
+article and one in the Indianapolis article. None of the historical EPUB
+occurrences resolved, including the original Deharme depth. This is coverage
+on these documents, not a population estimate. The controls demonstrate the
+arithmetic in both directions. They do not establish field sensitivity. The
+two new sources are [French Wikipedia contributors, *500 miles d’Indianapolis
+1950*, revision 235630843](https://fr.wikipedia.org/w/index.php?oldid=235630843)
+and [Michel Chevalier, *L’isthme de Panama*, Gutenberg 26515](https://www.gutenberg.org/ebooks/26515).
+The French marathon excerpts use [revision 241863443](https://fr.wikipedia.org/w/index.php?oldid=241863443).
+Article excerpts and adaptations retain [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Run `python -B scripts/experiments/paired_measurements.py` to replay the saved
+grades. For the coverage scan add `--coverage-dir DIRECTORY`. Supply the seven
+files named in the [edition evidence](quantity-comma-editions.json) plus
+`indy.html` and `panama.epub`. The script checks all nine hashes. The corpus
+uses English target annotations only in the grade replay.
+
+### Branch status after the quantity experiments
+
+The desktop branch has a working opt-in, source-visible paragraph preview for
+Spanish and French HTML and EPUB. The packaged Linux reader generated all
+14 Alfacar paragraphs with their 25 ordinary links and nine citations.
+Candide's 54 source italic ranges matched the publisher across the checked
+headings and paragraphs. The French and English previews also preserved the
+tested chapter VI emphasis and the Verne endnote positions. These are
+specific reader and rendering checks, not estimates across books.
+
+Hy preserved meaning on 15/16 paragraphs in the AI-graded HTML comparison
+and emphasis on all five marked passages. Separate packaged drafts still
+dropped a daily rate, changed names and mistranslated a regional dish. At a
+budget of nine reviews, the tested verifiers found only two or three of 14
+material errors. The numeric experiments can explain individual errors, but
+their coverage and automatic alignment remain insufficient for reader warnings
+or confidence percentages. Earlier comparisons also favored Hy over TranslateGemma 12B and Qwen 8B on
+the tested prose. OPUS was substantially faster and remains available in its
+separate assisted workflow. Adding the preceding source paragraph gave 25/41
+passes on meaning, emphasis and structure versus 26/41 with a plain paragraph
+and took about 20% longer on CPU. The benchmark receipts are available via
+`git show cddad29d:experiments/hy-mt3/comparison/README.md` and
+`git show cddad29d:experiments/hy-mt3/real/README.md`.
+
+**Recommendation.** Keep Hy as an opt-in paragraph preview. Close this numeric
+experiment and run one packaged acceptance pass on previously unseen Spanish
+and French HTML and EPUB. Record what a reader actually sees for each requested
+paragraph, including meaning changes, misplaced emphasis, links and note navigation,
+fallbacks, return-to-source behavior and wait time. Use that report to decide
+whether to merge the experimental preview into the offline-translation feature
+branch. Whole-document Hy translation needs separate quality evidence.
 
 ## Supported scope and admission
 
