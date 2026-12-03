@@ -54,6 +54,7 @@ pub(crate) fn sanitize_html(html: &str) -> String {
             ],
         )
         .add_allowed_classes("section", &["epub-chapter"])
+        .add_tag_attributes("span", &["class"])
         .url_schemes(HashSet::from(["data", "http", "https", "mailto", "tel"]))
         .attribute_filter(filter_reader_attribute);
     let safe_body = builder.clean(&serialize_children(&body)).to_string();
@@ -95,6 +96,7 @@ fn filter_reader_attribute<'a>(
     value: &'a str,
 ) -> Option<Cow<'a, str>> {
     match (element, attribute) {
+        ("span", "class") => line_label_class(value).map(Cow::Borrowed),
         (_, "translate") => valid_translate(value).map(Cow::Borrowed),
         (_, "data-papercut-translation-review") if matches!(value, "original" | "label") => {
             Some(Cow::Borrowed(value))
@@ -126,6 +128,21 @@ fn filter_reader_attribute<'a>(
         (_, _) if value.trim_start().to_ascii_lowercase().starts_with("data:") => None,
         _ => Some(Cow::Borrowed(value)),
     }
+}
+
+pub(crate) fn line_label_class(value: &str) -> Option<&'static str> {
+    value
+        .split_ascii_whitespace()
+        .any(|c| c == "linenum")
+        .then_some("linenum")
+}
+
+/// The explicit publisher class supplies the meaning. The shape check prevents
+/// a mislabeled sentence or range with units from disappearing from a draft.
+pub(crate) fn is_line_label_text(value: &str) -> bool {
+    let mut parts = value.trim().split(['-', '–']);
+    let numeric = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    parts.next().is_some_and(numeric) && parts.next().is_none_or(numeric) && parts.next().is_none()
 }
 
 fn is_section_ordinal(value: &str) -> bool {

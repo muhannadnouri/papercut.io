@@ -509,9 +509,12 @@ fn sanitize_epub_fragment(fragment: &str, kind: SourceKind) -> String {
     let annotated = rewrite::annotate_image_issues(&normalized);
     let mut builder = ammonia::Builder::default();
     builder.add_tags(&["aside", "nav", "section"]);
+    builder.add_tag_attributes("span", &["class"]);
     builder.add_generic_attributes(&["id", "name", "role", "epub:type", "translate"]);
-    builder.attribute_filter(|_, attribute, value| {
-        if matches!(attribute, "role" | "epub:type") {
+    builder.attribute_filter(|element, attribute, value| {
+        if element == "span" && attribute == "class" {
+            super::html::line_label_class(value).map(std::borrow::Cow::Borrowed)
+        } else if matches!(attribute, "role" | "epub:type") {
             super::search_content::safe_role(attribute, value).map(std::borrow::Cow::Owned)
         } else if attribute == "translate" {
             super::html::valid_translate(value).map(std::borrow::Cow::Borrowed)

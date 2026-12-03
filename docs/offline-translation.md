@@ -2,7 +2,7 @@
 
 Current implementation and next work. Paragraph preview updated on 2026-12-02.
 This is the maintained guide; historical experiments and per-stage validation
-receipts live in [Git history](#history-and-evidence). See the [packaged replay and merge decision](#packaged-replay-after-the-markup-fix). Passing structural tests
+receipts live in [Git history](#history-and-evidence). See the [editorial-label replay and merge decision](#editorial-line-labels-and-the-opt-in-merge). Passing structural tests
 is not representative language-quality or packaged-device acceptance.
 
 ## Try the local Hy-MT3 7B paragraph preview
@@ -33,7 +33,9 @@ and uses the reader's internal link navigation. Following an external link opens
 confirmation dialog.
 
 A failed mapping can yield a plain English draft beside the linked source.
-Line breaks separate words. Dates and abbreviations contribute their visible
+Plain numeric labels in publisher-marked `span.linenum` elements stay visible
+in the reader and source pane. Hy receives the surrounding prose and any
+ordinary numerical ranges. Line breaks separate words. Dates and abbreviations contribute their visible
 text. Empty page anchors stay in the reader. A raised French ordinal ending in
 an abbreviation (for example, XIX<sup>e</sup>) stays raised in the source
 pane and can be translated as part of “19th.” For other superscripts and
@@ -961,7 +963,7 @@ with seven ignored. Focused regressions cover line breaks without surrounding
 spaces, empty page targets alongside real links, ordinal suffixes beside
 citations and protected content inside the newly supported elements.
 
-**Merge decision. Hold the opt-in preview on the task branch.** All sixteen
+**Decision before the editorial-label fix.** All sixteen
 selections produced formatted drafts, up from ten. The protected inline-code
 control still refused generation in 0.16 seconds. The ten previous drafts
 matched their earlier English text, emphasis and links exactly. Of the six
@@ -987,7 +989,7 @@ text and emphasis matched the imported paragraphs after the response,
 allowing for whitespace normalization.
 [Per-passage replay and six new source/draft pairs](paragraph-preview-packaged-acceptance.md#rebuilt-package-replay).
 
-**Why hold the merge.** The Spanish edition explicitly identifies the numbers
+**Reason for the earlier hold.** The Spanish edition explicitly identifies the numbers
 as editorial line labels. The imported reader snapshot retains their text but
 loses that distinction. In a separate copy of the book we removed only the
 eight publisher-marked labels from chapter I, paragraph 3. The same package
@@ -995,15 +997,38 @@ then produced “most of the important towns on the Peninsula.” The opening
 sentence remained mistranslated. This isolates a fixable source of a false
 quantity in one passage. The control is excluded from the 16 grades.
 
-**Next stage.** Preserve the publisher’s explicit line-label metadata during
-import. Keep the labels visible in the original and the source pane, and
-exclude those annotations from the text sent to Hy. For older snapshots
-that lost that metadata, use the original file when available. Guessing from
-digit patterns would also catch real ranges. Rebuild and replay the chapter,
-including a prose range such as “6–10 towns” as a retention control. Revisit
-the opt-in merge when the real quantity survives and the editorial label no
-longer changes the claim. Literary idioms and ingredient names still need a
-source-visible draft even after this repair.
+### Editorial line labels and the opt-in merge
+
+A fresh HTML or EPUB import retains the explicit `linenum` class on spans.
+The planner matches the complete selected source, then removes plain numeric
+labels from its model input. A spelling such as `6–10` alone never establishes
+that a number is a label. A marked span containing prose, protected content
+or a reference is refused. English formatting and link boundaries are checked
+against the prose actually sent to Hy.
+
+**Merge the source-visible, opt-in paragraph preview into
+`feature/offline-translation`.** The release-candidate Linux package kept the
+editorial line number out of the mail sentence, which now says the mail
+reached most of the important towns. In the authored control, **6–10 pueblos**
+became **6–10 villages** with the same emphasis. The known “already doomed”
+mistranslation and the long paragraph’s opening sentence still need a reader
+who can consult the Spanish. This supports the experimental paragraph preview.
+Whole-document translation and a reader-facing accuracy score need separate
+evidence.
+
+For books imported before Papercut retained the class, reopen the **original
+EPUB or HTML file**. The importer verifies the file identity and compares the
+new reader DOM with the existing snapshot, allowing attribute reordering and
+the addition of the publisher’s labels. When they match it writes a derived
+reader copy. Reopening the original *Sombrero* EPUB restored the eight labels
+in the mail paragraph of an old library, with the canonical source checksum
+unchanged. An old snapshot alone cannot establish which numbers the publisher
+marked.
+
+The release-candidate DEB SHA-256 was
+`019f590f653e80f4bedec47486b8a23fc263fd0a1a566b89178bd1eba751e064`.
+The native suite passed 777 tests, with seven ignored. [Packaged chapter replay,
+town-range control and model-input checks](paragraph-preview-packaged-acceptance.md#editorial-labels-in-the-original-chapter).
 
 ## Supported scope and admission
 

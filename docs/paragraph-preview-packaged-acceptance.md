@@ -250,3 +250,41 @@ at most of the important towns on the Peninsula.” Here “at” belongs to
 ceiling disappears. The opening “This was not where the singularity of our
 homeland stood at those times” persisted, and all three italic terms stayed on
 their intended words. The diagnostic book was never used in the 16-passage score.
+
+## Editorial labels in the original chapter
+
+This replay uses the original, hash-pinned Gutenberg EPUB from the first
+acceptance pass. The comparison copy with eight spans removed is the earlier
+diagnostic. The range control is an authored Spanish HTML paragraph in which
+the weekly delivery range is part of the statement. Its complete markup is:
+
+```html
+<p>El correo llega a <span class="linenum">5-15</span> <strong>6–10 pueblos</strong> cada semana, según el estado de los caminos.</p>
+```
+
+| Selection | Source labels | Click to result | Meaning and formatting |
+| --- | ---: | ---: | --- |
+| Chapter I, ¶1 | 0 | 15.94 s | “Already doomed” still changes the narrator’s observation that the century is drawing to a close. |
+| Chapter I, ¶2 | 2 | 15.93 s | The contrast between the coins and the French bulletins survives. “By the grace of God” remains italic, and the Louis XIV link opens the correct book note. |
+| Chapter I, ¶3 | 8 | 44.67 s | The mail reaches most of the important towns. The opening still loses “nor did the peculiarities stop there.” The three italic terms survive. |
+| Chapter I, ¶4 | 1 | 17.69 s | The hypothetical year 1805, italic *ancien régime* and Great Wall comparison survive. |
+| HTML delivery range | 1 | 9.01 s | “The mail reaches **6–10 villages** each week, depending on the condition of the roads.” Both bounds and the emphasis survive. |
+| Protected inline code | 0 | 0.16 s | The reader refused generation and kept the source visible. |
+
+The publisher’s 11 line labels in the chapter and the one in the control stayed
+visible before and after generation. To check the model input independently of
+the English output, we ran the production paragraph planner on the five
+selected paragraphs from the packaged reader’s stored snapshots. None of the
+12 labels reached its model-input string. In paragraph 3, Hy received
+“a la mayor parte de las poblaciones importantes de la Península.” In the
+control it received the following tagged prose:
+
+```html
+<p>El correo llega a <strong data-pc="0">6–10 pueblos</strong> cada semana, según el estado de los caminos.</p>
+```
+
+The reader DOM remained unchanged after all six selections. The five normal
+closes restored focus and scroll position. The sixth selection followed the
+book note. The earlier 16-passage replay is recorded above. Only this chapter
+and the controls were rerun for the editorial-label change. Meaning grades
+are from AI review of this Linux run on the Core Ultra 5 325.

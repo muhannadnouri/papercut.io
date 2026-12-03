@@ -331,3 +331,40 @@ fn translates_the_ordinal_in_a_link_but_keeps_the_raised_source_suffix_and_note(
     let p = plan(&other, "CO2", None).unwrap();
     assert!(p.finish("CO<sup data-pc='0'>3</sup>").is_err());
 }
+
+#[test]
+fn editorial_labels_remain_in_the_source_while_real_ranges_reach_hy() {
+    use crate::document_uploads::prepare_html_document;
+    let imported = prepare_html_document("<p>La ruta <span class='other linenum'>6-10</span> pasa por <i>6–10 pueblos</i> y <a href='#n'>Vigo</a>.<span class='linenum'>25</span></p>");
+    let p = plan(
+        &source(&imported.view_html),
+        "La ruta 6-10 pasa por 6–10 pueblos y Vigo.25",
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        p.model_input(),
+        r#"<p>La ruta pasa por <em data-pc="0">6–10 pueblos</em> y <a data-pc="1">Vigo</a>.</p>"#
+    );
+    let preview = p.finish(r#"The route passes through <em data-pc="0">6–10 towns</em> and <a data-pc="1">Vigo</a>."#).unwrap();
+    assert!(preview.formatting_preserved);
+    assert_eq!(
+        preview
+            .source
+            .iter()
+            .map(|r| r.text.as_str())
+            .collect::<String>(),
+        "La ruta 6-10 pasa por 6–10 pueblos y Vigo.25"
+    );
+    for label in [
+        "<span class='linenum'>6 towns</span>",
+        "<span class='linenum'>6<a href='#n'>10</a></span>",
+        "<span class='linenum' translate='no'>6</span>",
+        "<sup><span class='linenum'>6</span></sup>",
+        "<span class='linenum'>6</span>",
+    ] {
+        let doc = source(&format!("<p>{label}</p>"));
+        let text = parse_html_document(label).text_contents();
+        assert!(plan(&doc, &text, None).is_err(), "{label}");
+    }
+}

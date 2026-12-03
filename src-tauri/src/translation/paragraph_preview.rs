@@ -106,7 +106,37 @@ pub(super) fn plan(
     for line_break in node.select("br").expect("valid selector") {
         line_break.as_node().insert_before(NodeRef::new_text(" "));
     }
-    ParagraphPlan::from_node(&node, &selected, bold, italic)
+    let full = ParagraphPlan::from_node(&node, &selected, bold, italic)?;
+    let labels: Vec<_> = node
+        .select("span.linenum")
+        .expect("valid selector")
+        .collect();
+    if labels.is_empty() {
+        return Ok(full);
+    }
+    // Preserve the complete source projection. Only omit explicitly marked,
+    // plain numeric labels from the detached document used for inference.
+    for label in labels {
+        let el = label.as_node();
+        let value = el.text_contents();
+        if !crate::document_uploads::is_line_label_text(&value)
+            || el.children().any(|child| child.as_text().is_none())
+            || el
+                .ancestors()
+                .filter_map(|n| n.into_element_ref())
+                .any(|parent| matches!(parent.name.local.as_ref(), "a" | "sup"))
+        {
+            return Err(UNSUPPORTED.into());
+        }
+        el.detach();
+    }
+    let prose = normalize_text(&node.text_contents());
+    if prose.is_empty() {
+        return Err("This paragraph contains only editorial line labels.".into());
+    }
+    let mut plan = ParagraphPlan::from_node(&node, &prose, bold, italic)?;
+    plan.source = full.source;
+    Ok(plan)
 }
 
 fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
@@ -503,7 +533,11 @@ impl ParagraphPlan {
         {
             return Err(BAD_OUTPUT.into());
         }
-        let original: String = self.source.iter().map(|run| run.text.as_str()).collect();
+        let original: String = self
+            .model_runs
+            .iter()
+            .map(|run| run.text.as_str())
+            .collect();
         preserved &= linked_symbol_boundaries(&original, &self.model_runs, true)
             .zip(linked_symbol_boundaries(&plain, &translation, false))
             .is_some_and(|(source, target)| source == target);

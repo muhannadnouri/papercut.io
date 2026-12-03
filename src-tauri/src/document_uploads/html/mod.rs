@@ -24,8 +24,8 @@ pub(crate) use parser::{
 };
 pub(crate) use prepare::prepare_html_document;
 pub(crate) use sanitize::{
-    decode_entities, is_reader_href, normalize_text, sanitize_html, strip_tags, tag_separates_text,
-    valid_translate,
+    decode_entities, is_line_label_text, is_reader_href, line_label_class, normalize_text,
+    sanitize_html, strip_tags, tag_separates_text, valid_translate,
 };
 pub(crate) use util::extract_body_inner;
 

@@ -983,3 +983,15 @@ fn repeated_inert_style_still_spends_the_css_byte_budget() {
     );
     assert_eq!(dom.select("p").unwrap().count(), 5);
 }
+
+#[test]
+fn editorial_line_labels_survive_epub_fragment_and_reader_sanitization() {
+    let fragment = super::sanitize_epub_fragment(
+        r#"<p><span class="unused linenum">6-10</span> et <span class="decoration">6–10 villes</span></p>"#,
+        super::SourceKind::Xhtml,
+    );
+    let stored = crate::document_uploads::sanitize_html(&fragment);
+    assert!(stored.contains(r#"<span class="linenum">6-10</span>"#));
+    assert!(stored.contains("<span>6–10 villes</span>"));
+    assert!(!stored.contains("unused"));
+}

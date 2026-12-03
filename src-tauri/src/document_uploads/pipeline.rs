@@ -65,6 +65,9 @@ pub(crate) fn import_html_source<R: Runtime>(
     )?;
     let id = source_upload_id(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
+        refresh_editorial_labels(app, &existing, || {
+            Ok(prepare_html_document(&decode_html_bytes(&bytes)?))
+        })?;
         return Ok(existing);
     }
     let html = decode_html_bytes(&bytes)?;
@@ -97,6 +100,9 @@ pub(crate) fn import_epub_source<R: Runtime>(
     )?;
     let id = source_upload_id(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
+        refresh_editorial_labels(app, &existing, || {
+            parse_epub_document(&bytes, "Imported EPUB Book")
+        })?;
         return Ok(existing);
     }
     progress(UploadedDocumentImportStage::PreparingBook);
@@ -204,6 +210,61 @@ fn existing_upload<R: Runtime>(
         existing.import_image_warnings = super::parsed::image_import_warnings(&html);
     }
     Ok(source_exists.then_some(existing))
+}
+
+// Exact-file reimport supplies publisher metadata that a legacy snapshot lost.
+fn refresh_editorial_labels<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    existing: &UploadedDocument,
+    prepare: impl FnOnce() -> Result<ParsedDocument, String>,
+) -> Result<(), String> {
+    let dir = upload_dir(app, &existing.id)?;
+    let reader = dir.join(READER_SOURCE_FILE_NAME);
+    let stored = if reader.is_file() {
+        reader.clone()
+    } else {
+        dir.join(StoredSourceKind::Html.file_name())
+    };
+    let snapshot = fs::read_to_string(&stored).map_err(|e| e.to_string())?;
+    // This prefilter only avoids reparsing books. It never designates a label.
+    if snapshot.contains(r#"class="linenum""#)
+        || !snapshot.split("</span>").any(|s| {
+            s.rsplit_once('>')
+                .is_some_and(|(_, text)| super::is_line_label_text(text))
+        })
+    {
+        return Ok(());
+    }
+    let fresh = prepare()?.view_html;
+    if !fresh.contains(r#"class="linenum""#) {
+        return Ok(());
+    }
+    if !matches_before_line_labels(&snapshot, &fresh) {
+        return Ok(());
+    }
+    crate::native_tts::with_audiobook_reference_lock(|| {
+        let current = if reader.is_file() { &reader } else { &stored };
+        if fs::read(current).map_err(|e| e.to_string())? == snapshot.as_bytes() {
+            write_reader_source(&reader, &fresh)?;
+        }
+        Ok(())
+    })
+}
+
+fn matches_before_line_labels(stored: &str, fresh: &str) -> bool {
+    use kuchikiki::{parse_html, traits::TendrilSink};
+    let stored = parse_html().one(stored).document_node;
+    let fresh = parse_html().one(fresh).document_node;
+    for span in fresh.select("span.linenum").expect("valid selector") {
+        span.attributes.borrow_mut().remove("class");
+    }
+    // Sanitization can reorder attributes even when the reader DOM is identical.
+    for doc in [&stored, &fresh] {
+        for el in doc.select("*").expect("valid selector") {
+            el.attributes.borrow_mut().map.sort_keys();
+        }
+    }
+    stored.to_string() == fresh.to_string()
 }
 
 fn persist_document<R: Runtime>(
@@ -783,6 +844,21 @@ pub(super) fn recover_stored_document_deletion(dir: &Path, id: &str) -> Result<(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn legacy_label_refresh_accepts_only_equivalent_reader_content() {
+        let stored = "<p><span title='line' id='n'>6-10</span> towns</p>";
+        let fresh = "<p><span id='n' class='linenum' title='line'>6-10</span> towns</p>";
+        assert!(super::matches_before_line_labels(stored, fresh));
+        assert!(!super::matches_before_line_labels(
+            stored,
+            &fresh.replace("towns", "houses")
+        ));
+        assert!(!super::matches_before_line_labels(
+            stored,
+            &fresh.replace("id='n'", "id='m'")
+        ));
+    }
+
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
