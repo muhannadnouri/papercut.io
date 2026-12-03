@@ -22,6 +22,7 @@
       "translationComplete": "Translation Complete",
       "translationInProgress": "Translation in Progress",
       "translationFailed": "Translation Failed",
+      "savedWithOriginals": "English document saved. Passages kept in the original language: {{count}}.",
       "translationCompleteMessage": "The translated document is ready.",
       "translationNeedsReview": "Saved — Formatting Needs Review",
       "translationNeedsReviewMessage": "The translation was saved. Passages with uncertain formatting retain the formatted original beside the translation for review.",

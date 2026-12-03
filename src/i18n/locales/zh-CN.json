@@ -22,6 +22,7 @@
       "translationComplete": "翻译完成",
       "translationInProgress": "正在翻译",
       "translationFailed": "翻译失败",
+      "savedWithOriginals": "英文文档已保存。保留原文的段落数：{{count}}。",
       "translationCompleteMessage": "翻译后的文档已准备就绪。",
       "translationNeedsReview": "已保存 — 格式需要检查",
       "translationNeedsReviewMessage": "翻译已保存。对于格式无法可靠对应的段落，会在译文旁保留带格式的原文以供检查。",

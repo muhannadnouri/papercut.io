@@ -164,6 +164,18 @@ pub(crate) fn manifest_for(model: TranslationModelDefinition) -> TranslationMode
         };
     }
 
+    if model.id == "hy-mt3-7b-q4-k-m" {
+        return TranslationModelManifest {
+            model_id: model.id,
+            directory_name: model.id,
+            source_label: "tencent/Hy-MT3-7B-GGUF",
+            source_url: "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/tree/4447cb3fa166b0a9b7219fe942a7fa979ac46423",
+            revision: "4447cb3fa166b0a9b7219fe942a7fa979ac46423",
+            files: &[HY_MT3_FILE],
+            installable: true,
+        };
+    }
+
     if model.id == "hy-mt2-1.8b-q8" {
         return TranslationModelManifest {
             model_id: model.id,
@@ -371,6 +383,13 @@ const OPUS_MT_FR_EN_CT2_FILES: &[TranslationModelFile] = &[
         sha256: "945c604346ce15ce4aff9001001e7f925e336d942c4087017f191871162cbdc4",
     },
 ];
+
+pub(super) const HY_MT3_FILE: TranslationModelFile = TranslationModelFile {
+    download_url: None,
+    path: "Hy-MT3-7B-Q4_K_M.gguf",
+    bytes: 5_145_531_232,
+    sha256: "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9",
+};
 
 const HY_MT2_1_8B_Q8_FILES: &[TranslationModelFile] = &[TranslationModelFile {
     download_url: None,

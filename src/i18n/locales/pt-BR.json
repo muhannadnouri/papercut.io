@@ -22,6 +22,7 @@
       "translationComplete": "Tradução Concluída",
       "translationInProgress": "Tradução Em Andamento",
       "translationFailed": "Falha Na Tradução",
+      "savedWithOriginals": "Documento em inglês salvo. Trechos mantidos no idioma original: {{count}}.",
       "translationCompleteMessage": "O documento traduzido está pronto.",
       "translationNeedsReview": "Salvo — A formatação precisa de revisão",
       "translationNeedsReviewMessage": "A tradução foi salva. Os trechos com formatação incerta mantêm o original formatado ao lado da tradução para revisão.",

@@ -97,9 +97,8 @@ pub fn translation_bergamot_reply<R: tauri::Runtime>(
 }
 
 const PREVIEW_MODEL_ENV: &str = "PAPERCUT_HY_MT3_MODEL";
-const PREVIEW_MODEL_BYTES: u64 = 5_145_531_232;
-const PREVIEW_MODEL_SHA256: &str =
-    "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9";
+const PREVIEW_MODEL_BYTES: u64 = super::model_store::HY_MT3_FILE.bytes;
+const PREVIEW_MODEL_SHA256: &str = super::model_store::HY_MT3_FILE.sha256;
 
 fn preview_model_path() -> Option<std::path::PathBuf> {
     if cfg!(mobile) || !super::paragraph_engine::COMPILED {

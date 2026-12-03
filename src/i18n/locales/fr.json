@@ -22,6 +22,7 @@
       "translationComplete": "Traduction Terminée",
       "translationInProgress": "Traduction En Cours",
       "translationFailed": "Échec De La Traduction",
+      "savedWithOriginals": "Document anglais enregistré. Passages conservés dans la langue d’origine : {{count}}.",
       "translationCompleteMessage": "Le document traduit est prêt.",
       "translationNeedsReview": "Enregistré — Mise en forme à vérifier",
       "translationNeedsReviewMessage": "La traduction a été enregistrée. Les passages dont la mise en forme est incertaine conservent l’original mis en forme à côté de la traduction pour vérification.",

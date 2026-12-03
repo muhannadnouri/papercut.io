@@ -273,6 +273,8 @@ pub(crate) struct TranslationGlossaryEntry {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationStartResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) retained_originals: Option<usize>,
     pub(crate) job_id: String,
     pub(crate) status: String,
     pub(crate) message: String,

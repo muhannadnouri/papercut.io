@@ -47,6 +47,7 @@ pub(crate) struct ParagraphPreview {
 struct Marker {
     tag: &'static str,
     parent: Option<usize>,
+    element: Option<NodeRef>,
     direct_words: bool,
     style: RunStyle,
     fixed_label: Option<String>,
@@ -102,11 +103,20 @@ pub(super) fn plan(
     }
     let node =
         found.ok_or("The selected paragraph could not be matched to the stored document.")?;
+    plan_block(&node, Some(&selected))
+}
+
+/// Mutates only the planning DOM. The saved source remains intact on refusal.
+pub(super) fn plan_block(node: &NodeRef, selected: Option<&str>) -> Result<ParagraphPlan, String> {
     let (bold, italic) = source_emphasis(&node)?;
     for line_break in node.select("br").expect("valid selector") {
         line_break.as_node().insert_before(NodeRef::new_text(" "));
     }
-    let full = ParagraphPlan::from_node(&node, &selected, bold, italic)?;
+    let text = normalize_text(&node.text_contents());
+    if text.len() > MAX_BYTES || text.is_empty() || selected.is_some_and(|s| s != text) {
+        return Err(UNSUPPORTED.into());
+    }
+    let full = ParagraphPlan::from_node(node, &text, bold, italic)?;
     let labels: Vec<_> = node
         .select("span.linenum")
         .expect("valid selector")
@@ -400,6 +410,7 @@ impl ParagraphPlan {
         self.markers.push(Marker {
             tag,
             parent,
+            element: node.cloned(),
             direct_words: false,
             style,
             fixed_label,
@@ -519,6 +530,79 @@ impl ParagraphPlan {
             }
         }
         self.preview(translation, preserved && seen.into_iter().all(|v| v))
+    }
+
+    /// IDs on flattened spans, page anchors or French ordinal suffixes can
+    /// be cross-reference destinations. Keep the original if any would vanish.
+    pub(super) fn keeps_destinations(&self, target: &NodeRef) -> bool {
+        let mut restored = std::collections::BTreeMap::new();
+        for el in self
+            .markers
+            .iter()
+            .filter_map(|m| m.element.as_ref())
+            .filter_map(|n| n.as_element())
+        {
+            for key in ["id", "name"] {
+                if let Some(value) = el.attributes.borrow().get(key) {
+                    *restored.entry((key, value.to_owned())).or_insert(0usize) += 1;
+                }
+            }
+        }
+        for el in target.descendants().filter_map(|n| n.into_element_ref()) {
+            for key in ["id", "name"] {
+                if let Some(value) = el.attributes.borrow().get(key) {
+                    match restored.get_mut(&(key, value.to_owned())) {
+                        Some(count) if *count > 0 => *count -= 1,
+                        _ => return false,
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Only validated text enters the saved reader. Restore element names and
+    /// attributes from the source so model output cannot invent a URL or ID.
+    pub(super) fn replace_block(&self, target: &NodeRef, output: &str) -> Result<(), String> {
+        let preview = self.finish(output)?;
+        if !preview.formatting_preserved {
+            return Err(UNSUPPORTED.into());
+        }
+        let fragment = NodeRef::new_document();
+        if self.markers.is_empty() {
+            for run in preview.translation {
+                fragment.append(NodeRef::new_text(run.text));
+            }
+        } else {
+            let xml = format!("<envelope>{output}</envelope>");
+            let doc = roxmltree::Document::parse(&xml).map_err(|_| BAD_OUTPUT)?;
+            fn append(plan: &ParagraphPlan, parent: &NodeRef, n: roxmltree::Node) {
+                if let Some(text) = n.text().filter(|_| n.is_text()) {
+                    parent.append(NodeRef::new_text(text));
+                    return;
+                }
+                let shell = marker_id(n)
+                    .and_then(|id| plan.markers[id].element.as_ref())
+                    .and_then(|node| node.as_element())
+                    .map(|el| {
+                        NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone())
+                    });
+                for child in n.children() {
+                    append(plan, shell.as_ref().unwrap_or(parent), child);
+                }
+                if let Some(shell) = shell {
+                    parent.append(shell);
+                }
+            }
+            append(self, &fragment, doc.root_element());
+        }
+        for child in target.children() {
+            child.detach();
+        }
+        for child in fragment.children() {
+            target.append(child);
+        }
+        Ok(())
     }
 
     fn preview(

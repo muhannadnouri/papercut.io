@@ -189,7 +189,9 @@ export function TranslationPanel({
     !modelRemoveState.result &&
     Boolean(modelRemoveState.message)
   const jobMessage = startState.result
-    ? t(jobNeedsReview ? 'translation.status.translationNeedsReviewMessage' : 'translation.status.translationCompleteMessage')
+    ? startState.result.retainedOriginals !== undefined
+      ? t('translation.status.savedWithOriginals', { count: startState.result.retainedOriginals })
+      : t(jobNeedsReview ? 'translation.status.translationNeedsReviewMessage' : 'translation.status.translationCompleteMessage')
     : startState.cancelling
       ? t('translation.status.cancellingJob')
       : startState.checking && !startState.progress

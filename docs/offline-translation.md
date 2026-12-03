@@ -1,9 +1,33 @@
 # Offline Translation
 
-Current implementation and next work. Paragraph preview updated on 2026-12-02.
+Current implementation and next work. Desktop document translation updated on 2026-12-02.
 This is the maintained guide; historical experiments and per-stage validation
 receipts live in [Git history](#history-and-evidence). See the [editorial-label replay and merge decision](#editorial-line-labels-and-the-opt-in-merge). Passing structural tests
 is not representative language-quality or packaged-device acceptance.
+
+## Save an English document with Hy-MT3
+
+Run `npm run desktop` on `feature/offline-translation` and launch the built app.
+In **Translation → Translation Models**, install **Hy-MT3 7B Q4_K_M** (5.15 GB).
+Open a Spanish or French HTML article or EPUB in the Library. Choose **Translate
+document** in the reader toolbar, select Hy-MT3 and the source language, then
+start translation. Open the saved English copy under **Translated Documents**.
+
+Papercut loads the weights once per job. Each passage gets its own inference
+context. The saved copy reconstructs validated inline markers with source-owned
+links and formatting. Unsupported passages and drafts that fail the marker checks
+keep their source text and formatting under a visible language label. Completion
+reports how many passages were retained, including zero. The count measures
+fallbacks, not translation accuracy. A model or storage failure stops the job.
+
+On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML
+article with **cat** bold in English and *clave* italic in the marked original.
+A French EPUB kept *without cutting the thread* italic in English and **clef**
+bold in the marked original. Each completion reported one retained passage.
+A plain Spanish control reopened in English with zero retained passages. An
+entirely protected French document also saved, with its single original labeled
+and its italic text intact. These examples exercised the ordinary Translation tab with the pinned weights
+already installed and the paragraph-preview environment variable unset.
 
 ## Try the local Hy-MT3 7B paragraph preview
 

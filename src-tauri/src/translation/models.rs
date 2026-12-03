@@ -56,12 +56,12 @@ impl TranslationModelDefinition {
         }
     }
 
-    /// Only the sentence/review OPUS pairs have an admitted document policy; compiling is not acceptance.
+    /// Providers with an accepted document policy.
     pub(crate) fn acceptance_pending(self) -> bool {
         self.manifest_state == "pinned-file-manifest"
             && !matches!(
                 self.id,
-                "opus-mt-fr-en-ctranslate2" | "opus-mt-es-en-ctranslate2"
+                "opus-mt-fr-en-ctranslate2" | "opus-mt-es-en-ctranslate2" | "hy-mt3-7b-q4-k-m"
             )
     }
 
@@ -106,6 +106,19 @@ pub(crate) const PLANNED_TRANSLATION_MODELS: &[TranslationModelDefinition] = &[
         license_notes: "Requires Helsinki-NLP/OPUS-MT model-card and redistribution review before download support.",
         size_notes: "About 153 MB installed; optimized for practical CPU inference.",
         notes: "Second CTranslate2 MVP candidate; useful comparison against Spanish for quality and packaging behavior.",
+    },
+    TranslationModelDefinition {
+        id: "hy-mt3-7b-q4-k-m",
+        name: "Hy-MT3 7B Q4_K_M",
+        engine: "llama.cpp",
+        tier: "quality",
+        manifest_state: "pinned-file-manifest",
+        source_languages: &["es", "fr"],
+        target_languages: &["en"],
+        recommended_platforms: &["desktop"],
+        license_notes: "See Tencent's model card and license at the pinned revision.",
+        size_notes: "5.15 GB GGUF.",
+        notes: "Paragraph-based Spanish and French to English translation.",
     },
     TranslationModelDefinition {
         id: "hy-mt2-1.8b-q8",

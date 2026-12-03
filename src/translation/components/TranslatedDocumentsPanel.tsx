@@ -85,14 +85,14 @@ export function TranslatedDocumentsPanel({
                   </span>
                 </div>
                 <div className="translation-document-actions">
-                  <button
+                  {doc.modelId !== 'hy-mt3-7b-q4-k-m' && <button
                     type="button"
                     className="translation-document-view-btn"
                     aria-label={t('translation.review.openLabel', { title: doc.title })}
                     onClick={() => setReviewingDocument(doc)}
                   >
                     {t('translation.review.title')}
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     className="translation-document-view-btn"

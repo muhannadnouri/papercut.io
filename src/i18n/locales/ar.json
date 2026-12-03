@@ -22,6 +22,7 @@
       "translationComplete": "اكتملت الترجمة",
       "translationInProgress": "الترجمة قيد التنفيذ",
       "translationFailed": "فشلت الترجمة",
+      "savedWithOriginals": "تم حفظ المستند الإنجليزي. عدد المقاطع المحفوظة بلغتها الأصلية: {{count}}.",
       "translationCompleteMessage": "المستند المترجم جاهز.",
       "translationNeedsReview": "تم الحفظ — التنسيق بحاجة إلى مراجعة",
       "translationNeedsReviewMessage": "تم حفظ الترجمة. تحتفظ المقاطع التي يتعذر تحديد تنسيقها بثقة بالنص الأصلي المنسّق إلى جانب الترجمة للمراجعة.",

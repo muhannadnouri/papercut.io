@@ -22,6 +22,7 @@
       "translationComplete": "अनुवाद पूरा हुआ",
       "translationInProgress": "अनुवाद जारी है",
       "translationFailed": "अनुवाद विफल हुआ",
+      "savedWithOriginals": "अंग्रेज़ी दस्तावेज़ सहेजा गया। मूल भाषा में रखे गए अंशों की संख्या: {{count}}।",
       "translationCompleteMessage": "अनुवादित दस्तावेज़ तैयार है।",
       "translationNeedsReview": "सहेजा गया — फ़ॉर्मैटिंग की समीक्षा ज़रूरी है",
       "translationNeedsReviewMessage": "अनुवाद सहेज लिया गया है। जिन अंशों की फ़ॉर्मैटिंग निश्चित नहीं है, उनका फ़ॉर्मैट किया हुआ मूल पाठ समीक्षा के लिए अनुवाद के साथ रखा जाता है।",

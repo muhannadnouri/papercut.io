@@ -120,16 +120,6 @@ pub(crate) fn persist_translated_document<R: Runtime>(
         return Err("Translation produced no sections to store".into());
     }
 
-    let now = now_ms()?;
-    let generation = (request.formatting == FormattingPolicy::SentenceReview)
-        .then(new_review_generation)
-        .transpose()?;
-    // A new assisted generation must never overwrite old review ranges, annotations or saved audio.
-    let id = generation.as_ref().map_or_else(
-        || translated_document_id(&request),
-        |generation| format!("{}{generation}", translated_document_id(&request)),
-    );
-    let document_url = format!("/uploads/{id}.html");
     let title = format!(
         "{} ({})",
         request.source.title,
@@ -143,6 +133,27 @@ pub(crate) fn persist_translated_document<R: Runtime>(
         &request.glossary,
         &request.target_language,
     )?;
+    persist_rendered(app, request, title, view_html, None, on_validated)
+}
+
+pub(super) fn persist_rendered<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: PersistTranslationRequest,
+    title: String,
+    view_html: String,
+    retained: Option<usize>,
+    on_validated: impl FnOnce() -> Result<(), String>,
+) -> Result<TranslatedDocumentInfo, String> {
+    let now = now_ms()?;
+    let generation = (request.formatting == FormattingPolicy::SentenceReview)
+        .then(new_review_generation)
+        .transpose()?;
+    // A new assisted generation must never overwrite old review ranges, annotations or saved audio.
+    let id = generation.as_ref().map_or_else(
+        || translated_document_id(&request),
+        |generation| format!("{}{generation}", translated_document_id(&request)),
+    );
+    let document_url = format!("/uploads/{id}.html");
     let engine_id = super::models::find_planned_model(&request.model_id)
         .map(|model| model.engine)
         .ok_or("Unknown translation engine for stored variant")?;
@@ -172,6 +183,9 @@ pub(crate) fn persist_translated_document<R: Runtime>(
                 .any(|fragment| fragment.needs_review)
         })
         .count();
+    if let Some(count) = retained {
+        settings["retainedOriginals"] = count.into();
+    }
     let status = if review_sections > 0 {
         "needs-review"
     } else {

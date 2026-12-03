@@ -42,6 +42,7 @@ use super::types::{
 };
 
 const MAX_INLINE_PHRASE_PROBES_PER_SEGMENT: usize = 8;
+mod hy_document;
 mod lifecycle;
 mod provider;
 
@@ -69,6 +70,9 @@ pub(super) fn start_translation<R: tauri::Runtime>(
             "{} is still a planning candidate and cannot run translation preflight yet.",
             model.name
         ));
+    }
+    if model.id == "hy-mt3-7b-q4-k-m" {
+        return hy_document::start(app, state, request, manifest);
     }
     start_with_engine(app, state, request, manifest, |dir, request, _job_id| {
         load_translation_engine(model, dir, request.use_hardware_acceleration)
@@ -285,6 +289,7 @@ fn finish_translation<R: tauri::Runtime>(
                 ),
             )?;
             Ok(TranslationStartResponse {
+                retained_originals: None,
                 job_id: job_id.to_string(),
                 status: status.into(),
                 message: format!(
@@ -1032,7 +1037,7 @@ fn validate_model_request(
     // OPUS-MT pair models translate plain segment text only. HY-MT2 can add
     // bounded terminology mappings to its prompt, so glossary requests remain
     // valid for that engine.
-    if model.engine == "ctranslate2" {
+    if model.engine == "ctranslate2" || model.id == "hy-mt3-7b-q4-k-m" {
         if !request.glossary.is_empty() {
             return Err(format!(
                 "{} does not support glossary instructions.",

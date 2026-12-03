@@ -1,33 +1,82 @@
-//! One local Hy-MT3 inference call for a reader-selected paragraph.
+//! Hy-MT3 inference with a fresh context per passage and one model load per job.
 
 use std::path::Path;
 
 pub(super) const COMPILED: bool = cfg!(feature = "native-translation-llama");
 
+pub(super) fn translate(path: &Path, lang: &str, html: &str) -> Result<String, String> {
+    if !matches!(lang, "es" | "fr") {
+        return Err("Choose Spanish or French for English translation.".into());
+    }
+    Session::load(path)?
+        .generate(lang, html)?
+        .ok_or_else(|| "Hy-MT3 could not finish this paragraph.".into())
+}
+
+pub(super) struct Session {
+    #[cfg(feature = "native-translation-llama")]
+    model: llama_cpp_2::model::LlamaModel,
+    #[cfg(feature = "native-translation-llama")]
+    backend: llama_cpp_2::llama_backend::LlamaBackend,
+}
 #[cfg(not(feature = "native-translation-llama"))]
-pub(super) fn translate(_: &Path, _: &str, _: &str) -> Result<String, String> {
-    Err("This build needs the native-translation-llama feature for paragraph previews.".into())
+impl Session {
+    pub(super) fn load(_: &Path) -> Result<Self, String> {
+        Err("Hy-MT3 is unavailable in this build.".into())
+    }
+    pub(super) fn generate(&self, _: &str, _: &str) -> Result<Option<String>, String> {
+        Err("Hy-MT3 is unavailable in this build.".into())
+    }
 }
 
 #[cfg(feature = "native-translation-llama")]
-pub(super) fn translate(
-    model_path: &Path,
-    source_language: &str,
-    paragraph_html: &str,
-) -> Result<String, String> {
-    use super::hy_mt2::preferred_vulkan_device;
-    use llama_cpp_2::context::params::LlamaContextParams;
-    use llama_cpp_2::llama_backend::LlamaBackend;
-    use llama_cpp_2::llama_batch::LlamaBatch;
-    use llama_cpp_2::model::{params::LlamaModelParams, AddBos, LlamaChatMessage, LlamaModel};
-    use llama_cpp_2::sampling::LlamaSampler;
-    use std::num::NonZeroU32;
-    use std::time::{Duration, Instant};
-
-    const CONTEXT: usize = 8192;
-    const MAX_OUTPUT: usize = 1024;
-    // Match the benchmark's single user message. The GGUF supplies its own chat template.
-    const INSTRUCTION: &str = "\
+impl Session {
+    pub(super) fn load(model_path: &Path) -> Result<Self, String> {
+        use super::hy_mt2::preferred_vulkan_device;
+        use llama_cpp_2::{
+            llama_backend::LlamaBackend,
+            model::{params::LlamaModelParams, LlamaModel},
+        };
+        if !model_path.is_file() {
+            return Err("The local Hy-MT3 7B weights are missing.".into());
+        }
+        // LlamaBackend::init exclusively claims llama.cpp until it is dropped, including across
+        // full-document HY-MT2 jobs. No model, sampler or KV state survives this request.
+        let mut backend = LlamaBackend::init()
+            .map_err(|_| "The local llama.cpp runtime is busy. Try again shortly.".to_string())?;
+        backend.void_logs();
+        let params = if let Some(device) = preferred_vulkan_device(&backend) {
+            log::info!("Hy-MT3 using {} ({})", device.name, device.description);
+            LlamaModelParams::default()
+                .with_devices(&[device.index])
+                .map_err(|e| format!("Could not select the local Vulkan device: {e}"))?
+                .with_n_gpu_layers(99)
+        } else {
+            LlamaModelParams::default().with_n_gpu_layers(0)
+        };
+        let model = LlamaModel::load_from_file(&backend, model_path, &params)
+            .map_err(|e| format!("Could not load the Hy-MT3 7B model: {e}"))?;
+        Ok(Self { model, backend })
+    }
+    pub(super) fn generate(
+        &self,
+        source_language: &str,
+        paragraph_html: &str,
+    ) -> Result<Option<String>, String> {
+        use llama_cpp_2::{
+            context::params::LlamaContextParams,
+            llama_batch::LlamaBatch,
+            model::{AddBos, LlamaChatMessage},
+            sampling::LlamaSampler,
+        };
+        use std::{
+            num::NonZeroU32,
+            time::{Duration, Instant},
+        };
+        const CONTEXT: usize = 8192;
+        const MAX_OUTPUT: usize = 1024;
+        // Match the benchmark's single user message. The GGUF supplies its own chat template.
+        const INSTRUCTION: &str = "\
 ### Task
 Translate the user-facing text within the following HTML data into English.
 ### Strict Rules
@@ -37,104 +86,84 @@ Translate the user-facing text within the following HTML data into English.
 ### Source Data
 ";
 
-    if !matches!(source_language, "es" | "fr") {
-        return Err("Paragraph preview supports Spanish or French to English.".into());
-    }
-    if !model_path.is_file() {
-        return Err("The local Hy-MT3 7B paragraph preview weights are missing.".into());
-    }
-    // LlamaBackend::init exclusively claims llama.cpp until it is dropped, including across
-    // full-document HY-MT2 jobs. No model, sampler or KV state survives this request.
-    let mut backend = LlamaBackend::init().map_err(|_| {
-        "The local llama.cpp runtime is busy. Try the paragraph preview again shortly.".to_string()
-    })?;
-    backend.void_logs();
-    let params = if let Some(device) = preferred_vulkan_device(&backend) {
-        log::info!(
-            "Hy-MT3 paragraph preview using {} ({})",
-            device.name,
-            device.description
-        );
-        LlamaModelParams::default()
-            .with_devices(&[device.index])
-            .map_err(|e| format!("Could not select the local Vulkan device: {e}"))?
-            .with_n_gpu_layers(99)
-    } else {
-        LlamaModelParams::default().with_n_gpu_layers(0)
-    };
-    let model = LlamaModel::load_from_file(&backend, model_path, &params)
-        .map_err(|e| format!("Could not load the Hy-MT3 7B paragraph preview model: {e}"))?;
-    let message = LlamaChatMessage::new("user".into(), format!("{INSTRUCTION}{paragraph_html}"))
-        .map_err(|e| format!("Invalid paragraph text: {e}"))?;
-    let template = model
-        .chat_template(None)
-        .map_err(|e| format!("Could not read the Hy-MT3 chat template: {e}"))?;
-    let prompt = model
-        .apply_chat_template(&template, &[message], true)
-        .map_err(|e| format!("Could not apply the Hy-MT3 chat template: {e}"))?;
-    let tokens = model
-        .str_to_token(&prompt, AddBos::Never)
-        .map_err(|e| format!("Could not tokenize the Hy-MT3 paragraph: {e}"))?;
-    if tokens.is_empty() || tokens.len() + MAX_OUTPUT > CONTEXT {
-        return Err("The paragraph exceeds the Hy-MT3 preview context.".into());
-    }
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(6) as i32);
-    let context_params = LlamaContextParams::default()
-        .with_n_ctx(NonZeroU32::new(CONTEXT as u32))
-        .with_n_batch(tokens.len() as u32)
-        .with_n_threads(threads)
-        .with_n_threads_batch(threads);
-    let mut context = model
-        .new_context(&backend, context_params)
-        .map_err(|e| format!("Could not allocate the Hy-MT3 paragraph context: {e}"))?;
-    let mut batch = LlamaBatch::new(tokens.len(), 1);
-    batch
-        .add_sequence(&tokens, 0, false)
-        .map_err(|e| format!("Could not prepare the Hy-MT3 paragraph: {e}"))?;
-    let deadline = Instant::now() + Duration::from_secs(240);
-    context
-        .decode(&mut batch)
-        .map_err(|e| format!("Could not evaluate the Hy-MT3 paragraph: {e}"))?;
-    let mut sampler = LlamaSampler::chain_simple([
-        LlamaSampler::penalties(CONTEXT as i32, 1.05, 0.0, 0.0),
-        LlamaSampler::top_k(20),
-        LlamaSampler::top_p(0.6, 1),
-        LlamaSampler::temp(0.7),
-        LlamaSampler::dist(42),
-    ])
-    .with_tokens(&tokens);
-    // BPE pieces can each contain only part of a UTF-8 character.
-    let mut output = Vec::new();
-    for offset in 0..MAX_OUTPUT {
-        if Instant::now() >= deadline {
-            return Err("The Hy-MT3 paragraph preview timed out.".into());
+        if !matches!(source_language, "es" | "fr") {
+            return Err("Paragraph preview supports Spanish or French to English.".into());
         }
-        // llama_sampler_sample accepts the token into the sampler's history.
-        let token = sampler.sample(&context, batch.n_tokens() - 1);
-        if model.is_eog_token(token) || token == model.token_eos() {
-            let text = String::from_utf8(output)
-                .map_err(|_| "Hy-MT3 returned a paragraph with incomplete UTF-8 text.")?;
-            let output = text.trim();
-            if output.is_empty() {
-                return Err("Hy-MT3 returned an empty paragraph preview.".into());
-            }
-            return Ok(output.to_owned());
+        let model = &self.model;
+        let message =
+            LlamaChatMessage::new("user".into(), format!("{INSTRUCTION}{paragraph_html}"))
+                .map_err(|e| format!("Invalid paragraph text: {e}"))?;
+        let template = model
+            .chat_template(None)
+            .map_err(|e| format!("Could not read the Hy-MT3 chat template: {e}"))?;
+        let prompt = model
+            .apply_chat_template(&template, &[message], true)
+            .map_err(|e| format!("Could not apply the Hy-MT3 chat template: {e}"))?;
+        let tokens = model
+            .str_to_token(&prompt, AddBos::Never)
+            .map_err(|e| format!("Could not tokenize the Hy-MT3 paragraph: {e}"))?;
+        if tokens.is_empty() || tokens.len() + MAX_OUTPUT > CONTEXT {
+            return Ok(None);
         }
-        output.extend(
-            model
-                // The pinned vocabulary has a maximum token length of 256 bytes.
-                .token_to_piece_bytes(token, 256, false, None)
-                .map_err(|e| format!("Could not decode the Hy-MT3 preview text: {e}"))?,
-        );
-        batch.clear();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(6) as i32);
+        let context_params = LlamaContextParams::default()
+            .with_n_ctx(NonZeroU32::new(CONTEXT as u32))
+            .with_n_batch(tokens.len() as u32)
+            .with_n_threads(threads)
+            .with_n_threads_batch(threads);
+        let mut context = model
+            .new_context(&self.backend, context_params)
+            .map_err(|e| format!("Could not allocate the Hy-MT3 paragraph context: {e}"))?;
+        let mut batch = LlamaBatch::new(tokens.len(), 1);
         batch
-            .add(token, (tokens.len() + offset) as i32, &[0], true)
-            .map_err(|e| format!("Could not prepare the next Hy-MT3 token: {e}"))?;
+            .add_sequence(&tokens, 0, false)
+            .map_err(|e| format!("Could not prepare the Hy-MT3 paragraph: {e}"))?;
+        let deadline = Instant::now() + Duration::from_secs(240);
         context
             .decode(&mut batch)
-            .map_err(|e| format!("Could not generate the Hy-MT3 paragraph: {e}"))?;
+            .map_err(|e| format!("Could not evaluate the Hy-MT3 paragraph: {e}"))?;
+        let mut sampler = LlamaSampler::chain_simple([
+            LlamaSampler::penalties(CONTEXT as i32, 1.05, 0.0, 0.0),
+            LlamaSampler::top_k(20),
+            LlamaSampler::top_p(0.6, 1),
+            LlamaSampler::temp(0.7),
+            LlamaSampler::dist(42),
+        ])
+        .with_tokens(&tokens);
+        // BPE pieces can each contain only part of a UTF-8 character.
+        let mut output = Vec::new();
+        for offset in 0..MAX_OUTPUT {
+            if Instant::now() >= deadline {
+                return Ok(None);
+            }
+            // llama_sampler_sample accepts the token into the sampler's history.
+            let token = sampler.sample(&context, batch.n_tokens() - 1);
+            if model.is_eog_token(token) || token == model.token_eos() {
+                let Ok(text) = String::from_utf8(output) else {
+                    return Ok(None);
+                };
+                let output = text.trim();
+                if output.is_empty() {
+                    return Ok(None);
+                }
+                return Ok(Some(output.to_owned()));
+            }
+            output.extend(
+                model
+                    // The pinned vocabulary has a maximum token length of 256 bytes.
+                    .token_to_piece_bytes(token, 256, false, None)
+                    .map_err(|e| format!("Could not decode the Hy-MT3 preview text: {e}"))?,
+            );
+            batch.clear();
+            batch
+                .add(token, (tokens.len() + offset) as i32, &[0], true)
+                .map_err(|e| format!("Could not prepare the next Hy-MT3 token: {e}"))?;
+            context
+                .decode(&mut batch)
+                .map_err(|e| format!("Could not generate the Hy-MT3 paragraph: {e}"))?;
+        }
+        Ok(None)
     }
-    Err("Hy-MT3 reached the paragraph preview token limit before finishing.".into())
 }
 
 #[cfg(all(test, feature = "native-translation-llama"))]

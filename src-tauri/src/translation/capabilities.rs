@@ -49,7 +49,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
             backend
         },
         reason: if available {
-            "OPUS-MT French/Spanish to English is available with sentence translation and retained review originals. Model files must be installed separately.".into()
+            "Offline French and Spanish to English document translation is available. Model files must be installed separately.".into()
         } else if worker {
             "No admitted document translation provider is compiled in this build. Bergamot and HY-MT2 are pending formatting and completeness acceptance; installed files and saved translations remain manageable.".into()
         } else {
@@ -221,7 +221,7 @@ mod tests {
     fn catalog_gates_each_engine_without_changing_native_order_or_admitting_candidates() {
         let caps = translation_capabilities();
         if caps.available {
-            assert!(caps.reason.contains("OPUS-MT"));
+            assert!(caps.reason.contains("French and Spanish"));
         } else if cfg!(feature = "native-translation") {
             assert!(caps
                 .reason
@@ -245,7 +245,7 @@ mod tests {
             } && model.manifest_state == "pinned-file-manifest"
                 && matches!(
                     model.id.as_str(),
-                    "opus-mt-fr-en-ctranslate2" | "opus-mt-es-en-ctranslate2"
+                    "opus-mt-fr-en-ctranslate2" | "opus-mt-es-en-ctranslate2" | "hy-mt3-7b-q4-k-m"
                 );
             assert_eq!(model.available, expected, "{}", model.id);
             if model.engine == "bergamot" {

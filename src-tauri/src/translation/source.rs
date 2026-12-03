@@ -42,11 +42,7 @@ pub(crate) fn load_translation_source_document<R: Runtime>(
     app: &tauri::AppHandle<R>,
     document_url: &str,
 ) -> Result<TranslationSourceDocument, String> {
-    let db = open_document_uploads_db(app)?;
-    let mut source = query_translation_source_document(&db, document_url)?;
-    let (html, assets) = read_uploaded_document_source(app, document_url)?;
-    source.view_html = html;
-    source.assets = Arc::new(assets);
+    let mut source = load_reader_snapshot(app, document_url)?;
     source.blocks = DomPlan::new(&source.view_html)
         .blocks
         .into_iter()
@@ -60,6 +56,19 @@ pub(crate) fn load_translation_source_document<R: Runtime>(
     if source.blocks.is_empty() {
         return Err("Source document has no translatable sections".into());
     }
+    Ok(source)
+}
+
+/// Hy plans from the reader DOM, including blocks protected from inference.
+pub(super) fn load_reader_snapshot<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    document_url: &str,
+) -> Result<TranslationSourceDocument, String> {
+    let db = open_document_uploads_db(app)?;
+    let mut source = query_translation_source_document(&db, document_url)?;
+    let (html, assets) = read_uploaded_document_source(app, document_url)?;
+    source.view_html = html;
+    source.assets = Arc::new(assets);
     Ok(source)
 }
 

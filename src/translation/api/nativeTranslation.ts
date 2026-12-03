@@ -93,6 +93,7 @@ export interface TranslationGlossaryEntry {
 }
 
 export interface TranslationStartResult {
+  retainedOriginals?: number
   jobId: string
   status: string
   message: string
