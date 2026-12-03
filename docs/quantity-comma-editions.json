@@ -1,0 +1,110 @@
+{
+  "ballon": {
+    "url": "https://gutenberg.pglaf.org/cache/epub/11038/pg11038.epub",
+    "sha256": "b4304c7513001fe6a58607a901a6f8c30a40a2691cd68d37d611770f80f2550e",
+    "evidence": {
+      "paragraphs": 1541,
+      "counts": {
+        "grouping": 0,
+        "decimal": 0
+      },
+      "first_example": {}
+    }
+  },
+  "reclus": {
+    "url": "https://gutenberg.pglaf.org/cache/epub/28370/pg28370.epub",
+    "sha256": "fbdeeda558c73fd40e3f8267c1274ef05aedca34b06b1892333428d37862f0e8",
+    "evidence": {
+      "paragraphs": 1491,
+      "counts": {
+        "grouping": 12,
+        "decimal": 0
+      },
+      "first_example": {
+        "grouping": [
+          "7-p16",
+          "1,125,000"
+        ]
+      }
+    }
+  },
+  "monza": {
+    "url": "https://fr.wikipedia.org/w/index.php?oldid=240223279",
+    "sha256": "3c0be03d3687e7f54ddf8a0fd16678a0e628ef9fc6c7a1df8ebb7e474f04258c",
+    "evidence": {
+      "paragraphs": 24,
+      "counts": {
+        "grouping": 0,
+        "decimal": 6
+      },
+      "first_example": {
+        "decimal": [
+          "article-p6",
+          "5,5"
+        ]
+      }
+    }
+  },
+  "spa": {
+    "url": "https://fr.wikipedia.org/w/index.php?oldid=240311635",
+    "sha256": "2c55fef89e320578aae323c04c677c884fe5442a7d2a5052ce65901ac1dfdca7",
+    "evidence": {
+      "paragraphs": 23,
+      "counts": {
+        "grouping": 0,
+        "decimal": 0
+      },
+      "first_example": {}
+    }
+  },
+  "marathon-fr": {
+    "url": "https://fr.wikipedia.org/w/index.php?oldid=241863443",
+    "sha256": "b5dfb1e3dfb91a7d159c5ecfce0e9029d63da75e80adffd012dea9e4452a3e62",
+    "evidence": {
+      "paragraphs": 31,
+      "counts": {
+        "grouping": 0,
+        "decimal": 0
+      },
+      "first_example": {}
+    }
+  },
+  "sarthe": {
+    "url": "https://fr.wikipedia.org/w/index.php?oldid=240453671",
+    "sha256": "ff7e7bc0eb8cedeed9305a7131200103140542414dc3fedf49c0485fd84901ad",
+    "evidence": {
+      "paragraphs": 61,
+      "counts": {
+        "grouping": 0,
+        "decimal": 4
+      },
+      "first_example": {
+        "decimal": [
+          "article-p13",
+          "2,9"
+        ]
+      }
+    }
+  },
+  "deharme": {
+    "url": "https://gutenberg.pglaf.org/cache/epub/41968/pg41968.epub",
+    "sha256": "453e202a1e5d84e372dbba4710f543cf2f92d99299b0e2fe2ba35b43033c950f",
+    "evidence": {
+      "paragraphs": 932,
+      "counts": {
+        "grouping": 20,
+        "decimal": 8
+      },
+      "first_example": {
+        "grouping": [
+          "3-p16",
+          "2,500,000"
+        ],
+        "decimal": [
+          "6-p32",
+          "0,90"
+        ]
+      }
+    }
+  }
+}

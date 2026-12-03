@@ -668,13 +668,8 @@ Both still missed the two traffic-count errors reported above. The original
 rules, so results on those rows measure the cost of fixing known mistakes.
 
 **Decision.** Keep reader warnings experimental and retire blanket suppression
-of repeated English values as a candidate for the preview. For punctuation,
-the next useful test is whether independent evidence from the source edition
-can distinguish thousands grouping from true decimal commas. Freeze that
-decision before grading new passages from different editions, include true
-three-decimal quantities and valid conversions, and measure both false
-highlights and genuine hits lost. More model inference on the same text
-would leave this punctuation question open.
+of repeated English values as a candidate for the preview. The [French edition experiment](#can-other-numbers-in-a-french-edition-resolve-a-comma)
+below tests the punctuation rule on fresh material.
 
 To reproduce all six runs from the repository root:
 
@@ -687,6 +682,96 @@ for cases in docs/quantity-span-cases.jsonl docs/quantity-span-holdout.jsonl; do
 done
 python -B scripts/experiments/test_quantity_abstentions.py
 ```
+
+### Can other numbers in a French edition resolve a comma?
+
+**Sometimes.** Of six fresh editions, three supplied a clear signal elsewhere
+in the text. Each agreed with the independently graded target distances. Using
+that evidence halved the false highlights and preserved all seven exact
+detections from the baseline. Three editions supplied no decisive signal,
+and an earlier book used both conventions.
+
+**Grading came first.** I selected two paragraphs per edition containing a
+distance with a comma and three trailing digits. The passages cover balloon
+altitudes, geography, circuit lengths and the marathon. I recorded the
+intended distance in metres from the French and graded the English before
+running the checker or scanning the other paragraphs. The sample is
+purposive and the judge was an AI. The 12 fresh Hy-MT3 7B Q4_K_M drafts used
+the prior paragraph prompt, seed 42, no preceding context and the Core Ultra
+5 325's Intel Vulkan device (33/33 layers). All four historical grouped values
+and all eight true decimal distances survived translation. This grade covers
+the target distance only.
+
+For the first paragraph of each edition I also graded a valid metric
+conversion and an incorrect conversion. For the second I changed the English
+punctuation while leaving the unit in place. Each of those 12 deliberate
+errors changes the distance by a factor of 1,000. Six correct conversions
+and 12 errors give 18 controls in addition to the 12 unedited drafts. The
+[frozen cases](quantity-comma-cases.jsonl) contain the source quantity, its
+graded value in metres, the English draft and the annotated occurrence pair
+for every deliberate error.
+
+**Independent evidence.** We scanned the remaining French prose paragraphs.
+Both target paragraphs, including duplicate copies, were excluded by text.
+Multiple comma groups such as `1,125,000` support grouping. One or two digits
+after a single comma, or three after `0,`, support decimals. A single
+nonzero three-digit comma supplies no vote. If both signals occur, the result
+is mixed. Only a grouping-only result enables the earlier comma abstention.
+All other results retain the frozen checker’s behavior.
+
+| Fresh edition | Grouping / decimal cues elsewhere | Graded reading of the targets |
+| --- | ---: | --- |
+| [Tissandier, *En ballon!*](https://www.gutenberg.org/ebooks/11038) | 0 / 0 | Grouping. The balloon altitudes are 4,800 m and 1,600 m. |
+| [Reclus, *Nouvelle géographie universelle*, vol. I](https://www.gutenberg.org/ebooks/28370) | 12 / 0 | Grouping. Another paragraph uses `1,125,000`. |
+| [Monza circuit](https://fr.wikipedia.org/w/index.php?oldid=240223279) | 0 / 6 | Decimal. The two laps measure 5.793 km and 6.680 km. |
+| [Spa-Francorchamps](https://fr.wikipedia.org/w/index.php?oldid=240311635) | 0 / 0 | Decimal. Both circuit lengths remained unresolved by the edition scan. |
+| [Marathon](https://fr.wikipedia.org/w/index.php?oldid=241863443) | 0 / 0 | Decimal. One tested passage supplies its own miles-and-yards equivalent, excluded from the scan. |
+| [Circuit des 24 Heures](https://fr.wikipedia.org/w/index.php?oldid=240453671) | 0 / 4 | Decimal. Another paragraph uses `2,9`. |
+
+**Replay on the 30 fresh cases.** “Exact” requires both annotated ranges.
+Abstention counts include the frozen checker's sentence-count mismatches.
+The 12 deliberate errors supplied every opportunity for an exact detection.
+
+| Rule | False highlights on 12 Hy drafts | False highlights on 6 valid conversions | Exact hits on 12 errors | Missed errors | Passages with an abstention |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Frozen checker | 4 | 2 | 7 | 5 | 3 |
+| Historical comma without edition evidence | 0 | 0 | 0 | 12 | 16 |
+| Historical comma only with grouping evidence | 2 | 1 | 7 | 5 | 6 |
+
+In Reclus, French `1,000 mètres` means one kilometre. The edition rule removed
+the warning on the actual English “1,000 meters” and on the valid conversion
+“1 km.” In the French marathon article, `42,195 kilomètres` converts to
+**42,195 metres**. The deliberately wrong “42,195,000 meters” kept its
+highlight. Blanket comma abstention hid that error.
+
+The three residual false highlights all came from Tissandier. The five missed
+errors comprised four historical values mistranslated as decimals and a Monza
+conversion in a paragraph where the sentence counts differed. Filtering
+existing warnings cannot recover a case the baseline accepts or skips.
+
+**Archived cross-check.** Excluding all six previously tested Deharme paragraphs
+left 20 grouping cues and eight decimal cues in the same EPUB, including
+`2,500,000` francs and `0,90`. The rule therefore still flags the faithful
+“3,000 meters” in the depth passage that motivated the experiment. That book
+is outside the 30-case totals.
+
+**Decision.** Keep the edition rule in the benchmark. Next, test whether a second expression of the *same measurement* in
+the source resolves the occurrence in mixed or unresolved editions. Grade
+the intended quantity and both directions of a 1,000-fold error, allowing for
+rounding in valid conversions. Continue to withhold reader warnings until
+independent data support both their placement and their coverage.
+
+**Replay.** Run `python -B scripts/experiments/french_edition_commas.py` from
+the repository root. It uses the saved drafts and [edition evidence](quantity-comma-editions.json).
+To verify the scan, supply `--verify-sources DIRECTORY` with the original
+downloads named by edition ID. The file records binary hashes, exact source
+revisions, scan counts and first evidence locations. Downloaded article HTML
+can change bytewise even for a pinned revision. EPUB locations use the
+one-based spine item and paragraph after page-marker cleanup. Article
+locations use section paragraphs in document order. The Wikipedia excerpts,
+translations and edited variants are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+and attributed to the contributors to the linked revisions. Gutenberg
+supplied the public-domain book editions.
 
 ## Supported scope and admission
 

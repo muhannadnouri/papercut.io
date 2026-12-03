@@ -50,7 +50,7 @@ def should_abstain(rule, source, draft, language, warning):
             and grouped_value in target.values)
 
 
-def evaluate(path, rule=None):
+def evaluate(path, rule=None, *, eligible_editions=None):
     totals = defaultdict(Counter)
     for line in path.read_text().splitlines():
         row = json.loads(line)
@@ -58,7 +58,7 @@ def evaluate(path, rule=None):
         draft, right = unmark(row["draft"])
         expected = Counter(zip(left, right, strict=True))
         result = compare(source, draft, row["language"])
-        if rule:
+        if rule and (eligible_editions is None or row["edition"] in eligible_editions):
             kept = []
             for warning in result["warnings"]:
                 if should_abstain(rule, source, draft, row["language"], warning):
