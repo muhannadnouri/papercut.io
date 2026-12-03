@@ -585,12 +585,8 @@ first occurrence belongs with the source altitude. On the valid reordered
 control it abstained, and it accepted a separate conversion from 176 metres
 to 0.176 kilometres.
 
-**Next experiment.** Try one conservative change at a time for each cause of a false
-highlight. Test ambiguous historical punctuation and repeated target values
-after reordering separately. Replay both frozen corpora and report any previously
-correct highlights lost to abstention, especially the archived marathon and
-Alfacar cases. Require fresh examples before revisiting reader integration.
-Broader count and semantic-unit errors remain a separate coverage problem.
+The [abstention replay](#what-do-we-lose-by-withholding-ambiguous-highlights)
+below tests each cause of a false highlight separately.
 
 **Sampling and replay.** From each article we selected the first six section
 paragraphs with 15–105 words and a digit followed by a metric unit from the
@@ -620,6 +616,76 @@ Run the replay from the repository root. It reads the saved drafts.
 
 ```sh
 python -B scripts/experiments/evaluate_quantity_spans.py docs/quantity-span-holdout.jsonl
+```
+
+### What do we lose by withholding ambiguous highlights?
+
+**Both rules retained the exact marathon and Alfacar hits.** The marathon
+highlight still points to the first `42.195 m`, where the English is 1,000
+times too short. The Alfacar highlight still pairs `7.000 kg diarios` with
+`7,000 kg`, where the English loses “per day.”
+
+We applied each rule independently to the warnings from the frozen checker
+at `4771be09`. Source text, English drafts, grades and baseline warnings came
+from the same two replays as above. A suppressed warning becomes an explicit
+abstention. Neither rule generates replacement highlights.
+
+| Dataset | Rule applied alone | Exact hits | Wrong highlights | Missed pairs | Passages with an abstention |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Original 37 | Baseline | 10 | 0 | 6 | 8 |
+| Original 37 | Historical comma | 10 | 0 | 6 | 8 |
+| Original 37 | Repeated value | 10 | 0 | 6 | 8 |
+| Later 34 | Baseline | 4 | 2 | 5 | 8 |
+| Later 34 | Historical comma | 4 | 1 | 5 | 9 |
+| Later 34 | Repeated value | 2 | 1 | 7 | 11 |
+
+**Historical comma.** Withhold a French value warning when reading a single
+comma followed by three digits as a grouping separator explains the English
+quantity after unit conversion, with the same dimension and daily-rate status.
+This removed exactly one highlight across both datasets, the false warning on
+*3,000 mètres* → “3,000 meters” in Deharme's EPUB. It lost **zero** exact hits
+on the frozen data. A separate diagnostic shows the risk. The source *1,250 m,
+soit un mètre et quart* explicitly means 1.25 metres. An English draft that
+copies “1,250 m” is wrong by a factor of 1,000, yet the punctuation rule
+withholds that warning too. The diagnostic is outside the table.
+
+**Repeated value.** Withhold a warning if the same English sentence contains
+a second occurrence of the same normalized quantity, including dimension and
+daily-rate status. The rule removed the misplaced diameter highlight in the
+edited `reverse-and-repeat` passage. It also lost **two** exact hits, both in
+edited controls:
+
+| Lost hit | Source | English draft | Why the correct highlight disappeared |
+| --- | --- | --- | --- |
+| Teide altitude (`altitude-only`) | diameter 40 km, altitude **4500 m** | diameter 40 km, altitude **40 km** | The unchanged diameter shares the erroneous altitude's value even in the original clause order. |
+| Millau viaduct (`repeated-height`) | new height **183 mètres**, old record 176 mètres | new height **176 meters**, old record 176 meters | The incorrect new height now equals the correctly translated old record. |
+
+The repeated-value rule still raised the false EPUB depth warning. The comma
+rule still highlighted the wrong English occurrence in the reordered control.
+Both still missed the two traffic-count errors reported above. The original
+37 include both archived errors and 20 authored controls. The later 34 include
+25 actual drafts and nine edited controls. The later dataset informed the
+rules, so results on those rows measure the cost of fixing known mistakes.
+
+**Decision.** Keep reader warnings experimental and retire blanket suppression
+of repeated English values as a candidate for the preview. For punctuation,
+the next useful test is whether independent evidence from the source edition
+can distinguish thousands grouping from true decimal commas. Freeze that
+decision before grading new passages from different editions, include true
+three-decimal quantities and valid conversions, and measure both false
+highlights and genuine hits lost. More model inference on the same text
+would leave this punctuation question open.
+
+To reproduce all six runs from the repository root:
+
+```sh
+for cases in docs/quantity-span-cases.jsonl docs/quantity-span-holdout.jsonl; do
+  python -B scripts/experiments/evaluate_quantity_spans.py "$cases"
+  for rule in historical-comma repeated-value; do
+    python -B scripts/experiments/evaluate_quantity_spans.py "$cases" --abstain "$rule"
+  done
+done
+python -B scripts/experiments/test_quantity_abstentions.py
 ```
 
 ## Supported scope and admission
