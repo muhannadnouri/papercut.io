@@ -934,3 +934,52 @@ fn xml_fallback_without_a_stylesheet_instruction_does_not_invent_its_warning() {
         assert!(parsed.assets.is_empty());
     }
 }
+
+#[test]
+fn candide_chapter_keeps_just_the_first_san_benito_italic() {
+    // Reduced from chapter VI. Keep the publisher's shell whitespace, stylesheet and page rule.
+    let chapter = r#"<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr">
+<head>
+<link href="../style.css" type="text/css" charset="UTF-8" rel="stylesheet"/>
+<style type="text/css">@page {margin-bottom:0.1cm;margin-top:0.1cm}</style>
+<title>Candide</title>
+</head>
+<body>
+<p>revêtus d’un <span class="T5">san-benito,</span> puis le san-benito de Candide</p>
+</body>
+</html>
+"#;
+    let css = "a:link {color:#004080;text-decoration:underline} span.T5 {font-style:italic}";
+    let chapters = vec![chapter.replace('\n', "\r\n"); 37];
+    let (parsed, dom) = imported(&chapters, &[("style.css", Some("text/css"), Some(css))]);
+    assert!(parsed.source_formatting.unwrap().warnings.is_empty());
+    assert_eq!(dom.select("p i").unwrap().count(), chapters.len());
+    let p = dom.select_first("#chapter-36 p").unwrap();
+    assert_eq!(
+        p.text_contents(),
+        "revêtus d’un san-benito, puis le san-benito de Candide"
+    );
+    assert_eq!(
+        p.as_node()
+            .select("i, em")
+            .unwrap()
+            .map(|n| n.text_contents())
+            .collect::<Vec<_>>(),
+        ["san-benito,"]
+    );
+}
+
+#[test]
+fn repeated_inert_style_still_spends_the_css_byte_budget() {
+    let head = format!(
+        "<style>@page {{margin:0}}/*{}*/</style>",
+        " ".repeat(60 * 1024)
+    );
+    let (parsed, dom) = imported(&vec![chapter(&head, "<p>Readable</p>"); 5], &[]);
+    assert_eq!(
+        parsed.source_formatting.unwrap().warnings,
+        ["css-byte-limit"]
+    );
+    assert_eq!(dom.select("p").unwrap().count(), 5);
+}

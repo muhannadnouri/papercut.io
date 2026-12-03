@@ -63,7 +63,7 @@ pub(super) fn parse(css: &str, budget: &mut Budget) -> Result<Sheet, &'static st
 pub(super) fn parse_charged(css: &str, budget: &mut Budget) -> Result<Sheet, &'static str> {
     let mut input = ParserInput::new(css);
     let mut input = Parser::new(&mut input);
-    // The stylesheet constructor silently skips a leading @charset; here every at-rule must reject.
+    // The stylesheet constructor silently skips a leading @charset; here unsupported at-rules must reject.
     let mut parser = RuleListParser::new_for_nested_rule(&mut input, Rules { budget });
     let mut rules = Vec::new();
     while !parser.input.is_exhausted() {
@@ -77,7 +77,9 @@ pub(super) fn parse_charged(css: &str, budget: &mut Budget) -> Result<Sheet, &'s
         let Some(rule) = parser.next() else {
             break;
         };
-        rules.push(rule.map_err(|(error, _)| error_reason(error, "unsupported-rule"))?);
+        if let Some(rule) = rule.map_err(|(error, _)| error_reason(error, "unsupported-rule"))? {
+            rules.push(rule);
+        }
     }
     Ok(Sheet { rules })
 }
@@ -140,8 +142,8 @@ struct Rules<'a> {
 }
 
 impl<'i> QualifiedRuleParser<'i> for Rules<'_> {
-    type Prelude = (Selectors, Vec<usize>, bool);
-    type QualifiedRule = Rule;
+    type Prelude = (Selectors, Vec<usize>, bool, bool);
+    type QualifiedRule = Option<Rule>;
     type Error = &'static str;
 
     fn parse_prelude<'t>(
@@ -153,6 +155,7 @@ impl<'i> QualifiedRuleParser<'i> for Rules<'_> {
         let mut count = 0;
         let mut gap = false;
         let mut html_type_folding = false;
+        let mut link_state = false;
         loop {
             // is_exhausted skips whitespace and would accidentally admit descendant combinators.
             let token = match input.next_including_whitespace() {
@@ -181,6 +184,10 @@ impl<'i> QualifiedRuleParser<'i> for Rules<'_> {
                     html_type_folding |= name.bytes().any(|byte| byte.is_ascii_uppercase());
                 }
                 Token::IDHash(_) => (),
+                Token::Colon if matches!(input.next_including_whitespace()?, Token::Ident(name) if name.eq_ignore_ascii_case("link")) =>
+                {
+                    link_state = true;
+                }
                 Token::Delim('.') => {
                     // Whitespace after a dot is a combinator/syntax error, not a class identifier.
                     if !matches!(input.next_including_whitespace()?, Token::Ident(_)) {
@@ -206,37 +213,59 @@ impl<'i> QualifiedRuleParser<'i> for Rules<'_> {
         components.push(count);
         let selectors = Selectors::compile(input.slice_from(start))
             .map_err(|_| input.new_custom_error("unsupported-selector"))?;
-        Ok((selectors, components, html_type_folding))
+        Ok((selectors, components, html_type_folding, link_state))
     }
 
     fn parse_block<'t>(
         &mut self,
-        (selectors, components, html_type_folding): Self::Prelude,
+        (selectors, components, html_type_folding, link_state): Self::Prelude,
         _: &ParserState,
         input: &mut Parser<'i, 't>,
     ) -> Result<Self::QualifiedRule, ParseError<'i, Self::Error>> {
         let selected =
             declarations(input, self.budget).map_err(|reason| input.new_custom_error(reason))?;
-        Ok(Rule {
+        if selected.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        if link_state {
+            return Err(input.new_custom_error("unsupported-selector"));
+        }
+        Ok(Some(Rule {
             selectors,
             components,
             selected,
             html_type_folding,
-        })
+        }))
     }
 }
 
 impl<'i> AtRuleParser<'i> for Rules<'_> {
     type Prelude = ();
-    type AtRule = Rule;
+    type AtRule = Option<Rule>;
     type Error = &'static str;
 
     fn parse_prelude<'t>(
         &mut self,
-        _: CowRcStr<'i>,
+        name: CowRcStr<'i>,
         input: &mut Parser<'i, 't>,
     ) -> Result<Self::Prelude, ParseError<'i, Self::Error>> {
+        if name.eq_ignore_ascii_case("page") && input.is_exhausted() {
+            return Ok(());
+        }
         Err(input.new_custom_error("unsupported-rule"))
+    }
+
+    fn parse_block<'t>(
+        &mut self,
+        _: (),
+        _: &ParserState,
+        input: &mut Parser<'i, 't>,
+    ) -> Result<Self::AtRule, ParseError<'i, Self::Error>> {
+        let selected = declarations(input, self.budget).map_err(|e| input.new_custom_error(e))?;
+        if selected.iter().any(Option::is_some) {
+            return Err(input.new_custom_error("unsupported-rule"));
+        }
+        Ok(None)
     }
 }
 

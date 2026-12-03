@@ -26,6 +26,7 @@ pub(crate) struct Normalized {
 pub(crate) struct Normalizer {
     budget: Budget,
     local_sheets: HashMap<String, Result<Rc<Sheet>, &'static str>>,
+    last_inert_style: Option<(String, Rc<Sheet>)>,
 }
 
 /// XML compatibility and source stylesheet evidence must survive the same bounded traversal.
@@ -39,6 +40,14 @@ struct Frame {
     effective: FontState,
     authored: FontState,
     inert: bool,
+}
+
+// HTML parsing can drop whitespace around head/body or move it to the end of body.
+fn shell_whitespace(text: &str, parent: &str, last: bool) -> bool {
+    (parent == "html" || (parent == "body" && last))
+        && text
+            .bytes()
+            .all(|b| matches!(b, b' ' | b'\n' | b'\r' | b'\t'))
 }
 
 impl Normalizer {
@@ -184,7 +193,20 @@ impl Normalizer {
                         .then_some((node, parent)),
                 )
             })
-            .flatten();
+            .flatten()
+            .filter(|(node, _)| {
+                !node.as_text().is_some_and(|text| {
+                    node.parent()
+                        .and_then(|p| p.into_element_ref())
+                        .is_some_and(|el| {
+                            shell_whitespace(
+                                &text.borrow(),
+                                el.name.local.as_ref(),
+                                node.next_sibling().is_none(),
+                            )
+                        })
+                })
+            });
         // Preorder plus parent links needs only a depth-bounded stack, never a wide child queue.
         let mut ancestors: Vec<(roxmltree::Node<'_, '_>, bool)> = Vec::new();
         for node in document.descendants() {
@@ -218,6 +240,17 @@ impl Normalizer {
                             rel.split_ascii_whitespace()
                                 .any(|token| token.eq_ignore_ascii_case("stylesheet"))
                         }));
+            }
+            if node.is_text()
+                && node.parent_element().is_some_and(|parent| {
+                    shell_whitespace(
+                        node.text().unwrap_or_default(),
+                        parent.tag_name().name(),
+                        node.next_sibling().is_none(),
+                    )
+                })
+            {
+                continue;
             }
             if context.compatible && (node.is_element() || node.is_text()) {
                 context.compatible = parsed_nodes.next().is_some_and(|(parsed_node, depth)| {
@@ -526,16 +559,7 @@ impl Normalizer {
                                         resolve(attrs.get("href").ok_or("unread-stylesheet")?)?;
                                     self.local_sheet(&key, read)?
                                 } else {
-                                    // Charge the text length before allocating a combined sheet string.
-                                    let bytes = node
-                                        .children()
-                                        .filter_map(|n| n.as_text().map(|t| t.borrow().len()))
-                                        .sum();
-                                    self.budget.sheet(bytes).map_err(sheets::reason)?;
-                                    Rc::new(sheets::parse_charged(
-                                        &node.text_contents(),
-                                        &mut self.budget,
-                                    )?)
+                                    self.embedded_sheet(&node)?
                                 };
                                 // Repeated includes do not reparse cached sheets, but do cost traversal and matching.
                                 self.charge(Work {
@@ -554,6 +578,36 @@ impl Normalizer {
             }
         }
         Ok(result)
+    }
+
+    fn embedded_sheet(&mut self, node: &NodeRef) -> Result<Rc<Sheet>, &'static str> {
+        // EPUB producers often repeat an identical print-only style block in every chapter.
+        if let (Some((css, sheet)), Some(child)) = (&self.last_inert_style, node.first_child()) {
+            if child.next_sibling().is_none()
+                && child
+                    .as_text()
+                    .is_some_and(|text| text.borrow().as_str() == css)
+            {
+                self.budget
+                    .charge(Work {
+                        css_bytes: css.len(),
+                        ..Work::default()
+                    })
+                    .map_err(sheets::reason)?;
+                return Ok(Rc::clone(sheet));
+            }
+        }
+        let bytes = node
+            .children()
+            .filter_map(|n| n.as_text().map(|t| t.borrow().len()))
+            .sum();
+        self.budget.sheet(bytes).map_err(sheets::reason)?;
+        let css = node.text_contents();
+        let sheet = Rc::new(sheets::parse_charged(&css, &mut self.budget)?);
+        if sheet.rules.is_empty() {
+            self.last_inert_style = Some((css, Rc::clone(&sheet)));
+        }
+        Ok(sheet)
     }
 
     /// Count failed attempts too, and cache their warning so later chapters cannot repeat ZIP work.

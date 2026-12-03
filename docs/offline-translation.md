@@ -108,7 +108,7 @@ therefore recover at most three of the nine on this article. The source HTML
 hash was `8d4747e91b970561fb5d5f73e47e6598899020e6e2975cc11a612fa0818e414a`.
 [Spanish article revision and attribution](https://es.wikipedia.org/w/index.php?title=Pan_de_Alfacar&oldid=164859803)
 
-The EPUB exposed an import loss. Chapter VI's `OPS/book_0007.xhtml` uses
+The first packaged pass exposed an EPUB import loss, corrected below. Chapter VI's `OPS/book_0007.xhtml` uses
 `span.T5` and the book's `OPS/style.css` specifies italics. The stored reader
 rendered the first *san-benito,* as plain text. Hy therefore received no
 emphasis marker for those words. The import had recorded
@@ -122,15 +122,42 @@ lacks a formatting report. The original EPUB hash was
 | --- | --- | --- |
 | « 7.000 kg diarios » | “7,000 kg” | The Spanish draft drops the daily rate. |
 | « un Biscayen convaincu d’avoir épousé » | “a Biscayan man convinced that he had married” | The conviction is judicial in context. The draft makes it the man's belief. |
-| « d’un *san-benito,* » | “in a san-benito,” | Both the imported French and the English draft lost the EPUB italics. |
+| « d’un *san-benito,* » | “in a san-benito,” | Both panes lost the EPUB italics in the first packaged pass. |
 
 These examples received AI review. They establish concrete failures without
-estimating general accuracy. Keep the feature opt-in. Prioritize one end-to-end
-regression for the EPUB span, then evaluate source-owned links and citation
-markers on this article. The reader can keep URLs and note destinations in the
-source while the model translates the surrounding sentence. Re-run the same
-paragraphs to measure recovered coverage and emphasis before optimizing model
-residency.
+estimating general accuracy. Keep the feature opt-in.
+
+### Candide italics after the import fix
+
+A fresh import of the complete EPUB now preserves the publisher's italic spans.
+The XHTML and HTML trees can differ in whitespace immediately around the document
+structure. The importer tolerates that layout whitespace while checking the text
+inside paragraphs. It also accepts the book's link-color and print-margin rules
+as having no effect on reader emphasis. All 37 spine items repeat the same
+print rule. The importer reuses that checked block and still charges its bytes
+on every occurrence. This book imports with an empty list of formatting warnings.
+
+For the packaged Linux check we compared the EPUB's styles with WebKit's
+computed font style across every heading and paragraph containing italic text.
+All **54** matched on every non-whitespace character, including the plain text
+surrounding each italic span. We then generated chapter VI's second prose
+paragraph in English with local Hy-MT3 7B on Intel Vulkan.
+
+| Surface | First occurrence | Second occurrence |
+| --- | --- | --- |
+| French reader | *san-benito,* | san-benito |
+| French source in the preview | *san-benito,* | san-benito |
+| English draft | *san-benito,* | san-benito |
+
+To repeat the check, open the original EPUB in a fresh library, select the
+paragraph beginning “On avait en conséquence saisi un Biscayen”, and generate
+the English draft. Check the comma and both occurrences. An existing library
+entry keeps its previously imported text because Papercut deduplicates the
+original file by hash. Opening that same file again reuses the stored entry.
+
+The next experiment is to handle ordinary links and citation markers using the
+nine blocked *Pan de Alfacar* paragraphs. Measure how many become eligible and
+check that URLs, note destinations, and emphasis still belong to the right text.
 
 ## Supported scope and admission
 
@@ -1188,9 +1215,10 @@ table/select and hierarchy protections.
 
 Only unconditional ordinary CSS is admitted: missing/empty/`all` media, CSS type,
 no disabled/alternate/named/scoped sheet. Conditional media, unsupported types or
-non-UTF-8 link charset labels report `unsupported-activation`. All at-rules
-(including `@import`, `@charset`, font-face, conditional/layered rules) and selectors
-outside the subset reject the chapter's CSS-derived conversion. Unsupported
+non-UTF-8 link charset labels report `unsupported-activation`. An unqualified `@page` block with ordinary,
+non-emphasis declarations can be ignored, as can a `:link` selector in the
+compound subset when its declarations do not affect emphasis. Other at-rules
+and unsupported selectors reject the chapter's CSS-derived conversion. Unsupported
 font/all shorthands or font values remain explicit failures. Truly inert
 script/template/noscript contents do not introduce global rules. Active foreign
 stylesheets instead warn: [SVG styles can affect surrounding HTML](https://www.w3.org/TR/SVG/styling.html#HTMLStyling).
@@ -1209,6 +1237,10 @@ files. There is no network, recursive import, font, URL-resource or unrelated
 filesystem loading. CSS ZIP input must be UTF-8; a leading external UTF-8 BOM is
 removed as an encoding signature after its raw bytes are charged. Other encodings
 remain unread with explicit coverage warning.
+
+The normalizer caches the last embedded style block that supplied no emphasis rules.
+An identical text node can reuse it without another stylesheet slot or parse.
+The total CSS byte limit still applies to each occurrence.
 
 The frozen numeric caps remain: 64 KiB per sheet, 256 KiB total CSS, 32 sheets,
 2,048 rule/selector work units, 8,192 declarations, 1,000,000 node/match work units
@@ -1337,7 +1369,7 @@ their XML case semantics. The comparison shares the import-wide node/depth budge
 and uses depth-bounded traversal, not a second unbounded node collection. A source
 context mismatch warns when parsed font CSS or active original-XML stylesheet
 evidence is present; unstyled documents retain the existing readable import path.
-Some harmless XML whitespace repairs can also trigger this conservative warning;
+Additional XML whitespace repairs beyond the supported shell spacing can trigger this warning;
 V1 does not attempt to certify arbitrary XML through an HTML-only matcher.
 
 SVG extraction now retains active stylesheet-link evidence as well as style text.

@@ -57,6 +57,7 @@ fn every_selector_outside_the_compound_subset_rejects_the_whole_sheet() {
         "p~.x",
         "[class=x]",
         "p:hover",
+        "a:link",
         "*",
         "svg|p",
         "|p",
@@ -78,7 +79,7 @@ fn every_selector_outside_the_compound_subset_rejects_the_whole_sheet() {
 }
 
 #[test]
-fn all_at_rules_including_leading_charset_and_escaped_import_are_explicit_failures() {
+fn unsupported_at_rules_including_leading_charset_and_escaped_import_are_explicit_failures() {
     for css in [
         "@import 'other.css';",
         r"@\69mport 'other.css';",
@@ -87,6 +88,8 @@ fn all_at_rules_including_leading_charset_and_escaped_import_are_explicit_failur
         "@supports (display:block) {p {font-weight:bold}}",
         "@font-face {font-family:other; src:url(other.woff)}",
         "@layer layer;",
+        "@page :first { margin:0 }",
+        "@page { font-weight:bold }",
     ] {
         assert_eq!(
             parse(css, &mut Budget::default()).err(),
