@@ -345,6 +345,20 @@ export function DocumentViewer({
     }
   }, [content, loadError, loading, plugin.id, scrollToHash, searchTarget, url])
 
+  const followReaderLink = useCallback((href: string) => {
+    const internalHash = getInternalDocumentHash(href)
+    if (internalHash) {
+      scrollToHash(internalHash)
+      return
+    }
+
+    const externalUrl = getExternalLinkUrl(href)
+    if (!externalUrl) return
+
+    setExternalLinkError('')
+    setPendingExternalUrl(externalUrl)
+  }, [scrollToHash])
+
   // Direct rendering makes document links ordinary DOM events again. Internal
   // hash links scroll in-place; everything else asks before leaving the app.
   useEffect(() => {
@@ -364,22 +378,12 @@ export function DocumentViewer({
       // malformed or disallowed URLs remain inert even if backend sanitation
       // regresses or an older stored document reaches this reader.
       event.preventDefault()
-      const internalHash = getInternalDocumentHash(href)
-      if (internalHash) {
-        scrollToHash(internalHash)
-        return
-      }
-
-      const externalUrl = getExternalLinkUrl(href)
-      if (!externalUrl) return
-
-      setExternalLinkError('')
-      setPendingExternalUrl(externalUrl)
+      followReaderLink(href)
     }
 
     readerRoot.addEventListener('click', handleReaderClick)
     return () => readerRoot.removeEventListener('click', handleReaderClick)
-  }, [content, scrollToHash, url])
+  }, [content, followReaderLink, url])
 
   const closeExternalLinkPrompt = useCallback(() => {
     setPendingExternalUrl(null)
@@ -550,7 +554,7 @@ export function DocumentViewer({
 
       {(canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
-          {canPreviewParagraph && <ParagraphPreview key={url} documentUrl={url} readerRef={readerRef}
+          {canPreviewParagraph && <ParagraphPreview key={url} documentUrl={url} readerRef={readerRef} onFollowLink={followReaderLink}
             sourceFormattingUncertain={sourceFormattingUncertain} />}
           {showScrollTop && <>
             <ReaderBookmarkButton

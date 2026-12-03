@@ -1,9 +1,8 @@
-//! Source-owned bold/italic preview. Marker geometry can be checked mechanically;
+//! Source-owned inline formatting and links. Marker geometry can be checked mechanically;
 //! whether the English words carry the same meaning still requires bilingual review.
 use super::html::parse_html_document;
-use super::inline_markup::source_inline_model;
 use super::source::TranslationSourceDocument;
-use crate::document_uploads::normalize_text;
+use crate::document_uploads::{is_reader_href, normalize_text};
 use kuchikiki::{iter::NodeEdge, NodeRef};
 use serde::Serialize;
 use std::fmt::Write;
@@ -17,8 +16,24 @@ const BAD_OUTPUT: &str = "The model did not return a readable single-paragraph d
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 struct PreviewRun {
     text: String,
+    #[serde(flatten)]
+    style: RunStyle,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+struct RunStyle {
     bold: bool,
     italic: bool,
+    small: bool,
+    superscript: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    link: Option<PreviewLink>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+struct PreviewLink {
+    id: usize,
+    href: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -33,8 +48,8 @@ struct Marker {
     tag: &'static str,
     parent: Option<usize>,
     direct_words: bool,
-    bold: bool,
-    italic: bool,
+    style: RunStyle,
+    fixed_label: Option<String>,
 }
 
 pub(super) struct ParagraphPlan {
@@ -87,11 +102,7 @@ pub(super) fn plan(
     let node =
         found.ok_or("The selected paragraph could not be matched to the stored document.")?;
     let (bold, italic) = source_emphasis(&node)?;
-    let model = source_inline_model(&node);
-    if model.text != selected || !model.markers.is_empty() {
-        return Err(UNSUPPORTED.into());
-    }
-    ParagraphPlan::from_node(&node, &model.text, bold, italic)
+    ParagraphPlan::from_node(&node, &selected, bold, italic)
 }
 
 fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
@@ -127,10 +138,17 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
     {
         let attrs = el.attributes.borrow();
         if index >= MAX_MARKERS
-            || !matches!(el.name.local.as_ref(), "b" | "strong" | "i" | "em" | "span")
-            || ["role", "epub:type", "data-papercut-translation-review"]
-                .iter()
-                .any(|attr| attrs.get(*attr).is_some())
+            || !matches!(
+                el.name.local.as_ref(),
+                "b" | "strong" | "i" | "em" | "span" | "a" | "sup" | "small"
+            )
+            || attrs.get("data-papercut-translation-review").is_some()
+            || attrs
+                .get("role")
+                .is_some_and(|v| el.name.local.as_ref() != "a" || v != "doc-noteref")
+            || attrs
+                .get("epub:type")
+                .is_some_and(|v| el.name.local.as_ref() != "a" || v != "noteref")
             || attrs
                 .get("translate")
                 .is_some_and(|v| v.eq_ignore_ascii_case("no"))
@@ -141,20 +159,16 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
     Ok((bold, italic))
 }
 
-fn push_run(runs: &mut Vec<PreviewRun>, text: &str, bold: bool, italic: bool) {
+fn push_run(runs: &mut Vec<PreviewRun>, text: &str, style: &RunStyle) {
     if text.is_empty() {
         return;
     }
-    if let Some(last) = runs
-        .last_mut()
-        .filter(|last| last.bold == bold && last.italic == italic)
-    {
+    if let Some(last) = runs.last_mut().filter(|last| last.style == *style) {
         last.text.push_str(text);
     } else {
         runs.push(PreviewRun {
             text: text.into(),
-            bold,
-            italic,
+            style: style.clone(),
         });
     }
 }
@@ -169,10 +183,10 @@ impl ParagraphPlan {
         };
         let mut open = Vec::new();
         if bold {
-            plan.open_mark("strong", &mut open)?;
+            plan.open_mark("strong", &mut open, None)?;
         }
         if italic {
-            plan.open_mark("em", &mut open)?;
+            plan.open_mark("em", &mut open, None)?;
         }
         let mut written = 0;
         let mut previous_space = true;
@@ -185,10 +199,13 @@ impl ParagraphPlan {
                 let tag = match el.name.local.as_ref() {
                     "b" | "strong" => "strong",
                     "i" | "em" => "em",
+                    "a" => "a",
+                    "sup" => "sup",
+                    "small" => "small",
                     _ => continue,
                 };
                 if start {
-                    plan.open_mark(tag, &mut open)?;
+                    plan.open_mark(tag, &mut open, Some(&child))?;
                 } else {
                     open.pop();
                     write!(plan.input, "</{tag}>").unwrap();
@@ -207,15 +224,15 @@ impl ParagraphPlan {
                     previous_space = space;
                 }
                 let words = normalized.chars().any(char::is_alphanumeric);
-                let (bold, italic) = if let Some(&id) = open.last() {
+                let style = if let Some(&id) = open.last() {
                     let mark = &mut plan.markers[id];
                     mark.direct_words |= words;
-                    (mark.bold, mark.italic)
+                    &mark.style
                 } else {
                     plan.plain_words |= words;
-                    (false, false)
+                    &RunStyle::default()
                 };
-                push_run(&mut plan.source, &normalized, bold, italic);
+                push_run(&mut plan.source, &normalized, style);
                 plan.input.push_str(
                     &normalized
                         .replace('&', "&amp;")
@@ -243,18 +260,57 @@ impl ParagraphPlan {
         Ok(plan)
     }
 
-    fn open_mark(&mut self, tag: &'static str, open: &mut Vec<usize>) -> Result<(), String> {
+    fn open_mark(
+        &mut self,
+        tag: &'static str,
+        open: &mut Vec<usize>,
+        node: Option<&NodeRef>,
+    ) -> Result<(), String> {
         let id = self.markers.len();
         if id >= MAX_MARKERS {
-            return Err("This paragraph has too many emphasis marks to preview.".into());
+            return Err("This paragraph has too many inline marks to preview.".into());
         }
         let parent = open.last().copied();
+        let mut style = parent.map_or_else(RunStyle::default, |p| self.markers[p].style.clone());
+        let mut fixed_label = None;
+        match tag {
+            "strong" => style.bold = true,
+            "em" => style.italic = true,
+            "small" => style.small = true,
+            "sup" => {
+                style.superscript = true;
+                fixed_label = node.map(|n| normalize_text(&n.text_contents()));
+            }
+            "a" => {
+                let node = node.ok_or(UNSUPPORTED)?;
+                let attrs = node.as_element().ok_or(UNSUPPORTED)?.attributes.borrow();
+                let href = attrs
+                    .get("href")
+                    .map(str::trim)
+                    .filter(|v| v.len() <= 8192 && is_reader_href(v) && *v != "#")
+                    .ok_or(UNSUPPORTED)?;
+                if style.link.is_some() || node.text_contents().trim().is_empty() {
+                    return Err(UNSUPPORTED.into());
+                }
+                if style.superscript
+                    || attrs.get("role").is_some()
+                    || attrs.get("epub:type").is_some()
+                {
+                    fixed_label = Some(normalize_text(&node.text_contents()));
+                }
+                style.link = Some(PreviewLink {
+                    id,
+                    href: href.into(),
+                });
+            }
+            _ => unreachable!(),
+        }
         self.markers.push(Marker {
             tag,
             parent,
             direct_words: false,
-            bold: tag == "strong" || parent.is_some_and(|p| self.markers[p].bold),
-            italic: tag == "em" || parent.is_some_and(|p| self.markers[p].italic),
+            style,
+            fixed_label,
         });
         write!(self.input, "<{tag} data-pc=\"{id}\">").unwrap();
         open.push(id);
@@ -295,8 +351,7 @@ impl ParagraphPlan {
                 return self.preview(
                     vec![PreviewRun {
                         text: output.into(),
-                        bold: false,
-                        italic: false,
+                        style: RunStyle::default(),
                     }],
                     self.markers.is_empty(),
                 );
@@ -325,7 +380,7 @@ impl ParagraphPlan {
         for n in body.descendants().skip(1) {
             if n.is_element() {
                 let tag = n.tag_name().name();
-                if !matches!(tag, "strong" | "em")
+                if !matches!(tag, "strong" | "em" | "a" | "sup" | "small")
                     || n.namespaces().len() != 0
                     || n.attributes()
                         .any(|a| a.namespace().is_some() || a.name() != "data-pc")
@@ -346,6 +401,16 @@ impl ParagraphPlan {
                     && n.children().any(|c| {
                         c.is_element() || c.text().is_some_and(|text| !text.trim().is_empty())
                     });
+                if let Some(label) = &marker.fixed_label {
+                    let returned: String = n
+                        .descendants()
+                        .filter(|c| c.is_text())
+                        .filter_map(|c| c.text())
+                        .collect();
+                    if normalize_text(&returned) != *label {
+                        return Err("The draft changed a protected reference label.".into());
+                    }
+                }
                 seen[id] = true;
             } else if n.is_text() {
                 let owner = n
@@ -355,8 +420,7 @@ impl ParagraphPlan {
                 push_run(
                     &mut translation,
                     n.text().unwrap_or_default(),
-                    owner.is_some_and(|m| m.bold),
-                    owner.is_some_and(|m| m.italic),
+                    owner.map_or(&RunStyle::default(), |m| &m.style),
                 );
             } else {
                 return Err(BAD_OUTPUT.into());
@@ -377,14 +441,17 @@ impl ParagraphPlan {
         {
             return Err(BAD_OUTPUT.into());
         }
-        // A marker that cuts an English word or grapheme cannot establish a whole-phrase mapping.
         let original: String = self.source.iter().map(|run| run.text.as_str()).collect();
-        preserved &= whole_words(&original, &self.source) && whole_words(&plain, &translation);
+        preserved &= linked_symbol_boundaries(&original, &self.source)
+            .zip(linked_symbol_boundaries(&plain, &translation))
+            .is_some_and(|(source, target)| source == target);
+        if !preserved && self.markers.iter().any(|m| m.fixed_label.is_some()) {
+            return Err("The draft could not preserve the paragraph’s reference markers.".into());
+        }
         if !preserved {
             translation = vec![PreviewRun {
                 text: plain,
-                bold: false,
-                italic: false,
+                style: RunStyle::default(),
             }];
         }
         Ok(ParagraphPreview {
@@ -395,13 +462,40 @@ impl ParagraphPlan {
     }
 }
 
-fn whole_words(text: &str, runs: &[PreviewRun]) -> bool {
-    let mut breaks = text.split_word_bound_indices().map(|(offset, _)| offset);
+// Most marks must end at a Unicode word boundary. A source link may cover just
+// the symbol in a technical value (e.g. W in W110). Require the same link,
+// symbol, and complete value in English before accepting that interior break.
+fn linked_symbol_boundaries<'a>(
+    text: &'a str,
+    runs: &[PreviewRun],
+) -> Option<Vec<(usize, &'a str, usize)>> {
+    let mut words = text.split_word_bound_indices().peekable();
     let mut offset = 0;
-    runs.iter().take(runs.len().saturating_sub(1)).all(|run| {
-        offset += run.text.len();
-        breaks.any(|boundary| boundary == offset)
-    })
+    let mut symbols = Vec::new();
+    for pair in runs.windows(2) {
+        let left = &pair[0];
+        offset += left.text.len();
+        while words
+            .next_if(|(start, word)| start + word.len() <= offset)
+            .is_some()
+        {}
+        let &(start, word) = words.peek()?;
+        if start == offset {
+            continue;
+        }
+        let link = left.style.link.as_ref()?;
+        let prefix_len = offset - start;
+        if pair[1].style != RunStyle::default()
+            || left.text != word[..prefix_len]
+            || !left.text.bytes().all(|c| c.is_ascii_alphabetic())
+            || !word[prefix_len..].bytes().all(|c| c.is_ascii_digit())
+        {
+            return None;
+        }
+        symbols.push((link.id, word, prefix_len));
+    }
+    symbols.sort_unstable();
+    Some(symbols)
 }
 
 fn direct_words(n: roxmltree::Node<'_, '_>) -> bool {

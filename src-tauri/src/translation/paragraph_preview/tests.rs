@@ -34,8 +34,11 @@ fn keeps_source_marks_when_english_phrases_reorder() {
 fn run(text: &str, bold: bool, italic: bool) -> PreviewRun {
     PreviewRun {
         text: text.into(),
-        bold,
-        italic,
+        style: RunStyle {
+            bold,
+            italic,
+            ..RunStyle::default()
+        },
     }
 }
 
@@ -67,7 +70,10 @@ fn mismatched_or_missing_mappings_keep_the_source_and_plain_draft() {
     ] {
         let preview = plan.finish(output).unwrap();
         assert!(!preview.formatting_preserved, "{output}");
-        assert!(preview.source.iter().any(|r| r.bold && r.text == "bague"));
+        assert!(preview
+            .source
+            .iter()
+            .any(|r| r.style.bold && r.text == "bague"));
         assert_eq!(preview.translation, [run("A ring here.", false, false)]);
     }
 }
@@ -108,10 +114,10 @@ fn binds_only_the_selected_stored_paragraph_and_rejects_protected_content() {
     for html in [
         "<h1>Texte</h1>",
         "<p><code>Texte</code></p>",
-        "<p><a href='#x'>Texte</a></p>",
+        "<p><a href='file:///tmp/x'>Texte</a></p>",
         "<p>Texte<img alt='missing image'/></p>",
         "<p><span translate='no'>Texte</span></p>",
-        "<p>Texte<a role='doc-noteref'>1</a></p>",
+        "<p><a role='doc-noteref'>Texte</a></p>",
     ] {
         assert!(plan(&source(html), "Texte", None).is_err(), "{html}");
     }
@@ -181,4 +187,80 @@ fn a_source_drop_cap_cannot_expand_to_a_whole_english_word() {
         .unwrap();
     assert!(!preview.formatting_preserved);
     assert_eq!(preview.translation, [run("Hello everyone.", false, false)]);
+}
+
+#[test]
+fn restores_only_source_destinations_and_immutable_reference_labels() {
+    let html = "<p>Un <a href='https://example.org/pain'><i>pain</i></a><sup><a href='#n1'>[1]</a></sup> fin.</p>";
+    let doc = source(html);
+    let plan = plan(&doc, "Un pain[1] fin.", None).unwrap();
+    let output = r#"<p>A <a data-pc="0"><em data-pc="1">loaf</em></a><sup data-pc="2"><a data-pc="3">[1]</a></sup> ends.</p>"#;
+    assert!(!plan.model_input().contains("href"));
+    assert!(!plan.model_input().contains("example.org"));
+    let result = plan.finish(output).unwrap();
+    assert!(result.formatting_preserved);
+    let loaf = &result.translation[1];
+    assert_eq!(
+        loaf.style.link.as_ref().unwrap().href,
+        "https://example.org/pain"
+    );
+    assert!(loaf.style.italic);
+    let note = &result.translation[2];
+    assert_eq!(note.style.link.as_ref().unwrap().href, "#n1");
+    assert!(note.style.superscript);
+    assert!(plan.finish(&output.replace("[1]", "[2]")).is_err());
+    assert!(plan
+        .finish(&output.replace(
+            r#"data-pc="0""#,
+            r#"data-pc="0" href="https://elsewhere.example""#
+        ))
+        .is_err());
+    assert!(plan
+        .finish(&output.replace(r#"data-pc="3""#, r#"data-pc="0""#))
+        .is_err());
+    assert!(plan.finish("A loaf ends.").is_err());
+}
+
+#[test]
+fn semantic_note_links_protect_the_label_without_a_superscript() {
+    for attribute in ["role='doc-noteref'", "epub:type='noteref'"] {
+        let doc = source(&format!("<p>Voir <a {attribute} href='#n2'>[2]</a>.</p>"));
+        let p = plan(&doc, "Voir [2].", None).unwrap();
+        let output = "See <a data-pc='0'>[2]</a>.";
+        assert!(p.finish(output).unwrap().formatting_preserved);
+        assert!(p.finish(&output.replace("[2]", "[3]")).is_err());
+    }
+}
+
+#[test]
+fn a_plain_fallback_never_attaches_a_guessed_link() {
+    let doc = source("<p>Un <a href='https://example.org'>pain</a>.</p>");
+    let result = plan(&doc, "Un pain.", None)
+        .unwrap()
+        .finish("A loaf.")
+        .unwrap();
+    assert!(!result.formatting_preserved);
+    assert!(result.translation.iter().all(|r| r.style.link.is_none()));
+    assert!(result.source.iter().any(|r| r.style.link.is_some()));
+}
+
+#[test]
+fn a_linked_symbol_may_split_only_the_same_technical_value() {
+    let doc = source("<p>Entre <a href='#force'><small>W</small></a>110 et 150.</p>");
+    let plan = plan(&doc, "Entre W110 et 150.", None).unwrap();
+    let marked = "<a data-pc='0'><small data-pc='1'>W</small></a>";
+    let output = format!("Between {marked}110 and 150.");
+    assert!(plan.finish(&output).unwrap().formatting_preserved);
+    for changed in [
+        output.replace("110", "120"),
+        output.replace("110", " 110"),
+        output.replace(">W<", ">V<"),
+        output.replace(">W<", ">W110<").replace("</a>110", "</a>"),
+        output.replace("110", "110A"),
+    ] {
+        assert!(
+            !plan.finish(&changed).unwrap().formatting_preserved,
+            "{changed}"
+        );
+    }
 }

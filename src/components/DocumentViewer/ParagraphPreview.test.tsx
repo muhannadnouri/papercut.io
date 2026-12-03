@@ -65,6 +65,28 @@ describe('reader paragraph preview', () => {
     expect(host.querySelector('article em')?.textContent).toBe('beau')
   })
 
+  it('keeps a translated link together across emphasis runs and uses reader confirmation', async () => {
+    await render('/uploads/abcd.html', 'html', '<html lang="es"><p>El pan.</p></html>')
+    await click('Preview paragraph')
+    const link = {id: 0, href: 'https://example.org/pan'}
+    invoke.mockResolvedValueOnce({
+      source: [{text: 'El pan.', bold: false, italic: false}],
+      translation: [
+        {text: 'The ', bold: false, italic: false, link},
+        {text: 'bread', bold: false, italic: true, link},
+      ],
+      formattingPreserved: true,
+    })
+    await click('Generate English draft')
+    const anchors = document.querySelectorAll<HTMLAnchorElement>('[lang=en] a')
+    expect(anchors).toHaveLength(1)
+    expect(anchors[0].textContent).toBe('The bread')
+    expect(anchors[0].querySelector('em')?.textContent).toBe('bread')
+    await act(async () => { anchors[0].click(); await new Promise(requestAnimationFrame) })
+    expect(document.querySelector('.paragraph-preview-dialog')).toBeNull()
+    expect(document.querySelector('[role=dialog] code')?.textContent).toBe(link.href)
+  })
+
   it('shows import uncertainty beside the source before asking the model for a draft', async () => {
     await render('/uploads/abcd.html', 'epub', content, true)
     await click('Preview paragraph')
@@ -115,12 +137,12 @@ describe('reader paragraph preview', () => {
     expect(document.body.textContent).not.toContain('Old result')
   })
 
-  it('retains inherited bold and inline italic source as inert text before and after rejection', async () => {
+  it('retains source links and inherited bold and inline italics before and after rejection', async () => {
     await render('/uploads/abcd.html', 'html', '<html lang="fr"><body><strong><p>Un <a href="#note"><i>lien</i></a>.</p></strong></body></html>')
     await click('Preview paragraph')
     const source = document.querySelector('[role=dialog] [lang=fr]')!
     expect(source.querySelector('strong em')?.textContent).toBe('lien')
-    expect(source.querySelector('a')).toBeNull()
+    expect(source.querySelector('a')?.getAttribute('href')).toBe('#note')
     invoke.mockRejectedValueOnce('Protected paragraph.')
     await click('Generate English draft')
     expect(source.textContent).toBe('Un lien.')

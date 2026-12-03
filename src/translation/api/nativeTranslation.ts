@@ -153,6 +153,9 @@ export function isNativeTranslationRuntime(): boolean {
 }
 
 export interface ParagraphPreviewRun {
+  link?: { id: number; href: string }
+  superscript?: boolean
+  small?: boolean
   text: string
   bold: boolean
   italic: boolean

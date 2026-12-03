@@ -134,7 +134,7 @@ fn is_section_ordinal(value: &str) -> bool {
         .is_ok_and(|ordinal| value == ordinal.to_string())
 }
 
-fn is_reader_href(value: &str) -> bool {
+pub(crate) fn is_reader_href(value: &str) -> bool {
     let lower = value.trim().to_ascii_lowercase();
     lower.starts_with('#')
         || lower.starts_with("http://")

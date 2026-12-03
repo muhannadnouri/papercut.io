@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { getExternalLinkUrl, getInternalDocumentHash } from './linkUtils'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../AppDialog/AppDialog'
@@ -13,6 +14,7 @@ import { formatLanguageLabel } from '../../translation/utils/presentation'
 type SourceLanguage = 'es' | 'fr'
 interface Props {
   documentUrl: string
+  onFollowLink: (href: string) => void
   sourceFormattingUncertain?: boolean
   readerRef: RefObject<HTMLElement | null>
 }
@@ -27,10 +29,11 @@ function paragraphLanguage(paragraph: HTMLElement | undefined, reader: HTMLEleme
   return language === 'es' || language === 'fr' ? language : ''
 }
 
-// Copy text and emphasis only. Imported links, attributes and resources remain in the reader.
+// The source pane can show the reader’s links before a native draft is available.
 function localSourceRuns(paragraph: HTMLElement | undefined): ParagraphPreviewRun[] {
   const runs: ParagraphPreviewRun[] = []
   if (!paragraph) return runs
+  const anchors = Array.from(paragraph.querySelectorAll('a[href]'))
   const walker = paragraph.ownerDocument.createTreeWalker(paragraph, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (node instanceof Element) {
@@ -48,22 +51,44 @@ function localSourceRuns(paragraph: HTMLElement | undefined): ParagraphPreviewRu
     if (!text) continue
     const bold = Boolean(parent?.closest('strong,b'))
     const italic = Boolean(parent?.closest('em,i'))
-    if (previous && previous.bold === bold && previous.italic === italic) previous.text += text
-    else runs.push({ text, bold, italic })
+    const small = Boolean(parent?.closest('small'))
+    const superscript = Boolean(parent?.closest('sup'))
+    const a = parent?.closest<HTMLAnchorElement>('a[href]')
+    const href = a?.getAttribute('href')
+    const link = a && href ? { id: anchors.indexOf(a), href } : undefined
+    if (previous && previous.bold === bold && previous.italic === italic && previous.small === small &&
+        previous.superscript === superscript && previous.link?.id === link?.id) previous.text += text
+    else runs.push({ text, bold, italic, superscript, small, link })
   }
   const last = runs.at(-1)
   if (last) last.text = last.text.trimEnd()
   return runs
 }
 
-function Runs({ runs }: { runs: ParagraphPreviewRun[] }) {
-  return runs.map((run, index) => {
-    const text = run.italic ? <em>{run.text}</em> : run.text
-    return run.bold ? <strong key={index}>{text}</strong> : <Fragment key={index}>{text}</Fragment>
-  })
+function Runs({ runs, onFollow }: { runs: ParagraphPreviewRun[]; onFollow: (href: string) => void }) {
+  const pieces = []
+  for (let i = 0; i < runs.length;) {
+    const start = i
+    const link = runs[i].link
+    const content = []
+    do {
+      const run = runs[i++]
+      let text = <Fragment>{run.text}</Fragment>
+      if (run.italic) text = <em>{text}</em>
+      if (run.bold) text = <strong>{text}</strong>
+      if (run.small) text = <small>{text}</small>
+      if (run.superscript) text = <sup>{text}</sup>
+      content.push(<Fragment key={i}>{text}</Fragment>)
+    } while (link && i < runs.length && runs[i].link?.id === link.id)
+    if (link && (getInternalDocumentHash(link.href) || getExternalLinkUrl(link.href))) {
+      pieces.push(<a key={start} href={link.href} onAuxClick={event => event.preventDefault()}
+        onClick={event => { event.preventDefault(); onFollow(link.href) }}>{content}</a>)
+    } else pieces.push(<Fragment key={start}>{content}</Fragment>)
+  }
+  return pieces
 }
 
-export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncertain }: Props) {
+export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncertain, onFollowLink }: Props) {
   const { t, i18n } = useTranslation()
   const [enabled, setEnabled] = useState(false)
   const [paragraphs, setParagraphs] = useState<HTMLParagraphElement[] | null>(null)
@@ -141,6 +166,11 @@ export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncer
     }
   }
 
+  function followLink(href: string) {
+    closePreview()
+    requestAnimationFrame(() => onFollowLink(href))
+  }
+
   const paragraph = paragraphs?.[index]
   const localSource = useMemo(() => localSourceRuns(paragraph), [paragraph])
   const paragraphText = (paragraph?.innerText ?? paragraph?.textContent ?? '').replace(/\s+/gu, ' ').trim()
@@ -198,15 +228,18 @@ export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncer
           </label>
           <div className="paragraph-preview-columns">
             <section><h3>{t('translation.workbench.source')}</h3>
-              <p lang={language || undefined} dir="auto"><Runs runs={result?.source ?? localSource} /></p>
+              <p lang={language || undefined} dir="auto"><Runs onFollow={followLink} runs={result?.source ?? localSource} /></p>
               {sourceFormattingUncertain && <p>{t('library.status.sourceFormattingWarnings')}</p>}
             </section>
             <section><h3>{t('translation.paragraphPreview.draft')}</h3>
-              {result && <p lang="en" dir="ltr"><Runs runs={result.translation} /></p>}
+              {result && <p lang="en" dir="ltr"><Runs onFollow={followLink} runs={result.translation} /></p>}
             </section>
           </div>
           <div role="status">{busy ? t('translation.workbench.translating')
-            : result ? t(result.formattingPreserved ? 'translation.paragraphPreview.ready' : 'translation.paragraphPreview.plain') : ''}</div>
+            : result ? t(result.formattingPreserved ? 'translation.paragraphPreview.ready' : 'translation.paragraphPreview.plain') : ''}
+            {result && !result.formattingPreserved && result.source.some(run => run.link) &&
+              <> {t('translation.review.blocker.link')}</>}
+          </div>
           {error && <p role="alert" className="app-dialog-error">{error}</p>}
         </> : <p>{t('translation.paragraphPreview.empty')}</p>}
       </AppDialog>, document.body)}

@@ -25,12 +25,19 @@ Read the benchmark decision and find the graded examples with
 3. Open an imported article or book, click or select a paragraph, and choose **Preview paragraph**. Confirm Spanish or French, then **Generate English draft**. The dialog also lets you step between paragraphs. Closing it restores your reading position and discards the draft.
 
 The reader sends a paragraph locator. Rust resolves it against the stored, sanitized
-document and supplies the model with one paragraph and numbered bold/italic tags.
-A complete model response can display English emphasis when the tags pass the
-structure and span checks. If a span fails, the dialog can still show plain English
-beside the formatted source. A malformed or truncated response yields an error.
-Structurally valid emphasis can still land on the wrong English phrase. Paragraphs
-with protected content such as links, code, and illustrations are outside this preview.
+document and gives the model numbered inline tags for bold, italic, ordinary
+links, superscripts, and small print. Papercut keeps each destination URL locally
+and attaches it to the English label only after the returned tags pass the
+identity, nesting, and span checks. Following a citation closes the preview
+and scrolls to the reader's note. Following an external link opens the normal
+confirmation dialog.
+
+A failed mapping can yield a plain English draft beside the linked source.
+For superscripts and explicit noterefs the preview also checks the label text
+and withholds the draft if it cannot validate the references. The checks can
+detect a changed citation number. A structurally valid link or citation can
+still land on the wrong phrase or claim. Code and illustrations remain outside
+the paragraph preview.
 
 The desktop dev command enables `native-translation-llama` when the model path
 is set. The native runtime verifies the file, loads it locally and releases it
@@ -155,9 +162,68 @@ the English draft. Check the comma and both occurrences. An existing library
 entry keeps its previously imported text because Papercut deduplicates the
 original file by hash. Opening that same file again reuses the stored entry.
 
-The next experiment is to handle ordinary links and citation markers using the
-nine blocked *Pan de Alfacar* paragraphs. Measure how many become eligible and
-check that URLs, note destinations, and emphasis still belong to the right text.
+### Links and citations in the packaged Spanish article
+
+We reopened the same *Pan de Alfacar* revision in the Linux desktop package
+and compared the reader and both preview panes on the same
+Core Ultra 5 325 with Intel Vulkan and Hy-MT3 7B Q4_K_M. The model received
+the linked labels and numbered tags. Papercut supplied the original destinations.
+
+The first pass recovered eight of the nine previously blocked paragraphs. In
+paragraph 10, the source links only the small-print “W” in W110. Hy returned
+that exact markup. The preview rejected it because the link ended inside a
+word. The validator now accepts a linked alphabetic symbol followed by digits
+when the original and English have the same link identity, complete value and
+split position. Regression cases cover a changed number, a changed symbol,
+inserted whitespace, an expanded link and a trailing letter.
+
+The rebuilt package produced formatted drafts for **14/14** paragraphs. All
+nine previously blocked paragraphs passed, and all five original controls
+still rendered. The eight drafts available in both link-support builds had
+identical English and link data. Across the full final pass, the median was
+**13.64 s** per paragraph (5.94–35.46 s). The first request overlapped the end
+of the native test suite. Each request loaded a fresh model.
+
+| Previously blocked paragraph | Ordinary links | Superscript citations | Final time |
+| ---: | ---: | ---: | ---: |
+| 1 | 6 | 3 | 35.46 s |
+| 2 | 3 | 1 | 14.32 s |
+| 3 | 3 | 1 | 18.02 s |
+| 6 | 2 | 0 | 13.41 s |
+| 8 | 3 | 0 | 10.21 s |
+| 10 | 5 | 2 | 22.10 s |
+| 11 | 2 | 1 | 10.36 s |
+| 13 | 0 | 1 | 6.55 s |
+| 14 | 1 | 0 | 34.92 s |
+
+All **25 ordinary links** and **nine citations** kept their source destinations
+in the English pane. All nine superscript numbers matched, their six distinct
+footnotes existed, and each citation followed the corresponding translated
+claim on inspection. Clicking [1] scrolled the reader to its note. Clicking
+Víznar displayed its original Wikipedia destination for confirmation. The
+Spanish reader and both source-pane states agreed on link text and emphasis.
+The English pane kept **Alfacar bread** bold, the scientific name
+*Saccharomyces cerevisiae* italic, and only the W of W110 in small print.
+
+To repeat the most sensitive check, import the article revision linked above,
+select the paragraph starting “La harina usada es de trigo” and generate
+English. In both panes, inspect the linked W, the unlinked 110, the italic
+scientific name and the two superscript [1] labels. Follow a [1] to the note.
+Reopen the preview and follow the scientific name to inspect its destination
+in the reader's external-link confirmation.
+
+The AI meaning review found errors even where a citation or link stayed in
+place. The following excerpts are from this article.
+
+| Paragraph | Spanish | English draft | Review |
+| --- | --- | --- | --- |
+| 1 | choto al ajillo | lamb stew with garlic | The regional dish uses young goat. The citation still follows the list of dishes. [Granada recipe](https://guiagastronomica.saborgranada.es/choto-al-ajillo/) |
+| 2 | cinco mil y medio de habitantes | five thousand and a half inhabitants | The English implies half a person. The likely intended population is roughly 5,500. |
+| 3 | Reino Nazarí | Nazarite Kingdom | The link goes to the intended article, but the historical name in English is *Nasrid*. [Patronato de la Alhambra](https://www.alhambra-patronato.es/en/notas-prensa/the-alhambra-acquires-another-two-nasrid-gold-coins) |
+| 4 | 7.000 kg diarios | 7,000 kg | The original gives a daily rate. The same unlinked control lost the time unit in both package stages. |
+| 14 | Tomás López y Vargas Machuca | Tomás López and Vargas Machuca | Translating the conjunction makes one cartographer sound like two people. [Spanish Defence Library authority record](https://bibliotecavirtual.defensa.gob.es/BVMDefensa/bibliodef/es/consulta_aut/registro.do?control=BMDA20120668942) |
+
+Keep the paragraph preview opt-in with the source visible. Next, try a fresh French EPUB with chapter-to-footnote links and a fresh Spanish article with quantities, rates and named entities. Grade citation scope and meaning side by side. Compare the same drafts with and without a local quantity-and-unit check, recording misses and false alarms.
 
 ## Supported scope and admission
 
