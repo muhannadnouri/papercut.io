@@ -358,10 +358,102 @@ italic. In paragraph 23 it still missed the opposing directions in “marchant
 à contrebord”, rendering it “sailing with their beam at sea”. Formatting
 improved independently of that meaning error.
 
-Next, benchmark a compact translation-quality estimator on the saved drafts
-and previously graded passages. Compare errors caught, false alarms, latency
-and peak memory at the same review budget as MetricX and Qwen before exposing
-a reader warning.
+### Compact verifier replay on Core Ultra 5 325
+
+We chose a publicly downloadable MonoTransQuest any-language-to-English
+checkpoint. It estimates translation quality from a source and its English
+draft. The authors trained it for sentences. We tested the actual paragraphs
+a reader would submit, keeping the surrounding context and underlying Hy
+draft fixed. This is a test of paragraph triage. It does not measure
+word-level error localization. [Pinned Apache-2.0 checkpoint](https://huggingface.co/TransQuest/monotransquest-da-any_en/tree/386039f2027514b199054024102504cdb2a4d794)
+
+**Inputs and grades.** We reused the original AI meaning grades for 41 earlier
+published-text drafts (9 errors, 31 acceptable, 1 uncertain) and 16 newer
+drafts (1 error, 15 acceptable). This permits a direct comparison with the
+earlier critic experiment. We also graded all 11 saved reader drafts for
+material changes of meaning before scoring. Four received an error grade.
+
+| Reader passage | Reason for error grade |
+| --- | --- |
+| Spanish 1 | “42.195 m” makes the metre value a thousand times too small in English. |
+| Spanish 4 | “Terseus” changes the herald's name. The source gives Tersipo, rendered Thersippus in the English edition of Plutarch. [Loeb edition](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Plutarch/Moralia/De_gloria_Atheniensium%2A.html) |
+| French 23 | “Sailing close to the windward side” loses the ships' opposing directions. |
+| French 137 | “Fireboxes” changes the steam-distribution component designated by *tiroirs*. [Dictionnaire de l’Académie française](https://www.dictionnaire-academie.fr/article/A9T1276) |
+
+We counted awkward but faithful prose as acceptable. The grades concern fidelity
+to the source, including when an article makes a questionable factual claim.
+These are AI judgments on selected documents, with no independent human ratings.
+
+**Review policy.** In each cohort, give every verifier exactly as many review
+slots as Qwen emitted REVIEW verdicts. Qwen supplies a binary decision.
+Rank MetricX from highest predicted error to lowest, and MonoTransQuest from
+lowest predicted quality to highest. Break ties by passage ID. Route input
+pairs exceeding the encoder's 512-token limit to review first, charging a
+slot for each. Two earlier French paragraphs exceeded that limit (634 and
+728 tokens). All 11 reader pairs fit. Run one model at a time with one
+resident instance and six CPU threads. Qwen used the existing Q4_K_M Intel
+Vulkan setup. All inference ran locally.
+
+**Results.** Qwen requested three reviews in each cohort, giving every method
+nine slots. Cells below count erroneous paragraphs reaching review. One
+uncertain paragraph was outside every queue. All 57 previously recorded
+MetricX scores and Qwen verdicts reproduced.
+
+| Verifier | Earlier (9 errors) | Newer (1 error) | Reader (4 errors) | Total caught / missed | Acceptable drafts flagged |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MonoTransQuest FP32 | 1 | 0 | 2 | 3 / 11 | 6 |
+| MonoTransQuest BF16 | 1 | 0 | 2 | 3 / 11 | 6 |
+| MetricX BF16 | 0 | 0 | 2 | 2 / 12 | 7 |
+| Qwen3-4B Q4_K_M | 0 | 1 | 1 | 2 / 12 | 7 |
+
+One MonoTransQuest catch was a length-based referral. Its three lowest
+scored earlier drafts were all acceptable. Both precisions selected the same
+passages. On the reader sample it surfaced the fireboxes and herald errors,
+ranked the opposing-directions error fourth and the marathon distance fifth.
+MetricX surfaced both French errors and ranked the distance tenth. Qwen sent
+the herald passage for review because it objected to the faithful “490 B.C.”
+It also challenged a date that the English copied correctly. A passage-level
+hit is insufficient evidence for publishing an objection or rewriting text.
+
+As a budget sensitivity check, giving the ranked scorers the earlier
+floor-of-one-quarter allowance (10, 4 and 2 slots respectively) yielded
+3/14 errors for MonoTransQuest, including its length referral, and 4/14 for
+MetricX. The apparent advantage changes with the budget on these samples.
+
+| Resident verifier | Completed scores or verdicts | Median / 95th percentile per completed draft | Peak process RSS |
+| --- | ---: | --- | --- |
+| MonoTransQuest FP32, CPU | 66 | 0.30 / 0.68 s | 2.70 GiB |
+| MonoTransQuest BF16, CPU | 66 | 0.27 / 0.69 s | 3.62 GiB |
+| MetricX BF16, CPU | 68 | 0.41 / 1.10 s | 2.91 GiB |
+| Qwen3-4B, Intel Vulkan | 68 | 0.96 / 7.89 s | 0.15 GiB server, 0.02 GiB client, plus GPU allocations |
+
+MonoTransQuest has 560 million loaded parameters. The timings include
+tokenization or the local Qwen request and exclude model loading. RSS is the
+Linux process high-water mark including startup. BF16 was converted at load
+from the same FP32 checkpoint. It used more peak host memory in this loader.
+For Qwen, llama.cpp reported 3,612 MiB of device buffers. In a separate replay
+of the longest token-pair case we sampled the server's Intel DRM resident GTT
+counters every 50 ms, deduplicating client IDs. The observed peak was 3.91 GiB.
+These are shared-memory GPU counters. Adding them to RSS would not give a
+reliable measurement of total physical memory. Hy was unloaded for all runs.
+
+**Reproduction.** The [replay driver](../scripts/experiments/verifier_replay.py)
+takes the engine name, the benchmark's `experiments/hy-mt3` directory at
+`cddad29d`, and the local checkpoint path. Use the prior MetricX environment
+(PyTorch 2.11.0 CPU, Transformers 4.46.3), its pinned model directory, and
+its existing Qwen Vulkan server and GGUF. For Qwen pass the binary via
+`--server`. For TransQuest give the pinned checkpoint directory with the
+publisher's tokenizer files. The driver validates weight hashes and emits
+one JSON line per input, including explicit abstentions. The
+[joined results](paragraph-verifier-results.jsonl) retain every score,
+objection, grade and latency against its existing source/draft ID.
+
+**Decision.** Keep the reader source-visible and opt-in. A quarter-second
+check is affordable on this machine, but these queues miss too many material
+errors to drive warnings, confidence percentages or automatic rewrites.
+For the next experiment, test a local quantity-and-rate check that identifies
+the exact source and English spans. Grade it on new passages with valid unit
+conversions, locale separators and omitted rate units before showing a warning.
 
 ## Supported scope and admission
 
