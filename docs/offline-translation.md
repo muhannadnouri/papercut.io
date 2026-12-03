@@ -29,7 +29,7 @@ document and gives the model numbered inline tags for bold, italic, ordinary
 links, superscripts, and small print. Papercut keeps each destination URL locally
 and attaches it to the English label only after the returned tags pass the
 identity, nesting, and span checks. Following a citation closes the preview
-and scrolls to the reader's note. Following an external link opens the normal
+and uses the reader's internal link navigation. Following an external link opens the normal
 confirmation dialog.
 
 A failed mapping can yield a plain English draft beside the linked source.
@@ -223,7 +223,114 @@ place. The following excerpts are from this article.
 | 4 | 7.000 kg diarios | 7,000 kg | The original gives a daily rate. The same unlinked control lost the time unit in both package stages. |
 | 14 | Tomás López y Vargas Machuca | Tomás López and Vargas Machuca | Translating the conjunction makes one cartographer sound like two people. [Spanish Defence Library authority record](https://bibliotecavirtual.defensa.gob.es/BVMDefensa/bibliodef/es/consulta_aut/registro.do?control=BMDA20120668942) |
 
-Keep the paragraph preview opt-in with the source visible. Next, try a fresh French EPUB with chapter-to-footnote links and a fresh Spanish article with quantities, rates and named entities. Grade citation scope and meaning side by side. Compare the same drafts with and without a local quantity-and-unit check, recording misses and false alarms.
+### Post-generation quality checks and the held-out reader test
+
+The opt-in reader checks that the English forms one readable paragraph and
+that source-owned inline markers, citation labels and link destinations can be
+restored. A successful check permits formatted display. It supplies no score
+for factual or linguistic accuracy. Hy is the only model in the preview path.
+
+In the earlier 16-passage adjudicated AI review, Hy 7B preserved meaning on
+15/16 HTML inputs and Qwen 8B on 11/16. As a separate experiment, Qwen3-4B
+acted as a generative critic. On the two published-text cohorts it flagged
+one of ten known Hy errors under the original labels. Critique and selective
+rewrites took about twice the time of generation alone on the 16-passage run.
+MetricX was a reference-free scorer. Its four highest-priority reviews on
+those 16 drafts were all acceptable, and it missed the known error. Neither
+result measures the performance of a compact, translation-specific encoder.
+Use the same review budget and measure misses, false alarms, elapsed time and
+memory before considering one for the reader. A sentence-level encoder such
+as [COMETKiwi](https://huggingface.co/Unbabel/wmt22-cometkiwi-da) would test
+that narrower use. Its published checkpoint requires license acceptance and
+carries a noncommercial license. Benchmark receipts are available
+with `git show cddad29d:experiments/hy-mt3/verifier/README.md`.
+
+For this test we used the packaged reader from `c6532be1` on the Core Ultra 5
+325 with Intel Vulkan. On the Spanish article we selected the first eight
+reader paragraphs containing a digit and 8–135 whitespace-delimited words.
+For the French book we selected the first three numbered endnotes in the
+publisher's EPUB. These are held out from the earlier Hy comparison.
+
+| Input | Fixed edition | Download SHA-256 |
+| --- | --- | --- |
+| Spanish HTML | [Spanish Wikipedia contributors, *Maratón*, revision 175707667](https://es.wikipedia.org/w/index.php?title=Marat%C3%B3n&oldid=175707667) | `c9629812f7dd1eaa9e398450804aa225282335b0e5db8e7a9ecb7a7ad82c80da` |
+| French EPUB | [Jules Verne, *Vingt mille lieues sous les mers*, illustrated ELG edition 1620](https://www.ebooksgratuits.com/details.php?book=1620) | `d331415ac5521200d13ca9f04c689d0d63ed47291f80457f1d726e54b09fb32a` |
+
+The [offline quantity-check experiment](../scripts/experiments/quantity_check.py)
+compares the same generated English against the source. It counts occurrences
+of digit-written distances (m and km), masses (kg) and adjacent daily rates,
+normalizing common locale separators and equivalent units. Each JSONL input
+contains `language` (`es` or `fr`), `source` and `draft`. Each output lists the
+expected quantities missing from that draft. Dates, elapsed times, numbers
+written as words, added quantities and the association of a number with a
+particular person or event are outside this check.
+
+**Spanish results.** All eight selected paragraphs produced drafts (median
+19.74 s). Five contained quantities the rule could parse. Reviewing the source
+and English side by side identified one paragraph with a clear distance
+error. Without the check, all eight displayed without a quantity warning.
+Replaying those exact drafts with the rule queued one paragraph, including
+that error, and queued zero of the other seven. Three of those seven had no
+supported quantity. This is one observed error in one article.
+
+| Spanish | English | What the check did |
+| --- | --- | --- |
+| 42.195 m (42,195 km) | 42.195 m (42.195 km) | The metre figure shrank by a factor of 1,000. The kilometre equivalent establishes the intended reading. The paragraph warning pointed to a different occurrence. |
+| 42 195 metros | 42,195 meters | Correctly accepted the thousands separator change. |
+| 7.000 kg diarios | 7,000 kg | Correctly flagged the lost daily rate on replay of the previous Alfacar control. |
+
+The marathon paragraph later uses “42.195 km” with a period for the modern
+race length. The rule interprets that as 42,195 km in Spanish. At paragraph
+level another correct 42.195 km in English masks the missing 42,195 m after
+unit conversion. The rule therefore identified **zero exact offending spans**
+in the one new erroneous paragraph. At span level it also raised an objection
+to the ambiguous source occurrence. On the separate Alfacar replay it queued
+one of 14 paragraphs, the known daily-rate error. It passed the earlier
+population mistranslation, which spells out the quantity. Keep the rule
+offline until it can point to the right evidence.
+
+**French results.** In the illustrated EPUB, paragraphs 23, 121 and 137 link
+to notes (1), (2) and (3) in a separate spine item, `OPS/book_0052.xhtml`.
+All three English labels kept the source href and their intended phrase
+(English feet, the thirty-fourth pier and tenders). We matched the destination
+text against the original note in each case. None of the three source
+paragraphs had a digit-written quantity in the checker's supported units.
+
+A correct destination did not guarantee a successful jump. On the earlier
+package, all three English clicks left the note below the 768 px viewport.
+Five seconds after clicking, the respective note tops were 11,560, 5,026 and
+7,040 px below the viewport top. The reader scroll height changed during
+navigation through the illustrated book. An isolated replay with instant
+jumps reached all three notes. The reader now jumps directly for element
+targets more than one viewport away. In the rebuilt DEB, clicking each of the
+three English notes placed its original numbered destination inside the viewport
+after layout settled. The three English drafts and hrefs matched the earlier run.
+
+The source import also lost all eight occurrences of the publisher's italic
+`span.T10` in these paragraphs, including the ship names *Helvetia* and
+*Abraham-Lincoln*. They appeared plain in the French source and English draft.
+The CSS smaller, raised note labels likewise appeared as ordinary links.
+This exposes another EPUB stylesheet case beyond the earlier Candide fix.
+An AI reread also found “marchant à contrebord” rendered “sailing close to the
+windward side”, losing the opposing directions. A quantity warning would
+give the reader no help with that error.
+
+The [eleven source/draft pairs and timings](paragraph-quantity-sample.jsonl)
+let a later verifier use the same inputs without regenerating them. Spanish
+source excerpts are by the contributors to the linked Wikipedia revision.
+Those excerpts and their English translations are distributed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The French pairs use the Verne edition credited above. Reader text was
+extracted from the imports, and English was machine translated. Replay with
+`python3 scripts/experiments/quantity_check.py < docs/paragraph-quantity-sample.jsonl`.
+
+Keep the paragraph preview opt-in. Next, repair the Verne import and verify
+the eight publisher italics and three reference labels in both languages.
+For a later semantic benchmark, compare a compact translation-quality
+estimator against these rules and the existing MetricX and Qwen results at
+the same review budget, with paragraph alerts and exact error locations
+graded separately. No reader-facing confidence percentage follows from these
+AI-reviewed samples.
 
 ## Supported scope and admission
 

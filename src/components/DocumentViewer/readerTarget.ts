@@ -120,8 +120,10 @@ export function scrollToReaderRange(range: Range): void {
 }
 
 export function scrollToReaderElement(element: Element): void {
-  const targetTop = window.scrollY + element.getBoundingClientRect().top
-  window.scrollTo({ top: Math.max(targetTop - 120, 0), behavior: readerScrollBehavior() })
+  const top = Math.max(window.scrollY + element.getBoundingClientRect().top - 120, 0)
+  // Animating through distant lazy images can change the layout before the jump finishes.
+  const behavior = Math.abs(top - window.scrollY) > window.innerHeight ? 'instant' : readerScrollBehavior()
+  window.scrollTo({ top, behavior })
 }
 
 export function readerScrollBehavior(): ScrollBehavior {
