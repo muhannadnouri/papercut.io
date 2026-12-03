@@ -1,0 +1,1 @@
+Search and Library have a sharper background that adapts to your screen. Library sections are easier to distinguish, and Saved Audio takes less space on narrow screens. Bookmark Undo and dismiss buttons line up and are easier to tap.

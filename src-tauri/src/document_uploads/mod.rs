@@ -54,13 +54,16 @@ pub(crate) use derived::{
     persist_guarded_derived_document_with_evidence, read_uploaded_document_source,
     recover_derived_document_locked,
 };
+pub(crate) use epub::{
+    read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
+};
 pub(crate) use reader_assets::snapshot_assets_with_evidence;
 pub(crate) use state::DocumentUploadState;
 pub(crate) use store::schedule_search_index_rebuild;
 
 // Library transfer consumes this narrow storage API so its removable package
 // module never duplicates document parsing, sanitization, indexing, or folder rules.
-pub(crate) use organization::{create_folder, list_organization, move_documents};
+pub(crate) use organization::{create_folder, list_organization, move_items};
 pub(crate) use parsed::{is_reader_asset_file_name, ParsedDocumentAsset, SourceFormatting};
 pub(crate) use pdf::restore_transferred_pdf;
 #[cfg(feature = "native-tts-core")]
@@ -68,6 +71,8 @@ pub(crate) use pdf::{get_pdf_source_path, restore_audiobook_pdf};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pipeline::ensure_uploaded_source_exists;
 pub(crate) use pipeline::{get_source, restore_transferred_document, stored_reader_asset_paths};
+#[cfg(feature = "native-tts-core")]
+pub(crate) use storage::release_source_access;
 pub(crate) use storage::{
     now_ms, upload_dir, upload_id_from_url, upload_source_path, validate_upload_id,
     StoredSourceKind, MAX_PDF_UPLOAD_BYTES,
@@ -77,7 +82,7 @@ pub(crate) use store::list_uploads;
 pub(crate) use types::UploadedDocumentLocation;
 pub(crate) use types::{
     UploadedDocument, UploadedDocumentBatchResult, UploadedDocumentSourceRequest,
-    UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveDocumentsRequest,
+    UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveItemsRequest,
     UploadedLibraryOrganization,
 };
 

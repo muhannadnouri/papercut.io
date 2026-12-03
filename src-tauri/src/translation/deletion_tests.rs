@@ -274,9 +274,10 @@ fn translation_and_library_deletion_remove_only_the_owned_variant_including_batc
                     },
                 )
                 .unwrap();
-                crate::document_uploads::move_documents(
+                crate::document_uploads::move_items(
                     app.handle(),
-                    crate::document_uploads::UploadedLibraryMoveDocumentsRequest {
+                    crate::document_uploads::UploadedLibraryMoveItemsRequest {
+                        folder_ids: Vec::new(),
                         document_ids: vec![VARIANT.into()],
                         folder_id: Some(folder.id.clone()),
                     },

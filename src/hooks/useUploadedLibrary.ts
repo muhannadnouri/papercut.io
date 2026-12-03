@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { DocumentInfo } from '../types/search'
 import {
   importDocumentPhotos as importDocumentPhotosSource,
@@ -36,7 +41,7 @@ import {
   listUploadedDocuments,
   listenDocumentBatchProgress,
   listenDocumentDeleteProgress,
-  moveUploadedDocuments,
+  moveUploadedLibraryItems,
   renameUploadedLibraryFolder,
   updateUploadedDocumentTitle,
   type UploadedDocument,
@@ -78,6 +83,7 @@ export type DocumentImportStatus = {
 interface DocumentCollectionImportOptions {
   recognitionLanguage?: DocumentScanSetup['recognitionLanguage']
   titleOverride?: string
+  onAdmitted?: () => void
 }
 
 /** Keep import limitations visible until dismissed, even when readable text was imported. */
@@ -87,7 +93,9 @@ export function shouldAutoDismissDocumentImport(status: DocumentImportStatus): b
       (status.recognitionIssues?.unrecognizedPages.length ?? 0) === 0 &&
       (status.recognitionIssues?.lowConfidencePages.length ?? 0) === 0
   }
-  if (status.status !== 'imported' && status.status !== 'cancelled') return false
+  if (status.status !== 'imported' && status.status !== 'cancelled') {
+    return false
+  }
   const hasImageWarnings = status.batchResult?.imported.some((document) =>
     Object.values(document.importImageWarnings ?? {}).some((count) => count > 0),
   )
@@ -111,8 +119,12 @@ export function shouldRecognizeImportedScan(
 function scanOcrLanguage(
   language?: DocumentScanSetup['recognitionLanguage'],
 ): PdfOcrLanguage | null {
-  if (language === 'english') return 'eng'
-  if (language === 'arabic') return 'ara'
+  if (language === 'english') {
+    return 'eng'
+  }
+  if (language === 'arabic') {
+    return 'ara'
+  }
   return null
 }
 
@@ -121,7 +133,10 @@ async function loadUploadedLibrary(): Promise<UploadedLibraryState> {
     listUploadedDocuments(),
     getUploadedLibraryOrganization(),
   ])
-  return { documents, organization }
+  return {
+    documents,
+    organization,
+  }
 }
 
 /**
@@ -131,10 +146,30 @@ async function loadUploadedLibrary(): Promise<UploadedLibraryState> {
  */
 export function useUploadedLibrary() {
   const [uploadedDocuments, setUploadedDocuments] = useState<UploadedDocument[]>([])
-  const [uploadedLibraryOrganization, setUploadedLibraryOrganization] = useState<UploadedLibraryOrganization>({ folders: [], documentLocations: [] })
+  const [uploadedLibraryOrganization, setUploadedLibraryOrganization] = useState<UploadedLibraryOrganization>({
+    folders: [],
+    documentLocations: [],
+  })
   const [documentImport, setDocumentImport] = useState<DocumentImportStatus>({ status: 'idle' })
+  const [operationInProgress, setOperationInProgress] = useState(false)
   const operationInProgressRef = useRef(false)
   const importAbortRef = useRef<AbortController | null>(null)
+
+  const isOperationInProgress = useCallback(() => operationInProgressRef.current, [])
+
+  const beginOperation = useCallback(() => {
+    if (operationInProgressRef.current) {
+      return false
+    }
+    operationInProgressRef.current = true
+    setOperationInProgress(true)
+    return true
+  }, [])
+
+  const endOperation = useCallback(() => {
+    operationInProgressRef.current = false
+    setOperationInProgress(false)
+  }, [])
 
   const applyUploadedLibrary = useCallback((library: UploadedLibraryState) => {
     setUploadedDocuments(library.documents)
@@ -148,10 +183,14 @@ export function useUploadedLibrary() {
   useEffect(() => {
     let cancelled = false
     loadUploadedLibrary().then((library) => {
-      if (cancelled) return
+      if (cancelled) {
+        return
+      }
       applyUploadedLibrary(library)
       const interrupted = getInterruptedPdfRecognitionJob()
-      if (!interrupted) return
+      if (!interrupted) {
+        return
+      }
       const document = library.documents.find((candidate) => candidate.url === interrupted.documentUrl)
       if (!document || document.sourceKind !== 'pdf') {
         clearPdfRecognitionJob(interrupted.documentUrl)
@@ -175,7 +214,9 @@ export function useUploadedLibrary() {
   }, [applyUploadedLibrary])
 
   useEffect(() => {
-    if (!shouldAutoDismissDocumentImport(documentImport)) return
+    if (!shouldAutoDismissDocumentImport(documentImport)) {
+      return
+    }
     const timer = window.setTimeout(() => {
       setDocumentImport((current) => current === documentImport ? { status: 'idle' } : current)
     }, IMPORT_NOTICE_MS)
@@ -211,7 +252,10 @@ export function useUploadedLibrary() {
         improveIssues,
         onProgress: (recognitionProgress) => {
           setDocumentImport((current) => current.status === 'recognizing' && current.format === 'pdf-ocr'
-            ? { ...current, recognitionProgress }
+            ? {
+              ...current,
+              recognitionProgress,
+            }
             : current)
         },
       })
@@ -250,14 +294,25 @@ export function useUploadedLibrary() {
     importer: () => Promise<UploadedDocumentBatchResult>,
     options: DocumentCollectionImportOptions = {},
   ): Promise<UploadedDocumentBatchResult | null> => {
-    if (operationInProgressRef.current) return null
-    operationInProgressRef.current = true
-    setDocumentImport({ status: 'importing', format })
+    if (!beginOperation()) {
+      if (format === 'open') {
+        throw new Error(LIBRARY_OPERATION_IN_PROGRESS)
+      }
+      return null
+    }
+    setDocumentImport({
+      status: 'importing',
+      format,
+    })
     let unlisten: (() => void) | undefined
     try {
+      options.onAdmitted?.()
       unlisten = await listenDocumentBatchProgress((batchProgress) => {
         setDocumentImport((current) => current.status === 'importing' && current.format === format
-          ? { ...current, batchProgress }
+          ? {
+            ...current,
+            batchProgress,
+          }
           : current)
       })
       const abort = new AbortController()
@@ -267,16 +322,19 @@ export function useUploadedLibrary() {
         titleOverride: options.titleOverride,
         onProgress: (batchProgress) => {
           setDocumentImport((current) => current.status === 'importing' && current.format === format
-            ? { ...current, batchProgress }
+            ? {
+              ...current,
+              batchProgress,
+            }
             : current)
         },
       })
       const recognitionLanguage = scanOcrLanguage(options.recognitionLanguage)
       const recognitionCandidate = recognitionLanguage
         ? batchResult.imported.find((document) => shouldRecognizeImportedScan(
-            document,
-            options.recognitionLanguage,
-          ))
+          document,
+          options.recognitionLanguage,
+        ))
         : undefined
       if (recognitionCandidate && recognitionLanguage) {
         const recognition = await runPdfRecognition(
@@ -295,11 +353,17 @@ export function useUploadedLibrary() {
           }
         }
         if (batchResult.failures.length > 0) {
-          setDocumentImport({ status: 'error', format, batchResult })
+          setDocumentImport({
+            status: 'error',
+            format,
+            batchResult,
+          })
         }
         return batchResult
       }
-      if (batchResult.imported.length > 0) await refreshUploadedLibrary()
+      if (batchResult.imported.length > 0) {
+        await refreshUploadedLibrary()
+      }
       setDocumentImport({
         status: batchResult.failures.length > 0
           ? 'error'
@@ -318,11 +382,11 @@ export function useUploadedLibrary() {
       })
       return null
     } finally {
-      unlisten?.()
       importAbortRef.current = null
-      operationInProgressRef.current = false
+      endOperation()
+      unlisten?.()
     }
-  }, [refreshUploadedLibrary, runPdfRecognition])
+  }, [beginOperation, endOperation, refreshUploadedLibrary, runPdfRecognition])
 
   const importDocumentBatch = useCallback(
     () => importDocumentCollection('batch', importDocumentBatchSource),
@@ -335,8 +399,8 @@ export function useUploadedLibrary() {
   )
 
   const importDocumentPaths = useCallback(
-    (paths: string[], format: 'drop' | 'open' = 'drop') => (
-      importDocumentCollection(format, () => importDocumentPathsSource(paths))
+    (paths: string[], format: 'drop' | 'open' = 'drop', onAdmitted?: () => void) => (
+      importDocumentCollection(format, () => importDocumentPathsSource(paths), { onAdmitted })
     ),
     [importDocumentCollection],
   )
@@ -344,28 +408,45 @@ export function useUploadedLibrary() {
   /** Keep pasted text in the same exclusive Library-operation lifecycle while
    * allowing the dialog to retain user input when native validation fails. */
   const importPastedText = useCallback(async (title: string, text: string) => {
-    if (operationInProgressRef.current) throw new Error(LIBRARY_OPERATION_IN_PROGRESS)
-    operationInProgressRef.current = true
-    setDocumentImport({ status: 'importing', format: 'paste', title })
+    if (!beginOperation()) {
+      throw new Error(LIBRARY_OPERATION_IN_PROGRESS)
+    }
+    setDocumentImport({
+      status: 'importing',
+      format: 'paste',
+      title,
+    })
     try {
       const document = await importPastedTextSource(title, text)
       await refreshUploadedLibrary()
-      setDocumentImport({ status: 'imported', format: 'paste', title: document.title })
+      setDocumentImport({
+        status: 'imported',
+        format: 'paste',
+        title: document.title,
+      })
       return document
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      setDocumentImport({ status: 'error', format: 'paste', title, message })
+      setDocumentImport({
+        status: 'error',
+        format: 'paste',
+        title,
+        message,
+      })
       throw err
     } finally {
-      operationInProgressRef.current = false
+      endOperation()
     }
-  }, [refreshUploadedLibrary])
+  }, [beginOperation, endOperation, refreshUploadedLibrary])
 
   const scanDocument = useCallback(
     (setup: DocumentScanSetup) => importDocumentCollection(
       'scan',
       () => scanDocumentSource(setup),
-      { recognitionLanguage: setup.recognitionLanguage, titleOverride: setup.title },
+      {
+        recognitionLanguage: setup.recognitionLanguage,
+        titleOverride: setup.title,
+      },
     ),
     [importDocumentCollection],
   )
@@ -374,7 +455,10 @@ export function useUploadedLibrary() {
     (setup: DocumentScanSetup) => importDocumentCollection(
       'photos',
       () => importDocumentPhotosSource(setup),
-      { recognitionLanguage: setup.recognitionLanguage, titleOverride: setup.title },
+      {
+        recognitionLanguage: setup.recognitionLanguage,
+        titleOverride: setup.title,
+      },
     ),
     [importDocumentCollection],
   )
@@ -387,9 +471,10 @@ export function useUploadedLibrary() {
     improveIssues?: PdfRecognitionIssues,
   ): Promise<boolean> => {
     const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
-    if (!document || operationInProgressRef.current) return false
+    if (!document || !beginOperation()) {
+      return false
+    }
 
-    operationInProgressRef.current = true
     const abort = new AbortController()
     importAbortRef.current = abort
     try {
@@ -398,7 +483,9 @@ export function useUploadedLibrary() {
         ? pending.improveIssues
         : undefined)
       const recognition = await runPdfRecognition(document, recognitionLanguage, abort.signal, resumeIssues)
-      if (!recognition) return false
+      if (!recognition) {
+        return false
+      }
       const updated = recognition.document
       setUploadedDocuments((documents) => documents.map((candidate) => (
         candidate.id === updated.id ? updated : candidate
@@ -406,17 +493,18 @@ export function useUploadedLibrary() {
       return true
     } finally {
       importAbortRef.current = null
-      operationInProgressRef.current = false
+      endOperation()
     }
-  }, [runPdfRecognition, uploadedDocuments])
+  }, [beginOperation, endOperation, runPdfRecognition, uploadedDocuments])
 
   /** Accept persisted partial or review-only OCR and rebuild the normal PDF index without
    * rerunning the deterministic recognizer or changing the source PDF. */
   const acceptRecognizedDocumentText = useCallback(async (documentUrl: string): Promise<boolean> => {
     const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
-    if (!document || operationInProgressRef.current) return false
+    if (!document || !beginOperation()) {
+      return false
+    }
 
-    operationInProgressRef.current = true
     try {
       const updated = await finalizeUploadedPdf(
         document.url,
@@ -446,9 +534,9 @@ export function useUploadedLibrary() {
       })
       return false
     } finally {
-      operationInProgressRef.current = false
+      endOperation()
     }
-  }, [uploadedDocuments])
+  }, [beginOperation, endOperation, uploadedDocuments])
 
   /** Abort frontend work before awaiting anything so the UI immediately explains cleanup;
    * native imports still stop safely between files when no frontend controller exists. */
@@ -458,17 +546,25 @@ export function useUploadedLibrary() {
       if (abort) {
         setDocumentImport((current) => (current.status === 'importing' ||
           (current.status === 'recognizing' && current.format === 'pdf-ocr'))
-          ? { ...current, cancelRequested: true }
+          ? {
+            ...current,
+            cancelRequested: true,
+          }
           : current)
         abort.abort()
         return
       }
       const nativeCancelled = await cancelDocumentBatchSource()
-      if (!nativeCancelled) return
+      if (!nativeCancelled) {
+        return
+      }
       setDocumentImport((current) => (current.status === 'importing' &&
         (current.format === 'batch' || current.format === 'drop' || current.format === 'open' ||
           current.format === 'folder' || current.format === 'scan' || current.format === 'photos'))
-        ? { ...current, cancelRequested: true }
+        ? {
+          ...current,
+          cancelRequested: true,
+        }
         : current)
     } catch (err) {
       console.warn('Unable to cancel document batch import:', err)
@@ -476,10 +572,14 @@ export function useUploadedLibrary() {
   }, [])
 
   const deleteDocument = useCallback(async (doc: DocumentInfo): Promise<boolean> => {
-    if (doc.source !== 'upload' || operationInProgressRef.current) return false
+    if (doc.source !== 'upload' || !beginOperation()) {
+      return false
+    }
 
-    operationInProgressRef.current = true
-    setDocumentImport({ status: 'deleting', title: doc.title })
+    setDocumentImport({
+      status: 'deleting',
+      title: doc.title,
+    })
     try {
       const result = await deleteUploadedDocument(doc.url)
       await refreshUploadedLibrary()
@@ -496,18 +596,17 @@ export function useUploadedLibrary() {
       })
       return false
     } finally {
-      operationInProgressRef.current = false
+      endOperation()
     }
-  }, [refreshUploadedLibrary])
+  }, [beginOperation, endOperation, refreshUploadedLibrary])
 
   const updateDocumentTitle = useCallback(async (
     documentUrl: string,
     title: string,
   ): Promise<UploadedDocument> => {
-    if (operationInProgressRef.current) {
+    if (!beginOperation()) {
       throw new Error(LIBRARY_OPERATION_IN_PROGRESS)
     }
-    operationInProgressRef.current = true
     try {
       const updated = await updateUploadedDocumentTitle(documentUrl, title)
       setUploadedDocuments((documents) => documents.map((document) => (
@@ -515,23 +614,30 @@ export function useUploadedLibrary() {
       )))
       return updated
     } finally {
-      operationInProgressRef.current = false
+      endOperation()
     }
-  }, [])
+  }, [beginOperation, endOperation])
 
   /** Keep document and recursive-folder deletion on one native progress and
    * refresh lifecycle, including refresh after a command-level partial error. */
   const runDeleteOperation = useCallback(async (
     operation: () => Promise<UploadedDocumentDeleteBatchResult>,
   ): Promise<UploadedDocumentDeleteBatchResult | null> => {
-    if (operationInProgressRef.current) return null
-    operationInProgressRef.current = true
-    setDocumentImport({ status: 'deleting', format: 'delete-batch' })
+    if (!beginOperation()) {
+      return null
+    }
+    setDocumentImport({
+      status: 'deleting',
+      format: 'delete-batch',
+    })
     let unlisten: (() => void) | undefined
     try {
       unlisten = await listenDocumentDeleteProgress((deleteProgress) => {
         setDocumentImport((current) => current.status === 'deleting' && current.format === 'delete-batch'
-          ? { ...current, deleteProgress }
+          ? {
+            ...current,
+            deleteProgress,
+          }
           : current)
       })
       const deleteResult = await operation()
@@ -539,10 +645,10 @@ export function useUploadedLibrary() {
       setDocumentImport(deleteResult.selected === 0
         ? { status: 'idle' }
         : {
-            status: deleteResult.failures.length > 0 ? 'error' : 'deleted',
-            format: 'delete-batch',
-            deleteResult,
-          })
+          status: deleteResult.failures.length > 0 ? 'error' : 'deleted',
+          format: 'delete-batch',
+          deleteResult,
+        })
       return deleteResult
     } catch (err) {
       try {
@@ -557,10 +663,10 @@ export function useUploadedLibrary() {
       })
       return null
     } finally {
+      endOperation()
       unlisten?.()
-      operationInProgressRef.current = false
     }
-  }, [refreshUploadedLibrary])
+  }, [beginOperation, endOperation, refreshUploadedLibrary])
 
   /** Run one bounded native delete batch and retain partial failures so the
    * selection UI can offer a retry. */
@@ -570,21 +676,24 @@ export function useUploadedLibrary() {
     const documentUrls = documents
       .filter((doc) => doc.source === 'upload')
       .map((doc) => doc.url)
-    if (documentUrls.length === 0) return null
+    if (documentUrls.length === 0) {
+      return null
+    }
     return runDeleteOperation(() => deleteUploadedDocuments(documentUrls))
   }, [runDeleteOperation])
 
   /** Serialize folder/order writes with imports and deletion because all of them
    * refresh or mutate the same uploaded-library state. */
   const runOrganizationMutation = useCallback(async (action: () => Promise<void>) => {
-    if (operationInProgressRef.current) return
-    operationInProgressRef.current = true
+    if (!beginOperation()) {
+      throw new Error(LIBRARY_OPERATION_IN_PROGRESS)
+    }
     try {
       await action()
     } finally {
-      operationInProgressRef.current = false
+      endOperation()
     }
-  }, [])
+  }, [beginOperation, endOperation])
 
   const createLibraryFolder = useCallback((parentId: string | null, name: string) => runOrganizationMutation(async () => {
     await createUploadedLibraryFolder(parentId, name)
@@ -602,9 +711,9 @@ export function useUploadedLibrary() {
     runDeleteOperation(() => deleteUploadedLibraryFolder(folderId))
   ), [runDeleteOperation])
 
-  const moveLibraryDocuments = useCallback(async (documentIds: string[], folderId: string | null) => {
+  const moveLibraryItems = useCallback(async (documentIds: string[], folderIds: string[], folderId: string | null) => {
     await runOrganizationMutation(async () => {
-      setUploadedLibraryOrganization(await moveUploadedDocuments(documentIds, folderId))
+      setUploadedLibraryOrganization(await moveUploadedLibraryItems(documentIds, folderIds, folderId))
     })
   }, [runOrganizationMutation])
 
@@ -622,8 +731,10 @@ export function useUploadedLibrary() {
     importDocumentPaths,
     importDocumentPhotos,
     importPastedText,
+    isOperationInProgress,
     scanDocument,
-    moveLibraryDocuments,
+    moveLibraryItems,
+    operationInProgress,
     refreshUploadedLibrary,
     recognizeDocumentText,
     renameLibraryFolder,

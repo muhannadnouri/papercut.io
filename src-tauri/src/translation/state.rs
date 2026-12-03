@@ -32,6 +32,15 @@ impl Default for TranslationState {
 }
 
 impl TranslationState {
+    /// Hold job and model admission closed while reset removes their files.
+    pub(crate) fn reserve_idle_for_reset(&self) -> Option<impl Drop + '_> {
+        let activity = self.model_activity.try_lock().ok()?;
+        (activity.active_jobs.is_empty()
+            && activity.saving_jobs.is_empty()
+            && activity.model_operations.is_empty())
+        .then_some(activity)
+    }
+
     pub(crate) fn cancel(&self, job_id: &str) -> Result<(), String> {
         let mut cancelled = self
             .cancelled_jobs
@@ -221,6 +230,21 @@ mod tests {
         assert!(!state.cancelled_jobs.lock().unwrap().contains("save-first"));
         drop(saving);
         assert!(state.cancel("save-first").is_ok());
+    }
+
+    #[test]
+    fn reset_reserves_only_idle_translation_storage() {
+        let state = TranslationState::default();
+        let job = state.claim_job("job", "model").unwrap();
+        assert!(state.reserve_idle_for_reset().is_none());
+        drop(job);
+        let install = state.claim_model_install("model").unwrap();
+        assert!(state.reserve_idle_for_reset().is_none());
+        drop(install);
+        let reset = state.reserve_idle_for_reset().unwrap();
+        assert!(state.reserve_idle_for_reset().is_none());
+        drop(reset);
+        assert!(state.claim_job("job", "model").is_ok());
     }
 
     #[test]

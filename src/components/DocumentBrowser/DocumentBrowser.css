@@ -46,8 +46,11 @@
   background: var(--surface-subtle);
 }
 
-.document-import-menu {
-  flex-shrink: 0;
+.document-upload-actions {
+  margin-inline-end: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .document-import-btn {
@@ -73,7 +76,12 @@
 .document-import-btn-label {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.1875rem;
+}
+
+.document-import-btn-label .chevron-icon {
+  width: 0.625rem;
+  height: 0.625rem;
 }
 
 .document-import-btn-busy .document-import-btn-label {
@@ -174,7 +182,9 @@
 
 .document-import-option {
   display: grid;
-  gap: 0.15rem;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
   width: 100%;
   padding: 0.65rem 0.8rem;
   border: none;
@@ -185,6 +195,25 @@
   font-size: 0.85rem;
   font-weight: 600;
   text-align: start;
+}
+
+.document-import-option-icon {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.document-import-option-copy {
+  display: grid;
+  grid-column: 2;
+  min-width: 0;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
 }
 
 .document-import-option:last-child {
@@ -494,6 +523,22 @@
   font-size: 0.8rem;
 }
 
+:where(.document-browser-panel) .author-group-header {
+  background: var(--surface-panel-subtle);
+  border-color: var(--border);
+}
+
+.document-browser-panel .author-group-title {
+  flex: 0 1 auto;
+  font-weight: 700;
+}
+
+.document-browser-panel .author-group-count {
+  flex: none;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
 .document-item {
   display: flex;
   align-items: center;
@@ -531,10 +576,8 @@
   flex: 0 0 auto;
   width: 1.35rem;
   height: 1.35rem;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-compact);
   background: var(--surface-accent);
-  color: var(--accent-strong);
   font-size: 0.8rem;
   line-height: 1;
 }
@@ -593,7 +636,8 @@
   box-shadow: 0 0 0 3px var(--shadow-focus);
 }
 
-.document-row-action:disabled {
+.document-row-action:disabled,
+.document-item-open:disabled .document-row-action-view {
   border-color: var(--border);
   background: var(--surface-muted);
   color: var(--text-soft);
@@ -788,7 +832,35 @@
   }
 }
 
-/* Browse rows have no checkbox and no row-level click target. */
+.document-item-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: inherit;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.document-item-open .document-row-action-view {
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.document-item-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.document-item-open:disabled {
+  cursor: not-allowed;
+}
+
 .document-item-browse {
   cursor: default;
 }
@@ -800,10 +872,22 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* Let the page reveal a scope list whose bottom extends behind mobile navigation. */
+.panel.search-scope-panel .panel-body {
+  overscroll-behavior-y: auto;
+}
+
 .panel.document-browser-panel .uploaded-library-tree,
 .panel.document-browser-panel .documents-scroll {
   max-height: none;
   overflow: visible;
+}
+
+@media (max-width: 700px) {
+  .documents-list-header .document-filter-input {
+    flex: 1 0 100%;
+    box-sizing: border-box;
+  }
 }
 
 @media (max-width: 600px) {
@@ -818,16 +902,20 @@
     padding: 0.65rem;
   }
 
-  .document-browser-panel .documents-list-header .document-filter-input {
-    flex: 1 0 100%;
+  .document-browser-panel .documents-list-header,
+  .document-browser-panel .document-upload-actions,
+  .document-browser-panel .document-view-options {
+    column-gap: 0.375rem;
   }
 
-  .document-browser-panel .document-import-menu {
-    width: auto;
+  .document-browser-panel .document-import-btn,
+  .document-browser-panel .audio-filter-toggle:not(.bookmark-filter-toggle) {
+    padding-inline: 0.35rem;
   }
 
   .document-browser-panel .document-import-btn {
     width: auto;
+    min-width: 2.75rem;
     min-height: 2.75rem;
   }
 
@@ -840,7 +928,8 @@
   }
 
   .document-browser-panel .document-view-options {
-    margin-inline-start: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
   }
 
   .document-browser-panel .document-import-options {
@@ -867,6 +956,18 @@
   .document-row-action {
     min-height: 2.5rem;
     padding: 0.25rem 0.55rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .document-browser-panel .saved-audio-filter-toggle {
+    min-inline-size: max(44px, 2.75rem);
+    min-block-size: max(44px, 2.75rem);
+    justify-content: center;
+  }
+
+  .saved-audio-filter-toggle > span {
+    display: none;
   }
 }
 

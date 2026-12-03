@@ -85,6 +85,7 @@ pub(super) fn load_paragraph_preview_source<R: Runtime>(
         UploadedDocumentSourceRequest {
             document_url: document_url.into(),
         },
+        false,
     )?
     .html;
     Ok(source)

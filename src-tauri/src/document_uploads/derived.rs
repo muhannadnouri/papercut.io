@@ -41,6 +41,7 @@ pub(crate) fn read_uploaded_document_source<R: Runtime>(
             UploadedDocumentSourceRequest {
                 document_url: document_url.into(),
             },
+            false,
         )?;
         let assets = snapshot_assets(&source.html, &source.asset_paths)?;
         Ok((source.html, assets))
@@ -1178,6 +1179,7 @@ mod tests {
                             UploadedDocumentSourceRequest {
                                 document_url: "/uploads/abc123.html".into(),
                             },
+                            false,
                         ))
                         .unwrap();
                 }));
@@ -1212,6 +1214,7 @@ mod tests {
             UploadedDocumentSourceRequest {
                 document_url: "/uploads/abc123.html".into(),
             },
+            false,
         )
         .unwrap();
         assert!(served.html.contains("Committed English."));

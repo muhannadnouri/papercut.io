@@ -1,3 +1,4 @@
+mod app_reset;
 mod document_scanner;
 mod document_uploads;
 mod library_transfer;
@@ -49,6 +50,10 @@ pub fn run() {
         .manage(search_embeddings::SearchEmbeddingState::default())
         .manage(document_uploads::semantic::SemanticIndexState::default())
         .invoke_handler(tauri::generate_handler![
+            app_reset::app_reset_summary,
+            app_reset::app_reset_request,
+            app_reset::app_reset_pending,
+            app_reset::app_reset_acknowledge,
             document_uploads::semantic::query::search_semantic_query,
             document_uploads::semantic::search_semantic_index_status,
             document_uploads::semantic::search_semantic_index_build,
@@ -86,8 +91,7 @@ pub fn run() {
             document_uploads::commands::document_uploads_create_folder,
             document_uploads::commands::document_uploads_rename_folder,
             document_uploads::commands::document_uploads_delete_folder,
-            document_uploads::commands::document_uploads_move_documents,
-            document_uploads::commands::document_uploads_move_folder,
+            document_uploads::commands::document_uploads_move_items,
             document_uploads::commands::document_uploads_reorder_library,
             document_scanner::commands::document_scanner_availability,
             document_scanner::commands::document_scanner_scan,
@@ -117,6 +121,7 @@ pub fn run() {
             native_tts::commands::tts_cancel_audiobook_save,
             native_tts::commands::tts_export_audiobook_native,
             native_tts::commands::tts_import_audiobook_native,
+            native_tts::commands::tts_audiobook_source_is_bundle,
             native_tts::commands::tts_get_imported_audiobook_source,
             native_tts::commands::tts_get_imported_audiobook_metadata,
             native_tts::commands::tts_delete_audiobook_native,
@@ -139,14 +144,21 @@ pub fn run() {
             translation::commands::translation_review_finish,
         ])
         .setup(|app| {
+            let erased = app_reset::finish_pending_wipe(app.handle());
             library_transfer::initialize_storage(app.handle()).map_err(std::io::Error::other)?;
             document_uploads::schedule_search_index_rebuild(app.handle().clone());
+            // A restart repeats the launch arguments, which would re-import a file
+            // the user just erased.
             #[cfg(desktop)]
-            open_documents::queue_cli_paths(
-                app.handle(),
-                std::env::args_os().skip(1),
-                &std::env::current_dir().unwrap_or_default(),
-            );
+            if !erased {
+                open_documents::queue_cli_paths(
+                    app.handle(),
+                    std::env::args_os().skip(1),
+                    &std::env::current_dir().unwrap_or_default(),
+                );
+            }
+            #[cfg(mobile)]
+            let _ = erased;
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

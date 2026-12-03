@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  invoke,
+  isTauri,
+} from '@tauri-apps/api/core'
 import type { DocumentInfo } from '../types/search'
-import type { SearchQueryError } from '../hooks/useSearch'
-import { parseSearchQuery } from '../utils/phraseSearch'
+import type { SubmittedSearch } from '../hooks/useSearch'
 import type { SemanticSearchController } from './useSemanticSearch'
 
 export interface SourceContext {
@@ -37,36 +44,30 @@ export type ConceptualState = {
 
 /** Independent opt-in channel: never delays lexical results or reinterprets their counts.
  * Request identity hides old results immediately; cleanup rejects late IPC completion. */
-export function useConceptualSearch({ semantic, submittedQuery, searchRequest, queryError,
-  scopeUrls, scopeActive, library }: {
+export function useConceptualSearch({ semantic, submittedSearch, library }: {
   semantic: SemanticSearchController
-  submittedQuery: string
-  searchRequest: { revision: number; scope: string }
-  queryError: SearchQueryError | null
-  scopeUrls: Set<string>
-  scopeActive: boolean
+  submittedSearch: SubmittedSearch | null
   library: DocumentInfo[]
 }): ConceptualState {
-  const scopeKey = scopeActive ? JSON.stringify([...scopeUrls].sort()) : ''
   const { enabled, format, provider, busy, index } = semantic
   // Index/library snapshots invalidate results after explicit jobs and source mutations.
   const key = useMemo(() => ({
-    searchRequest, library, index,
-    parsed: parseSearchQuery(submittedQuery), enabled, queryError, busy,
+    submittedSearch,
+    library,
+    index,
+    enabled,
+    busy,
     active: !!provider?.compiled && provider.activeFormat === format,
-    urls: scopeKey ? JSON.parse(scopeKey) as string[] : undefined,
-  }), [submittedQuery, searchRequest, queryError, scopeKey, library, enabled, format,
-    provider?.compiled, provider?.activeFormat, busy, index])
-  const [state, setState] = useState<{ key: typeof key; value: ConceptualState } | null>(null)
+  }), [submittedSearch, library, index, enabled, format, provider?.compiled, provider?.activeFormat, busy])
+  const [state, setState] = useState<{ key: typeof key;
+    value: ConceptualState } | null>(null)
   const running = useRef(false)
   const latest = useRef<(() => void) | null>(null)
-  // Filter changes hide old results immediately, then wait for the matching lexical submission.
-  const eligible = key.enabled && searchRequest.scope === scopeKey && !key.queryError &&
-    !key.parsed.unmatchedQuote && !!key.parsed.providerQuery
-
   useEffect(() => {
-    if (!eligible) return
-    if (!isTauri() || !key.active || key.busy) return
+    const submission = key.submittedSearch
+    if (!key.enabled || !submission || !isTauri() || !key.active || key.busy) {
+      return
+    }
     let closed = false
     // Native queries share one slot; coalesce replacements until the running IPC settles.
     const run = () => {
@@ -74,36 +75,76 @@ export function useConceptualSearch({ semantic, submittedQuery, searchRequest, q
       running.current = true
       // A microtask lets StrictMode retire its first effect before reserving a native query slot.
       void Promise.resolve().then(() => {
-        if (closed) return
-        return invoke<ConceptualResponse>('search_semantic_query', { request: {
-          query: key.parsed.unquotedText,
-          exactPhrases: key.parsed.exactPhrases,
-          documentUrls: key.urls,
-          limit: 50,
-        } })
+        if (closed) {
+          return
+        }
+        return invoke<ConceptualResponse>('search_semantic_query', {
+          request: {
+            query: submission.unquotedText,
+            exactPhrases: submission.exactPhrases,
+            documentUrls: submission.documentUrls,
+            limit: 50,
+          },
+        })
       }).then((response) => {
-        if (closed || !response) return
+        if (closed || !response) {
+          return
+        }
         // Partial coverage uses lexical fallback rather than hiding unindexed library sources.
-        setState({ key, value: response.availability === 'ready'
-          ? { phase: 'ready', response }
-          : { phase: 'fallback', reason: response.availability, response } })
+        setState({
+          key,
+          value: response.availability === 'ready'
+            ? {
+              phase: 'ready',
+              response,
+            }
+            : {
+              phase: 'fallback',
+              reason: response.availability,
+              response,
+            },
+        })
       }).catch(() => {
-        if (!closed) setState({ key, value: { phase: 'fallback', reason: 'failed' } })
+        if (!closed) {
+          setState({
+            key,
+            value: {
+              phase: 'fallback',
+              reason: 'failed',
+            },
+          })
+        }
       }).finally(() => {
         running.current = false
         latest.current?.()
       })
     }
     latest.current = run
-    if (!running.current) run()
+    if (!running.current) {
+      run()
+    }
     return () => {
       closed = true
-      if (latest.current === run) latest.current = null
+      if (latest.current === run) {
+        latest.current = null
+      }
     }
-  }, [key, eligible])
+  }, [key])
 
-  if (!eligible) return null
-  if (!isTauri() || !key.active) return { phase: 'fallback', reason: 'unavailable' }
-  if (key.busy) return { phase: 'fallback', reason: 'preparing' }
+  if (!key.enabled || !key.submittedSearch) {
+    return null
+  }
+  if (!isTauri() || !key.active) {
+    return {
+      phase: 'fallback',
+      reason: 'unavailable',
+    }
+  }
+  if (key.busy) {
+    return {
+      phase: 'fallback',
+      reason: 'preparing',
+    }
+  }
   return state?.key === key ? state.value : { phase: 'loading' }
 }

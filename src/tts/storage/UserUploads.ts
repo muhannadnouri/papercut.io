@@ -1,4 +1,10 @@
-import { DEFAULT_TTS_MODEL_ID, NATIVE_TTS_DTYPE, resolveSilmaNfeStep, SILMA_MODEL_ID, TEXT_PREPROCESSOR_NONE } from '../types'
+import {
+  DEFAULT_TTS_MODEL_ID,
+  NATIVE_TTS_DTYPE,
+  resolveSilmaNfeStep,
+  SILMA_MODEL_ID,
+  TEXT_PREPROCESSOR_NONE,
+} from '../types'
 
 const STORAGE_KEY = 'papercut.userUploads.v1'
 
@@ -24,8 +30,11 @@ export function isUserUploadUrl(url: string): boolean {
 export function getUserUploads(): UserUploadDocument[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
-    const parsed = JSON.parse(raw)
+    if (!raw) {
+      return []
+    }
+    // Native bundle imports stored an absent SILMA setting as JSON null.
+    const parsed = JSON.parse(raw, (key, value) => key === 'silmaNfeStep' && value === null ? undefined : value)
     return Array.isArray(parsed)
       ? parsed
         .filter(isUserUploadDocument)
@@ -48,7 +57,7 @@ export function upsertUserUpload(input: Omit<UserUploadDocument, 'importedAt'>):
     modelId: input.modelId || DEFAULT_TTS_MODEL_ID,
     dtype: input.dtype || NATIVE_TTS_DTYPE,
     textPreprocessor: input.textPreprocessor ?? TEXT_PREPROCESSOR_NONE,
-    silmaNfeStep: input.modelId === SILMA_MODEL_ID ? resolveSilmaNfeStep(input) : input.silmaNfeStep,
+    silmaNfeStep: input.modelId === SILMA_MODEL_ID ? resolveSilmaNfeStep(input) : input.silmaNfeStep ?? undefined,
     importedAt: Date.now(),
   }
   const records = getUserUploads().filter((record) => record.url !== upload.url)
@@ -71,7 +80,9 @@ function writeUserUploads(records: UserUploadDocument[]): void {
 }
 
 function isUserUploadDocument(value: unknown): value is UserUploadDocument {
-  if (!value || typeof value !== 'object') return false
+  if (!value || typeof value !== 'object') {
+    return false
+  }
   const record = value as Partial<UserUploadDocument>
   return typeof record.url === 'string' &&
     typeof record.title === 'string' &&

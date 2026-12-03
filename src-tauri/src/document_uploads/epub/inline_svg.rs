@@ -27,30 +27,16 @@ pub(super) struct Externalized {
 
 /// Preserve complete SVG compositions, including their viewport and local raster
 /// images. Generated SVG is used only as an external img, like manifest SVGs.
-/// Malformed XHTML keeps the existing forgiving HTML import path.
 pub(super) fn externalize_inline_svgs<R: Read + Seek>(
     raw: &str,
+    document: Option<&Document>,
     kind: SourceKind,
     chapter_path: &str,
     archive: &mut ZipArchive<R>,
     manifest: &[ManifestItem],
     assets: &mut LoadedImageAssets,
 ) -> Externalized {
-    // EPUB XHTML commonly declares a doctype. roxmltree never fetches external
-    // DTDs; reject entity declarations so source ranges remain unexpanded.
-    if raw.contains("<!ENTITY") {
-        return Externalized {
-            html: raw.to_string(),
-            stylesheet_warning: fallback_stylesheet_warning(raw),
-        };
-    }
-    let Ok(document) = Document::parse_with_options(
-        raw,
-        roxmltree::ParsingOptions {
-            allow_dtd: true,
-            ..Default::default()
-        },
-    ) else {
+    let Some(document) = document else {
         return Externalized {
             html: raw.to_string(),
             stylesheet_warning: fallback_stylesheet_warning(raw),
@@ -308,6 +294,7 @@ mod tests {
         let mut assets = LoadedImageAssets::default();
         let converted = externalize_inline_svgs(
             raw,
+            super::super::parse_chapter_xml(raw).as_ref(),
             SourceKind::Xhtml,
             "OPS/text/chapter.xhtml",
             &mut archive(),
@@ -352,6 +339,7 @@ mod tests {
         let mut assets = LoadedImageAssets::default();
         let converted = externalize_inline_svgs(
             raw,
+            super::super::parse_chapter_xml(raw).as_ref(),
             SourceKind::Xhtml,
             "OPS/chapter.xhtml",
             &mut archive(),
@@ -393,6 +381,7 @@ mod tests {
         assert_eq!(
             externalize_inline_svgs(
                 &raw,
+                super::super::parse_chapter_xml(&raw).as_ref(),
                 SourceKind::Xhtml,
                 "OPS/ch.xhtml",
                 &mut archive(),
@@ -410,6 +399,7 @@ mod tests {
             assert_eq!(
                 externalize_inline_svgs(
                     raw,
+                    super::super::parse_chapter_xml(raw).as_ref(),
                     SourceKind::Xhtml,
                     "OPS/ch.xhtml",
                     &mut archive(),
@@ -436,7 +426,7 @@ mod tests {
             ("<!--<?xml-stylesheet href='unread.css'?>--><html/>", None),
         ] {
             let mut assets = LoadedImageAssets::default();
-            let converted = externalize_inline_svgs(raw, SourceKind::Xhtml, "OPS/ch.xhtml", &mut archive(), &[], &mut assets);
+            let converted = externalize_inline_svgs(raw, super::super::parse_chapter_xml(raw).as_ref(), SourceKind::Xhtml, "OPS/ch.xhtml", &mut archive(), &[], &mut assets);
             assert_eq!(converted.html, raw);
             assert_eq!(converted.stylesheet_warning, warning, "{raw}");
             assert!(assets.files.is_empty());

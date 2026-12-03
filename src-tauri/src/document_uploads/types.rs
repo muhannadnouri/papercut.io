@@ -228,12 +228,14 @@ pub(crate) struct UploadedDocumentSourceRequest {
     pub(crate) document_url: String,
 }
 
-/// Sanitized reader HTML plus validated local image paths for the WebView.
+/// Reader payload. Source-only callers omit the optional navigation metadata.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UploadedDocumentSource {
     pub(crate) html: String,
     pub(crate) asset_paths: std::collections::HashMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) outline: Vec<super::parsed::OutlineEntry>,
 }
 
 /// Request to run an FTS search over uploaded documents.
@@ -370,20 +372,13 @@ pub(crate) struct UploadedLibraryDeleteFolderRequest {
     pub(crate) folder_id: String,
 }
 
-/// Request to move uploaded documents into a target folder, or root when absent.
+/// Request to move selected folder subtrees and documents into a target folder, or root when absent.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct UploadedLibraryMoveDocumentsRequest {
+pub(crate) struct UploadedLibraryMoveItemsRequest {
+    pub(crate) folder_ids: Vec<String>,
     pub(crate) document_ids: Vec<String>,
     pub(crate) folder_id: Option<String>,
-}
-
-/// Request to move one folder under another folder, or root when absent.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct UploadedLibraryMoveFolderRequest {
-    pub(crate) folder_id: String,
-    pub(crate) parent_id: Option<String>,
 }
 
 /// One item in a manual library ordering request.

@@ -1,14 +1,21 @@
-import { existsSync, mkdirSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+} from "node:fs"
 import { NODE_VERSION } from "../constants.js"
 import {
   SHERPA_LINUX_SHARED_OUT_DIR,
   SHERPA_LINUX_SHARED_SOURCE_DIR,
 } from "../linux/constants.js"
-import { runSync, shQuote, exitFromResult } from "../process.js"
+import {
+  runSync,
+  shQuote,
+  exitFromResult,
+} from "../process.js"
 
-export function prepareLinuxDesktopBuild({ isStatic }) {
+export function prepareLinuxDesktopBuild() {
   if (isFlatpak() && !process.env.PAPERCUT_HOST_BUILD) {
-    delegateToHost(isStatic)
+    delegateToHost()
   }
 
   ensurePatchelf()
@@ -30,8 +37,7 @@ function isFlatpak() {
 }
 
 // Re-run desktop packaging on the host so linuxdeploy can resolve host libs.
-function delegateToHost(isStatic) {
-  const npmScript = isStatic ? "desktop:static" : "desktop"
+function delegateToHost() {
   const command = `
 set -eu
 cd ${shQuote(process.cwd())}
@@ -49,18 +55,20 @@ if command -v nvm >/dev/null 2>&1; then
   nvm use ${NODE_VERSION} >/dev/null
 fi
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-npm run ${npmScript}
+npm run desktop -- "$@"
 `.trim()
 
   console.log("[desktop-build] Flatpak environment detected; running the desktop build on the host OS so linuxdeploy can resolve WebKitGTK.")
-  const result = runSync("flatpak-spawn", ["--host", "bash", "-lc", command])
+  const result = runSync("flatpak-spawn", ["--host", "bash", "-lc", command, "desktop", ...process.argv.slice(2)])
   exitFromResult(result, "[desktop-build] Failed to start host build: ")
 }
 
 // Tauri's GStreamer AppImage plugin patches each bundled plugin's runtime path.
 function ensurePatchelf() {
   const result = runSync("patchelf", ["--version"], { stdio: "ignore" })
-  if (!result.error && result.status === 0) return
+  if (!result.error && result.status === 0) {
+    return
+  }
 
   console.error("[desktop-build] patchelf is required to bundle AppImage audio. Install the documented Linux build dependencies and retry.")
   process.exit(1)

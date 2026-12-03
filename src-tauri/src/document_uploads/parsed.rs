@@ -14,6 +14,15 @@ pub(crate) struct ParsedDocument {
     pub(crate) sections: Vec<ParsedSection>,
     pub(crate) cover: Option<ParsedDocumentCover>,
     pub(crate) assets: Vec<ParsedDocumentAsset>,
+    pub(crate) outline: Vec<OutlineEntry>,
+}
+
+/// A publisher-labeled entry. Its target is a reader ID without the leading hash, or absent for a group.
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct OutlineEntry {
+    pub(crate) label: String,
+    pub(crate) target: Option<String>,
+    pub(crate) children: Vec<OutlineEntry>,
 }
 
 /// Import-owned coverage, separate from translated-word placement or human review.

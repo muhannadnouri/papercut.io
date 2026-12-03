@@ -1,7 +1,14 @@
 import { imageIssueReason } from '../../viewers/imageIssues'
-import { Trans, useTranslation } from 'react-i18next'
+import {
+  Trans,
+  useTranslation,
+} from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { useEffect, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
 import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
 import { PdfRecognitionStatus } from '../../pdf/ocr/PdfRecognitionStatus'
@@ -36,12 +43,15 @@ interface LibraryTabProps {
   docFilterLower: string
   documentFilter: string
   documentImport: DocumentImportStatus
+  operationBusy: boolean
   documentScannerSupported: boolean
   documentPhotoImportSupported: boolean
   documentOpening: boolean
   documentsLoading: boolean
   groupedDocs: AuthorGroup[]
   libraryOrganization: UploadedLibraryOrganization
+  manageEditorOpen: boolean
+  onManageEditorOpenChange: (open: boolean) => void
   openingDocumentUrl?: string
   savedAudiobookDocumentUrls: ReadonlySet<string>
   showDocuments: boolean
@@ -60,7 +70,7 @@ interface LibraryTabProps {
   onImportDocumentPhotos: () => void | Promise<void>
   onImportPastedText: (title: string, text: string) => Promise<void>
   onScanDocument: () => void | Promise<void>
-  onMoveLibraryDocuments: (documentIds: string[], folderId: string | null) => void | Promise<void>
+  onMoveLibraryItems: (documentIds: string[], folderIds: string[], folderId: string | null) => void | Promise<void>
   onRecognizeDocument: (
     documentUrl: string,
     language?: PdfOcrLanguage,
@@ -82,12 +92,15 @@ export function LibraryTab({
   docFilterLower,
   documentFilter,
   documentImport,
+  operationBusy,
   documentScannerSupported,
   documentPhotoImportSupported,
   documentOpening,
   documentsLoading,
   groupedDocs,
   libraryOrganization,
+  manageEditorOpen,
+  onManageEditorOpenChange,
   openingDocumentUrl,
   savedAudiobookDocumentUrls,
   showDocuments,
@@ -106,7 +119,7 @@ export function LibraryTab({
   onImportDocumentPhotos,
   onImportPastedText,
   onScanDocument,
-  onMoveLibraryDocuments,
+  onMoveLibraryItems,
   onRecognizeDocument,
   onRenameLibraryFolder,
   onToggleAuthor,
@@ -119,8 +132,6 @@ export function LibraryTab({
   const [infoDocument, setInfoDocument] = useState<DocumentInfo | null>(null)
   const [pasteTextOpen, setPasteTextOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
-  const operationBusy = documentImport.status === 'importing' ||
-    documentImport.status === 'recognizing' || documentImport.status === 'deleting'
   const statusMessage = documentImportStatusMessage(
     documentImport,
     t,
@@ -144,11 +155,16 @@ export function LibraryTab({
       .then(({ getCurrentWebview }) => getCurrentWebview().onDragDropEvent(({ payload }) => {
         const action = documentDropAction(payload, operationBusy)
         setDropActive(action.active)
-        if (action.paths) void onImportDocumentPaths(action.paths)
+        if (action.paths) {
+          void onImportDocumentPaths(action.paths)
+        }
       }))
       .then((stop) => {
-        if (disposed) stop()
-        else unlisten = stop
+        if (disposed) {
+          stop()
+        } else {
+          unlisten = stop
+        }
       })
       .catch((error) => console.warn('Unable to listen for document drops:', error))
     return () => {
@@ -227,7 +243,10 @@ export function LibraryTab({
           manageContext: documentImport.format === 'delete-batch',
           onDismiss: operationBusy ? undefined : onDismissDocumentImportStatus,
         }] : []}
+        libraryOperationBusy={operationBusy}
         libraryOrganization={libraryOrganization}
+        manageEditorOpen={manageEditorOpen}
+        onManageEditorOpenChange={onManageEditorOpenChange}
         documentOpening={documentOpening}
         openingDocumentUrl={openingDocumentUrl}
         savedAudiobookDocumentUrls={savedAudiobookDocumentUrls}
@@ -239,7 +258,7 @@ export function LibraryTab({
         onDeleteDocument={onDeleteDocument}
         onDeleteDocuments={onDeleteDocuments}
         onDeleteLibraryFolder={onDeleteLibraryFolder}
-        onMoveLibraryDocuments={onMoveLibraryDocuments}
+        onMoveLibraryItems={onMoveLibraryItems}
         onRenameLibraryFolder={onRenameLibraryFolder}
         onToggleAuthor={onToggleAuthor}
         onViewAudiobooks={onViewAudiobooks}
@@ -292,7 +311,9 @@ function documentImportStatusMessage(
   onAcceptRecognizedDocument: (documentUrl: string) => void | Promise<boolean>,
   documents: DocumentInfo[],
 ): ReactNode {
-  if (status.status === 'idle') return null
+  if (status.status === 'idle') {
+    return null
+  }
   if (status.format === 'delete-batch') {
     return <DocumentBatchDeleteStatus status={status} t={t} documents={documents} />
   }
@@ -310,8 +331,12 @@ function documentImportStatusMessage(
       status.format === 'photos') {
     return <DocumentBatchImportStatus status={status} t={t} onCancel={onCancelBatch} />
   }
-  if (status.status === 'cancelled') return t('library.status.cancelled')
-  if (status.status === 'error') return status.message ?? null
+  if (status.status === 'cancelled') {
+    return t('library.status.cancelled')
+  }
+  if (status.status === 'error') {
+    return status.message ?? null
+  }
   if (status.status === 'importing' && status.format === 'paste') {
     return t('library.pasteText.saving')
   }
@@ -326,7 +351,10 @@ function documentImportStatusMessage(
 
   const storage = formatStorageSize(status.bytesFreed)
   return storage
-    ? <Trans i18nKey="library.status.deletedWithStorage" values={{ title, storage }} components={{ title: <bdi /> }} />
+    ? <Trans i18nKey="library.status.deletedWithStorage" values={{
+      title,
+      storage,
+    }} components={{ title: <bdi /> }} />
     : <Trans i18nKey="library.status.deleted" values={{ title }} components={{ title: <bdi /> }} />
 }
 
@@ -350,13 +378,16 @@ function DocumentBatchDeleteStatus({
 
   const message = deleting
     ? total > 0
-      ? t('library.status.deleteBatchProgress', { processed, total })
+      ? t('library.status.deleteBatchProgress', {
+        processed,
+        total,
+      })
       : t('library.status.preparingDeleteBatch')
     : result
       ? t('library.status.deleteBatchComplete', {
-          deleted: result.deleted.length,
-          failed: failures.length,
-        })
+        deleted: result.deleted.length,
+        failed: failures.length,
+      })
       : status.message
 
   return (

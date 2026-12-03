@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import {
+  describe,
+  expect,
+  it,
+} from 'vitest'
 import {
   DEFAULT_READER_SETTINGS,
   FONT_FAMILY_OPTIONS,
@@ -29,13 +33,31 @@ describe('reader font defaults', () => {
       explicit: true,
     })
   })
+
+  it.each([
+    '"Papercut Source Sans 3", sans-serif',
+    '"Papercut Merriweather", serif',
+  ])('restores %s as an explicit choice across locale defaults', (fontFamily) => {
+    for (const defaultFontFamily of [DEFAULT_READER_SETTINGS.fontFamily, readexPro]) {
+      expect(resolveReaderFontPreference(fontFamily, true, defaultFontFamily)).toEqual({
+        fontFamily,
+        explicit: true,
+      })
+      expect(resolveReaderFontPreference(fontFamily, undefined, defaultFontFamily)).toEqual({
+        fontFamily,
+        explicit: true,
+      })
+    }
+  })
 })
 
 describe('normalizeReaderPageTheme', () => {
   it('keeps supported themes and repairs stale persisted values', () => {
     expect(normalizeReaderPageTheme('gray')).toBe('gray')
     expect(normalizeReaderPageTheme('black')).toBe('black')
-    expect(normalizeReaderPageTheme('sepia')).toBe('default')
+    expect(normalizeReaderPageTheme('sepia')).toBe('sepia')
+    expect(normalizeReaderPageTheme('unknown')).toBe('default')
+    expect(normalizeReaderPageTheme(undefined)).toBe('default')
   })
 })
 
@@ -49,7 +71,9 @@ describe('prepareReaderFontApplication', () => {
         steps.push(`load:${fontFamily}`)
         throw new Error('Unavailable font')
       },
-      async () => { steps.push('frame') },
+      async () => {
+        steps.push('frame')
+      },
     )
 
     expect(steps).toEqual(['load:Reader Font', 'frame', 'frame'])

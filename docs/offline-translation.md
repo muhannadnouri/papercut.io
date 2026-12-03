@@ -2984,7 +2984,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib transla
 cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --no-default-features --features native-translation --lib translation::
 cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --features native-translation-ctranslate2,native-translation-llama --lib translation::
 npm test -- src/translation
-npm test -- scripts/shipping-builds.test.js scripts/mobile-translation-ci.test.js
+npm test -- scripts/__tests__/shipping-builds.test.js scripts/__tests__/mobile-translation-ci.test.js
 npm run build:typecheck
 npm run check:i18n
 cargo fmt --manifest-path src-tauri/Cargo.toml --check

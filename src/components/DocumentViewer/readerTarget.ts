@@ -25,7 +25,9 @@ export function clearSearchTargetHighlight(root: HTMLElement): void {
   clearSearchTargetRegistry(doc)
   root.querySelectorAll('mark[data-search-target]').forEach((mark) => {
     const parent = mark.parentNode
-    if (!parent) return
+    if (!parent) {
+      return
+    }
     parent.replaceChild(doc.createTextNode(mark.textContent ?? ''), mark)
     parent.normalize()
   })
@@ -49,9 +51,13 @@ export function highlightSearchTarget(
   pdfWordWraps = false,
 ): Range | null {
   const match = findReaderTextMatches(root, text, occurrenceIndex + 1, pdfWordWraps)[occurrenceIndex]
-  if (!match) return null
+  if (!match) {
+    return null
+  }
   const { range } = match
-  if (setSearchTargetRegistryHighlight(root.ownerDocument, range)) return range
+  if (setSearchTargetRegistryHighlight(root.ownerDocument, range)) {
+    return range
+  }
 
   if (!isIOSWebKit()) {
     const mark = markSearchTargetMatch(match)
@@ -66,7 +72,9 @@ export function highlightSearchTarget(
 function setSearchTargetRegistryHighlight(doc: Document, range: Range): boolean {
   const view = doc.defaultView
   const registry = view?.CSS?.highlights
-  if (!view || !registry) return false
+  if (!view || !registry) {
+    return false
+  }
 
   const highlight = new view.Highlight(range)
   registry.set(SEARCH_TARGET_HIGHLIGHT_NAME, highlight)
@@ -75,7 +83,9 @@ function setSearchTargetRegistryHighlight(doc: Document, range: Range): boolean 
 
 function clearSearchTargetRegistry(doc: Document): void {
   const registry = doc.defaultView?.CSS?.highlights
-  if (!registry) return
+  if (!registry) {
+    return
+  }
   registry.get(SEARCH_TARGET_HIGHLIGHT_NAME)?.clear()
   registry.delete(SEARCH_TARGET_HIGHLIGHT_NAME)
 }
@@ -86,7 +96,9 @@ function markSearchTargetMatch(match: ReaderTextMatch): HTMLElement | null {
   let firstMark: HTMLElement | null = null
   for (const part of match.parts) {
     const parent = part.node.parentNode
-    if (!parent) continue
+    if (!parent) {
+      continue
+    }
     const doc = part.node.ownerDocument
     const text = part.node.data
     const mark = doc.createElement('mark')
@@ -113,17 +125,39 @@ function rangeForElement(element: Element): Range {
   return range
 }
 
-export function scrollToReaderRange(range: Range): void {
-  const rect = range.getBoundingClientRect()
-  const targetTop = window.scrollY + rect.top
-  window.scrollTo({ top: Math.max(targetTop - window.innerHeight / 2, 0), behavior: readerScrollBehavior() })
+export function scrollToReaderRange(range: Range, header: HTMLElement | null): void {
+  scrollToReaderTarget(range.getBoundingClientRect(), window.innerHeight / 2, header)
+}
+
+function scrollToReaderTarget(rect: DOMRect, offset: number, header: HTMLElement | null, targetBottom = rect.bottom): void {
+  const scrollY = window.scrollY
+  let top = Math.max(scrollY + rect.top - offset, 0)
+  // Keep an opening match and the complete toolbar together when both fit.
+  if (header && top > 0 && scrollY + targetBottom <= window.innerHeight) {
+    const safeTop = parseFloat(getComputedStyle(header).scrollMarginTop)
+    if (safeTop > 0 && top < scrollY + header.getBoundingClientRect().bottom - safeTop) {
+      top = 0
+    }
+  }
+  window.scrollTo({
+    top,
+    // Distant jumps through lazy images can shift while the scroll animates.
+    behavior: Math.abs(top - scrollY) > window.innerHeight ? 'instant' : readerScrollBehavior(),
+  })
 }
 
 export function scrollToReaderElement(element: Element): void {
-  const top = Math.max(window.scrollY + element.getBoundingClientRect().top - 120, 0)
-  // Animating through distant lazy images can change the layout before the jump finishes.
-  const behavior = Math.abs(top - window.scrollY) > window.innerHeight ? 'instant' : readerScrollBehavior()
-  window.scrollTo({ top, behavior })
+  // Reveal the passage before measuring it. The first summary is already visible
+  // when closed, so jumping into its label should preserve that disclosure's state.
+  for (let details = element.parentElement?.closest('details'); details; details = details.parentElement?.closest('details')) {
+    if (!details.open && !details.querySelector(':scope > summary')?.contains(element)) {
+      details.open = true
+    }
+  }
+  const rect = element.getBoundingClientRect()
+  const header = element.closest('.app-reader')?.querySelector<HTMLElement>('.doc-header') ?? null
+  // An element jump reveals its opening, even when a section spans several screens.
+  scrollToReaderTarget(rect, 120, header, rect.top)
 }
 
 export function readerScrollBehavior(): ScrollBehavior {

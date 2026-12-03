@@ -16,9 +16,38 @@
 
 .app-reader {
   width: min(100%, 2000px);
+  --reader-tools-inset: max(4rem, calc((100vw - 2000px) / 2 + 4rem));
+  --reader-tools-bottom-inset: 2rem;
+  --reader-actions-bottom: calc(var(--reader-tools-bottom-inset) + var(--reader-playback-offset, 0px));
+  --reader-notice-bottom: calc(var(--reader-tools-bottom-inset) + max(calc(var(--reader-playback-offset, 0px) + var(--reader-actions-height, 3.4rem)), var(--reader-playback-height, 0px)) + 0.65rem);
+}
+
+/* The reflowable reader scrolls with the window. Keep moving content behind the status bar. */
+.reader-status-area {
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--reader-surface);
+  z-index: 36;
+}
+
+.app-reader:not(.app-reader-pdf) > .doc-header {
+  scroll-margin-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+@supports (-webkit-touch-callout: none) {
+  /* Only the open inline menu needs its toolbar held in view. The floating player is independent. */
+  .app-reader:not(.app-reader-pdf) > .doc-header:has(.audio-menu-btn[aria-expanded="true"]) {
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+    background: var(--reader-surface);
+  }
 }
 
 .app-reader-pdf {
+  container: pdf-reader / inline-size;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -145,6 +174,10 @@
   min-width: 0;
 }
 
+.header-control-group-audio .audio-compact-row {
+  flex-wrap: wrap;
+}
+
 .header-controls-slot-disabled {
   pointer-events: none;
   opacity: 0.5;
@@ -175,12 +208,22 @@
   box-shadow: 0 0 0 3px var(--shadow-focus);
 }
 
+.reader-settings-btn,
+.document-outline-trigger {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
 .find-btn {
+  min-height: 2.35rem;
+}
+
+.find-btn,
+.document-outline-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 2.35rem;
   background: var(--control-surface);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -192,7 +235,8 @@
   white-space: nowrap;
 }
 
-.find-btn:focus-visible {
+.find-btn:focus-visible,
+.document-outline-trigger:focus-visible {
   border-color: transparent;
   color: var(--accent-text);
   background: var(--surface-accent);
@@ -223,6 +267,28 @@ html[dir="rtl"] .back-icon {
 
 .document-view {
   margin-top: 1rem;
+}
+
+.app-reader[data-reader-theme="sepia"] {
+  --reader-surface: #f5ebd7;
+  --reader-text: #392f25;
+  --reader-muted: #685744;
+  --reader-heading: #30261c;
+  --reader-link: #245674;
+  --reader-link-hover: #183e55;
+  --reader-border: #bba98d;
+  --reader-subtle: #ebe0ca;
+  --reader-accent-border: #876d4f;
+  --reader-highlight-find: #f4dd93;
+  --reader-highlight-current: #e7ae52;
+  --reader-highlight-current-text: var(--reader-text);
+  /* The word is painted over the sentence. Opaque fills keep caption ink legible where they overlap. */
+  --highlight-tts: #f5e0e7;
+  --highlight-tts-word: #f1cde5;
+}
+
+.app-reader[data-reader-theme="sepia"] .document-html-surface {
+  color-scheme: light;
 }
 
 .app-reader[data-reader-theme="gray"] {
@@ -315,6 +381,24 @@ html[dir="rtl"] .back-icon {
   to {
     visibility: visible;
   }
+}
+
+/* Stay outside document flow so removing the status cannot shift the seek. */
+.document-restoring-surface {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+/* Restore-flagged opens mount the viewer hidden behind the loading surface
+ * so the book is rasterized once, already scrolled to the bookmark. */
+.document-viewer-hidden,
+.document-viewer-shown {
+  display: contents;
+}
+
+.document-viewer-hidden {
+  visibility: hidden;
 }
 
 .document-load-error {
@@ -439,15 +523,53 @@ html[dir="rtl"] .back-icon {
 .reader-floating-actions,
 .reader-bookmark-notice {
   position: fixed;
-  right: max(4rem, calc((100vw - 2000px) / 2 + 4rem));
+  inset-inline-end: var(--reader-tools-inset);
+  inset-inline-start: auto;
   z-index: 11;
 }
 
 .reader-floating-actions {
-  bottom: calc(2rem + env(safe-area-inset-bottom));
+  bottom: calc(var(--reader-actions-bottom, 2rem) + env(safe-area-inset-bottom));
   display: inline-flex;
-  flex-direction: column;
-  gap: 0.65rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.125rem;
+  max-width: calc(100vw - 2rem);
+  padding: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 1.75rem;
+  background: var(--control-surface);
+  box-shadow: 0 2px 10px var(--shadow-panel);
+}
+
+.reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn) {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--accent-text);
+  box-shadow: none;
+}
+
+.reader-floating-actions > span { display: inline-flex; }
+
+.reader-floating-actions .reader-bookmark-btn-active {
+  background: var(--surface-accent);
+}
+
+.reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn):focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn):hover {
+    background: var(--surface-accent);
+    color: var(--accent-ink);
+  }
 }
 
 .reader-bookmark-btn {
@@ -507,7 +629,6 @@ html[dir="rtl"] .back-icon {
 }
 
 .reader-bookmark-popover {
-  z-index: 200;
   min-width: min(13rem, calc(100vw - 2rem));
 }
 
@@ -561,11 +682,15 @@ html[dir="rtl"] .back-icon {
 }
 
 .reader-bookmark-notice {
-  bottom: calc(9.1rem + env(safe-area-inset-bottom));
+  --bookmark-notice-control-size: 1.9rem;
+  bottom: calc(var(--reader-notice-bottom) + env(safe-area-inset-bottom));
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   max-width: min(24rem, calc(100vw - 2rem));
+  max-height: max(0px, calc(100dvh - var(--reader-notice-bottom) - 1rem - env(safe-area-inset-bottom)));
+  overflow-y: auto;
   border: 1px solid transparent;
   border-radius: var(--radius-surface);
   background: var(--control-surface);
@@ -576,18 +701,38 @@ html[dir="rtl"] .back-icon {
   font-weight: 600;
 }
 
-.app-audio-floating .reader-floating-actions,
-.app-audio-floating .reader-bookmark-notice {
-  right: auto;
-  left: max(4rem, calc((100vw - 2000px) / 2 + 4rem));
+.reader-bookmark-notice > span {
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.reader-bookmark-notice-actions {
+  display: flex;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+.app-reader[data-reader-tools-layout="beside"] .reader-floating-actions,
+.app-reader[data-reader-tools-layout="beside"] .reader-bookmark-notice {
+  inset-inline-end: auto;
+  inset-inline-start: var(--reader-tools-inset);
 }
 
 .reader-bookmark-notice button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--bookmark-notice-control-size);
+  min-inline-size: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--accent-text);
   font: inherit;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
   cursor: pointer;
   padding: 0.28rem 0.55rem;
 }
@@ -601,7 +746,8 @@ html[dir="rtl"] .back-icon {
 
 @media (hover: hover) and (pointer: fine) {
   .back-button:hover,
-  .find-btn:hover:not(:disabled) {
+  .find-btn:hover:not(:disabled),
+  .document-outline-trigger:hover {
     border-color: transparent;
     color: var(--accent-text);
     background: var(--surface-accent);
@@ -636,12 +782,19 @@ html[dir="rtl"] .back-icon {
 }
 
 .reader-bookmark-notice .reader-bookmark-dismiss {
-  width: 1.9rem;
-  height: 1.9rem;
+  flex: none;
+  inline-size: var(--bookmark-notice-control-size);
   padding: 0;
   color: var(--text-muted);
-  font-size: 1.15rem;
-  line-height: 1;
+}
+
+.reader-bookmark-dismiss svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
 }
 
 @media (pointer: coarse) {
@@ -649,9 +802,8 @@ html[dir="rtl"] .back-icon {
     min-height: 2.75rem;
   }
 
-  .reader-bookmark-notice .reader-bookmark-dismiss {
-    width: 2.75rem;
-    height: 2.75rem;
+  .reader-bookmark-notice {
+    --bookmark-notice-control-size: max(44px, 2.75rem);
   }
 }
 
@@ -670,15 +822,12 @@ html[dir="rtl"] .back-icon {
   color: var(--reader-highlight-current-text);
 }
 
-/* Legacy imported audiobook bundles can restore pre-CSS HTML such as
-   <font color> and table bgcolor. In dark mode those fixed colors can create
-   white islands with pale text, so keep old presentational colors from
-   overriding the themed reader surface. */
+/* Restored HTML can carry legacy presentation colors that clash with the chosen page palette. */
 html[data-theme="dark"] .document-html-content :where(font[color], [color]) {
   color: inherit;
 }
 
-.app-reader:is([data-reader-theme="gray"], [data-reader-theme="black"]) .document-html-content :where(font[color], [color]) {
+.app-reader:is([data-reader-theme="sepia"], [data-reader-theme="gray"], [data-reader-theme="black"]) .document-html-content :where(font[color], [color]) {
   color: inherit;
 }
 
@@ -686,7 +835,7 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
   background-color: transparent;
 }
 
-.app-reader:is([data-reader-theme="gray"], [data-reader-theme="black"]) .document-html-content :where([bgcolor]) {
+.app-reader:is([data-reader-theme="sepia"], [data-reader-theme="gray"], [data-reader-theme="black"]) .document-html-content :where([bgcolor]) {
   background-color: transparent;
 }
 
@@ -721,16 +870,27 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
   text-align: center;
 }
 
-@media (min-width: 1100px) {
-  .app-reader-pdf .doc-header {
+@media (min-width: 768px) {
+  .app-reader:not(.app-reader-pdf) {
+    padding-top: max(clamp(1.25rem, 2.5vw, 2.5rem), calc(env(safe-area-inset-top, 0px) + 0.5rem));
+  }
+
+  .app-reader-pdf:not(.app-reader-pdf-fullscreen) {
+    padding-top: 0.75rem;
+  }
+}
+
+@container pdf-reader (min-width: 44em) {
+  .app-reader-pdf:not(.app-reader-pdf-fullscreen) .doc-header {
     grid-template-areas: "back viewer controls";
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 }
 
 @media (max-width: 900px) {
   .doc-header {
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* Reserve Back's intrinsic width; secondary groups wrap inside the remaining column. */
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 0.7rem 0.75rem;
   }
 
@@ -740,13 +900,25 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
 }
 
 @media (max-width: 767px) {
+  .reader-settings-btn,
+  .document-outline-trigger {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
   .app-reader {
     padding-inline: 0.35rem;
     background: var(--reader-surface);
+    --reader-tools-inset: 1rem;
+    --reader-tools-bottom-inset: 1rem;
   }
 
   .app-reader-pdf {
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .app-reader-pdf:not(.app-reader-pdf-fullscreen) {
+    padding-top: var(--mobile-safe-top-space);
   }
 
   .app-reader-pdf .doc-header {
@@ -767,22 +939,7 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
     padding-inline: 0.75rem;
   }
 
-  .reader-floating-actions,
   .reader-bookmark-notice {
-    right: 1rem;
-  }
-
-  .app-audio-floating .reader-floating-actions {
-    left: 1rem;
-    bottom: calc(1rem + env(safe-area-inset-bottom));
-  }
-
-  .app-audio-floating .reader-bookmark-notice {
-    bottom: calc(8.1rem + env(safe-area-inset-bottom));
-  }
-
-  .reader-bookmark-notice {
-    bottom: calc(9.1rem + env(safe-area-inset-bottom));
     max-width: calc(100vw - 2rem);
   }
 
@@ -791,7 +948,54 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
   }
 }
 
+/* Icon-only Find keeps every reader control on Back's row; the label stays for screen readers. */
+@media (max-width: 600px) {
+  .find-btn {
+    width: 2.5rem;
+    padding: 0;
+  }
+
+  .find-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* The shared Settings button grows to 44px and adds a shadow on touch; match its header neighbours. */
+  .doc-header .app-settings-btn {
+    width: 2.5rem;
+    height: 2.5rem;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+}
+
+.doc-header .app-settings-btn:not(:focus-visible) {
+  box-shadow: none;
+}
+
+/* Icon-only Back (the mobile platform norm) lets all reader controls share one row on typical phones. */
 @media (max-width: 440px) {
+  .back-button {
+    width: 2.5rem;
+    padding: 0;
+  }
+
+  .back-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Too narrow for one row: reader tools beside Back, playback controls on their own row. */
+@media (max-width: 390px) {
   .doc-header {
     align-items: start;
     gap: 0.65rem 0.5rem;
@@ -855,16 +1059,8 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
   content: attr(data-message);
 }
 
-.paragraph-preview-open {
-  box-shadow: 0 6px 18px var(--shadow-strong);
-}
-
-.reader-floating-actions:has(.paragraph-preview-open) {
-  align-items: end;
-}
-
-.reader-floating-actions:has(.paragraph-preview-open) + .reader-bookmark-notice {
-  bottom: calc(12.4rem + env(safe-area-inset-bottom));
+.reader-floating-actions:empty {
+  display: none;
 }
 
 .paragraph-preview-dialog {
@@ -907,4 +1103,97 @@ html[data-theme="dark"] .document-html-content :where([bgcolor]) {
 
 .paragraph-preview-columns p {
   line-height: 1.6;
+}
+
+.document-outline-trigger {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.document-outline-tip {
+  display: none;
+  position: absolute;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  z-index: 1;
+  padding: 0.35rem 0.6rem;
+  border-radius: var(--radius-control);
+  color: var(--text-heading);
+  background: var(--surface);
+  box-shadow: 0 2px 8px var(--shadow-dialog);
+  pointer-events: none;
+}
+
+.document-outline-trigger:focus-visible .document-outline-tip {
+  display: block;
+}
+
+@media (hover: hover) {
+  .document-outline-trigger:hover .document-outline-tip {
+    display: block;
+  }
+}
+
+.document-outline-dialog {
+  width: min(100%, 24rem);
+  margin-inline-end: auto;
+}
+
+.document-outline-dialog ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document-outline-dialog ol ol {
+  padding-inline-start: 0.875rem;
+}
+
+/* Keep deep publisher hierarchies readable when large text leaves only a narrow column. */
+.document-outline-dialog ol ol ol ol ol {
+  padding-inline-start: 0;
+}
+
+.document-outline-dialog li > button {
+  width: 100%;
+  padding: 0.55rem;
+  overflow-wrap: anywhere;
+  text-align: start;
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.document-outline-dialog li > button[aria-expanded] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.document-outline-dialog li > button svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+html[dir="rtl"] .document-outline-dialog [aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+
+.document-outline-dialog [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.document-outline-dialog li > button:is(:hover, :focus-visible) {
+  background: var(--surface-accent);
 }

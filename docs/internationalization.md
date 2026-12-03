@@ -77,6 +77,52 @@ Website language names do not use the application's experimental labels. Those
 labels describe the app locale review status, not whether a visitor can open a
 localized marketing page.
 
+### Downloads and FAQs
+
+The build resolves version badges, filenames, archive and installer URLs, and the
+release-note link from `site/source/release.mjs`. Catalogs own the translated
+download labels and may use `{{release.tag}}` in a versioned description.
+Recommended buttons and full platform listings reference the same assets.
+
+Installation instructions for Android, Linux, macOS and Windows live inside
+their respective download groups. System requirements and the link to release
+notes remain in the setup FAQ. The other FAQ groups cover library and privacy,
+voices and languages, and audio rights and sharing.
+
+The voice FAQ describes the application tag pinned by the website. Check that
+tag’s model catalog before changing language, model, or platform claims.
+Bundled English/Arabic PDF recognition works offline. Local voice generation
+requires downloading the chosen voice model first.
+
+### Homepage walkthrough
+
+The Papercut icon links home. The wordmark and chevron share a section-menu trigger. The floating header also includes a language selector, a cycling theme button, and Download. The downloads section links to the FAQ.
+The hero and section menu link to How It Works, which groups the walkthrough, document library, and offline audiobooks. Privacy begins the next section. English navigation labels and FAQ group headings use title case. FAQ questions use sentence case. Other
+translations follow their own capitalization conventions.
+
+The primary action in the hero and floating navigation links to
+`#downloads-title`. The walkthrough keeps the existing `#preview-title` anchor
+and provides direct links to `#find`, `#read`, and `#listen`. Keep each
+translated example consistent across the search result, reader, and audiobook.
+The desktop images follow the selected theme, including the device preference in System mode. Each opens the matching full-resolution capture.
+The hero and Listen share one image per theme and viewport. The hero uses a labeled link with a CSS background so only the displayed variant loads on first paint. The PDF capture shows the original scanned page.
+At widths up to 720 CSS pixels the walkthrough uses Android captures in the selected theme. The portable-audiobook section shows the Android lock-screen player.
+
+### Screenshot checklist
+
+Keep full-resolution PNG masters. Use the AppImage for desktop website shots, an Android phone or emulator for the portrait website and F-Droid shots, and the iOS build on an iPhone or simulator for the App Store. A narrow AppImage is fine for a website layout preview. Use the same book, query and scenes across platforms.
+
+1. **Prepare.** Import the [illustrated Harbor Field Notes EPUB](fixtures/screenshots/Harbor%20Field%20Notes.epub) into a clean demo library. Confirm the harbor image follows the opening paragraph of *East Pier at Dawn*. Generate and save this edition’s audiobook. Start in light mode. **Wait to capture.**
+2. **Desktop hero and Listen — complete.** Both themes show the highlighted word “tide,” the harbor image and the full player.
+3. **Desktop Read — complete.** Both themes show the “tide gauge” search match beside the open reader settings with Merriweather selected. The existing Find and scanned PDF pairs complete the desktop set.
+4. **Android Find and Read — complete.** The exact-phrase query “took a second reading in the still water.” matches the passage beneath the Literata settings panel.
+5. **Android hero and Listen — complete.** Both themes show the opening paragraph paused on “tide” with the player visible.
+6. **Android lock screen — complete.** The clock and media card share one crop across themes.
+7. **F-Droid — prepared.** The six original Android PNGs show Find, Listen and Read in light mode (1–3), then in dark mode (4–6). They are under `fastlane/metadata/android/en-US/images/phoneScreenshots/` in listing order. Include them in the release revision.
+8. **iOS App Store.** Run the iOS build on a supported iPhone or simulator at an accepted screenshot size. Repeat the Find → Read → Listen actions and **capture once per scene**, in one theme. Supply iPad captures as applicable to the submitted build. [Apple review guidelines §2.3](https://developer.apple.com/app-store/review/guidelines/#accurate-metadata) · [App Store Connect screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
+
+For website exports, use identical crop bounds for each light/dark pair and match the selected site theme. Keep captions in the website catalogs. When localizing the captures, prioritize an Arabic RTL reader shot.
+
 ## Translation Rules
 
 - Use semantic keys rather than English sentences as keys.
@@ -94,6 +140,84 @@ localized marketing page.
 message families as English, including the CLDR plural categories required by
 each locale, and runs automatically during `npm run build`.
 
+## Bundled reader fonts
+
+ReaderSettings offers Literata, original Atkinson Hyperlegible, Source Sans 3,
+Merriweather, System Serif, System Sans, and the existing Arabic families. Source
+Sans 3 and Merriweather are additional choices; the default remains Literata for
+non-Arabic locales and Readex Pro for Arabic. Explicit font choices survive reload
+and locale changes. PDF page fonts are unchanged. App-wide UI typography is
+covered separately under [UI font integration](#ui-font-integration).
+
+The two new families use unmodified upright and italic variable TTFs from Google
+Fonts commit
+[`7af0d90b4d532ffa4b041937b560c6df4e7b1e95`](https://github.com/google/fonts/tree/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl).
+Files and their original OFL notices are under `public/fonts/reader/source-sans-3/`
+and `public/fonts/reader/merriweather/`. Both are bundled for offline use. They are
+not downloaded from a font service at runtime or subset/converted locally.
+
+| Family | File | SHA-256 |
+| --- | --- | --- |
+| Source Sans 3 | `SourceSans3[wght].ttf` | `042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9` |
+| Source Sans 3 | `SourceSans3-Italic[wght].ttf` | `39e3ab05ccd7cb94907c31005bb5bec1d5432f0b096a2b782976e217a540eb6c` |
+| Merriweather | `Merriweather[opsz,wdth,wght].ttf` | `d0ed0e359e396af7ad05e73dffd11a3a4c326ea0d0283c56bd9361cb2cc86a96` |
+| Merriweather | `Merriweather-Italic[opsz,wdth,wght].ttf` | `f68a8f4989258679e4fbaf50aa42400132b5373c2d9d2514ba82ef6e85947a0b` |
+
+The TTF pairs add 1,041,712 bytes for Source Sans 3 and 9,219,248 bytes for
+Merriweather (10,260,960 total), plus licenses. These are raw asset sizes, not
+installer-size increases. Source Sans 3 exposes weights 200–900; Merriweather
+exposes 300–900, with its existing upstream optical-size/width axes retained.
+Normal and italic CSS faces declare their supported weight ranges. No weight,
+width, or optical-size control has been added to ReaderSettings.
+
+The new Latin families do not provide Arabic, Hindi, or Chinese glyph coverage;
+unsupported characters continue through the existing CSS/platform fallback. They
+are explicit choices, not new universal fallback families. Atkinson Hyperlegible
+Next and the other research candidates are not included.
+
+Font copyright and OFL text are included in `THIRD_PARTY_NOTICES.md` and the
+packaged Android notices. The Android notice generator's explicit family list
+includes both additions. The font licenses remain separate from Papercut's MIT
+source license; the existing Android combined-work licensing statement is unchanged.
+The source OFL files and generated excerpts retain upstream whitespace verbatim.
+
+### Validation and remaining acceptance
+
+- The earlier offline specimen comparison passed 48 size/matching/viewport cases.
+  That was an emulation check, not proof of physical-panel comfort.
+- All 15 focused ReaderSettings and notice-helper tests pass; new regressions
+  cover both new stored font values across locale defaults. Locale parity, TypeScript,
+  touched-file ESLint, and the production Vite/Pagefind build pass.
+- Font binaries and licenses match the pinned comparison hashes, and the built
+  `dist/fonts/reader/` copies retain the same bytes. Packaged notices are generated
+  with the existing tool and include the new font copyright/license blocks only.
+- A real-component Chromium fixture verifies both selectors, actual custom-font
+  rendering for normal/bold/italic text, saved choices after reload and locale
+  changes, default restoration on Reset, narrow 320px RTL layout, and stable text
+  anchor nodes. Local font requests succeed (including normal cached responses),
+  with no page errors. This does not certify native bookmark/playback behavior.
+- [ ] Review normal/bold/italic text on actual low-density desktop and small
+  high-density mobile displays, including text scaling, mixed-script fallback,
+  night themes, and long passages.
+- [ ] In the installed app, verify reflow, existing bookmarks, Find and playback
+  highlighting after font switches and reload. Record actual results before
+  accepting the release; local browser checks are not native/device acceptance.
+
+## App-wide font preview
+
+A November 17, 2026 trial compares the current system font with Source Sans 3.
+It runs a separate production snapshot with a temporary font override. The app's
+committed default is unchanged. Arabic retains Readex Pro and reader text retains
+its selected font.
+
+The browser check covers Library, Search, Settings, and the reader in both modes:
+128 cases across 320/393/1280px, normal/enlarged text, English/Arabic, and light/dark.
+No horizontal overflow was found. Source Sans 3 looks more compact at the current
+sizes; this is a useful comparison, not proof that it is easier to read.
+
+Before rollout, review both fonts on the actual monitor and phone. Native dialogs
+are absent from this browser preview, and Windows/macOS still need testing.
+
 ## Remaining Stages
 
 - [x] Migrate shared dialogs and common actions.
@@ -104,3 +228,27 @@ each locale, and runs automatically during `npm run build`.
 - [x] Replace expected native English command errors with stable error codes.
 - [x] Add Spanish, French, Italian, Brazilian Portuguese, Hindi, and Simplified Chinese.
 - [ ] Complete native-speaker and desktop/mobile visual review.
+
+## UI font integration
+
+Inter is the default non-Arabic UI font, with a Chinese exception. Arabic retains
+Readex Pro; Chinese uses the native font stack so curly quotes and Han characters
+stay together. Reader fonts are unchanged. Inter is bundled with its OFL notice.
+
+### Owner smoke acceptance — November 17, 2026
+
+The owner reports that all tests in the current typography smoke pass passed on
+latest AppImage and Android APK builds. This includes the requested screen/label,
+light/dark, scaling/layout, locale, symbol, reader persistence/reflow, bookmark,
+Find/playback highlighting, and Android TalkBack checks. An AppImage screenshot
+of the Audiobooks tab was supplied; the Android result is owner-reported without
+a screenshot. These are owner-tested native results, separate from the prior
+Chromium checks. Exact artifact hashes and device/OS versions were not supplied.
+
+The earlier reader acceptance items above are covered by this report to the
+extent of the current smoke checklist. It does not complete native-speaker review
+for every locale or Windows/macOS acceptance.
+
+The existing font weights remain unchanged. The separate proposal to trial a
+lighter Audio Setup title, audio section labels, and dropdown weights has not
+been implemented or authorized by this smoke result.

@@ -15,6 +15,7 @@ on:
         options:
           - full
           - desktop
+          - desktop-smoke
           - mobile
           - silma-runtime
           - cheap
@@ -90,6 +91,10 @@ jobs:
                 ios_packaging=true
                 silma_runtime=true
                 ;;
+              desktop-smoke)
+                # The dedicated smoke matrix builds the checkout once per OS.
+                code_checks=false
+                ;;
               desktop)
                 desktop_packaging=true
                 ;;
@@ -126,6 +131,9 @@ jobs:
             # Keep the required workflow present, but skip its runner-heavy job
             # only for known content/metadata surfaces that cannot affect the app.
             case "$path" in
+              src-tauri/licensing/*)
+                code_checks=true
+                ;;
               *.md | \
               .github/FUNDING.yml | \
               RELEASE_NOTES/* | \
@@ -140,29 +148,36 @@ jobs:
               .github/workflows/ci.yml | \
               package.json | \
               package-lock.json | \
+              .cargo/config.toml | \
               src-tauri/Cargo.toml | \
               src-tauri/Cargo.lock | \
               src-tauri/build.rs | \
+              src-tauri/build/* | \
+              src-tauri/tests/* | \
               src-tauri/windows-app-manifest.xml | \
               src-tauri/tauri.conf.json | \
+              src-tauri/licensing/* | \
               src-tauri/plugins/* | \
               src-tauri/src/* | \
               src-tauri/tts/* | \
-              src-tauri/vendor/sherpa-onnx-sys/* | \
-              scripts/lib/*)
+              scripts/lib/* | \
+              scripts/search/build-search-index.js | \
+              scripts/fdroid/source-build.js)
                 android_packaging=true
                 desktop_packaging=true
                 ios_packaging=true
                 ;;
             esac
+            # Preserve the old verify-* glob's desktop coverage of the APK verifier during this path-only move.
             case "$path" in
               src-tauri/tauri.linux.conf.json | \
               src-tauri/tauri.macos.conf.json | \
               src-tauri/Entitlements.plist | \
               src-tauri/icons/* | \
-              scripts/build-desktop.js | \
-              scripts/copy-* | \
-              scripts/verify-* | \
+              scripts/desktop/build-desktop.js | \
+              scripts/desktop/copy-* | \
+              scripts/desktop/verify-* | \
+              scripts/android/verify-android-apk.js | \
               scripts/lib/desktop/* | \
               scripts/lib/linux/* | \
               scripts/lib/macos/*)
@@ -170,8 +185,15 @@ jobs:
                 ;;
             esac
             case "$path" in
-              scripts/build-android.js | \
-              scripts/check-mobile-provider-inference*.mjs | \
+              scripts/android/build-android.js | \
+              scripts/android/verify-android-apk.js | \
+              scripts/fdroid/* | \
+              scripts/pdf/prepare-pdf-assets.js | \
+              vite.config.ts | \
+              src-tauri/tauri.android.conf.json | \
+              src-tauri/gen/android/* | \
+              scripts/checks/check-mobile-provider-inference*.mjs | \
+              scripts/checks/__tests__/check-mobile-provider-inference*.mjs | \
               scripts/lib/android/*)
                 android_packaging=true
                 ;;
@@ -180,17 +202,18 @@ jobs:
               src-tauri/tauri.ios.conf.json | \
               src-tauri/gen/apple/* | \
               src-tauri/icons/ios/* | \
-              scripts/build-ios.js | \
-              scripts/check-ios-device-build.js | \
-              scripts/check-mobile-provider-inference*.mjs | \
+              scripts/ios/build-ios.js | \
+              scripts/ios/check-ios-device-build.js | \
+              scripts/checks/check-mobile-provider-inference*.mjs | \
+              scripts/checks/__tests__/check-mobile-provider-inference*.mjs | \
               scripts/lib/ios/*)
                 ios_packaging=true
                 ;;
             esac
             case "$path" in
               sidecars/silma/* | \
-              scripts/prepare-silma-sidecar.js | \
-              scripts/package-silma-runtime-pack.js | \
+              scripts/silma/prepare-silma-sidecar.js | \
+              scripts/silma/package-silma-runtime-pack.js | \
               src-tauri/tts/silma-runtime-packs.json | \
               .github/workflows/ci.yml | \
               .github/workflows/silma-runtime.yml)
@@ -221,19 +244,30 @@ jobs:
         run: npm ci
 
       - name: Audit npm dependencies
-        run: npm audit --audit-level=high
+        run: |
+          node --test scripts/checks/__tests__/check-npm-audit-selftest.mjs
+          node scripts/checks/check-npm-audit.mjs
+
+      - name: Lint policy regression check
+        run: npm run test:lint-policy
 
       - name: Lint
-        run: npm run lint
+        run: npm run lint -- --quiet
 
       - name: Frontend tests
-        run: npm test
+        run: npm test -- --exclude '**/*.browser.test.ts'
 
-      - name: Model download monitor regression check
-        run: node --test scripts/check-model-downloads-selftest.js
+      - name: Chromium fixture tests
+        run: npm test -- --no-file-parallelism .browser.test.ts
+
+      - name: Model archive and download monitor regression checks
+        run: node --test scripts/checks/__tests__/prepare-model-archives-selftest.js scripts/checks/__tests__/check-model-downloads-selftest.js
 
       - name: Mobile provider runner regression check
-        run: node --test scripts/check-mobile-provider-inference-selftest.mjs
+        run: node --test scripts/checks/__tests__/check-mobile-provider-inference-selftest.mjs
+
+      - name: Android production packaging regression check
+        run: node --test scripts/android/__tests__/check-android-packaging-selftest.js
 
       - name: Build frontend + Pagefind index
         run: npm run build
@@ -252,9 +286,9 @@ jobs:
             librsvg2-dev
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.98.1
 
-      - name: Verify waived Rust dependency is inactive
+      - name: Verify Rust audit waiver conditions
         run: |
           # rkyv 0.7 remains in Cargo.lock through rust_decimal's optional feature.
           # Fail if any Papercut feature or target activates that vulnerable edge.
@@ -272,18 +306,34 @@ jobs:
             exit 1
           fi
 
+          # RustSec's stable-compiler workaround applies to the locked Dalek 4.1.3.
+          dalek_versions="$(awk '$1 == "curve25519-dalek" { print $2 }' <<<"$dependency_tree" | sort -u)"
+          rustc_version="$(rustc --version --verbose)"
+          if [[ "$dalek_versions" != v4.1.3 || "${RUSTC_BOOTSTRAP:-0}" != 0 ]] ||
+             ! grep -qE '^release: [0-9]+\.[0-9]+\.[0-9]+$' <<<"$rustc_version"; then
+            echo "::error::Re-evaluate the RUSTSEC-2026-0620 waiver for this Dalek version or compiler"
+            exit 1
+          fi
+
       - name: Install Rust audit tool
-        run: cargo install cargo-audit --version 0.22.2 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.22.2
 
       - name: Audit Rust dependencies
         # Use the CLI exit status; audit-check's secondary Check API update can fail.
-        # The preceding graph check prevents this waiver from hiding an active edge.
-        run: cargo audit --file src-tauri/Cargo.lock --ignore RUSTSEC-2026-0235
+        # The preceding check verifies the rkyv and Dalek waiver conditions.
+        # RUSTSEC-2026-0459 waives the C SQLite bundled through rusqlite's active
+        # `bundled` edge; the committed rusqlite 0.41 migration removes it.
+        # Triage and removal conditions: docs/library-transfer.md.
+        run: >-
+          cargo audit --file src-tauri/Cargo.lock
+          --ignore RUSTSEC-2026-0235 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0620
 
       - name: Rust tests
         run: |
           # Tauri validates this generated Linux bundle resource before tests run.
-          mkdir -p src-tauri/tts/runtime/linux-x64-shared-libs
+          mkdir -p src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1
           cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
 
       - name: Translation worker and downloader regressions (no inference)
@@ -294,12 +344,14 @@ jobs:
         run: |
           cargo build --manifest-path src-tauri/Cargo.toml --locked --lib \
             --features native-tts-shared,experimental-search-embeddings
+          cargo test --manifest-path src-tauri/Cargo.toml --locked \
+            --features native-tts-shared --test native_build
 
       - name: Opt-in search provider regressions
         run: |
           # Reuse Cargo's prepared runtime; cached-model inference checks remain explicit.
-          node scripts/copy-sherpa-linux-libs.js
-          task_shared_dir="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs"
+          node scripts/desktop/copy-sherpa-linux-libs.js
+          task_shared_dir="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1"
           LD_LIBRARY_PATH="$task_shared_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
             --features native-tts-shared,experimental-search-embeddings
@@ -317,7 +369,7 @@ jobs:
           PAPERCUT_EMBEDDING_TEST_MODELS: ${{ runner.temp }}/search-provider-models
           PAPERCUT_EMBEDDING_TEST_DOWNLOAD: "1"
         run: |
-          task_shared_dir="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs"
+          task_shared_dir="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1"
           LD_LIBRARY_PATH="$task_shared_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
             cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
             --features native-tts-shared,experimental-search-embeddings \
@@ -361,11 +413,13 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v6
+      - &desktop-checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - name: Install system dependencies (Linux)
+      - &desktop-linux-deps
+        name: Install system dependencies (Linux)
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
@@ -390,23 +444,26 @@ jobs:
             gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-good
 
-      - name: Setup Node.js
+      - &desktop-node
+        name: Setup Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - &desktop-rust
+        name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.98.1
 
-      - name: Cache Rust build artifacts
-        uses: actions/cache@v5
+      - &desktop-cache
+        name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
         with:
-          path: src-tauri/target
-          key: ${{ runner.os }}${{ matrix.cache_suffix }}-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}${{ matrix.cache_suffix }}-cargo-
+          workspaces: src-tauri
+          shared-key: desktop
 
-      - name: Install dependencies
+      - &desktop-npm
+        name: Install dependencies
         run: npm ci
 
       - name: Build Tauri app
@@ -422,7 +479,7 @@ jobs:
 
       - name: Verify macOS bundled runtime libraries
         if: matrix.platform == 'macos'
-        run: node scripts/verify-macos-bundle-libs.js
+        run: node scripts/desktop/verify-macos-bundle-libs.js
 
       - name: Upload AppImage artifact (Linux)
         if: matrix.platform == 'linux'
@@ -478,7 +535,7 @@ jobs:
           PAPERCUT_EMBEDDING_TEST_MODELS: ${{ runner.temp }}/search-provider-models
           PAPERCUT_EMBEDDING_TEST_DOWNLOAD: "1"
         run: |
-          task_shared_dir="$PWD/src-tauri/tts/runtime/macos-shared-libs"
+          task_shared_dir="$PWD/src-tauri/tts/runtime/macos-shared-libs-2.0.1"
           DYLD_LIBRARY_PATH="$task_shared_dir${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
             cargo test --manifest-path src-tauri/Cargo.toml --locked --release --lib \
             --features native-tts-shared,experimental-search-embeddings \
@@ -519,71 +576,159 @@ jobs:
             }
           }
 
+  desktop-smoke:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop-smoke'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2022
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - *desktop-checkout
+      - *desktop-linux-deps
+      - *desktop-node
+      - *desktop-rust
+      - *desktop-cache
+      - *desktop-npm
+
+      - name: Install Linux smoke drivers
+        if: matrix.platform == 'linux'
+        run: sudo apt-get install -y webkit2gtk-driver xvfb xauth xdotool dbus-daemon
+
+      - name: Install Windows driver for the installed WebView2 runtime
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $runtime = Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application/*/msedgewebview2.exe" |
+            Sort-Object { [version]$_.VersionInfo.ProductVersion } -Descending | Select-Object -First 1
+          if (!$runtime) { throw 'WebView2 runtime missing' }
+          $version = $runtime.VersionInfo.ProductVersion
+          Write-Host "WebView2 and EdgeDriver $version"
+          Invoke-WebRequest "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$env:RUNNER_TEMP/edgedriver.zip"
+          Expand-Archive "$env:RUNNER_TEMP/edgedriver.zip" "$env:RUNNER_TEMP/edgedriver"
+          "$env:RUNNER_TEMP/edgedriver" >> $env:GITHUB_PATH
+
+      - name: Install official Tauri driver
+        run: cargo install tauri-driver --locked --version 2.1.0
+
+      - name: Build and run the desktop smoke suite
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: npm run smoke:desktop 2>&1 | tee "$RUNNER_TEMP/desktop-smoke.log"
+
+      - name: Upload desktop smoke evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-smoke-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/desktop-smoke.log
+            ${{ runner.temp }}/papercut-smoke-report-*/**/*
+          if-no-files-found: warn
+          retention-days: 7
+
   build-android:
     needs: [changes, checks]
     if: needs.changes.outputs.android_packaging == 'true'
 
     runs-on: ubuntu-24.04
-    env:
-      PAPERCUT_MOBILE_TRANSLATION: ${{ github.event_name == 'workflow_dispatch' && inputs.mobile_translation }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: 17
           distribution: temurin
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
           packages: platform-tools
 
-      - name: Install Android NDK
-        run: sdkmanager "ndk;29.0.13846066"
-
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 22
+          node-version: 22.22.1
           cache: npm
 
+      - name: Install Android NDK
+        run: |
+          task_ndk_version=$(node --input-type=module -e 'import { ANDROID_NDK_VERSION } from "./scripts/lib/android/constants.js"; process.stdout.write(ANDROID_NDK_VERSION)')
+          sdkmanager "ndk;$task_ndk_version" "platforms;android-36" "build-tools;35.0.0"
+          echo "ANDROID_NDK_VERSION=$task_ndk_version" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$task_ndk_version" >> "$GITHUB_ENV"
+
       - name: Setup Rust with Android targets
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
       - name: Cache Rust build artifacts
-        uses: actions/cache@v5
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          path: src-tauri/target
-          key: android-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: android-cargo-
+          workspaces: src-tauri
+          shared-key: android-${{ env.ANDROID_NDK_VERSION }}
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build Android APK
+      - name: Prepare Android WASM toolchain
         run: |
-          translation_args=()
-          if [ "$PAPERCUT_MOBILE_TRANSLATION" = true ]; then translation_args+=(--translation-worker); fi
-          npm run android:apk:native-tts -- "${translation_args[@]}"
-        env:
-          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/29.0.13846066
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool-bin pkg-config
+          node scripts/fdroid/prepare-android-wasm-tools.js
 
+      - name: Build unsigned Android release APK
+        run: bash scripts/fdroid/build-android-release.sh
+
+      - name: Check license notices are current
+        # cargo metadata resolves the whole lockfile graph even with
+        # --filter-platform, so fetch the unpulled tail (Windows-only crates)
+        # before the offline regeneration check.
+        run: |
+          cargo fetch --manifest-path src-tauri/Cargo.toml --locked
+          node scripts/android/prepare-license-notices.js --check
+
+      - name: Verify unsigned Android release APK
+        run: node scripts/android/verify-android-apk.js --unsigned src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+
+      # The release build generates Gradle plugin paths; these JVM tests need no debug APK.
       - name: Test Android transfer discovery callbacks
         working-directory: src-tauri/gen/android
         run: ./gradlew :tauri-plugin-library-transfer:testDebugUnitTest --no-daemon
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v7
+      - name: Upload unsigned Android release artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: papercut-android-native-tts${{ inputs.mobile_translation && '-translation-worker' || '' }}-apk
+          name: papercut-android-release-unsigned-apk
+          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Build Android translation worker APK
+        if: github.event_name == 'workflow_dispatch' && inputs.mobile_translation
+        run: npm run android:apk:native-tts -- --translation-worker
+
+      - name: Upload Android translation worker APK
+        if: github.event_name == 'workflow_dispatch' && inputs.mobile_translation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: papercut-android-native-tts-translation-worker-apk
           path: src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          if-no-files-found: error
           retention-days: 7
 
       - name: Download verified mobile inference assets
@@ -595,9 +740,9 @@ jobs:
 
       - name: Compile Android emulator provider regression
         if: github.event_name == 'workflow_dispatch' && inputs.provider_inference
-        env:
-          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/29.0.13846066
         run: |
+          # Emulator and application use the same source recipe and Maven runtime.
+          PAPERCUT_ANDROID_ABI=x86_64 npm run prepare:sherpa-android-libs
           task_toolchain="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$task_toolchain/x86_64-linux-android26-clang"
           export CC_x86_64_linux_android="$CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER"
@@ -629,7 +774,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           script: >-
-            node scripts/check-mobile-provider-inference.mjs --platform android
+            node scripts/checks/check-mobile-provider-inference.mjs --platform android
             --build-log "$RUNNER_TEMP/android-provider-tests.json"
             --models "$RUNNER_TEMP/search-provider-models"
             --runtime-libs "$PWD/src-tauri/tts/runtime/sherpa-onnx-android/jniLibs/x86_64"
@@ -681,16 +826,15 @@ jobs:
           cache: npm
 
       - name: Setup Rust with iOS targets
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.98.1
         with:
           targets: aarch64-apple-ios,x86_64-apple-ios,aarch64-apple-ios-sim
 
       - name: Cache Rust build artifacts
-        uses: actions/cache@v5
+        uses: Swatinem/rust-cache@v2
         with:
-          path: src-tauri/target
-          key: ios-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: ios-cargo-
+          workspaces: src-tauri
+          key: ios
 
       - name: Install CocoaPods
         run: |
@@ -736,7 +880,7 @@ jobs:
           export SDKROOT="$(xcrun --sdk iphonesimulator --show-sdk-path)"
           # Match the native simulator archive's minimum; this is not minimum-OS acceptance.
           export IPHONEOS_DEPLOYMENT_TARGET=15.1
-          export SHERPA_ONNX_LIB_DIR="$PWD/src-tauri/tts/runtime/sherpa-onnx-ios/cargo-libs/ios-arm64-simulator"
+          export SHERPA_ONNX_LIB_DIR="$PWD/src-tauri/tts/runtime/sherpa-onnx-ios-2.0.1/cargo-libs/ios-arm64-simulator"
           export ORT_LIB_LOCATION="$SHERPA_ONNX_LIB_DIR"
           cargo test --manifest-path src-tauri/Cargo.toml --locked --release --lib \
             --target aarch64-apple-ios-sim --features native-tts-ios,experimental-search-embeddings-linked \
@@ -745,7 +889,7 @@ jobs:
       - name: Provider initialization and model inference (iOS simulator)
         if: github.event_name == 'workflow_dispatch' && inputs.provider_inference
         run: >-
-          node scripts/check-mobile-provider-inference.mjs --platform ios
+          node scripts/checks/check-mobile-provider-inference.mjs --platform ios
           --build-log "$RUNNER_TEMP/ios-provider-tests.json"
           --models "$RUNNER_TEMP/search-provider-models"
 
@@ -804,7 +948,7 @@ jobs:
 
       - name: Build packaged SILMA worker
         run: |
-          node scripts/prepare-silma-sidecar.js \
+          node scripts/silma/prepare-silma-sidecar.js \
             --target "${{ matrix.target }}" \
             --clean \
             --self-test \
@@ -813,7 +957,7 @@ jobs:
 
       - name: Package SILMA runtime archive
         run: |
-          node scripts/package-silma-runtime-pack.js \
+          node scripts/silma/package-silma-runtime-pack.js \
             --target "${{ matrix.target }}" \
             --runtime-id "${{ matrix.runtime_id }}" \
             --archive-name "${{ matrix.archive }}"

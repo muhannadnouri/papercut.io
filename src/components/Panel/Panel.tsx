@@ -1,4 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import {
+  useState,
+  type ReactNode,
+} from 'react'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import './Panel.css'
 
 interface PanelProps {
@@ -36,8 +40,11 @@ export function Panel({
   const isOpen = isControlled ? open : internalOpen
 
   const handleToggle = () => {
-    if (isControlled) onToggle?.()
-    else setInternalOpen((value) => !value)
+    if (isControlled) {
+      onToggle?.()
+    } else {
+      setInternalOpen((value) => !value)
+    }
   }
 
   return (
@@ -50,7 +57,7 @@ export function Panel({
       >
         <span className="panel-title">{title}</span>
         {meta != null && <span className="panel-meta" dir="auto">{meta}</span>}
-        <span className={'toggle-arrow ' + (isOpen ? 'open' : '')}>&#9662;</span>
+        <ChevronIcon direction={isOpen ? 'down' : 'end'} />
       </button>
       {isOpen && <div className="panel-body">{children}</div>}
     </section>

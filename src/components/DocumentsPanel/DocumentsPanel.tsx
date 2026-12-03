@@ -1,19 +1,38 @@
-import { useState, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Button, Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components'
+import { HeadphonesIcon } from '../icons'
+import { Button } from 'react-aria-components'
 import type { DocumentInfo } from '../../types/search'
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
-import type { UploadedDocumentDeleteBatchResult, UploadedLibraryOrganization } from '../../uploads/DocumentUploads'
+import {
+  isUploadedDocumentUrl,
+  type UploadedDocumentDeleteBatchResult,
+  type UploadedLibraryOrganization,
+} from '../../uploads/DocumentUploads'
 import { BookmarkIcon } from '../BookmarkIndicator/BookmarkIndicator'
 import { filterBookmarkedGroups } from '../BookmarkIndicator/bookmarkFilters'
 import { BundledDocumentTree } from '../BundledDocumentTree/BundledDocumentTree'
 import { Panel } from '../Panel/Panel'
 import { DocumentList } from '../DocumentList/DocumentList'
 import { UploadedLibraryTree } from '../UploadedLibraryTree/UploadedLibraryTree'
-import { LibraryGalleryView, type LibraryGalleryCategory } from '../LibraryGalleryView/LibraryGalleryView'
+import {
+  LibraryGalleryView,
+  type LibraryGalleryCategory,
+} from '../LibraryGalleryView/LibraryGalleryView'
 import { splitDocumentGroupsBySource } from '../DocumentBrowser/documentGroups'
+import {
+  DocumentImportMenu,
+  type DocumentImportOption,
+} from './DocumentImportMenu'
 import '../DocumentBrowser/DocumentBrowser.css'
+
+export type { DocumentImportOption } from './DocumentImportMenu'
 
 interface DocumentsPanelStatus {
   status: string
@@ -21,16 +40,6 @@ interface DocumentsPanelStatus {
   /** Keep Manage-owned operations with the controls that started them. */
   manageContext?: boolean
   onDismiss?: () => void
-}
-
-export interface DocumentImportOption {
-  id: string
-  label: string
-  detail?: string
-  statusLabel?: string
-  disabled?: boolean
-  future?: boolean
-  onSelect?: () => void
 }
 
 interface DocumentsPanelProps {
@@ -44,7 +53,10 @@ interface DocumentsPanelProps {
   groupedDocs: AuthorGroup[]
   importOptions?: DocumentImportOption[]
   importStatuses?: DocumentsPanelStatus[]
+  libraryOperationBusy?: boolean
   libraryOrganization?: UploadedLibraryOrganization
+  manageEditorOpen?: boolean
+  onManageEditorOpenChange?: (open: boolean) => void
   documentOpening?: boolean
   openingDocumentUrl?: string
   savedAudiobookDocumentUrls?: ReadonlySet<string>
@@ -55,7 +67,7 @@ interface DocumentsPanelProps {
   onDeleteDocuments?: (docs: DocumentInfo[]) => Promise<UploadedDocumentDeleteBatchResult | null>
   onDeleteLibraryFolder?: (folderId: string) => Promise<UploadedDocumentDeleteBatchResult | null>
   onFilterChange: (value: string) => void
-  onMoveLibraryDocuments?: (documentIds: string[], folderId: string | null) => void | Promise<void>
+  onMoveLibraryItems?: (documentIds: string[], folderIds: string[], folderId: string | null) => void | Promise<void>
   onRenameLibraryFolder?: (folderId: string, name: string) => void | Promise<void>
   onToggleAuthor: (author: string) => void
   onToggleShow: () => void
@@ -75,7 +87,10 @@ export function DocumentsPanel({
   groupedDocs,
   importOptions = [],
   importStatuses = [],
+  libraryOperationBusy,
   libraryOrganization,
+  manageEditorOpen = false,
+  onManageEditorOpenChange,
   documentOpening = false,
   openingDocumentUrl,
   savedAudiobookDocumentUrls = new Set(),
@@ -86,7 +101,7 @@ export function DocumentsPanel({
   onDeleteDocuments,
   onDeleteLibraryFolder,
   onFilterChange,
-  onMoveLibraryDocuments,
+  onMoveLibraryItems,
   onRenameLibraryFolder,
   onToggleAuthor,
   onToggleShow,
@@ -95,19 +110,21 @@ export function DocumentsPanel({
   onViewDocument,
 }: DocumentsPanelProps) {
   const { t } = useTranslation()
-  const [importMenuOpen, setImportMenuOpen] = useState(false)
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false)
   const [preferredView, setPreferredView] = useState<LibraryView>(loadView)
   const [galleryCategory, setGalleryCategory] = useState<LibraryGalleryCategory>(
     loadCategory,
   )
-  const view = preferredView
-  const activeImport = importOptions.find((option) => option.statusLabel)
+  const [managing, setManaging] = useState(false)
+  const categoryGroup = useRef<HTMLDivElement>(null)
+  const manageButton = useRef<HTMLButtonElement>(null)
+  const filterInput = useRef<HTMLInputElement>(null)
+  const restoreBrowseFocus = useRef(false)
+  const view = managing ? 'manage' : preferredView
   const hasImportOptions = importOptions.length > 0
   const importBusy = importStatuses.some((item) => item.status === 'importing')
   const operationBusy = importStatuses.some((item) =>
     item.status === 'importing' || item.status === 'recognizing' || item.status === 'deleting')
-  const importDisabled = hasImportOptions && importOptions.every((option) => option.disabled || option.future || !option.onSelect)
   const visibleGroups = filterBookmarkedGroups(groupedDocs, bookmarkedDocumentUrls, bookmarkedOnly)
   const {
     uploadDocs,
@@ -123,14 +140,39 @@ export function DocumentsPanel({
     onCreateLibraryFolder &&
     onDeleteDocuments &&
     onDeleteLibraryFolder &&
-    onMoveLibraryDocuments &&
+    onMoveLibraryItems &&
     onRenameLibraryFolder,
   )
   const documentListGroups = canShowUploadedTree ? otherGroups : nonBundledGroups
   const showUploadedTree = canShowUploadedTree && (
     !contentFilterActive || uploadDocs.length > 0
   )
-  const manageStatusIndex = view === 'list' && showUploadedTree
+  const canManage = showUploadedTree && (
+    uploadDocs.some((doc) => isUploadedDocumentUrl(doc.url)) ||
+    (!contentFilterActive && Boolean(libraryOrganization?.folders.length))
+  )
+
+  // Filters and the last deletion can remove the manager while it has focus.
+  useLayoutEffect(() => {
+    if (managing) {
+      restoreBrowseFocus.current = true
+      if (!canManage || (importBusy && !manageEditorOpen) || !showDocuments || documentsLoading) {
+        setManaging(false)
+      }
+    } else if (restoreBrowseFocus.current) {
+      restoreBrowseFocus.current = false
+      if (document.activeElement !== document.body && !document.activeElement?.matches(':disabled')) {
+        return
+      }
+      const trigger = manageButton.current
+      const returnTarget = (trigger?.disabled ? null : trigger) ??
+        categoryGroup.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ?? filterInput.current
+      returnTarget?.focus()
+    }
+  }, [managing, canManage, importBusy, manageEditorOpen, showDocuments, documentsLoading])
+
+  const switchToView = preferredView === 'gallery' ? 'list' : 'gallery'
+  const manageStatusIndex = view !== 'gallery' && showUploadedTree
     ? importStatuses.findIndex((item) => item.manageContext)
     : -1
   const hasFolderTree = bundledDocs.length > 0 ||
@@ -181,6 +223,7 @@ export function DocumentsPanel({
     >
       <div className="documents-list-header">
         <input
+          ref={filterInput}
           type="text"
           dir="auto"
           className="document-filter-input"
@@ -188,66 +231,32 @@ export function DocumentsPanel({
           value={documentFilter}
           onChange={(e) => onFilterChange(e.target.value)}
         />
-        {hasImportOptions && (
-          <div className="document-import-menu">
-            <MenuTrigger isOpen={importMenuOpen} onOpenChange={setImportMenuOpen}>
-              <Button
-                className={`document-import-btn${importBusy ? ' document-import-btn-busy' : ''}`}
-                isDisabled={importDisabled}
-                aria-label={importBusy
-                  ? activeImport?.statusLabel ?? t('library.import.importingBatch')
-                  : undefined}
-              >
-                <span className="document-import-btn-label" aria-hidden={importBusy ? true : undefined}>
-                  {t('library.documents.import')}
-                  <span className={`toggle-arrow ${importMenuOpen ? 'open' : ''}`} aria-hidden="true">&#9662;</span>
-                </span>
-                {importBusy && <span className="spinner document-import-btn-spinner" aria-hidden="true" />}
+        {(hasImportOptions || canManage) && (
+          <div className="document-upload-actions">
+            {hasImportOptions && (
+              <DocumentImportMenu importOptions={importOptions} importBusy={importBusy} />
+            )}
+            {canManage && (
+              <Button ref={manageButton} className="document-import-btn document-manage-btn"
+                isDisabled={managing || documentOpening || operationBusy} onPress={() => setManaging(true)}>
+                {t('library.tree.organize')}
               </Button>
-              <Popover
-                className="document-import-popover"
-                placement="bottom end"
-                offset={6}
-                containerPadding={8}
-                shouldFlip
-              >
-                <Menu className="document-import-options" aria-label={t('library.documents.import')}>
-                  {importOptions.map((option) => {
-                    const disabled = option.disabled || option.future || !option.onSelect
-                    const label = option.label + (option.future ? ` (${t('library.documents.future')})` : '')
-                    return (
-                      <MenuItem
-                        key={option.id}
-                        id={option.id}
-                        className="document-import-option"
-                        isDisabled={disabled}
-                        textValue={label}
-                        aria-label={option.detail ? `${label}. ${option.detail}` : label}
-                        onAction={option.onSelect}
-                      >
-                        <span>{label}</span>
-                        {option.detail && <small>{option.detail}</small>}
-                      </MenuItem>
-                    )
-                  })}
-                </Menu>
-              </Popover>
-            </MenuTrigger>
+            )}
           </div>
         )}
         <div className="document-view-options">
           <button
             type="button"
             className="library-view-toggle"
-            aria-label={view === 'gallery' ? t('library.documents.listView') : t('library.documents.galleryView')}
-            title={view === 'gallery' ? t('library.documents.listView') : t('library.documents.galleryView')}
+            disabled={managing}
+            aria-label={switchToView === 'list' ? t('library.documents.listView') : t('library.documents.galleryView')}
+            title={switchToView === 'list' ? t('library.documents.listView') : t('library.documents.galleryView')}
             onClick={() => {
-              const nextView = view === 'gallery' ? 'list' : 'gallery'
-              setPreferredView(nextView)
-              savePreference(VIEW_STORAGE_KEY, nextView)
+              setPreferredView(switchToView)
+              savePreference(VIEW_STORAGE_KEY, switchToView)
             }}
           >
-            <ViewIcon view={view === 'gallery' ? 'list' : 'gallery'} />
+            <ViewIcon view={switchToView} />
           </button>
           <button
             type="button"
@@ -262,11 +271,13 @@ export function DocumentsPanel({
           {onAudioSavedOnlyChange && (
             <button
               type="button"
-              className="audio-filter-toggle"
+              className="audio-filter-toggle saved-audio-filter-toggle"
+              aria-label={t('library.documents.savedAudio')}
+              title={t('library.documents.savedAudio')}
               aria-pressed={audioSavedOnly}
               onClick={() => onAudioSavedOnlyChange(!audioSavedOnly)}
             >
-              <SavedAudioIcon />
+              <HeadphonesIcon />
               <span>{t('library.documents.savedAudio')}</span>
             </button>
           )}
@@ -280,6 +291,7 @@ export function DocumentsPanel({
       {view === 'gallery' ? (
         <LibraryGalleryView
           category={galleryCategory}
+          categoryGroupRef={categoryGroup}
           collapsedAuthors={collapsedAuthors}
           docFilterLower={docFilterLower}
           groupedDocs={visibleGroups}
@@ -293,7 +305,7 @@ export function DocumentsPanel({
             setGalleryCategory(category)
             savePreference(CATEGORY_STORAGE_KEY, category)
           }}
-          onDeleteDocument={onDeleteDocument}
+          onDeleteDocument={canManage ? undefined : onDeleteDocument}
           onToggleAuthor={onToggleAuthor}
           onViewDocument={onViewDocument}
         />
@@ -307,7 +319,9 @@ export function DocumentsPanel({
               filterActive={contentFilterActive}
               documentOpening={documentOpening}
               mutationDisabled={operationBusy}
-              resetEditing={importBusy}
+              libraryOperationBusy={libraryOperationBusy}
+              onEditorOpenChange={onManageEditorOpenChange}
+              onDone={managing ? () => setManaging(false) : undefined}
               openingDocumentUrl={openingDocumentUrl}
               savedAudiobookDocumentUrls={savedAudiobookDocumentUrls}
               managementStatus={manageStatusIndex >= 0
@@ -316,7 +330,7 @@ export function DocumentsPanel({
               onCreateFolder={onCreateLibraryFolder!}
               onDeleteDocuments={onDeleteDocuments!}
               onDeleteFolder={onDeleteLibraryFolder!}
-              onMoveDocuments={onMoveLibraryDocuments!}
+              onMoveItems={onMoveLibraryItems!}
               onRenameFolder={onRenameLibraryFolder!}
               onViewAudiobooks={onViewAudiobooks}
               onViewDocumentInfo={onViewDocumentInfo}
@@ -324,7 +338,7 @@ export function DocumentsPanel({
             />
           )}
 
-          {bundledDocs.length > 0 && (
+          {!managing && bundledDocs.length > 0 && (
             <BundledDocumentTree
               documents={bundledDocs}
               filterActive={contentFilterActive}
@@ -334,7 +348,7 @@ export function DocumentsPanel({
             />
           )}
 
-          {(documentListGroups.length > 0 || !hasFolderTree) && (
+          {!managing && (documentListGroups.length > 0 || !hasFolderTree) && (
             <DocumentList
               groupedDocs={documentListGroups}
               collapsedAuthors={collapsedAuthors}
@@ -374,14 +388,6 @@ function ViewIcon({ view }: { view: LibraryView }) {
   )
 }
 
-function SavedAudioIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h4v7H6a2 2 0 0 1-2-2zm16 0h-4v7h2a2 2 0 0 0 2-2z" />
-    </svg>
-  )
-}
-
 type LibraryView = 'gallery' | 'list'
 
 const VIEW_STORAGE_KEY = 'papercut.library-view.v1'
@@ -394,9 +400,15 @@ function emptyMessage(
   filter: string,
   t: TFunction,
 ): string {
-  if (documentCount === 0) return t('library.documents.empty')
-  if (bookmarkedOnly) return t('library.documents.emptyBookmarked')
-  if (audioSavedOnly) return t('library.documents.emptySavedAudio')
+  if (documentCount === 0) {
+    return t('library.documents.empty')
+  }
+  if (bookmarkedOnly) {
+    return t('library.documents.emptyBookmarked')
+  }
+  if (audioSavedOnly) {
+    return t('library.documents.emptySavedAudio')
+  }
   return filter.trim() ? t('library.documents.emptyFilter') : t('library.documents.empty')
 }
 

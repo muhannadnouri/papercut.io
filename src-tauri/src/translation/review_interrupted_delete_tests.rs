@@ -36,9 +36,10 @@ fn remove(
                     },
                 )
                 .unwrap();
-                crate::document_uploads::move_documents(
+                crate::document_uploads::move_items(
                     app,
-                    crate::document_uploads::UploadedLibraryMoveDocumentsRequest {
+                    crate::document_uploads::UploadedLibraryMoveItemsRequest {
+                        folder_ids: Vec::new(),
                         document_ids: vec![id.into()],
                         folder_id: Some(created.id.clone()),
                     },

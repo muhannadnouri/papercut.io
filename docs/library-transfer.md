@@ -141,6 +141,7 @@ The package carries selected canonical user data:
 
 - sanitized, normalized `source.html` for each generic HTML, EPUB, TXT, or Markdown upload;
 - content-hashed reader-image assets referenced by transferred EPUB reading HTML;
+- publisher-provided EPUB outlines, when present beside the reading copy;
 - stable document ids, display titles, optional original filenames, and import metadata;
 - uploaded-library folders and document placement metadata;
 - optional completed-audiobook manifests, canonical chunk WAVs, and imported
@@ -164,8 +165,26 @@ The receiver parses and sanitizes every transferred reflowable document again, t
 rebuilds SQLite metadata, sections, and FTS rows with its installed app version.
 Sanitizer regressions cover active content, encoded script URLs, and known
 SVG/MathML mutation-XSS structures. CI audits both committed Rust and npm
-dependency lockfiles on pull requests and weekly so newly published vulnerability
-advisories fail closed even when application code has not changed.
+dependency lockfiles on pull requests and weekly. Blocking advisories fail closed
+even when application code has not changed; moderate development-only npm alerts
+and upstream Rust maintenance/unsoundness warnings still require triage.
+
+Library and EPUB imports require `zip` 9.0.5 or newer and explicitly call its
+`validate_header_consistency()` before reading imported content. The dependency
+upgrade alone leaves ordinary member reads in legacy compatibility mode. The
+validator rejects conflicting local/central filenames, flags, methods, checksums
+and sizes, duplicate-name shadowing, and overlapping entries. Library imports
+retain their bounded directory preflight and original-entry-count check before
+this validation, followed by the existing manifest, canonical-path and payload
+checksum checks. No ZIP-provided path is automatically extracted to storage.
+See [GHSA-m665-v7pm-7grj](https://github.com/advisories/GHSA-m665-v7pm-7grj).
+
+Malformed archives that older readers tolerated now fail import without changing
+existing library contents. Regressions cover mismatched headers at both import
+boundaries, duplicate EPUB entries and overlapping package payloads; valid legacy
+stored/deflated Unicode payloads, ZIP64/comments, streamed data descriptors, and
+current package/EPUB round trips remain covered. This does not change the package
+schema, LAN protocol, document storage or app version.
 
 The Tauri WebView uses a default-deny Content Security Policy. It permits
 only bundled application resources, Tauri IPC, the narrowly scoped local asset
@@ -174,11 +193,32 @@ execution required by the bundled PDF/OCR engines. Remote scripts, frames,
 objects, forms, and network connections remain blocked. Tauri continues to
 inject hashes and nonces for bundled scripts rather than allowing inline script.
 
-The sole RustSec waiver is `RUSTSEC-2026-0235`: `rkyv` 0.7 remains in the
+`RUSTSEC-2026-0235`: `rkyv` 0.7 remains in the
 lockfile through `tauri-plugin-log` -> `byte-unit` -> `rust_decimal`, but
 `rust_decimal`'s optional `rkyv` feature is inactive. CI checks Papercut's
 complete feature/target dependency graph and fails if that edge becomes active.
 Remove the waiver once the lockfile no longer contains `rkyv` 0.7.
+
+The second waiver, added November 9, 2026, is `RUSTSEC-2026-0459`: `rusqlite`
+0.32 compiles the affected C SQLite through its active `bundled` feature, and
+the fixed `libsqlite3-sys` 0.39 first appears in `rusqlite` 0.41 — a
+nine-minor-version migration across the library database code, deliberately
+deferred to a dedicated, fully tested update instead of being rushed into the
+v1.10.1 release. Papercut rebuilds its local library database from
+transferred content; it does not open a database or WAL from transfer
+archives. Exposure remains possible if a less-trusted party can supply the
+local database and its sibling WAL.
+Unlike the rkyv waiver, this one covers an edge that is active by design.
+Remove the waiver as soon as the lockfile carries `libsqlite3-sys` 0.39 or
+newer via the rusqlite upgrade, cleaning up this paragraph and the CI audit
+comment together.
+
+`RUSTSEC-2026-0620` flags `curve25519-dalek` 4.1.3, which Library Transfer uses
+through `spake2` 0.4. The affected AVX-512 backend on this version requires
+nightly on x86-64. Papercut's release workflows pin stable Rust, the
+[RustSec workaround](https://rustsec.org/advisories/RUSTSEC-2026-0620.html).
+CI checks the locked dependency graph and compiler before applying the waiver.
+Remove the waiver and its guard when `spake2` can resolve Dalek 5.1.0 or later.
 
 The October 12, 2026 audit repair upgrades Ammonia to 4.2.3 and the locked
 `quinn-proto` to 0.11.18 without new waivers. Compatible `anyhow`,
@@ -316,6 +356,78 @@ Document ids come from the manifest rather than a hash of normalized HTML;
 otherwise transferred EPUBs would get new URLs because their original archive
 bytes are not retained by Papercut.
 
+### Remaining Dependency Alerts
+
+**November 18, 2026 follow-up (PR #97 branch, pending merge):** commit
+`0c87a3f5` updates the npm lockfile and clears the minimatch audit finding.
+The separate picomatch advisory has a narrowly scoped development dependency
+exception until **December 1, 2026 at 00:00 UTC**; see
+[the audit policy and removal steps](bug-squash-smoke-tests.md#temporary-npm-audit-exception).
+This exception is not a patched-package claim. Verify GitHub alert closure on
+the merged revision. GLib and rand were not re-evaluated in this pass and retain
+the dispositions below. The November 2 findings and registry metadata below
+are historical evidence, not the current npm audit result.
+
+The November 2, 2026 review used `task/patch-vuln-warnings` at `dedd3a66`.
+The branch includes Dependabot #86's exact ZIP lockfile commit followed by the
+application validation fix; this does not merge the dependency PR into `main`.
+The separate [ZIP #86](https://github.com/muhannadnouri/papercut.io/pull/86) and
+[serde_with #87](https://github.com/muhannadnouri/papercut.io/pull/87) checks jobs
+passed. Both PRs were still open at review. Alert closure needs verification on
+the merged revision; neither passing CI nor a local fix establishes closure.
+
+| Alert | Verified scope | Recommended disposition |
+| --- | --- | --- |
+| [#47, minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249) | `3.1.5` through ESLint and `10.2.4` through typescript-eslint; all affected npm nodes are development dependencies. | Leave open pending a compatible parent upgrade/backport or corrected advisory range. No forced downgrade or global minimatch 11 override. |
+| [#17, GLib](https://rustsec.org/advisories/RUSTSEC-2024-0429.html) | `0.18.5` through Tauri's Linux GTK/WebKit stack; no direct application `VariantStrIter` use found. | Track the upstream compatibility blocker. No demonstrated complete backend reachability proof, compatible published fix, or accepted risk dismissal. |
+| [#18, rand](https://rustsec.org/advisories/RUSTSEC-2026-0097.html) | The affected `0.7.3` copy is parser build tooling; its optional `log` feature is disabled across Papercut's complete feature/target graph. | Eligible for a narrowly explained "vulnerable code not used" dismissal after confirming the alert's exact dependency instance. No dismissal performed by this review. |
+
+Fresh npm audit reports 14 moderate affected dependency entries from the single
+minimatch advisory, with zero production-only findings. The advisory's database
+range is `<11.0.1`, but its described amplification requires
+`optimizationLevel >= 2`. The installed v3 matcher has no affected preprocessing
+routine. The sole inspected v10 caller in typescript-estree passes `{ dot: true }`,
+which retains the default optimization level 1; this repository does not enable
+the caller's project-service parser option. An isolated instrumented check
+confirmed that default/dot-only matching bypasses the affected routine while a
+small level-2 control reaches it. This is scope evidence, not a patched-package
+claim or a reason to dismiss every development dependency warning.
+
+Registry metadata still has ESLint `10.14.0` requiring minimatch `^10.2.6` and
+typescript-estree `8.72.1` requiring `^10.2.2`; upgrading those parents alone does
+not remove the advisory. The legacy-v3 release remains `3.1.5`. npm's suggested
+typescript-eslint/Stylistic downgrades and overrides across the incompatible v3
+and v11 APIs are not a verified fix for this toolchain.
+
+GLib's advisory fixes the affected iterator in `>=0.20.0`; crates.io still ends
+the compatible `0.18` line at `0.18.5`. Adding a newer direct GLib dependency does
+not replace the GTK stack's older API generation. A compatible maintained backport
+or upstream stack migration needs its own validation before changing this status.
+
+The rand advisory also covers the older `thread_rng()` API, not only `rng()`.
+The affected copy enters through `kuchikiki`/`selectors` build tooling and
+`phf_codegen`/`phf_generator`, whose generator uses a seeded `SmallRng`.
+The other locked rand versions (`0.8.6`, `0.9.4`, `0.10.3`) meet the advisory's
+patched ranges. Recheck logging features and call paths when that graph changes.
+
+Reproduce the scope checks without updating dependency versions:
+
+```bash
+npm audit --json
+npm audit --omit=dev --json
+npm ls minimatch --all
+cargo tree --manifest-path src-tauri/Cargo.toml --locked --all-features \
+  --target all --edges normal,build --prefix none --format '{p} {f}'
+```
+
+The rand 0.7 feature list must not contain `log` for the recorded rationale to
+remain valid. Changes to parser options, pattern inputs, dependency versions or
+the GTK backend also require reassessment. No new audit ignore, dependency
+override, scan exclusion or CI threshold change was added for these findings.
+The existing guarded inactive-rkyv waiver remains separate. The two Android build
+script CodeQL fixes also need a fresh scan of the updated revision before their
+alerts can be called resolved.
+
 ## Package Versions
 
 Version 1 remains the document-only format:
@@ -349,7 +461,25 @@ documents/<document-id>/assets/<generated-image-name>
 The receiver validates each generated filename, canonical path, size, and
 checksum before restoring it. Versions 1 through 3 remain import-compatible.
 
-All versions are limited to 500 documents. Versions 2 through 4 are also limited to 500
+Version 5 adds `documents/<document-id>/outline.json`. Each EPUB carrying an
+outline declares its byte count and SHA-256 in an optional `outline` object.
+Both ends derive the filename from the document ID. An image-free EPUB with an
+outline also selects v5. Packages without outlines keep the previous v1/v4 export
+selection. A v5 export requires a receiver with v5 support. The nearby protocol
+transports the same package as file export.
+
+Before packaging an outline, export checks its JSON tree and destinations against the
+sanitized reading copy. A damaged sidecar stops export and the error names the book.
+A missing sidecar is a normal EPUB without an outline.
+
+Restore independently checks the 32 MiB sidecar limit, checksum, JSON tree limits, and target
+syntax. Each destination must identify exactly one element by ID or name in
+the sanitized reader body. A malformed manifest rejects the package. An invalid
+outline payload fails its new document before storage, and valid sibling documents
+can still import. Existing document IDs keep their local files, including when
+the local outline is absent.
+
+All versions are limited to 500 documents. Versions 2 through 5 are also limited to 500
 completed audiobooks and 100,000 audiobook files, with an 8 GiB expanded package
 limit. EPUB reader images retain the import limits of 5 MB per image and 100 MB
 per document. Before the library-package ZIP reader allocates entry metadata,
@@ -535,8 +665,9 @@ not a new CI or complete smoke result.
 ### Current Flow
 
 App Settings owns the entry point because transfer is device-level data
-management rather than another document format. A **Data** section opens a
-dedicated **Transfer Library** dialog organized by the user's role:
+management rather than another document format. The **Library & Data** section has a
+**Transfer Library** destination row that opens a dedicated dialog organized by
+the user's role:
 
 - **Send** presents content selection, then nearby-device selection and pairing,
   and keeps **Save Transfer File** under an expandable fallback on selection;
@@ -627,8 +758,8 @@ Internet relay or firewall mutation. Optional nearby discovery is implemented
 through Linux Avahi, Android 14/API 34+ NSD, Apple Bonjour (macOS and iOS),
 and Windows DNS-SD. Manual address/code entry remains available on every
 platform; Android API 26–33 reports discovery as unsupported. Both
-devices need v4-capable builds: the unchanged **1.9.2** app label alone does not
-prove compatibility with an older released 1.9.2 build. Transfer-file formats
+devices need **v1.10.0 or later**, the first release using `PCLAN004`; released
+1.9.x builds use `PCLAN003` and cannot pair with it. Transfer-file formats
 and existing libraries/audiobooks are unchanged.
 
 1. The sender prepares an app-owned temporary package, closes its writable
@@ -1460,6 +1591,11 @@ callbacks; discovery adapters return bounded metadata to the Rust session owner.
 The WebView neither opens sockets nor parses DNS packets. Apple/Windows system
 API calls and Linux D-Bus stay in platform-specific Rust modules; Android alone
 needs the Kotlin bridge. [Tauri mobile plugin guide](https://v2.tauri.app/develop/plugins/develop-mobile/)
+
+The Rust `SERVICE` constant is compiled only for its Linux/Apple consumers and
+Unix host tests of the Apple adapter. Android uses the Kotlin NSD service type;
+Windows uses its native fully qualified DNS name. This avoids unused-constant
+warnings without changing service names, discovery behavior, or bridge payloads.
 
 #### Endpoints, Port and Compatibility
 

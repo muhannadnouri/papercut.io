@@ -1,11 +1,22 @@
-import { useState, useCallback, useRef } from 'react'
-import type { PagefindInstance, SearchMode, SearchResult } from '../types/search'
+import {
+  useState,
+  useCallback,
+  useRef,
+} from 'react'
+import type {
+  PagefindInstance,
+  SearchMode,
+  SearchResult,
+} from '../types/search'
 import {
   searchUploadedDocuments,
   type UploadedDocumentSearchResult,
   type UploadedDocumentSearchStage,
 } from '../uploads/DocumentUploads'
-import { normalizeForPhraseMatch, sanitizeMarkedExcerpt } from '../utils/textUtils'
+import {
+  normalizeForPhraseMatch,
+  sanitizeMarkedExcerpt,
+} from '../utils/textUtils'
 import {
   buildPhraseExcerpt,
   countPhraseOccurrences,
@@ -39,6 +50,15 @@ export interface LastSearchInfo {
 
 export type SearchQueryError = 'unmatchedQuote' | 'tooLong'
 
+export interface SubmittedSearch {
+  revision: number
+  unquotedText: string
+  exactPhrases: string[]
+  documentUrls: string[] | undefined
+}
+
+type SearchRequest = SubmittedSearch | { revision: number }
+
 interface PagefindResultSet {
   results: SearchResult[]
   totalDocuments: number
@@ -59,7 +79,8 @@ interface UseSearchReturn {
   searchFailed: boolean
   searchPhase: SearchPhase | null
   submittedQuery: string
-  searchRequest: { revision: number; scope: string }
+  searchRequest: SearchRequest
+  submittedSearch: SubmittedSearch | null
   lastSearchInfo: LastSearchInfo | null
   handleSearch: (searchQuery: string) => void
   rerunSearch: () => void
@@ -77,30 +98,32 @@ export function useSearch(
   const [searchFailed, setSearchFailed] = useState(false)
   const [searchPhase, setSearchPhase] = useState<SearchPhase | null>(null)
   const [submittedQuery, setSubmittedQuery] = useState('')
-  const [searchRequest, setSearchRequest] = useState({ revision: 0, scope: '' })
+  const [searchRequest, setSearchRequest] = useState<SearchRequest>({ revision: 0 })
   const [lastSearchInfo, setLastSearchInfo] = useState<LastSearchInfo | null>(null)
 
   const queryRef = useRef(query)
   const submittedQueryRef = useRef('')
   const latestSearchRequestRef = useRef(0)
   const activeSearchKeyRef = useRef<string>('')
+  const scopeUrls = options.scopeUrls
+  const hasScope = options.scopeActive ?? Boolean(scopeUrls?.size)
 
   const performSearch = useCallback(async (rawQuery: string) => {
     const displayQuery = rawQuery.trim()
     const normalized = displayQuery.toLowerCase()
-    const scopeUrls = options.scopeUrls
-    const hasScope = options.scopeActive ?? Boolean(scopeUrls?.size)
     const scopeList = hasScope ? Array.from(scopeUrls ?? []).sort() : undefined
     const mode = options.mode ?? 'all'
     const searchKey = mode + '\0' + normalized + '\0' + (hasScope ? `scope\0${scopeList?.join('\0') ?? ''}` : 'all')
-    if (normalized.length > 0 && activeSearchKeyRef.current === searchKey) return
+    if (normalized.length > 0 && activeSearchKeyRef.current === searchKey) {
+      return
+    }
 
     // Query text is not a unique identity: A → B → A can leave the first
     // A running. A monotonic id keeps that stale completion from winning.
     const requestId = latestSearchRequestRef.current + 1
     latestSearchRequestRef.current = requestId
-    setSearchRequest({ revision: requestId, scope: scopeList ? JSON.stringify(scopeList) : '' })
     if (normalized.length === 0) {
+      setSearchRequest({ revision: requestId })
       activeSearchKeyRef.current = ''
       setResults([])
       setQueryError(null)
@@ -111,37 +134,16 @@ export function useSearch(
     }
 
     const parsedQuery = parseSearchQuery(displayQuery)
-    if (parsedQuery.unmatchedQuote) {
-      activeSearchKeyRef.current = ''
-      submittedQueryRef.current = ''
-      setSubmittedQuery('')
-      setResults([])
-      setQueryError('unmatchedQuote')
-      setSearchFailed(false)
-      setLastSearchInfo(null)
-      setSearchPhase(null)
-      return
-    }
-
-    submittedQueryRef.current = displayQuery
-    setSubmittedQuery(displayQuery)
-    setQueryError(null)
-    const displayPhrases = parsedQuery.exactPhrases
-    const phrases = displayPhrases.map(normalizeForPhraseMatch)
+    const phrases = parsedQuery.exactPhrases.map(normalizeForPhraseMatch)
+    const validationError = parsedQuery.unmatchedQuote ? 'unmatchedQuote'
+      : searchQueryWithinLimits(parsedQuery.unquotedText, phrases) ? null : 'tooLong'
     const searchQuery = parsedQuery.providerQuery.toLowerCase()
-    const uploadedQuery = parsedQuery.unquotedText
-    if (!searchQueryWithinLimits(uploadedQuery, phrases)) {
-      activeSearchKeyRef.current = ''
-      submittedQueryRef.current = ''
-      setSubmittedQuery('')
-      setResults([])
-      setQueryError('tooLong')
-      setSearchFailed(false)
-      setLastSearchInfo(null)
-      setSearchPhase(null)
-      return
-    }
-    if (searchQuery.length === 0) {
+    submittedQueryRef.current = validationError ? '' : displayQuery
+    setSubmittedQuery(submittedQueryRef.current)
+    setQueryError(validationError)
+
+    if (validationError || searchQuery.length === 0) {
+      setSearchRequest({ revision: requestId })
       activeSearchKeyRef.current = ''
       setResults([])
       setSearchFailed(false)
@@ -150,14 +152,23 @@ export function useSearch(
       return
     }
 
-    if (hasScope && scopeList?.length === 0) {
+    const submission: SubmittedSearch = {
+      revision: requestId,
+      unquotedText: parsedQuery.unquotedText,
+      exactPhrases: parsedQuery.exactPhrases,
+      documentUrls: scopeList,
+    }
+    setSearchRequest(submission)
+    const { unquotedText: uploadedQuery, exactPhrases: displayPhrases, documentUrls } = submission
+
+    if (documentUrls?.length === 0) {
       activeSearchKeyRef.current = ''
       setResults([])
       setSearchFailed(false)
       setLastSearchInfo({
         mode,
         phrases: displayPhrases,
-        unquotedText: parsedQuery.unquotedText,
+        unquotedText: uploadedQuery,
         uploadedDocuments: 0,
         uploadedMatchingSections: 0,
         starterDocuments: 0,
@@ -165,6 +176,7 @@ export function useSearch(
       setSearchPhase(null)
       return
     }
+    const documentScope = documentUrls && new Set(documentUrls)
     activeSearchKeyRef.current = searchKey
     setSearchFailed(false)
     setSearchPhase('indexes')
@@ -174,8 +186,8 @@ export function useSearch(
         : Promise.resolve({ results: [] })
       const uploadPromise = searchUploadedDocuments(
         uploadedQuery,
-        hasScope ? 100 : 50,
-        scopeList,
+        documentScope ? 100 : 50,
+        documentUrls,
         phrases.length > 0 ? phrases : undefined,
         (stage) => {
           if (latestSearchRequestRef.current === requestId) {
@@ -185,11 +197,16 @@ export function useSearch(
         mode,
       )
       const [pagefindSearch, uploadedSearch] = await Promise.all([pagefindPromise, uploadPromise])
-      if (latestSearchRequestRef.current !== requestId) return
+      if (latestSearchRequestRef.current !== requestId) {
+        return
+      }
 
       setSearchPhase('results')
-      const pagefind = await pagefindResultsInScope(pagefindSearch.results, scopeUrls, hasScope)
-      let pagefindData = pagefind.results.map((result) => ({ ...result, source: 'starter' as const }))
+      const pagefind = await pagefindResultsInScope(pagefindSearch.results, documentScope)
+      let pagefindData = pagefind.results.map((result) => ({
+        ...result,
+        source: 'starter' as const,
+      }))
       const uploadedData = uploadedSearchToResults(uploadedSearch.results, phrases.length === 0)
       if (phrases.length > 0) {
         setSearchPhase('phrases')
@@ -198,7 +215,9 @@ export function useSearch(
             docContainsAllPhrases(result.url, phrases, options.loadDocumentSource)
           )),
         )
-        if (latestSearchRequestRef.current !== requestId) return
+        if (latestSearchRequestRef.current !== requestId) {
+          return
+        }
         pagefindData = pagefindData.filter((_, index) => verdicts[index])
         if (pagefindData.length > 0) {
           setSearchPhase('excerpts')
@@ -210,36 +229,55 @@ export function useSearch(
               countPhraseOccurrences(result.url, phrases, options.loadDocumentSource)
             ))),
           ])
-          if (latestSearchRequestRef.current !== requestId) return
+          if (latestSearchRequestRef.current !== requestId) {
+            return
+          }
           pagefindData = pagefindData.map((result, index) => (
             excerpts[index]
-              ? { ...result, customExcerpt: excerpts[index] ?? undefined, matchCount: matchCounts[index] }
-              : { ...result, matchCount: matchCounts[index] }
+              ? {
+                ...result,
+                customExcerpt: excerpts[index] ?? undefined,
+                matchCount: matchCounts[index],
+              }
+              : {
+                ...result,
+                matchCount: matchCounts[index],
+              }
           ))
         }
       }
 
       const data = [...uploadedData, ...pagefindData]
-        .filter((result) => !hasScope || scopeUrls?.has(result.url))
-      if (latestSearchRequestRef.current !== requestId) return
+        .filter(result => !documentScope || documentScope.has(result.url))
+      if (latestSearchRequestRef.current !== requestId) {
+        return
+      }
 
       let filtered = data
       if (phrases.length === 0 && options.loadDocumentSource) {
         const terms = searchQuery.split(/\s+/).filter(Boolean)
         const fallbackTargets = filtered
           .slice(0, FUZZY_FALLBACK_EXCERPT_LIMIT)
-          .map((result, index) => ({ result, index }))
+          .map((result, index) => ({
+            result,
+            index,
+          }))
           .filter(({ result }) => !hasUsefulProviderExcerpt(result))
         if (fallbackTargets.length > 0) {
           setSearchPhase('excerpts')
           const excerpts = await Promise.all(
             fallbackTargets.map(({ result }) => buildPhraseExcerpt(result.url, terms, options.loadDocumentSource)),
           )
-          if (latestSearchRequestRef.current !== requestId) return
+          if (latestSearchRequestRef.current !== requestId) {
+            return
+          }
           filtered = filtered.map((result, index) => {
             const targetIndex = fallbackTargets.findIndex((target) => target.index === index)
             const excerpt = targetIndex === -1 ? null : excerpts[targetIndex]
-            return excerpt ? { ...result, customExcerpt: excerpt } : result
+            return excerpt ? {
+              ...result,
+              customExcerpt: excerpt,
+            } : result
           })
         }
       }
@@ -248,7 +286,7 @@ export function useSearch(
       setLastSearchInfo({
         mode,
         phrases: displayPhrases,
-        unquotedText: parsedQuery.unquotedText,
+        unquotedText: uploadedQuery,
         uploadedDocuments: uploadedSearch.totalDocuments,
         uploadedMatchingSections: uploadedSearch.totalMatchingSections,
         starterDocuments: phrases.length > 0
@@ -271,7 +309,7 @@ export function useSearch(
         setSearchPhase(null)
       }
     }
-  }, [options.loadDocumentSource, options.mode, options.scopeActive, options.scopeUrls, pagefindRef])
+  }, [hasScope, options.loadDocumentSource, options.mode, pagefindRef, scopeUrls])
 
   const handleSearch = useCallback((searchQuery: string) => {
     setQuery(searchQuery)
@@ -303,6 +341,18 @@ export function useSearch(
     setResults((current) => current.filter((item) => item.url !== url))
   }, [])
 
+  // A filter can render before App reruns the last submission with its new scope.
+  let submittedSearch: SubmittedSearch | null = null
+  if (submittedQuery && !queryError && 'documentUrls' in searchRequest) {
+    const { documentUrls } = searchRequest
+    const matchesScope = hasScope
+      ? documentUrls?.length === (scopeUrls?.size ?? 0) && documentUrls.every(url => scopeUrls?.has(url))
+      : documentUrls === undefined
+    if (matchesScope) {
+      submittedSearch = searchRequest
+    }
+  }
+
   return {
     query,
     results,
@@ -312,6 +362,7 @@ export function useSearch(
     searchPhase,
     submittedQuery,
     searchRequest,
+    submittedSearch,
     lastSearchInfo,
     handleSearch,
     rerunSearch,
@@ -326,8 +377,12 @@ export async function searchStarterDocuments(pagefind: PagefindInstance, query: 
   const found = await pagefind.search(query)
   let results = found.results
   for (const term of new Set(unquotedText.split(/\s+/).filter(Boolean))) {
-    if (!isCurrent()) return { results: [] }
-    if (results.length === 0) break
+    if (!isCurrent()) {
+      return { results: [] }
+    }
+    if (results.length === 0) {
+      break
+    }
     const required = await pagefind.search(`"${term}"`)
     const ids = new Set(required.results.map((result) => result.id))
     results = results.filter((result) => ids.has(result.id))
@@ -336,7 +391,8 @@ export async function searchStarterDocuments(pagefind: PagefindInstance, query: 
 }
 
 export async function pagefindResultsInScope(
-  results: { id: string; data: () => Promise<SearchResult> }[],
+  results: { id: string;
+    data: () => Promise<SearchResult> }[],
   scopeUrls?: Set<string>,
   scopeActive = Boolean(scopeUrls?.size),
 ): Promise<PagefindResultSet> {
@@ -346,17 +402,29 @@ export async function pagefindResultsInScope(
       totalDocuments: results.length,
     }
   }
-  if (!scopeUrls?.size) return { results: [], totalDocuments: 0 }
+  if (!scopeUrls?.size) {
+    return {
+      results: [],
+      totalDocuments: 0,
+    }
+  }
 
   const scoped: SearchResult[] = []
   let totalDocuments = 0
   for (const result of results) {
     const data = await result.data()
-    if (!scopeUrls.has(data.url)) continue
+    if (!scopeUrls.has(data.url)) {
+      continue
+    }
     totalDocuments += 1
-    if (scoped.length < 50) scoped.push(data)
+    if (scoped.length < 50) {
+      scoped.push(data)
+    }
   }
-  return { results: scoped, totalDocuments }
+  return {
+    results: scoped,
+    totalDocuments,
+  }
 }
 
 function uploadedSearchToResult(
@@ -381,7 +449,10 @@ function uploadedSearchToResult(
     termMatches: result.termMatches,
     source: 'upload',
     sub_results: result.sectionTitle
-      ? [{ url: result.url, title: result.sectionTitle }]
+      ? [{
+        url: result.url,
+        title: result.sectionTitle,
+      }]
       : undefined,
   }
 }
@@ -411,16 +482,24 @@ function hasUsefulProviderExcerpt(result: SearchResult): boolean {
 // Compares rendered text, not raw markup, because snippets may wrap matches in
 // <mark> while section titles are plain strings.
 function usefulExcerpt(excerpt: string | undefined, sectionTitle: string | undefined): string | null {
-  if (!excerpt) return null
-  if (plainText(excerpt) === plainText(sectionTitle)) return null
+  if (!excerpt) {
+    return null
+  }
+  if (plainText(excerpt) === plainText(sectionTitle)) {
+    return null
+  }
   return excerpt
 }
 
 // Small DOM-based text extraction keeps HTML entities and <mark> tags from
 // affecting duplicate-snippet checks.
 function plainText(html?: string): string {
-  if (!html) return ''
-  if (typeof DOMParser === 'undefined') return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!html) {
+    return ''
+  }
+  if (typeof DOMParser === 'undefined') {
+    return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  }
   const doc = new DOMParser().parseFromString(html, 'text/html')
   return (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
