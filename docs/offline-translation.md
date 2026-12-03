@@ -451,9 +451,79 @@ objection, grade and latency against its existing source/draft ID.
 **Decision.** Keep the reader source-visible and opt-in. A quarter-second
 check is affordable on this machine, but these queues miss too many material
 errors to drive warnings, confidence percentages or automatic rewrites.
-For the next experiment, test a local quantity-and-rate check that identifies
-the exact source and English spans. Grade it on new passages with valid unit
-conversions, locale separators and omitted rate units before showing a warning.
+
+### Can we highlight the exact quantity that changed?
+
+The local [quantity checker](../scripts/experiments/quantity_spans.py) runs after translation.
+It returns a character range in the source and another in English. It checks
+digit-based quantities in metres, kilometres and kilograms and an attached daily
+rate. It compares equivalent units and allows both readings of an ambiguous
+Spanish dot. An adjacent parenthetical equivalent can resolve that ambiguity.
+The checker pairs mentions in sentence order and can abstain when that pairing
+is uncertain. The half-open offsets count Unicode code points in the stored
+plain text. A reader implementation would need to map them to its DOM text.
+
+On the Core Ultra 5 325 with Intel Vulkan, we ran Hy-MT3 7B Q4_K_M once on
+each fresh passage with the benchmark's paragraph markup prompt and no preceding
+context. For each canal article we took the first six qualifying paragraphs, or
+all if fewer qualified. A paragraph needed 12–130 whitespace-delimited words
+and a digit with a supported unit. We removed reference superscripts and
+normalized whitespace. Four additional authored sources targeted repeated
+weights, daily and weekly schedules, and equivalent distances. Their English
+drafts are the model's actual output. I graded quantity preservation against
+the source. The challenge controls use deliberately edited English and informed
+development of the rule.
+
+| Sample | Passages | Known incorrect quantity pairs | Exact pairs found | Wrong highlights | Passages with an abstention |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fresh canal articles, 5 Spanish and 6 French | 11 | 0 | 0 | 0 | 1 |
+| Fresh rate examples, 2 Spanish and 2 French | 4 | 0 | 0 | 0 | 0 |
+| Archived Hy failures, both Spanish | 2 | 2 | 2 | 0 | 0 |
+| Authored challenge controls | 20 | 14 | 8 | 0 | 7 |
+
+A detection earns credit only when **both ranges** identify the annotated
+occurrence. A highlight on a different occurrence counts as a false alarm and
+leaves the actual error missed. An abstention can affect just one sentence.
+Across the 15 new Hy drafts, review found no changed quantities in scope.
+These drafts tell us about false alarms. They cannot estimate sensitivity to
+naturally occurring errors. A French draft translated *seuil de Naurouze* as
+“Naurouze Locks” while preserving the distances, illustrating the limit of a
+quantity-only check.
+
+| Case | Source | English draft | Outcome |
+| --- | --- | --- | --- |
+| Archived marathon | **42.195 m** (42,195 km) | **42.195 m** (42.195 km) | Flags the first distance. The source gives 42,195 metres, while the English says just over 42 metres. The later kilometre occurrence gets no warning. |
+| Archived Alfacar | **7.000 kg diarios** | **7,000 kg** | Flags the missing daily rate. |
+| Repeated weight, control | 80 kg al día en junio y **80 kg al día** en julio | 80 kg per day in June and **80 kg** in July | Flags July on both sides. |
+| Valid conversion, control | 1,2 km | 1,200 metres | Accepts the conversion. |
+| Changed distance after a sentence split, control | Sale del muelle y recorre **9 km** al amanecer. | It leaves the quay. It travels **90 km** at dawn. | Abstains and misses the error. |
+
+The six missed control pairs comprised two distances assigned to the wrong
+branches, one changed distance after a sentence split, one omitted hourly
+denominator, and two independent changes in separate sentences. Correctly
+reordered sentences initially produced two false highlights. Withholding
+highlights when several sentences would each raise a warning removed both
+false alarms and also hid both independent changes. One authentic passage
+included `11 km/h`, which makes the checker abstain on that sentence.
+
+**Decision.** Keep the check experimental. It can explain a specific numeric
+error with no second model call. Silence cannot support a confidence percentage
+or an automatic rewrite. The next decision is whether a numeric warning belongs
+in the source-visible preview. Freeze this version and grade independent Spanish
+and French article and EPUB passages, including sentence splits, reordered
+clauses and repeated quantities. Record exact hits, wrong highlights and
+abstentions separately for each format before considering a reader change.
+
+**Replay and sources.** From the repository root, run
+`python -B scripts/experiments/evaluate_quantity_spans.py`. The
+[frozen source/draft pairs](quantity-span-cases.jsonl) use ⟦…⟧ to mark
+the expected spans on each side in corresponding order. Article excerpts and
+their machine translations are shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The original contributors and revision histories are available for
+[*Canal de Castilla*](https://es.wikipedia.org/w/index.php?title=Canal_de_Castilla&oldid=176357548),
+[*Canal du Midi*](https://fr.wikipedia.org/w/index.php?title=Canal_du_Midi&oldid=241046418),
+[*Maratón*](https://es.wikipedia.org/w/index.php?title=Marat%C3%B3n&oldid=175707667)
+and [*Pan de Alfacar*](https://es.wikipedia.org/w/index.php?title=Pan_de_Alfacar&oldid=164859803).
 
 ## Supported scope and admission
 
