@@ -13,6 +13,7 @@ import { formatLanguageLabel } from '../../translation/utils/presentation'
 type SourceLanguage = 'es' | 'fr'
 interface Props {
   documentUrl: string
+  sourceFormattingUncertain?: boolean
   readerRef: RefObject<HTMLElement | null>
 }
 
@@ -62,7 +63,7 @@ function Runs({ runs }: { runs: ParagraphPreviewRun[] }) {
   })
 }
 
-export function ParagraphPreview({ documentUrl, readerRef }: Props) {
+export function ParagraphPreview({ documentUrl, readerRef, sourceFormattingUncertain }: Props) {
   const { t, i18n } = useTranslation()
   const [enabled, setEnabled] = useState(false)
   const [paragraphs, setParagraphs] = useState<HTMLParagraphElement[] | null>(null)
@@ -198,6 +199,7 @@ export function ParagraphPreview({ documentUrl, readerRef }: Props) {
           <div className="paragraph-preview-columns">
             <section><h3>{t('translation.workbench.source')}</h3>
               <p lang={language || undefined} dir="auto"><Runs runs={result?.source ?? localSource} /></p>
+              {sourceFormattingUncertain && <p>{t('library.status.sourceFormattingWarnings')}</p>}
             </section>
             <section><h3>{t('translation.paragraphPreview.draft')}</h3>
               {result && <p lang="en" dir="ltr"><Runs runs={result.translation} /></p>}

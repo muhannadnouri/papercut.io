@@ -59,6 +59,7 @@ interface TtsHighlightOptions {
 interface DocumentViewerProps {
   url: string
   format?: string
+  sourceFormattingUncertain?: boolean
   content: string
   className?: string
   appControls?: ReactNode
@@ -76,6 +77,7 @@ export function DocumentViewer({
   url,
   format,
   content,
+  sourceFormattingUncertain,
   className = '',
   appControls,
   headerControls,
@@ -548,7 +550,8 @@ export function DocumentViewer({
 
       {(canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
-          {canPreviewParagraph && <ParagraphPreview key={url} documentUrl={url} readerRef={readerRef} />}
+          {canPreviewParagraph && <ParagraphPreview key={url} documentUrl={url} readerRef={readerRef}
+            sourceFormattingUncertain={sourceFormattingUncertain} />}
           {showScrollTop && <>
             <ReaderBookmarkButton
               hasBookmark={hasBookmark}

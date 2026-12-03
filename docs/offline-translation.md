@@ -69,10 +69,68 @@ checks. The preview displayed formatted English for 62, fell back to plain Engli
 for three, and declined four paragraphs containing protected content. This counts
 rendering decisions. The 16-passage review above is the evidence on meaning.
 
-The next acceptance check is a packaged desktop session with longer articles and
-book chapters. Measure the first and subsequent previews on the same device, count
-paragraphs unavailable because of protected content, and check that closing a
-draft returns to the selected passage in the actual webview.
+### Packaged Linux reader check, December 2, 2026
+
+We built the release DEB with `npm run desktop -- --bundles deb` and ran its
+extracted executable and bundled libraries on a Core Ultra 5 325. WebKitGTK
+2.54.3 ran at 1024 × 768 on a private virtual display. The native inference
+runtime detected the Intel integrated GPU through Vulkan. We imported the complete Spanish article and the 330-paragraph reader edition
+of the EPUB. Each document opened
+through the desktop file-open path in a fresh process with the model opt-in.
+The test selected each paragraph in reading order, clicked **Generate English
+draft**, waited for a draft or error in the dialog, and clicked **Close**.
+Latency includes those UI interactions and polling at 150 ms intervals. The
+OS file cache was uncontrolled. An app restart gives a first request per
+process. Cold-boot latency remains unmeasured.
+
+| Original input and scope | Drafts | Unavailable | First successful draft | Later successful drafts, in reading order |
+| --- | ---: | ---: | ---: | --- |
+| Spanish Wikipedia, *Pan de Alfacar*, all 14 reader paragraphs | 5 | 9 | 20.29 s (74 words) | 11.89, 8.53, 6.56, 5.95 s (76, 46, 25, 19 words) |
+| Voltaire, *Candide*, full EPUB imported, all four prose paragraphs of chapter VI | 4 | 0 | 11.13 s (68 words) | 28.94, 15.75, 8.08 s (194, 99, 26 words) |
+
+The table shows the first packaged pass. In the rebuilt package the same five
+Spanish requests took **15.23, 11.44, 10.22, 10.80, and 8.24 s**. The four
+French requests took **15.67, 23.35, 14.02, and 7.47 s**. Both passes produced
+identical English for all nine successful passages and declined the same nine
+article paragraphs. Each success loaded a fresh model. The differing paragraph
+lengths prevent these timings from isolating the cost of model residency.
+
+The rebuilt package displayed the import warning before generation on all 18
+attempts. Across both passes, all **36** dialog closes restored keyboard focus
+to **Preview paragraph**, both scroll coordinates, and the paragraph's viewport
+offset. A separate Escape-key dismissal also restored position and focus in the
+EPUB. The stored reader HTML for each document retained its checksum.
+
+All nine declined article paragraphs had anchors. Three had ordinary links and
+no other unsupported markup. Six also had superscript citations, including one
+with additional small-print markup. Supporting ordinary links alone could
+therefore recover at most three of the nine on this article. The source HTML
+hash was `8d4747e91b970561fb5d5f73e47e6598899020e6e2975cc11a612fa0818e414a`.
+[Spanish article revision and attribution](https://es.wikipedia.org/w/index.php?title=Pan_de_Alfacar&oldid=164859803)
+
+The EPUB exposed an import loss. Chapter VI's `OPS/book_0007.xhtml` uses
+`span.T5` and the book's `OPS/style.css` specifies italics. The stored reader
+rendered the first *san-benito,* as plain text. Hy therefore received no
+emphasis marker for those words. The import had recorded
+`unsupported-document-mode`. The preview now shows the existing localized
+source-formatting warning next to the source when an import has warnings or
+lacks a formatting report. The original EPUB hash was
+`6af1ac942a90cd7a01c47829727c82b26b94c4f77a99ec4cccddee12b09ae4c0`.
+[French EPUB edition](https://www.ebooksgratuits.com/epub/voltaire_candide.epub)
+
+| Source excerpt | Packaged draft excerpt | What changed |
+| --- | --- | --- |
+| « 7.000 kg diarios » | “7,000 kg” | The Spanish draft drops the daily rate. |
+| « un Biscayen convaincu d’avoir épousé » | “a Biscayan man convinced that he had married” | The conviction is judicial in context. The draft makes it the man's belief. |
+| « d’un *san-benito,* » | “in a san-benito,” | Both the imported French and the English draft lost the EPUB italics. |
+
+These examples received AI review. They establish concrete failures without
+estimating general accuracy. Keep the feature opt-in. Prioritize one end-to-end
+regression for the EPUB span, then evaluate source-owned links and citation
+markers on this article. The reader can keep URLs and note destinations in the
+source while the model translates the surrounding sentence. Re-run the same
+paragraphs to measure recovered coverage and emphasis before optimizing model
+residency.
 
 ## Supported scope and admission
 

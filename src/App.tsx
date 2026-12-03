@@ -186,6 +186,7 @@ function App() {
       importedAtMs: upload.importedAtMs,
       bytes: upload.bytes,
       sections: upload.sections,
+      sourceFormattingUncertain: !upload.sourceFormatting || upload.sourceFormatting.warnings.length > 0,
       coverMediaType: upload.coverMediaType,
       textStatus: upload.textStatus,
     })),
@@ -495,6 +496,7 @@ function App() {
             key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
             url={selectedDoc}
             format={selectedFormat}
+            sourceFormattingUncertain={selectedDocument?.sourceFormattingUncertain}
             content={docContent}
             className={hasFloatingAudioControls ? 'app-audio-floating' : ''}
             appControls={(

@@ -18,8 +18,8 @@ async function click(name: string) {
   expect(target, name).toBeDefined()
   await act(async () => target!.click())
 }
-async function render(url = '/uploads/abcd.html', format = 'epub', html = content) {
-  await act(async () => root.render(<DocumentViewer content={html} url={url} format={format} onClose={() => {}} />))
+async function render(url = '/uploads/abcd.html', format = 'epub', html = content, sourceFormattingUncertain = false) {
+  await act(async () => root.render(<DocumentViewer content={html} url={url} format={format} sourceFormattingUncertain={sourceFormattingUncertain} onClose={() => {}} />))
 }
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -63,6 +63,18 @@ describe('reader paragraph preview', () => {
     await click('Close')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     expect(host.querySelector('article em')?.textContent).toBe('beau')
+  })
+
+  it('shows import uncertainty beside the source before asking the model for a draft', async () => {
+    await render('/uploads/abcd.html', 'epub', content, true)
+    await click('Preview paragraph')
+    expect(document.querySelector('.paragraph-preview-columns section')?.textContent)
+      .toContain('Source formatting may be incomplete')
+    await click('Close')
+    await render()
+    await click('Preview paragraph')
+    expect(document.querySelector('[role=dialog]')?.textContent)
+      .not.toContain('Source formatting may be incomplete')
   })
 
   it('keeps the original visible on rejection and announces plain-text fallback', async () => {
