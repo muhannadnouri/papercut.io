@@ -1,4 +1,5 @@
 """Score both offsets of each warning against manually marked occurrences."""
+import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
@@ -46,4 +47,7 @@ def evaluate(path):
 
 
 if __name__ == "__main__":
-    evaluate(Path(__file__).resolve().parents[2] / "docs" / "quantity-span-cases.jsonl")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cases", type=Path, nargs="?",
+                        default=Path(__file__).resolve().parents[2] / "docs" / "quantity-span-cases.jsonl")
+    evaluate(parser.parse_args().cases)

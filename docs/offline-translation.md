@@ -508,11 +508,8 @@ included `11 km/h`, which makes the checker abstain on that sentence.
 
 **Decision.** Keep the check experimental. It can explain a specific numeric
 error with no second model call. Silence cannot support a confidence percentage
-or an automatic rewrite. The next decision is whether a numeric warning belongs
-in the source-visible preview. Freeze this version and grade independent Spanish
-and French article and EPUB passages, including sentence splits, reordered
-clauses and repeated quantities. Record exact hits, wrong highlights and
-abstentions separately for each format before considering a reader change.
+or an automatic rewrite. The [independent article and EPUB test below](#independent-article-and-epub-test-of-quantity-highlights)
+evaluates whether a numeric warning belongs in the source-visible preview.
 
 **Replay and sources.** From the repository root, run
 `python -B scripts/experiments/evaluate_quantity_spans.py`. The
@@ -524,6 +521,106 @@ The original contributors and revision histories are available for
 [*Canal du Midi*](https://fr.wikipedia.org/w/index.php?title=Canal_du_Midi&oldid=241046418),
 [*Maratón*](https://es.wikipedia.org/w/index.php?title=Marat%C3%B3n&oldid=175707667)
 and [*Pan de Alfacar*](https://es.wikipedia.org/w/index.php?title=Pan_de_Alfacar&oldid=164859803).
+
+### Independent article and EPUB test of quantity highlights
+
+**Reader decision.** Keep numeric warnings out of the paragraph preview. The
+rule at `4771be09` caught the two archived Hy errors above. On new material its
+only highlight challenged a faithful translation. It missed both changed
+traffic counts in a different passage. These results support keeping source
+and draft visible together and give no basis for a confidence percentage.
+
+On the Core Ultra 5 325, the pinned Hy-MT3 7B Q4_K_M generated one English
+draft per paragraph using Intel Vulkan (33/33 layers), the existing markup
+prompt, seed 42 and no preceding context. The median request took 6.64 seconds
+across 25 paragraphs, excluding model loading. Each request received a single
+paragraph of normalized text wrapped in HTML. This measures post-generation
+checking on article and chapter prose. Rendering and formatting were outside
+this run.
+
+I graded the source/draft pairs before running the frozen checker. I included
+material changes to a quantity's magnitude, unit or referent, including counts
+and numbers written in words. The rule itself covers a narrower set of metric
+expressions. Two counts in the same sentence can earn two misses. Each exact
+hit requires the correct character ranges on both sides. A highlight on the
+wrong occurrence earns a false highlight and leaves a miss. Abstentions below
+count passages with at least one explicit abstention. Some unsupported
+expressions produce silence instead.
+
+| Fresh, unedited Hy drafts | Paragraphs | Graded errors | Exact hits | Wrong highlights | Missed | Abstentions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Spanish article | 6 | 0 | 0 | 0 | 0 | 1 |
+| French article | 6 | 0 | 0 | 0 | 0 | 2 |
+| Spanish EPUB | 5 | 0 | 0 | 0 | 0 | 1 |
+| French EPUBs | 8 | 2 | 0 | 1 | 2 | 2 |
+
+| Source | Actual Hy draft | Grade and checker outcome |
+| --- | --- | --- |
+| *3,200 millions de colliers à 1 kilomètre* | “3.200 million vehicle-kilometers per kilometer” | The traffic count drops from 3,200 million to 3.2 million and its basis changes. Missed. |
+| *5,200 millions de chevaux* | “5.200 million horsepower” | 5,200 million horses become 5.2 million units of power. Missed in the same sentence. |
+| *à 2,000 et 3,000 mètres* | “at 2,000 and 3,000 meters” | Faithful. The rule treated the last French comma as a decimal separator and highlighted **3,000 meters**. |
+
+The transport book uses commas to group thousands, including *1,800,000 tonnes*
+in the traffic paragraph. The depth passage describes recovering submarine
+cables at great depths, following a reference to 160 metres. Both context and
+edition punctuation matter here. The sample contains no independently graded
+error in a simple digit-plus-metric-unit pair, so it cannot estimate how often
+the rule catches naturally occurring errors within that narrower scope. It also
+supplies no new evidence about omitted daily rates.
+
+**Controlled edits.** Nine variants of the held-out passages test seven
+deliberate errors and two valid changes. The checker found four exact pairs,
+missed three, produced one wrong highlight and explicitly abstained on two
+variants. It caught a decimal shift, a road width error, a newly repeated
+viaduct height and an altitude error when the clauses kept their order. It
+missed the same altitude error after reordering, a distance changed after a
+sentence split, and “five” changed to “fifteen” in words. These are robustness
+tests. Their counts are separate from model-generated mistakes.
+
+The reordered example explains why even a plausible-looking warning is risky.
+The Spanish gives a **40 km diameter** and **4500 m altitude**. In the edited
+English the **altitude is 40 km** and the **diameter is 40 km**. The checker
+highlighted the second English occurrence, the correct diameter. Only the
+first occurrence belongs with the source altitude. On the valid reordered
+control it abstained, and it accepted a separate conversion from 176 metres
+to 0.176 kilometres.
+
+**Next experiment.** Try one conservative change at a time for each cause of a false
+highlight. Test ambiguous historical punctuation and repeated target values
+after reordering separately. Replay both frozen corpora and report any previously
+correct highlights lost to abstention, especially the archived marathon and
+Alfacar cases. Require fresh examples before revisiting reader integration.
+Broader count and semantic-unit errors remain a separate coverage problem.
+
+**Sampling and replay.** From each article we selected the first six section
+paragraphs with 15–105 words and a digit followed by a metric unit from the
+selection pattern. We removed citation superscripts and collapsed whitespace.
+In EPUB spine order we selected paragraphs of 12–105 words containing a metric
+unit. For each literary book we took up to four with digits, then filled up to
+six with word-form passages where available. All five eligible Spanish and both
+eligible French literary passages appear. The French novel supplied only word
+forms, so we added the first six qualifying digit-unit paragraphs from a
+transport-history EPUB before generating its translations.
+
+| Source edition | Input SHA-256 |
+| --- | --- |
+| [Spanish Wikipedia contributors, *Teide*, revision 176242900](https://es.wikipedia.org/w/index.php?title=Teide&oldid=176242900) | `f5bb1bf72b43329ec1eec67f7c9790d39ecde2fd1b5dc39972d2ad424b122900` |
+| [French Wikipedia contributors, *Viaduc de Millau*, revision 241624600](https://fr.wikipedia.org/w/index.php?title=Viaduc_de_Millau&oldid=241624600) | `7df08bd048adb18eba9f7ccf9cc06b77a03564c374a94be02f747a82546310f3` |
+| [Pedro Antonio de Alarcón, *Viajes por España*, Gutenberg 26314](https://www.gutenberg.org/ebooks/26314) | `8cf8b18a31c56f9372bb55d5ec3aab1a22e44c591ebc86cfde9727120de6a908` |
+| [Jules Verne, *Le Tour du monde en quatre-vingts jours*, Gutenberg 46541](https://www.gutenberg.org/ebooks/46541) | `caf0cb328714779e082015098aa92eee6eb08f7b0c52eefa30ed82b5f397c4d1` |
+| [E. Deharme, *Les Merveilles de la Locomotion*, Gutenberg 41968](https://www.gutenberg.org/ebooks/41968) | `453e202a1e5d84e372dbba4710f543cf2f92d99299b0e2fe2ba35b43033c950f` |
+
+The Wikipedia excerpts, translations and edited variants are shared under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The books
+come from Project Gutenberg's public-domain editions. The [frozen graded
+pairs](quantity-span-holdout.jsonl) contain all 25 actual drafts with request
+times and nine edited controls with their parent IDs. EPUB IDs include the
+one-based spine index and paragraph number after page-marker cleanup.
+Run the replay from the repository root. It reads the saved drafts.
+
+```sh
+python -B scripts/experiments/evaluate_quantity_spans.py docs/quantity-span-holdout.jsonl
+```
 
 ## Supported scope and admission
 
