@@ -1085,3 +1085,47 @@ excludes unattributed GPU memory. This small panel cannot rank the models
 generally or measure chapter throughput. A focused next experiment is to
 measure how often rejected drafts actually contain recoverable English and
 test any proposed wrapper repair against corrupt inner markup before shipping it.
+
+### Can a malformed paragraph wrapper explain the refusals?
+
+The archived plain Spanish news draft has two independent XML errors. It starts
+with `<p For years,` and uses the HTML entity `&nbsp;`. Inserting the missing
+`>` alone still fails Papercut's save check. In a test, correcting the opener
+and representing the same nonbreaking space as `&#160;` recovers exactly the
+visible English previously graded faithful. The plain arm stripped emphasis
+from the input, so this result establishes nothing about the placement of italics.
+
+Across 352 raw Hy 7B calls (319 distinct outputs) from the old, fresh,
+published, negation and Vulkan replay JSONL archives, zero trimmed drafts
+started with `<p` followed by whitespace. Another 30 calls in the slot timing
+trials and 16 in the footnote-context trial had no such opening. These are
+selected benchmark outputs with repetitions. Jobs that saved only a refusal
+reason cannot tell us how often this defect occurs in reader documents.
+
+The candidate lives in native tests. It requires a closing paragraph tag and
+submits the corrected draft to the existing save validator. Controls restore
+the original emphasis on “town” and refuse a mismatched closing tag, dropped
+emphasis, an unclosed draft and an attribute-like opener. A closed wrapper and
+valid markup alone cannot establish that every source sentence was translated.
+
+`audit_tagged_reference_wrappers` repeats inference on the two imported
+paragraphs from each of the six public fixtures using one loaded Hy 7B and
+Intel Vulkan. The replay took 78.56 seconds. The current validator accepted
+11/12 and the experimental repair recovered the one refusal. The other eleven
+were checked for structural acceptance only in this replay. The rejected
+Spanish news draft has the same malformed opener,
+but its space is ordinary and its emphasis marker is intact. Inserting the
+delimiter restores “For years”, the quoted “surplus women”, and the reference
+to women whose profiles appeared there. Only *shengnü* is italic. The recovered
+passage passes the frozen meaning and formatting rubric on AI review. The two
+observations (plain and tagged) concern the same source sentence.
+
+The smallest next desktop experiment is an opener-only repair after strict
+validation fails on a completed draft. Exercise the actual save and retry
+paths, including extra attributes, injected elements, missing protected labels,
+generation cutoffs and cancellation. Replay fresh Spanish and French documents
+and count additional recoveries and incorrect acceptances separately. Keep
+entity handling separate unless a tagged case requires it. For improving
+meaning beyond this one recovery, use the published facts to evaluate a
+targeted terminology or edition-glossary trial, including passages where the
+glossary should have no effect.
