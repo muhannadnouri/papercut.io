@@ -176,17 +176,15 @@ maintainer reported good pinch-zoom results.
 Chromium verifies layout and simulated zoom. Native rendering cost has not been
 profiled.
 
-## Temporary npm audit exception
+## npm audit policy
 
-The CI npm audit checks the full dependency tree. Until December 1, 2026 at
-00:00 UTC, the gate accepts only
-[GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf) for
-the transitive development copy of `picomatch` 4.0.7 and findings caused solely
-by it. CI prints the full report. Other high or critical findings still fail
-the job. GitHub listed no patched release when the exception was added, and
-the production dependency audit reported zero vulnerabilities.
+CI runs `npm audit --audit-level=high` against the full dependency tree,
+including development dependencies. High or critical findings fail the job;
+lower-severity findings remain visible in the report.
 
-When a compatible patched release ships, update the lockfile, verify
-`npm audit --audit-level=high`, and restore the direct audit command in CI.
-Remove the temporary checker and its self-test at the same time. If the
-advisory is still active at expiry, the gate fails again.
+GitHub withdrew [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
+on November 18, 2026. The temporary exception for the transitive development
+copy of `picomatch` 4.0.7 expired on December 1, 2026 at 00:00 UTC and is retired.
+The [December 3 scheduled CI audit](https://github.com/muhannadnouri/papercut.io/actions/runs/47097768824/job/144223272444)
+reported zero high or critical findings and four moderate findings, with no
+picomatch finding. This is not a patched-package or vulnerability-free claim.
