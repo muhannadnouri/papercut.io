@@ -60,7 +60,14 @@ fn ends_sentence(sentence: &str, language: &str) -> bool {
         )
 }
 
-fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
+#[derive(Clone, Copy)]
+enum Split {
+    Balanced,
+    #[cfg(test)]
+    EachSafeBoundary,
+}
+
+fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef, String)>> {
     // Existing planning flattens line breaks and editorial labels. They have
     // no reliable translated location within a recovered group.
     if target.select_first("br, span.linenum").is_ok() {
@@ -104,21 +111,32 @@ fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
     let mut ranges: Vec<(Range<usize>, &str)> = Vec::new();
     let mut start = 0;
     let mut remaining = words;
-    while ranges.is_empty() || remaining > MAX_WORDS {
+    loop {
         if ranges.len() + 1 >= MAX_GROUPS {
             return None;
         }
         let available = MAX_GROUPS - ranges.len();
         let goal = remaining.div_ceil(remaining.div_ceil(110).clamp(2, available));
-        let (cut, count) = cuts
+        let candidates = cuts
             .iter()
             .filter(|gap| gap.start > start)
             .map(|gap| (gap, text[start..gap.start].split_whitespace().count()))
-            .take_while(|(_, count)| *count <= MAX_WORDS)
-            .min_by_key(|(_, count)| count.abs_diff(goal))?;
+            .take_while(|(_, count)| *count <= MAX_WORDS);
+        let (cut, count) = match split {
+            Split::Balanced => candidates.min_by_key(|(_, count)| count.abs_diff(goal)),
+            #[cfg(test)]
+            Split::EachSafeBoundary => candidates.into_iter().next(),
+        }?;
         ranges.push((start..cut.start, &text[cut.clone()]));
         start = cut.end;
         remaining -= count;
+        #[cfg(test)]
+        if matches!(split, Split::EachSafeBoundary) && cuts.iter().any(|gap| gap.start > start) {
+            continue;
+        }
+        if remaining <= MAX_WORDS {
+            break;
+        }
     }
     ranges.push((start..text.len(), ""));
     let mut groups = Vec::new();
@@ -151,7 +169,34 @@ pub(in crate::translation) fn retry_sentences(
     let Ok(emphasis) = source_emphasis(target) else {
         return Ok(None);
     };
-    let Some(groups) = groups(target, language) else {
+    apply_groups(
+        target,
+        language,
+        emphasis,
+        Split::Balanced,
+        |group, plan| translate_group(group, plan, &mut translate),
+    )
+}
+
+fn translate_group(
+    group: &NodeRef,
+    plan: &super::ParagraphPlan,
+    translate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
+) -> Result<Result<(), &'static str>, String> {
+    Ok(translate(plan.model_input())?
+        .map_err(limit_reason)
+        .and_then(|output| plan.replace_block(group, &output)))
+}
+
+// The trial and the saved-reader path use the same preflight and all-or-nothing restoration.
+fn apply_groups(
+    target: &NodeRef,
+    language: &str,
+    emphasis: (bool, bool),
+    split: Split,
+    mut apply: impl FnMut(&NodeRef, &super::ParagraphPlan) -> Result<Result<(), &'static str>, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let Some(groups) = groups(target, language, split) else {
         return Ok(None);
     };
     let mut planned = Vec::new();
@@ -166,11 +211,7 @@ pub(in crate::translation) fn retry_sentences(
     }
     let fragment = NodeRef::new_document();
     for (group, separator, plan) in planned {
-        let draft = translate(plan.model_input())?;
-        if let Err(reason) = draft
-            .map_err(limit_reason)
-            .and_then(|output| plan.replace_block(&group, &output))
-        {
+        if let Err(reason) = apply(&group, &plan)? {
             return Ok(Some(Err(reason)));
         }
         for child in group.children() {
@@ -189,6 +230,44 @@ pub(in crate::translation) fn retry_sentences(
     Ok(Some(Ok(())))
 }
 
+/// Trial only: spend at most one additional round on a group with lost emphasis.
+/// The caller can time sentence calls separately from the ordinary recovery work.
+#[cfg(test)]
+pub(in crate::translation) fn trial_marker_recovery(
+    target: &NodeRef,
+    language: &str,
+    mut translate: impl FnMut(&str, bool) -> Result<PassageDraft, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let Ok(emphasis) = source_emphasis(target) else {
+        return Ok(None);
+    };
+    let mut attempted = false;
+    apply_groups(
+        target,
+        language,
+        emphasis,
+        Split::Balanced,
+        |group, plan| {
+            let result = translate_group(group, plan, &mut |input| translate(input, false))?;
+            if !attempted && matches!(result, Err("format-missing-marker" | "format-empty-marker"))
+            {
+                attempted = true;
+                let retry = apply_groups(
+                    group,
+                    language,
+                    emphasis,
+                    Split::EachSafeBoundary,
+                    |sentence, plan| {
+                        translate_group(sentence, plan, &mut |input| translate(input, true))
+                    },
+                )?;
+                return Ok(retry.unwrap_or(result));
+            }
+            Ok(result)
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,6 +279,89 @@ mod tests {
             .unwrap()
             .as_node()
             .clone()
+    }
+
+    #[test]
+    fn trial_retries_only_the_failed_group_and_commits_all_sentences_together() {
+        let html = "<p>Un <em>chat</em> arrive. Une <b>fleur</b> pousse. Le <em>vent</em> souffle. La <b>pluie</b> tombe.</p>";
+        for failure in [None, Some("formatting"), Some("cancelled")] {
+            let p = paragraph(html);
+            let original = p.to_string();
+            let mut calls = Vec::new();
+            let outcome = trial_marker_recovery(&p, "fr", |input, extra| {
+                calls.push((extra, input.to_owned()));
+                if !extra && input.contains("vent") {
+                    return Ok(Ok("The wind blows. The rain falls.".into()));
+                }
+                if extra && input.contains("pluie") {
+                    match failure {
+                        Some("cancelled") => return Err("cancelled".into()),
+                        Some(_) => return Ok(Ok("The rain falls.".into())),
+                        None => (),
+                    }
+                }
+                Ok(Ok(input
+                    .replace("Un ", "A ")
+                    .replace("chat", "cat")
+                    .replace("arrive.", "arrives.")
+                    .replace("Une ", "A ")
+                    .replace("fleur", "flower")
+                    .replace("pousse.", "grows.")
+                    .replace("Le ", "The ")
+                    .replace("vent", "wind")
+                    .replace("souffle.", "blows.")
+                    .replace("La ", "The ")
+                    .replace("pluie", "rain")
+                    .replace("tombe.", "falls.")))
+            });
+            assert_eq!(
+                calls.iter().map(|(extra, _)| *extra).collect::<Vec<_>>(),
+                [false, false, true, true]
+            );
+            assert!(calls[2].1.contains("vent") && !calls[2].1.contains("pluie"));
+            assert!(calls[3].1.contains("pluie") && !calls[3].1.contains("vent"));
+            if let Some(reason) = failure {
+                if reason == "cancelled" {
+                    assert_eq!(outcome, Err(reason.into()));
+                } else {
+                    assert_eq!(outcome, Ok(Some(Err("format-missing-marker"))));
+                }
+                assert_eq!(p.to_string(), original);
+            } else {
+                assert_eq!(outcome, Ok(Some(Ok(()))));
+                assert_eq!(
+                    p.text_contents(),
+                    "A cat arrives. A flower grows. The wind blows. The rain falls."
+                );
+                for (tag, words) in [("em", ["cat", "wind"]), ("b", ["flower", "rain"])] {
+                    assert_eq!(
+                        p.select(tag)
+                            .unwrap()
+                            .map(|n| n.text_contents())
+                            .collect::<Vec<_>>(),
+                        words
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn trial_keeps_an_unsplittable_group_without_resubmitting_it() {
+        let p = paragraph("<p>Le chat arrive. Le <em>vent souffle. La pluie</em> tombe.</p>");
+        let original = p.to_string();
+        assert_eq!(
+            trial_marker_recovery(&p, "fr", |input, extra| {
+                assert!(!extra);
+                Ok(Ok(if input.contains("vent") {
+                    "The wind blows. The rain falls.".into()
+                } else {
+                    "The cat arrives.".into()
+                }))
+            }),
+            Ok(Some(Err("format-missing-marker")))
+        );
+        assert_eq!(p.to_string(), original);
     }
 
     #[test]

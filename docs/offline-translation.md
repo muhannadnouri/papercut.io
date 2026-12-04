@@ -90,6 +90,22 @@ the nesting. `format-source-word-boundary` means the original markup divides a
 word in a way the validator cannot verify. Neither a passing marker check nor
 a refusal code measures how accurately Hy translated the prose.
 
+The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
+It first runs ordinary recovery. If a group loses a marker or returns an
+empty one, it tries that group once more at each safe sentence boundary.
+It keeps emphasis spanning a boundary together and skips a group that has
+no safe split. Each paragraph can trigger this extra round once, with at
+most 12 smaller inputs. A failed sentence or cancellation discards the
+staged paragraph. The replay reports extra model calls and their inference
+time separately. Compare the two replays on the same device and source.
+
+The real-model French control `check_model_sentence_emphasis` injects a
+missing marker into one group and lets Hy translate the smaller inputs.
+On the Core Ultra 5 325 Vulkan GPU it made two sentence calls and restored
+the exact intended spans in English: *apples* and **oranges**. This checks a
+known translation with an induced failure. Structural validation alone
+cannot confirm the intended emphasis on an unfamiliar passage.
+
 A numeric footnote can sit directly after the last letter of a word, as in
 `table<sup>12</sup>`. For this case Papercut requires a superscript inside
 a local note reference (or a local note reference inside a superscript),

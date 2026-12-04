@@ -495,6 +495,18 @@ mod tests {
     #[test]
     #[ignore = "requires a local model and reader HTML on stdin"]
     fn replay_sentence_recovery() {
+        replay_recovery(false)
+    }
+
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires a local model and reader HTML on stdin"]
+    fn replay_failed_marker_groups() {
+        replay_recovery(true)
+    }
+
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    fn replay_recovery(trial: bool) {
         use std::{io::Read, path::PathBuf};
         let mut html = String::new();
         std::io::stdin().read_to_string(&mut html).unwrap();
@@ -512,22 +524,63 @@ mod tests {
             total_words += words;
             let before = block.to_string();
             let mut groups = 0;
-            let outcome = recovery::retry_sentences(block, &lang, |input| {
+            let mut extra_calls = 0;
+            let mut extra_time = std::time::Duration::ZERO;
+            let mut generate = |input: &str, extra: bool| {
+                let started = std::time::Instant::now();
                 groups += 1;
-                model.generate(&lang, input, || Ok(()))
-            })
+                let result = model.generate(&lang, input, || Ok(()));
+                if extra {
+                    extra_calls += 1;
+                    extra_time += started.elapsed();
+                }
+                result
+            };
+            let outcome = if trial {
+                recovery::trial_marker_recovery(block, &lang, &mut generate)
+            } else {
+                recovery::retry_sentences(block, &lang, |input| generate(input, false))
+            }
             .unwrap();
             if outcome == Some(Ok(())) {
                 recovered_words += words;
             } else {
                 assert!(before == block.to_string(), "a refused block changed");
             }
-            println!("block={} groups={groups} result={outcome:?}", index + 1);
+            println!("block={} calls={groups} sentence_calls={extra_calls} sentence_time={extra_time:.2?} result={outcome:?}", index + 1);
         }
         println!(
             "device={} recovered_source_words={recovered_words}/{total_words}",
             model.device
         );
+    }
+
+    /// Force a missing marker in one group so this control measures which English
+    /// words Hy emphasizes when translating its two sentences independently.
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires local model weights"]
+    fn check_model_sentence_emphasis() {
+        let path = std::path::PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap());
+        let model = Session::load(&path, true).unwrap();
+        let doc = parse_html_document("<p>Le jardin est ouvert. La porte est fermée. Les <em>pommes</em> sont rouges. Les <strong>oranges</strong> sont sucrées.</p>");
+        let p = doc.select_first("p").unwrap();
+        let mut extra = 0;
+        let result = recovery::trial_marker_recovery(p.as_node(), "fr", |input, sentence| {
+            if !sentence && input.contains("pommes") {
+                return Ok(Ok("The apples are red. The oranges are sweet.".into()));
+            }
+            extra += usize::from(sentence);
+            model.generate("fr", input, || Ok(()))
+        })
+        .unwrap();
+        assert_eq!(result, Some(Ok(())));
+        assert_eq!(extra, 2);
+        for (tag, expected) in [("em", "apples"), ("strong", "oranges")] {
+            let el = p.as_node().select_first(tag).unwrap();
+            assert_eq!(el.text_contents().to_lowercase(), expected);
+        }
+        println!("Synthetic reader: {}", p.as_node());
     }
 
     #[test]
