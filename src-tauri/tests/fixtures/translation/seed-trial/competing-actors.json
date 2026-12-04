@@ -1,0 +1,86 @@
+[
+  {
+    "language": "es",
+    "id": "archivo-Inés",
+    "previous": "Inés había perdido un cuaderno. Diego encontró el cuaderno de Inés junto al puente y prometió devolverlo.",
+    "target": "<p>Su cuaderno volvió al archivo <em data-pc=\"0\">sin las dos últimas hojas</em>. Nadie acusó a quien lo encontró.</p>",
+    "check": "Inés owns notebook; last two sheets missing; finder never accused."
+  },
+  {
+    "language": "es",
+    "id": "archivo-Diego",
+    "previous": "Diego había perdido un cuaderno. Inés encontró el cuaderno de Diego junto al puente y prometió devolverlo.",
+    "target": "<p>Su cuaderno volvió al archivo <em data-pc=\"0\">sin las dos últimas hojas</em>. Nadie acusó a quien lo encontró.</p>",
+    "check": "Diego owns notebook; last two sheets missing; finder never accused."
+  },
+  {
+    "language": "fr",
+    "id": "vélo-Lucie",
+    "previous": "Le vélo appartenait à Lucie. Marc le lui avait emprunté pour une journée.",
+    "target": "<p>Son vélo est revenu avec le <strong data-pc=\"0\">frein arrière</strong> desserré. La roue, elle, était intacte.</p>",
+    "check": "Lucie owns bicycle; rear brake loose; wheel intact."
+  },
+  {
+    "language": "fr",
+    "id": "vélo-Marc",
+    "previous": "Le vélo appartenait à Marc. Lucie le lui avait emprunté pour une journée.",
+    "target": "<p>Son vélo est revenu avec le <strong data-pc=\"0\">frein arrière</strong> desserré. La roue, elle, était intacte.</p>",
+    "check": "Marc owns bicycle; rear brake loose; wheel intact."
+  },
+  {
+    "language": "es",
+    "id": "entrega-Clara",
+    "previous": "Bruno ya había firmado el recibo. A Clara todavía le faltaba hacerlo.",
+    "target": "<p>Firmó al día siguiente, pero no cambió la fecha de entrega. La caja seguía en el <a data-pc=\"0\">depósito norte</a>.</p>",
+    "check": "Clara signed next day; delivery date unchanged; box still in north depot."
+  },
+  {
+    "language": "es",
+    "id": "entrega-Bruno",
+    "previous": "Clara ya había firmado el recibo. A Bruno todavía le faltaba hacerlo.",
+    "target": "<p>Firmó al día siguiente, pero no cambió la fecha de entrega. La caja seguía en el <a data-pc=\"0\">depósito norte</a>.</p>",
+    "check": "Bruno signed next day; delivery date unchanged; box still in north depot."
+  },
+  {
+    "language": "fr",
+    "id": "appel-Anna",
+    "previous": "Paul avait déjà reçu la convocation. Pour Anna, le secrétariat avait préféré téléphoner.",
+    "target": "<p>On lui a annoncé que la réunion aurait lieu <em data-pc=\"0\">jeudi et non vendredi</em>. Personne ne lui a demandé de rappeler.</p>",
+    "check": "Anna was told Thursday not Friday; nobody asked recipient to call back."
+  },
+  {
+    "language": "fr",
+    "id": "appel-Paul",
+    "previous": "Anna avait déjà reçu la convocation. Pour Paul, le secrétariat avait préféré téléphoner.",
+    "target": "<p>On lui a annoncé que la réunion aurait lieu <em data-pc=\"0\">jeudi et non vendredi</em>. Personne ne lui a demandé de rappeler.</p>",
+    "check": "Paul was told Thursday not Friday; nobody asked recipient to call back."
+  },
+  {
+    "language": "es",
+    "id": "control-llave",
+    "previous": "Eva quería llamar a Luis antes de que cerrara el taller.",
+    "target": "<p>Luis le entregó a Eva la <strong data-pc=\"0\">llave pequeña</strong>. La grande quedó sobre la mesa.</p>",
+    "check": "Luis gives Eva small key; large stays on table."
+  },
+  {
+    "language": "fr",
+    "id": "control-billet",
+    "previous": "Nora avait conseillé à Victor de garder tous les billets.",
+    "target": "<p>Victor a rendu à Nora <em data-pc=\"0\">deux billets sur trois</em>. Il a gardé le dernier pour le trajet du soir.</p>",
+    "check": "Victor returns two of three to Nora; keeps last for evening journey."
+  },
+  {
+    "language": "es",
+    "id": "abierto",
+    "previous": "Irene y Tomás presentaron informes distintos. El acta no indica cuál de los dos contenía el plano.",
+    "target": "<p>El informe con el plano se publicó <em data-pc=\"0\">sin firma</em>. No se reveló el nombre de su autor.</p>",
+    "check": "Unknown author; plan-bearing report published unsigned; no attribution."
+  },
+  {
+    "language": "fr",
+    "id": "ouvert",
+    "previous": "Hugo et Léa ont chacun déposé une enveloppe. Le registre ne précise pas laquelle contenait le reçu.",
+    "target": "<p>Le reçu est resté dans <strong data-pc=\"0\">son enveloppe</strong>. Aucun des deux déposants n’a été nommé.</p>",
+    "check": "Receipt stays in its envelope; neither depositor identified; no invented ownership."
+  }
+]

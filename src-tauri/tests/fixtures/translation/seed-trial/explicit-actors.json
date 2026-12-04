@@ -1,0 +1,44 @@
+[
+  {
+    "language": "es",
+    "id": "pago",
+    "previous": "Mateo había pedido a Sara que pagara el alquiler antes de julio.",
+    "target": "<p>Sara cobró a Mateo <em data-pc=\"0\">solo la mitad</em>. El resto se abonará en agosto.</p>",
+    "check": "Sara charges Mateo only half; balance paid in August."
+  },
+  {
+    "language": "fr",
+    "id": "plan",
+    "previous": "Lise voulait que Karim envoie le plan au bureau central.",
+    "target": "<p>Karim a montré le plan à Lise <strong data-pc=\"0\">sans l’envoyer</strong>. Elle en a vérifié la date.</p>",
+    "check": "Karim showed plan without sending it; Lise checked its date."
+  },
+  {
+    "language": "es",
+    "id": "pedido",
+    "previous": "Nuria afirmó que David ya había aprobado la compra.",
+    "target": "<p>David negó haber autorizado <em data-pc=\"0\">el segundo pedido</em>. Nuria no respondió.</p>",
+    "check": "David denies authorizing second order; Nuria does not respond."
+  },
+  {
+    "language": "fr",
+    "id": "caisse",
+    "previous": "Éric pensait que Sarah avait déjà vidé la caisse.",
+    "target": "<p>Sarah a demandé à Éric de déplacer <em data-pc=\"0\">la caisse pleine</em>. Elle est restée dans le couloir.</p>",
+    "check": "Sarah asks Éric to move full crate; crate stays in corridor."
+  },
+  {
+    "language": "es",
+    "id": "mesa",
+    "previous": "Pilar esperaba a Óscar en la puerta del recinto.",
+    "target": "<p>Óscar devolvió a Pilar el libro <strong data-pc=\"0\">antes del cierre</strong>. La mesa estaba vacía.</p>",
+    "check": "Óscar returns book to Pilar before closing; empty table."
+  },
+  {
+    "language": "fr",
+    "id": "clef",
+    "previous": "Malo avait cru que Nina emporterait la grande clé.",
+    "target": "<p>Nina a remis à Malo <em data-pc=\"0\">la petite clé</em>. La grande est toujours au bureau.</p>",
+    "check": "Nina gives Malo small key; large still at office."
+  }
+]

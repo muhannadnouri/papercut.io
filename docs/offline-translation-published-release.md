@@ -140,3 +140,64 @@ Ship the citation change for reviewable English drafts. Keep source comparison
 and the partial-result count visible. Neither a completed job nor fully
 restored links establishes that the speaker, strength of an instruction or
 direction was translated faithfully.
+
+## Fresh competing-actor trial
+
+Twelve newly authored cases used one loaded Hy-MT3 7B Q4_K_M on Intel Vulkan
+with one slot, the same prompt pair and seed 42. Eight passages formed four
+matched pairs. Within each pair the target was identical and the preceding
+paragraph switched which person owned an object, signed or received a call.
+Two explicit-actor controls and two deliberately unresolved attributions tested
+whether context would override an already adequate target. The expected actor,
+action, qualifications and marked phrase were written before inference. Each
+AI grade used the source paragraphs and anonymized English outputs identified
+by hashes; seed, arm and timings were hidden until grades were assigned.
+Identical outputs within a case received the same grade. The reviewer authored
+the cases, so the grading was arm-blind but not independently replicated.
+
+| Whole passage, initial 12 | Plain | With preceding paragraph |
+| --- | ---: | ---: |
+| Spanish | 3/6 | 4/6 |
+| French | 1/6 | 4/6 |
+| Total | 4/12 | 8/12 |
+| Total request time | 35.1 s | 35.3 s |
+
+Four drafts improved, four already-correct drafts remained correct, and four
+failed with both prompts. The repairs were Marc's bicycle, Clara signing the
+next day, Paul's telephone callback and Victor returning tickets rather than
+merely giving them. In the two notebook passages, context repaired the owner,
+but the physical archive became a file in both arms. In Lucie's case, context
+still assigned her bicycle to a man. Anna's scheduled phone call still had a
+male recipient. Both unidentified-author/depositor controls preserved uncertainty.
+All 24 completed outputs preserved the supplied marker IDs, structure and the
+intended marked phrase. This includes placeholder links; the standalone runner
+does not exercise link destination restoration or desktop saving.
+
+Reproduce with the [paired runner](../scripts/experiments/compare_possessive_context.py)
+and `--port PORT --panel` followed by the [frozen panel](../src-tauri/tests/fixtures/translation/seed-trial/competing-actors.json).
+The [per-arm grades and English text](../src-tauri/tests/fixtures/translation/seed-trial/competing-actor-grades.json)
+record the evidence for each decision. Short local timings exclude loading;
+the four matched pairs are correlated observations.
+
+### Additional controls and release decision
+
+Since only four plain drafts in the first panel passed, a second batch was
+authored after grading it. Six fresh passages supplied an explicit actor in
+the target and a potentially distracting preceding paragraph. The criteria
+were frozen before the second run and outputs were graded with arm labels
+hidden. Plain passed 6/6; context passed 5/6. In the crate case, the plain
+draft says the crate remained in the hallway; context says Sarah stayed there.
+The French pronoun is grammatically compatible with both, but the immediately
+preceding request to move the full crate and the predeclared criterion favor
+the crate. This is a context-sensitive grade. Both arms preserved all six
+emphasis spans. [Controls](../src-tauri/tests/fixtures/translation/seed-trial/explicit-actors.json)
+and [outputs with grades](../src-tauri/tests/fixtures/translation/seed-trial/explicit-actor-grades.json).
+
+Across both batches, 4 of 8 initially failing passages were repaired and 1 of
+10 initially correct passages regressed (10/18 plain versus 13/18 with context).
+Keep the ordinary desktop prompt. A next experiment should test whether a
+source-only rule can identify unresolved references **before** generation.
+Freeze the rule on this panel, then use unseen continuous prose and charge it
+for missed repairs, unnecessary context and any newly damaged whole passages.
+This benchmark supplied passage boundaries and neighboring text by hand; it
+does not establish that an automatic selector would produce the measured gain.

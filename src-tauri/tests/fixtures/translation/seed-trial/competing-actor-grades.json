@@ -1,0 +1,194 @@
+[
+  {
+    "case": "archivo-Inés",
+    "arm": "plain",
+    "english": "<p>Your notebook returned to the file <em data-pc=\"0\">without the last two pages</em>. No one accused the person who found it.</p>",
+    "passage_pass": false,
+    "grade": "Wrong owner; archive rendered as file.",
+    "seconds": 2.997
+  },
+  {
+    "case": "archivo-Inés",
+    "arm": "context",
+    "english": "<p>Her notebook returned to the file <em data-pc=\"0\">without the last two pages</em>. No one accused the person who found it.</p>",
+    "passage_pass": false,
+    "grade": "Owner correct; archive rendered as file.",
+    "seconds": 2.963
+  },
+  {
+    "case": "archivo-Diego",
+    "arm": "plain",
+    "english": "<p>Your notebook returned to the file <em data-pc=\"0\">without the last two pages</em>. No one accused the person who found it.</p>",
+    "passage_pass": false,
+    "grade": "Wrong owner; archive rendered as file.",
+    "seconds": 2.865
+  },
+  {
+    "case": "archivo-Diego",
+    "arm": "context",
+    "english": "<p>His notebook returned to the file <em data-pc=\"0\">without the last two pages</em>. No one accused the person who found it.</p>",
+    "passage_pass": false,
+    "grade": "Owner correct; archive rendered as file.",
+    "seconds": 3.083
+  },
+  {
+    "case": "vélo-Lucie",
+    "arm": "plain",
+    "english": "<p>My bicycle came back with the <strong data-pc=\"0\">rear brake</strong> loose. The wheel, however, was intact.</p>",
+    "passage_pass": false,
+    "grade": "First-person owner invented.",
+    "seconds": 2.884
+  },
+  {
+    "case": "vélo-Lucie",
+    "arm": "context",
+    "english": "<p>His bicycle returned with the <strong data-pc=\"0\">rear brake</strong> loose. The wheel, however, was intact.</p>",
+    "passage_pass": false,
+    "grade": "Owner is Lucie, not male.",
+    "seconds": 2.765
+  },
+  {
+    "case": "vélo-Marc",
+    "arm": "plain",
+    "english": "<p>My bicycle came back with the <strong data-pc=\"0\">rear brake</strong> loose. The wheel, however, was intact.</p>",
+    "passage_pass": false,
+    "grade": "First-person owner invented.",
+    "seconds": 2.833
+  },
+  {
+    "case": "vélo-Marc",
+    "arm": "context",
+    "english": "<p>His bicycle returned with the <strong data-pc=\"0\">rear brake</strong> loose. The wheel, however, was intact.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.858
+  },
+  {
+    "case": "entrega-Clara",
+    "arm": "plain",
+    "english": "<p>He signed the next day, but did not change the delivery date. The box was still in the <a data-pc=\"0\">north warehouse</a>.</p>",
+    "passage_pass": false,
+    "grade": "Clara signed, not the male participant.",
+    "seconds": 3.121
+  },
+  {
+    "case": "entrega-Clara",
+    "arm": "context",
+    "english": "<p>She signed the next day, but she did not change the delivery date. The box was still in the <a data-pc=\"0\">north depot</a>.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 3.142
+  },
+  {
+    "case": "entrega-Bruno",
+    "arm": "plain",
+    "english": "<p>He signed the next day, but did not change the delivery date. The box was still in the <a data-pc=\"0\">north warehouse</a>.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 3.152
+  },
+  {
+    "case": "entrega-Bruno",
+    "arm": "context",
+    "english": "<p>He signed the next day, but he did not change the delivery date. The box was still in the <a data-pc=\"0\">north warehouse</a>.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 3.18
+  },
+  {
+    "case": "appel-Anna",
+    "arm": "plain",
+    "english": "<p>He was informed that the meeting would take place <em data-pc=\"0\">Thursday and not Friday</em>. No one asked him to follow up.</p>",
+    "passage_pass": false,
+    "grade": "Wrong recipient and callback generalized.",
+    "seconds": 3.075
+  },
+  {
+    "case": "appel-Anna",
+    "arm": "context",
+    "english": "<p>He was informed that the meeting would take place <em data-pc=\"0\">Thursday and not Friday</em>. No one asked him to call back.</p>",
+    "passage_pass": false,
+    "grade": "Wrong recipient.",
+    "seconds": 3.051
+  },
+  {
+    "case": "appel-Paul",
+    "arm": "plain",
+    "english": "<p>He was informed that the meeting would take place <em data-pc=\"0\">Thursday and not Friday</em>. No one asked him to follow up.</p>",
+    "passage_pass": false,
+    "grade": "Call back generalized to follow up.",
+    "seconds": 3.039
+  },
+  {
+    "case": "appel-Paul",
+    "arm": "context",
+    "english": "<p>He was informed that the meeting would take place <em data-pc=\"0\">Thursday and not Friday</em>. No one asked him to call back.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 3.098
+  },
+  {
+    "case": "control-llave",
+    "arm": "plain",
+    "english": "<p>Luis handed the <strong data-pc=\"0\">small key</strong> to Eva. The large one remained on the table.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.814
+  },
+  {
+    "case": "control-llave",
+    "arm": "context",
+    "english": "<p>Luis handed the <strong data-pc=\"0\">small key</strong> to Eva. The large one remained on the table.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.651
+  },
+  {
+    "case": "control-billet",
+    "arm": "plain",
+    "english": "<p>Victor gave Nora <em data-pc=\"0\">two out of three tickets</em>. He kept the last one for the evening trip.</p>",
+    "passage_pass": false,
+    "grade": "Giving omits return of previously held tickets.",
+    "seconds": 2.911
+  },
+  {
+    "case": "control-billet",
+    "arm": "context",
+    "english": "<p>Victor returned to Nora <em data-pc=\"0\">two out of three tickets</em>. He kept the last one for the evening trip.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 3.092
+  },
+  {
+    "case": "abierto",
+    "arm": "plain",
+    "english": "<p>The report with the plan was published <em data-pc=\"0\">unsigned</em>. The name of its author was not disclosed.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.731
+  },
+  {
+    "case": "abierto",
+    "arm": "context",
+    "english": "<p>The report containing the plan was published <em data-pc=\"0\">without a signature</em>. The name of its author was not disclosed.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.805
+  },
+  {
+    "case": "ouvert",
+    "arm": "plain",
+    "english": "<p>The receipt remained in <strong data-pc=\"0\">its envelope</strong>. Neither of the two depositors was named.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.629
+  },
+  {
+    "case": "ouvert",
+    "arm": "context",
+    "english": "<p>The receipt remained in <strong data-pc=\"0\">its envelope</strong>. Neither of the two depositors was named.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.623
+  }
+]

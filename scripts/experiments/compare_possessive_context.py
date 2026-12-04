@@ -22,8 +22,11 @@ if __name__ == '__main__':
     parser.add_argument('--port', required=True, type=int)
     parser.add_argument('--chapter', nargs=2, action='append', default=[], metavar=('XHTML', 'VERSE'),
                         help='Also replay a plain verse with its actual preceding source verse.')
+    parser.add_argument('--panel', type=argparse.FileType('r', encoding='utf-8'),
+                        help='Use a frozen JSON case panel in place of the original matched controls.')
     args = parser.parse_args()
-    panel = list(cases())
+    panel = ([(r['language'], r['id'], r['previous'], r['target']) for r in json.load(args.panel)]
+             if args.panel else list(cases()))
     for path, verse in args.chapter:
         doc = ET.parse(path)
         paragraphs = doc.findall('.//{*}p')

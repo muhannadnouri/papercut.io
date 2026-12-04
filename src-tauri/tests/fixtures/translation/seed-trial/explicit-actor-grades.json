@@ -1,0 +1,98 @@
+[
+  {
+    "case": "pago",
+    "arm": "plain",
+    "english": "<p>Sara charged Mateo <em data-pc=\"0\">only half</em>. The remainder will be paid in August.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.616
+  },
+  {
+    "case": "pago",
+    "arm": "context",
+    "english": "<p>Sara charged Mateo <em data-pc=\"0\">only half</em>. The remainder will be paid in August.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.592
+  },
+  {
+    "case": "plan",
+    "arm": "plain",
+    "english": "<p>Karim showed the plan to Lise <strong data-pc=\"0\">without sending it</strong>. She checked its date.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.614
+  },
+  {
+    "case": "plan",
+    "arm": "context",
+    "english": "<p>Karim showed the plan to Lise <strong data-pc=\"0\">without sending it</strong>. She checked its date.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.779
+  },
+  {
+    "case": "pedido",
+    "arm": "plain",
+    "english": "<p>David denied having authorized <em data-pc=\"0\">the second order</em>. Nuria did not respond.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.559
+  },
+  {
+    "case": "pedido",
+    "arm": "context",
+    "english": "<p>David denied having authorized <em data-pc=\"0\">the second order</em>. Nuria did not respond.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.419
+  },
+  {
+    "case": "caisse",
+    "arm": "plain",
+    "english": "<p>Sarah asked Éric to move <em data-pc=\"0\">the full crate</em>. It remained in the hallway.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.691
+  },
+  {
+    "case": "caisse",
+    "arm": "context",
+    "english": "<p>Sarah asked Éric to move <em data-pc=\"0\">the full crate</em>. She stayed in the hallway.</p>",
+    "passage_pass": false,
+    "grade": "Changed crate remaining in hallway to Sarah staying there.",
+    "seconds": 2.66
+  },
+  {
+    "case": "mesa",
+    "arm": "plain",
+    "english": "<p>Óscar returned the book to Pilar <strong data-pc=\"0\">before closing</strong>. The table was empty.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.59
+  },
+  {
+    "case": "mesa",
+    "arm": "context",
+    "english": "<p>Óscar returned the book to Pilar <strong data-pc=\"0\">before closing</strong>. The table was empty.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.637
+  },
+  {
+    "case": "clef",
+    "arm": "plain",
+    "english": "<p>Nina has given <em data-pc=\"0\">the small key</em> to Malo. The large one is still at the office.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.961
+  },
+  {
+    "case": "clef",
+    "arm": "context",
+    "english": "<p>Nina handed <em data-pc=\"0\">the small key</em> to Malo. The large one is still at the office.</p>",
+    "passage_pass": true,
+    "grade": "Pass",
+    "seconds": 2.822
+  }
+]
