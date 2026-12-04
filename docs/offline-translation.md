@@ -1008,3 +1008,41 @@ enabling it. Treat 1.8B as a separate quality candidate for smaller phones.
 See the upstream [Android build guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md),
 [Adreno GPU support matrix](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/OPENCL.md)
 and [Apple XCFramework guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/xcframework.md).
+
+### Published-reference desktop baseline
+
+The [frozen rubric and edition credits](../src-tauri/tests/fixtures/translation/published-reference/RUBRIC.md)
+cover 12 prose passages across six files. Each language has two contemporary
+news paragraphs, two UDHR articles and two literary excerpts in an EPUB.
+Facts and style targets were fixed before each input went through the single-slot
+desktop renderer on Intel Vulkan with Hy-MT3 7B Q4_K_M. English references stayed
+outside the prompt. All six native file-import and render runs completed.
+The [paragraph grades and rendered markup](../src-tauri/tests/fixtures/translation/published-reference/desktop-grades.json)
+exclude generated headings. Scope scores placement independently of vocabulary.
+
+| Language and format | English delivered | Meaning passed | Correct formatting in delivered passages |
+| --- | ---: | ---: | ---: |
+| Spanish HTML (news and legal) | 3/4 | 3/4 | 3/3 |
+| French HTML (news and legal) | 4/4 | 3/4 | 4/4 |
+| Spanish EPUB | 2/2 | 0/2 | 2/2 |
+| French EPUB | 2/2 | 2/2 | 2/2 |
+
+Both Cervantes drafts lost concrete objects. A lance kept on a rack became a
+lance wielded in its scabbard. In the next passage the horse became a donkey,
+although the ages survived. The French news intro retained the partnership,
+acronym and link but altered HiiL's published English name (“Hague Institute
+for Law Innovation”); the named-entity criterion counts that as a failure.
+The second Spanish news paragraph was retained with its emphasis and an
+invalid-draft reason. The receipt establishes the refusal, not its cause.
+All six French news hrefs and their styled or linked phrases survived. The
+French legal draft's “a independent” is a fluency error; the legal meaning
+survived. The book/legal styles are experimental controls and the news styles
+are editorial. The rubric accepts equivalent wording and treats the original
+source as authoritative where a literary translator abridges it.
+
+Eight of twelve passages delivered faithful English with the required formatting.
+These are AI grades against published references, and the news pairs translate
+back into their English originals. The classics and declaration could be familiar
+to the model. Keep the feature positioned as a reviewable draft. A paired,
+offline MADLAD-400 3B prose run on these exact inputs would test whether the
+lexical failures justify investigating a second engine.

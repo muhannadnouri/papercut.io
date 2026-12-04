@@ -1,0 +1,86 @@
+[
+  {
+    "input": "es-articles.html",
+    "paragraph": 1,
+    "rendered": "<p data-papercut-section=\"0\" lang=\"en\">No one may be <em>arbitrarily</em> detained, imprisoned, or exiled.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "es-articles.html",
+    "paragraph": 2,
+    "rendered": "<p data-papercut-section=\"1\" lang=\"en\">Everyone has the right, on terms of full equality, to be heard publicly and with justice by an <strong>independent and impartial</strong> tribunal, for the determination of their rights and obligations or for the examination of any accusation against them in criminal matters.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "es-book.epub",
+    "paragraph": 1,
+    "rendered": "<p data-papercut-section=\"1\" lang=\"en\">In a place in La Mancha, whose name I do not wish to recall, not long ago there lived a gentleman of those who wield a lance in its scabbard, wear an old buckler, have an <em>emaciated rocin</em>, and a running greyhound.</p>",
+    "meaning": "fail",
+    "scope": "pass"
+  },
+  {
+    "input": "es-book.epub",
+    "paragraph": 2,
+    "rendered": "<p data-papercut-section=\"2\" lang=\"en\">He had in his house a housekeeper who was over forty, and a niece who <strong>was not yet twenty</strong>, and a farmhand and stable boy, who both saddled the donkey and handled the pruning shears. Our gentleman's age approached fifty; he was of sturdy build, lean in flesh, gaunt-faced, a great early riser, and fond of hunting.</p>",
+    "meaning": "fail",
+    "scope": "pass"
+  },
+  {
+    "input": "es-news.html",
+    "paragraph": 1,
+    "rendered": "<p data-papercut-section=\"0\" lang=\"en\">On weekends, in Shanghai's People's Park, the paths are filled with umbrellas covered with handwritten notes. Parents stand nearby and exchange information about their single children: age, height, educational background, income, and whether they own a house. This is one of China's most famous marriage markets, where since 2005, personal hopes and social expectations have converged in public.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "es-news.html",
+    "paragraph": 2,
+    "rendered": "<p data-papercut-retention-reason=\"invalid-draft\" data-papercut-section=\"1\" data-papercut-translation-review=\"original\" lang=\"es\"><span data-papercut-translation-review=\"label\">[Original Spanish (untranslated)] </span>Por años, la palabra <em>shengnü</em> (剩女), traducida literalmente como «mujeres sobrantes», se cirnió sobre muchas mujeres cuyos perfiles aparecían allí.</p>",
+    "meaning": "retained",
+    "scope": "retained"
+  },
+  {
+    "input": "fr-articles.html",
+    "paragraph": 1,
+    "rendered": "<p data-papercut-section=\"0\" lang=\"en\">No one may be <em>arbitrarily</em> arrested, detained, or exiled.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "fr-articles.html",
+    "paragraph": 2,
+    "rendered": "<p data-papercut-section=\"1\" lang=\"en\">Everyone has the right, in full equality, to have their case heard fairly and publicly by a <strong>independent and impartial</strong> court, which shall decide either on their rights and obligations or on the merits of any criminal charge brought against them.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "fr-book.epub",
+    "paragraph": 1,
+    "rendered": "<p data-papercut-section=\"1\" lang=\"en\">In the year 1872, the house bearing number 7 on Saville-row, Burlington Gardens--the house in which Sheridan died <em>in 1814</em>--, was inhabited by Phileas Fogg, Esq., one of the most singular and most notable members of the Reform Club of London, although he seemed to make it a point not to do anything that might attract attention.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "fr-book.epub",
+    "paragraph": 2,
+    "rendered": "<p data-papercut-section=\"2\" lang=\"en\">It was said that he resembled Byron--in his head, for he was impeccable as far as his feet were concerned--, but a Byron with a mustache and sideburns, an impassive Byron, who would have lived <strong>a thousand years</strong> without aging.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  },
+  {
+    "input": "fr-news.html",
+    "paragraph": 1,
+    "rendered": "<p data-papercut-section=\"0\" lang=\"en\"><em>This article is part of Global Voices' November 2026 Spotlight series, titled \" </em><a href=\"https://globalvoices.org/special/justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>Justice as Infrastructure</em></a><em> \". As part of this special feature, Global Voices is partnering with the Hague Institute for Law Innovation (</em><a href=\"https://hiil.org/\" rel=\"noopener noreferrer\"><em>HiiL</em></a><em>) to highlight the various ways in which justice constitutes an essential infrastructure for any society. You can support this editorial work by making a donation </em><a href=\"https://globalvoices.org/2026/10/28/support-global-voices-spotlight-justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>here</em></a><em>.</em></p>",
+    "meaning": "fail",
+    "scope": "pass"
+  },
+  {
+    "input": "fr-news.html",
+    "paragraph": 2,
+    "rendered": "<p data-papercut-section=\"1\" lang=\"en\"><a href=\"https://en.wikipedia.org/wiki/Bahruz_Samadov\" rel=\"noopener noreferrer\">Bahruz Samadov</a> is an Azerbaijani political scientist, a peace activist, and a doctoral candidate at Charles University in Prague — at least, he was until the summer of 2024. On August 21, 2024, the State Security Service arrested him while he was visiting his grandmother in Baku. At the time, Global Voices <a href=\"https://globalvoices.org/2024/08/30/azerbaijan-clears-out-critics-ahead-of-cop29/\" rel=\"noopener noreferrer\">had reported his arrest</a>, in the context of a <a href=\"https://www.hrw.org/news/2024/08/30/azerbaijan-escalating-crackdown-critics\" rel=\"noopener noreferrer\">wider crackdown targeting critical voices</a>, ahead of COP29, organized by Azerbaijan in November 2024.</p>",
+    "meaning": "pass",
+    "scope": "pass"
+  }
+]
