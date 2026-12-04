@@ -183,13 +183,14 @@ pub async fn tts_audiobook_source_is_bundle(
     app: tauri::AppHandle,
     source: tauri_plugin_dialog::FilePath,
 ) -> Result<bool, NativeTtsCommandError> {
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        audiobook_source_is_bundle(app, source)
-    })
-    .await
-    .map_err(|err| {
-        NativeTtsCommandError::new(format!("Native audiobook source probe task failed: {err}"))
-    })?;
+    let result =
+        tauri::async_runtime::spawn_blocking(move || audiobook_source_is_bundle(app, source))
+            .await
+            .map_err(|err| {
+                NativeTtsCommandError::new(format!(
+                    "Native audiobook source probe task failed: {err}"
+                ))
+            })?;
     result.map_err(Into::into)
 }
 

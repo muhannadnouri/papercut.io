@@ -522,7 +522,10 @@ impl ParagraphPlan {
     /// A preview may show plain text if ordinary emphasis was lost. A changed protected label
     /// invalidates the draft, and saving a block requires all its markers to survive.
     pub(super) fn finish(&self, output: &str) -> Result<ParagraphPreview, String> {
-        let mut preview = self.finish_prose(output)?;
+        let (mut preview, issue) = self.finish_prose(output)?;
+        if issue.is_some() && self.markers.iter().any(|m| m.fixed_label.is_some()) {
+            return Err(REFERENCE_MARKERS.into());
+        }
         if let Some(link) = &self.backlink {
             let mut edge = link.runs.clone();
             if link.leading {
@@ -544,7 +547,10 @@ impl ParagraphPlan {
         Ok(preview)
     }
 
-    fn finish_prose(&self, output: &str) -> Result<ParagraphPreview, String> {
+    fn finish_prose(
+        &self,
+        output: &str,
+    ) -> Result<(ParagraphPreview, Option<&'static str>), String> {
         let output = output.trim();
         if output.is_empty()
             || output.len() > MAX_BYTES
@@ -576,7 +582,7 @@ impl ParagraphPlan {
                         text: output.into(),
                         style: RunStyle::default(),
                     }],
-                    self.markers.is_empty(),
+                    (!self.markers.is_empty()).then_some("format-missing-marker"),
                 );
             }
             Err(_) => return Err(BAD_OUTPUT.into()),
@@ -598,7 +604,7 @@ impl ParagraphPlan {
             envelope
         };
         let mut seen = vec![false; self.markers.len()];
-        let mut preserved = direct_words(body) == self.plain_words;
+        let mut issue = None;
         let mut translation = Vec::new();
         for n in body.descendants().skip(1) {
             if n.is_element() {
@@ -611,19 +617,32 @@ impl ParagraphPlan {
                     return Err(BAD_OUTPUT.into());
                 }
                 let Some(id) = marker_id(n).filter(|&id| id < self.markers.len()) else {
-                    preserved = false;
+                    issue.get_or_insert("format-unknown-marker");
                     continue;
                 };
                 let marker = &self.markers[id];
                 let parent = n.parent_element().filter(|&p| p != body);
-                preserved &= !seen[id]
-                    && marker.tag == tag
-                    && marker.parent == parent.and_then(marker_id)
-                    && parent.is_some() == marker.parent.is_some()
-                    && marker.direct_words == direct_words(n)
-                    && n.children().any(|c| {
-                        c.is_element() || c.text().is_some_and(|text| !text.trim().is_empty())
-                    });
+                // Report one structural cause per rejected draft. More specific marker errors
+                // take priority over their downstream effects on surrounding text.
+                let problem = if seen[id] {
+                    Some("format-duplicate-marker")
+                } else if marker.tag != tag {
+                    Some("format-marker-tag")
+                } else if marker.parent != parent.and_then(marker_id)
+                    || parent.is_some() != marker.parent.is_some()
+                {
+                    Some("format-marker-parent")
+                } else if !n
+                    .children()
+                    .any(|c| c.is_element() || c.text().is_some_and(|text| !text.trim().is_empty()))
+                {
+                    Some("format-empty-marker")
+                } else if marker.direct_words != direct_words(n) {
+                    Some("format-marker-text")
+                } else {
+                    None
+                };
+                issue = issue.or(problem);
                 if let Some(label) = &marker.fixed_label {
                     let returned: String = n
                         .descendants()
@@ -649,7 +668,10 @@ impl ParagraphPlan {
                 return Err(BAD_OUTPUT.into());
             }
         }
-        self.preview(translation, preserved && seen.into_iter().all(|v| v))
+        let issue = issue
+            .or_else(|| seen.contains(&false).then_some("format-missing-marker"))
+            .or_else(|| (direct_words(body) != self.plain_words).then_some("format-plain-text"));
+        self.preview(translation, issue)
     }
 
     /// IDs on flattened spans, page anchors or French ordinal suffixes can
@@ -690,15 +712,15 @@ impl ParagraphPlan {
     /// Only validated text enters the saved reader. Restore element names and
     /// attributes from the source so model output cannot invent a URL or ID.
     pub(super) fn replace_block(&self, target: &NodeRef, output: &str) -> Result<(), &'static str> {
-        let preview = self
-            .finish_prose(output)
-            .map_err(|reason| match reason.as_str() {
-                REFERENCE_LABEL => "reference-label",
-                REFERENCE_MARKERS => "formatting",
-                _ => "invalid-draft",
-            })?;
-        if !preview.formatting_preserved {
-            return Err("formatting");
+        let (preview, issue) = self.finish_prose(output).map_err(|reason| {
+            if reason == REFERENCE_LABEL {
+                "reference-label"
+            } else {
+                "invalid-draft"
+            }
+        })?;
+        if let Some(issue) = issue {
+            return Err(issue);
         }
         let fragment = NodeRef::new_document();
         if self.markers.is_empty() {
@@ -756,8 +778,8 @@ impl ParagraphPlan {
     fn preview(
         &self,
         mut translation: Vec<PreviewRun>,
-        mut preserved: bool,
-    ) -> Result<ParagraphPreview, String> {
+        issue: Option<&'static str>,
+    ) -> Result<(ParagraphPreview, Option<&'static str>), String> {
         let plain: String = translation.iter().map(|r| r.text.as_str()).collect();
         if plain.trim().is_empty()
             || ((self.plain_words || self.markers.iter().any(|m| m.direct_words))
@@ -774,23 +796,31 @@ impl ParagraphPlan {
         {
             return Err(REFERENCE_LABEL.into());
         }
-        preserved &= linked_symbol_boundaries(&original, &self.model_runs, true)
-            .zip(linked_symbol_boundaries(&plain, &translation, false))
-            .is_some_and(|(source, target)| source == target);
-        if !preserved && self.markers.iter().any(|m| m.fixed_label.is_some()) {
-            return Err(REFERENCE_MARKERS.into());
-        }
-        if !preserved {
+        let issue = issue.or_else(|| {
+            match (
+                linked_symbol_boundaries(&original, &self.model_runs, true),
+                linked_symbol_boundaries(&plain, &translation, false),
+            ) {
+                (None, _) => Some("format-source-word-boundary"),
+                (_, None) => Some("format-target-word-boundary"),
+                (Some(source), Some(target)) if source != target => Some("format-linked-symbol"),
+                _ => None,
+            }
+        });
+        if issue.is_some() {
             translation = vec![PreviewRun {
                 text: plain,
                 style: RunStyle::default(),
             }];
         }
-        Ok(ParagraphPreview {
-            source: self.source.clone(),
-            translation,
-            formatting_preserved: preserved,
-        })
+        Ok((
+            ParagraphPreview {
+                source: self.source.clone(),
+                translation,
+                formatting_preserved: issue.is_none(),
+            },
+            issue,
+        ))
     }
 }
 

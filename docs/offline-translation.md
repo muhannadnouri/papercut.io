@@ -82,6 +82,19 @@ tried, even when it recovers nothing. A partial translation made before fingerpr
 recorded remains readable. Translating the original once with this build makes
 a new eligible partial result available for retry.
 
+For diagnosis, the native test `replay_sentence_recovery` reads UTF-8 reader
+HTML from standard input and reports the number of groups attempted and the
+first failing check per paragraph. For example, `format-missing-marker` means
+the draft omitted an expected mark. `format-marker-parent` means it changed
+the nesting. `format-source-word-boundary` means the original markup divides a
+word in a way the validator cannot verify. Neither a passing marker check nor
+a refusal code measures how accurately Hy translated the prose.
+
+The synthetic Spanish community garden fixture exercises nested and
+cross-sentence emphasis, footnotes, and a long paragraph with repeated marks.
+Its deterministic drafts check both successful restoration and preservation
+of the entire original when a later group loses a mark.
+
 On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML
 article with **cat** bold in English and *clave* italic in the marked original.
 A French EPUB kept *without cutting the thread* italic in English and **clef**

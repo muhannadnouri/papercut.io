@@ -459,10 +459,169 @@ fn reports_changed_reference_text_separately_from_lost_formatting() {
     );
     assert_eq!(
         plan.replace_block(target.as_node(), "One note<sup data-pc='1'>1</sup>."),
-        Err("formatting")
+        Err("format-missing-marker")
     );
     assert_eq!(
         plan.replace_block(target.as_node(), "<p><img/></p>"),
         Err("invalid-draft")
     );
+}
+
+#[test]
+fn garden_reader_reports_marker_failures_without_rewriting_rejected_paragraphs() {
+    let doc = parse_html_document(include_str!("fixtures/community_garden.html"));
+    let paths = doc.select_first("#paths").unwrap();
+    let target = paths.as_node();
+    let original = target.to_string();
+    let plan = plan_block(target, None).unwrap();
+    let english = r#"<p>The map shows <strong data-pc="0">two paths</strong> between the beds. Beside the well is a <em data-pc="1">green gate</em>.</p>"#;
+    for (bad, reason) in [
+        (
+            english.replace(r#"<em data-pc="1">green gate</em>"#, "green gate"),
+            "format-missing-marker",
+        ),
+        (
+            english.replace(r#"data-pc="1""#, r#"data-pc="0""#),
+            "format-duplicate-marker",
+        ),
+        (
+            english.replace(r#"data-pc="1""#, r#"data-pc="9""#),
+            "format-unknown-marker",
+        ),
+        (english.replace("strong", "em"), "format-marker-tag"),
+        (english.replace("green gate", ""), "format-empty-marker"),
+        (english.replace("green gate", "!"), "format-marker-text"),
+        (
+            english.replace(">two paths</strong>", ">two path</strong>s"),
+            "format-target-word-boundary",
+        ),
+    ] {
+        assert_eq!(plan.replace_block(target, &bad), Err(reason));
+        assert_eq!(target.to_string(), original);
+    }
+    plan.replace_block(target, english).unwrap();
+    assert_eq!(
+        target.select_first("strong").unwrap().text_contents(),
+        "two paths"
+    );
+    assert_eq!(
+        target.select_first("em").unwrap().text_contents(),
+        "green gate"
+    );
+
+    let shade = doc.select_first("#shade").unwrap();
+    let plan = plan_block(shade.as_node(), None).unwrap();
+    let nested = r#"Under the awning grows <strong data-pc="0"><em data-pc="1">fresh mint</em></strong>. The leaves make tea."#;
+    assert_eq!(
+        plan.replace_block(
+            shade.as_node(),
+            r#"Under the awning grows <em data-pc="1"><strong data-pc="0">fresh mint</strong></em>. The leaves make tea."#
+        ),
+        Err("format-marker-parent")
+    );
+    plan.replace_block(shade.as_node(), nested).unwrap();
+    assert_eq!(
+        shade
+            .as_node()
+            .select_first("strong > em")
+            .unwrap()
+            .text_contents(),
+        "fresh mint"
+    );
+}
+
+#[test]
+fn garden_recovery_keeps_cross_sentence_italics_and_protects_note_destinations() {
+    let doc = parse_html_document(include_str!("fixtures/community_garden.html"));
+    let labels = doc.select_first("#labels").unwrap();
+    let original = labels.as_node().to_string();
+    assert_eq!(
+        recovery::retry_sentences(labels.as_node(), "es", |_| panic!("unsafe split")),
+        Ok(None)
+    );
+    assert_eq!(labels.as_node().to_string(), original);
+
+    let adjacent = doc.select_first("#adjacent").unwrap();
+    let original = adjacent.as_node().to_string();
+    let plan = plan_block(adjacent.as_node(), None).unwrap();
+    let draft = plan
+        .model_input()
+        .replace("Una mesa", "A table")
+        .replace("queda libre", "is available");
+    assert_eq!(
+        plan.replace_block(adjacent.as_node(), &draft),
+        Err("format-source-word-boundary")
+    );
+    assert_eq!(adjacent.as_node().to_string(), original);
+
+    let notes = doc.select_first("#notes").unwrap();
+    let result = recovery::retry_sentences(notes.as_node(), "es", |input| {
+        Ok(Ok(input
+            .replace("La guía describe el riego", "The guide describes watering")
+            .replace(" por goteo", " by drip irrigation")
+            .replace(
+                "El depósito recoge la lluvia",
+                "The tank collects rain",
+            )))
+    });
+    assert_eq!(result, Ok(Some(Ok(()))));
+    assert_eq!(
+        notes
+            .as_node()
+            .select_first("a[href='#note'] > sup")
+            .unwrap()
+            .text_contents(),
+        "1"
+    );
+    assert_eq!(
+        notes.text_contents(),
+        "The guide describes watering 1 by drip irrigation. The tank collects rain."
+    );
+    assert!(doc.select_first("#note").is_ok());
+}
+
+#[test]
+fn long_garden_paragraph_recovers_all_groups_or_keeps_every_source_mark() {
+    let fixture = parse_html_document(include_str!("fixtures/community_garden.html"));
+    let paths = fixture.select_first("#paths").unwrap();
+    let sentences: String = paths.as_node().children().map(|n| n.to_string()).collect();
+    let html = format!("<p>{}</p>", [sentences.as_str(); 20].join(" "));
+    for drop_marker in [true, false] {
+        let doc = parse_html_document(&html);
+        let p = doc.select_first("p").unwrap();
+        let before = p.as_node().to_string();
+        let mut calls = 0;
+        let result = recovery::retry_sentences(p.as_node(), "es", |input| {
+            calls += 1;
+            let mut draft = input
+                .replace("dos caminos", "two paths")
+                .replace("puerta verde", "green gate")
+                .replace("El plano marca", "The map shows")
+                .replace("entre los bancales", "between the beds")
+                .replace("Al lado del pozo hay una", "Beside the well is a");
+            if drop_marker && calls == 2 {
+                let start = draft.find("<em ").unwrap();
+                let end = draft[start..].find("</em>").unwrap() + start + "</em>".len();
+                draft.replace_range(start..end, "green gate");
+            }
+            Ok(Ok(draft))
+        });
+        if drop_marker {
+            assert_eq!(result, Ok(Some(Err("format-missing-marker"))));
+            assert_eq!(calls, 2);
+            assert_eq!(before, p.as_node().to_string());
+        } else {
+            assert_eq!(result, Ok(Some(Ok(()))));
+            assert!(calls > 2);
+            for (selector, expected) in [("strong", "two paths"), ("em", "green gate")] {
+                let marks: Vec<_> = p
+                    .as_node()
+                    .select(selector)
+                    .unwrap()
+                    .map(|n| n.text_contents())
+                    .collect();
+                assert_eq!(marks, vec![expected; 20]);
+            }
+        }
+    }
 }

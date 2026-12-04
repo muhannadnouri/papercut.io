@@ -131,7 +131,9 @@ fn is_supported_open_file(path: &Path) -> bool {
                 .and_then(|extension| extension.to_str())
                 .map(str::to_ascii_lowercase)
                 .as_deref(),
-            Some("html" | "htm" | "epub" | "pdf" | "txt" | "md" | "markdown" | "papercut-audiobook")
+            Some(
+                "html" | "htm" | "epub" | "pdf" | "txt" | "md" | "markdown" | "papercut-audiobook"
+            )
         )
 }
 

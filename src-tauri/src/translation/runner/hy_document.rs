@@ -277,7 +277,15 @@ fn restore(
     draft: PassageDraft,
 ) -> Result<(), &'static str> {
     let output = draft.map_err(recovery::limit_reason)?;
-    plan.replace_block(target, &output)
+    // The saved reason is also a retry eligibility key for existing libraries.
+    // Keep the detailed cause inside the validator and diagnostic replay.
+    plan.replace_block(target, &output).map_err(|reason| {
+        if reason.starts_with("format-") {
+            "formatting"
+        } else {
+            reason
+        }
+    })
 }
 
 /// Extract only reader text and emphasis. Retained passages already carry a separate
