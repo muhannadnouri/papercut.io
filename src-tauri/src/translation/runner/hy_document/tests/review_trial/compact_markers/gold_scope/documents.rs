@@ -122,6 +122,7 @@ fn benchmark_plain_reference_panel() {
         println!("draft={}", serde_json::to_string(&raw).unwrap());
     }
 }
+mod ordinal;
 mod organizations;
 mod terminology;
 mod wrapper;

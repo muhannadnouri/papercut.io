@@ -1342,3 +1342,38 @@ check its dates, quantities, link scopes and ordinal before changing the
 validator. Track the dateline separator separately. The seven delivered meaning
 errors need their own evaluation; structural recovery cannot establish their
 accuracy.
+
+### Isolated French century ordinal trial
+
+The public French eclipse paragraph reproduced its `reference-label` refusal
+on Intel Vulkan with Hy-MT3 7B Q4_K_M. Its only fixed label was the raised
+`e` in `XXI<small><sup>e</sup></small> siècle`. Hy kept the marker IDs and
+returned `st` inside the superscript, leaving the awkward English form
+“XXIst century”. Papercut correctly refused a changed fixed label. The original
+generation took 30.4 seconds.
+
+For the paired trial, represent that one expression on a disposable source
+copy as `<abbr>XXI<sup>e</sup></abbr> siècle`. Papercut already sends this
+explicit abbreviation as ordinary `XXIe siècle` text. Hy returned “21st
+century”, and the existing validator restored the whole English paragraph.
+Generation took 27.8 seconds. This single pair measures a recovery outcome;
+it cannot establish a speed difference. To repeat, pass the imported source
+HTML of the second French news body paragraph to the ignored native test
+`benchmark_century_ordinal` on stdin with `PAPERCUT_HY_TEST_MODEL` set.
+
+AI review against the source passed meaning and link placement. January 4,
+2011, the start and approximate end times, the Swedish maximum at 08:50 UTC,
+and the Paris-time qualification survived. So did the fraction of the solar
+disk, the four partial solar and two total lunar eclipses, and six occurrences
+during the century. All 16 destinations were restored on their corresponding
+English phrases, including the three separately linked date components.
+The English still has awkward grammar (“first eclipse partial”). The trial
+uses a native paragraph restore; the existing packaged document was not
+rewritten.
+
+A regression control places an explicit century abbreviation beside a
+mathematical superscript `e` and a linked numeric note. Changing either
+protected label refuses the draft and preserves the original paragraph.
+Keep fixed-label validation. The next step is to qualify a French-century
+recognizer during source planning, with fresh centuries, ambiguous superscripts,
+link targets and wrong-number English controls, before a packaged replay.
