@@ -64,10 +64,14 @@ Under **Translation → Translated Documents**, **Retry originals** runs a secon
 pass on eligible originals in that saved copy. The count on the button is the
 number of candidates. A candidate may still have no safe place to split.
 The first translation uses whole paragraphs. On retry, Papercut tries smaller
-groups of complete sentences, up to 12 groups of 140 words per paragraph.
+groups of complete sentences, up to 12 groups per paragraph. The usual
+group limit is 140 words. If a group has no safe internal cut, one group
+of 141–190 words may stay intact. Papercut checks its actual Hy prompt,
+including markup and instructions, before sending any group for translation.
+All groups still have to fit the paragraph and model budgets.
 If bold or italics continue into the next sentence, Papercut looks for a
-boundary outside the emphasized span. If the only cut would divide that span,
-it keeps the formatted original. A complete, capitalized sentence in
+boundary outside the emphasized span. If no valid grouping preserves it,
+the paragraph stays in the original. A complete, capitalized sentence in
 parentheses can begin a group, as in “La boutique ouvre. (Le pain arrive.)”.
 The punctuation must close the sentence inside the parentheses. A lowercase
 aside or a parenthesized name alone supplies no such boundary.
@@ -167,12 +171,10 @@ a draft with incomplete text or misplaced emphasis. The test grades meaning,
 reports exact same-style phrase matches, and checks a restored note's label,
 destination and terminal position. The semantic verdicts are local model
 assessments. A reviewer that misses a calibration control abstains on that
-dimension. Keep 140 words as the desktop retry default. A candidate exception
-for a group with no safe internal cut needs bilingual evidence for meaning
-and emphasis and an end-to-end retry that validates every group before saving.
+dimension.
 
-The test-only `replay_one_intact_save` tries a single indivisible group above
-140 words in an otherwise split paragraph. It tokenizes the marked-up prompt
+The native test `replay_one_intact_save` exercises the desktop retry policy
+for one indivisible group of 141–190 words in an otherwise split paragraph. It tokenizes the marked-up prompt
 before any inference and still reserves the full 1,024 output tokens.
 Two oversized groups, a prompt over budget, or resubmitting the identical
 whole paragraph are ineligible. A later group failure discards every staged
@@ -188,11 +190,17 @@ all eight intended English spans in the correct style. The two French drafts
 translated *demander un délai* as asking for “a deadline” where asking for
 more time to review the plans would better preserve the intent. These are
 four controlled cases with two shared setups, a limited sample of prose.
-The recommended next desktop change is to permit one token-checked group
-through 190 words on explicit **Retry originals**, after ordinary grouping
-fails. Keep every other group within the usual 140 words and publish only
-when the whole paragraph validates. Larger groups need separate quality
-evidence. The current desktop build still uses the 140-word limit.
+The desktop exception applies only to **Retry originals**. Larger groups
+need separate quality evidence.
+
+A packaged Intel Vulkan smoke test started with one accepted paragraph and
+two retained Spanish originals. Cancelling an active retry preserved the exact
+saved reader bytes and both retry candidates. On the next retry, the same
+English variant gained the recovered paragraph with *only* italic and **three**
+bold. The previously accepted paragraph and the labeled original whose final
+group failed formatting validation both kept their original markup. After the
+save, the library recorded two translated passages, one retained and zero
+remaining retry candidates.
 
 The fresh corpus included five original editorial examples per language in
 `passage_markup/fixtures/editorial-{es,fr}.html`. Their emphasis highlights
@@ -272,7 +280,7 @@ When a period immediately follows a numeric note, sentence recovery checks
 the word before the note, including a quoted word. A local note link and a
 superscript must wrap the same digits. The note and period stay with the
 preceding group. An ordinary number, an exponent, or a note attached to a
-known abbreviation supplies no new cut. The per-group limit remains 140 words.
+known abbreviation supplies no new cut.
 
 The synthetic Spanish community garden fixture exercises nested and
 cross-sentence emphasis, footnotes, and a long paragraph with repeated marks.
@@ -283,7 +291,7 @@ compound such as Spanish *azul-verde* or French *rouge-cerise* can end a
 group when Unicode identifies a sentence break and the separator lies outside
 the markup. The prefix must have at least two letters, and the suffix must
 pass the existing whole-word and abbreviation checks. Abbreviated endings can
-still leave more than 140 words between eligible cuts. In that case the retry
+still leave the entire paragraph without an eligible cut. In that case the retry
 keeps the entire source paragraph without invoking Hy.
 
 On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML

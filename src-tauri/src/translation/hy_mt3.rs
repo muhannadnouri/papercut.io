@@ -51,6 +51,9 @@ impl Session {
     pub(super) fn load(_: &Path, _: bool) -> Result<Self, String> {
         Err("Hy-MT3 is unavailable in this build.".into())
     }
+    pub(in crate::translation) fn prompt_fits(&self, _: &str) -> Result<bool, String> {
+        Err("Hy-MT3 is unavailable in this build.".into())
+    }
     pub(super) fn generate_pair(
         &self,
         _: &str,
@@ -208,8 +211,7 @@ Translate the user-facing text within the following HTML data into English.
     const MAX_OUTPUT: usize = 1024;
     const CONTEXT: usize = 8192;
 
-    #[cfg(test)]
-    pub(in crate::translation) fn test_prompt_fits(&self, input: &str) -> Result<bool, String> {
+    pub(in crate::translation) fn prompt_fits(&self, input: &str) -> Result<bool, String> {
         let n = self.tokenize(input)?.len();
         Ok(n > 0 && n <= Self::CONTEXT - Self::MAX_OUTPUT)
     }

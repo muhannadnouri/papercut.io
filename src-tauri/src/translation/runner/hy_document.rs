@@ -82,6 +82,7 @@ pub(super) fn start<R: tauri::Runtime>(
             &source.view_html,
             snapshot,
             &request.source_language,
+            |input| model.prompt_fits(input),
             generate,
             progress,
         )?,

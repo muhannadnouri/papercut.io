@@ -6,6 +6,7 @@ pub(super) fn render(
     source_html: &str,
     snapshot: &RetrySnapshot,
     language: &str,
+    fits: impl Fn(&str) -> Result<bool, String>,
     mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
     progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
@@ -17,7 +18,7 @@ pub(super) fn render(
             translated: snapshot.translated,
             retained: snapshot.retained,
         },
-        |source| recovery::retry_sentences(source, language, &mut translate),
+        |source| recovery::retry_saved_paragraph(source, language, &fits, &mut translate),
         progress,
     )
 }
@@ -193,14 +194,15 @@ mod tests {
             );
             let doc = parse_html_document(&text);
             let p = doc.select_first("p").unwrap();
-            assert!(!model.test_prompt_fits(&text).unwrap());
-            assert!(
-                recovery::trial_one_intact(p.as_node(), "es", &model, |_| panic!(
-                    "over-budget prompt reached inference"
-                ))
-                .unwrap()
-                .is_none()
-            );
+            assert!(!model.prompt_fits(&text).unwrap());
+            assert!(recovery::retry_saved_paragraph(
+                p.as_node(),
+                "es",
+                &|s| model.prompt_fits(s),
+                |_| panic!("over-budget prompt reached inference")
+            )
+            .unwrap()
+            .is_none());
         }
         let doc = parse_html_document(&input);
         for (index, block) in reader_block_nodes(&doc).iter().enumerate() {
@@ -243,31 +245,36 @@ mod tests {
                     retained: 1,
                 },
                 |n| {
-                    let outcome = recovery::trial_one_intact(n, &lang, &model, |s| {
-                        calls += 1;
-                        let t = std::time::Instant::now();
-                        let draft = model.generate(&lang, s, || Ok(()))?;
-                        println!(
-                            "group={calls} words={} seconds={:.2}",
-                            parse_html_document(s)
-                                .text_contents()
-                                .split_whitespace()
-                                .count(),
-                            t.elapsed().as_secs_f64()
-                        );
-                        if public
-                            && parse_html_document(s)
-                                .text_contents()
-                                .split_whitespace()
-                                .count()
-                                > 140
-                        {
-                            if let Ok(out) = &draft {
-                                println!("control_draft={out}");
+                    let outcome = recovery::retry_saved_paragraph(
+                        n,
+                        &lang,
+                        &|s| model.prompt_fits(s),
+                        |s| {
+                            calls += 1;
+                            let t = std::time::Instant::now();
+                            let draft = model.generate(&lang, s, || Ok(()))?;
+                            println!(
+                                "group={calls} words={} seconds={:.2}",
+                                parse_html_document(s)
+                                    .text_contents()
+                                    .split_whitespace()
+                                    .count(),
+                                t.elapsed().as_secs_f64()
+                            );
+                            if public
+                                && parse_html_document(s)
+                                    .text_contents()
+                                    .split_whitespace()
+                                    .count()
+                                    > 140
+                            {
+                                if let Ok(out) = &draft {
+                                    println!("control_draft={out}");
+                                }
                             }
-                        }
-                        Ok(draft)
-                    })?;
+                            Ok(draft)
+                        },
+                    )?;
                     result = outcome;
                     Ok(outcome)
                 },
