@@ -100,6 +100,7 @@
     "documents": {
       "englishDraft": "Bozza in inglese",
       "partialDraft": "Bozza parziale in inglese · Passaggi in {{language}}: {{count, number}}",
+      "originalPassageHint": "Apri l’originale al passaggio selezionato o al primo visibile",
       "viewOriginal": "Apri originale",
       "retryOriginals": "Riprova i passaggi originali ({{count, number}})",
       "retryUnavailable": "Per riprovare serve una copia verificabile del testo originale. Questa traduzione o la sua fonte non è disponibile per un nuovo tentativo.",

@@ -10,7 +10,11 @@ Open a Spanish or French HTML article or EPUB in the Library. Choose **Translate
 document** in the reader toolbar, choose the source language, then
 start translation. Open the saved English draft under **Translated Documents**
 or in the Library. The reader identifies the draft and offers **View original**
-when the source is still in your Library. A partial draft shows how many
+when the source is still in your Library. To compare a passage, click its paragraph
+or select its text, then choose **View original** in the floating reader controls.
+With no visible selection or clicked paragraph, the reader uses the first visible
+passage. If it cannot locate the corresponding block, it opens the source at the
+beginning. This also works with previously saved drafts. A partial draft shows how many
 passages remain in the source language, including after reopening the app
 and after automatic recovery has exhausted its attempts.
 

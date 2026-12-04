@@ -100,6 +100,7 @@
     "documents": {
       "englishDraft": "Borrador en inglés",
       "partialDraft": "Borrador parcial en inglés · Pasajes en {{language}}: {{count, number}}",
+      "originalPassageHint": "Abrir el original en el pasaje seleccionado o el primero visible",
       "viewOriginal": "Ver original",
       "retryOriginals": "Reintentar los originales ({{count, number}})",
       "retryUnavailable": "El reintento selectivo requiere una copia verificable del texto de origen. Esta traducción o su fuente no está disponible para el reintento.",

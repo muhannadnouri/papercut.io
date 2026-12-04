@@ -20,6 +20,34 @@ export function readerSectionSelector(sectionIndex: number | undefined): string 
     : null
 }
 
+const draftBlocks = '[data-papercut-section], [data-papercut-translation-review="original"]:not(span)'
+
+/** Retained blocks are left out of the draft search index. Translation keeps block containers
+ * in place, so a body-relative path can also locate passages in older saved drafts. */
+export function originalPassagePath(reader: HTMLElement, selected: Node | null, clicked: Element | null): string | undefined {
+  const body = reader.querySelector('.document-html-content')
+  if (!body) return
+  const visible = (node: Element) => {
+    const rect = node.getBoundingClientRect()
+    return rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+  }
+  const selectedElement = selected instanceof Element ? selected : selected?.parentElement
+  const explicit = [selectedElement, clicked].map(node => node?.closest(draftBlocks))
+    .find(node => node && body.contains(node) && visible(node))
+  const block = explicit ?? Array.from(body.querySelectorAll(draftBlocks)).find(visible)
+  if (!block) return
+  const parts: string[] = []
+  for (let el: Element | null = block; el && el !== body; el = el.parentElement) {
+    if (!/^[a-z][a-z0-9-]*$/.test(el.localName)) return
+    let position = 1
+    for (let prev = el.previousElementSibling; prev; prev = prev.previousElementSibling) {
+      if (prev.localName === el.localName) position++
+    }
+    parts.unshift(el.localName + ':nth-of-type(' + position + ')')
+  }
+  return ':scope > ' + parts.join(' > ') + '[data-papercut-section]'
+}
+
 export function clearSearchTargetHighlight(root: HTMLElement): void {
   const doc = root.ownerDocument
   clearSearchTargetRegistry(doc)

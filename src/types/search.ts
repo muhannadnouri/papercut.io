@@ -50,6 +50,7 @@ export interface SearchResult {
 }
 
 export interface SearchOpenTarget {
+  originalPassagePath?: string
   hash?: string
   text?: string
   sectionIndex?: number

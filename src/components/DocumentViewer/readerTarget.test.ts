@@ -6,6 +6,7 @@ import {
   vi,
 } from 'vitest'
 import {
+  originalPassagePath,
   readerSectionSelector,
   scrollToReaderElement,
   scrollToReaderRange,
@@ -21,6 +22,24 @@ describe('reader search-result section targets', () => {
     expect(readerSectionSelector(1.5)).toBeNull()
     expect(readerSectionSelector(undefined)).toBeNull()
   })
+})
+
+it('matches older saved passages past a retained block without using the renumbered draft index', () => {
+  const reader = document.createElement('article')
+  reader.innerHTML = '<div class="document-html-content"><section><p data-papercut-translation-review="original">Uno</p><p data-papercut-section="0"><b>Two</b></p></section></div>'
+  const original = document.createElement('div')
+  original.innerHTML = '<section><p data-papercut-section="0">Uno</p><p data-papercut-section="1"><b>Dos</b></p></section>'
+  const [first, second] = reader.querySelectorAll('p')
+  const visible = new DOMRect(0, 20, 400, 50)
+  vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(visible)
+  vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(visible)
+  const path = originalPassagePath(reader, second.querySelector('b')!.firstChild, first)
+  expect(original.querySelector(path!)?.innerHTML).toBe('<b>Dos</b>')
+  expect(original.querySelector(originalPassagePath(reader, null, second)!)?.textContent).toBe('Dos')
+  vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -100, 400, 20))
+  expect(original.querySelector(originalPassagePath(reader, null, second)!)?.textContent).toBe('Uno')
+  original.querySelectorAll('p')[1].remove()
+  expect(original.querySelector(path!)).toBeNull()
 })
 
 it('jumps directly to distant endnotes in illustrated books', () => {

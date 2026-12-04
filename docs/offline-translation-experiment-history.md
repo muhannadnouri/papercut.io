@@ -275,6 +275,21 @@ whether readers can navigate directly from a consequential English passage to
 its corresponding formatted source in a saved document, including after restart.
 That comparison remains useful when the model cannot decide who issued an order.
 
+### Saved draft to original passage
+
+The packaged Linux desktop reader passed six cold-open checks across saved
+Spanish and French HTML articles and EPUB chapters. Each check opened a draft
+from the Library, clicked a paragraph and used **View original**. The focused
+source paragraph matched the expected wording in all six. HTML checks also
+verified the four links in the Spanish evacuation passage, the italic span in
+the volcano passage, the French time restriction's link after a retained block,
+and the seven links in the retained French lead. The EPUB checks reached the
+corresponding paragraph inside each chapter. These checks measure navigation
+and source formatting. They do not grade the English text.
+
+Next, test returning from the source to the same English passage so that a
+reader can keep their place while comparing wording.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph

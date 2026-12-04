@@ -600,11 +600,11 @@ function App() {
             readerNotice={draft && (
               <div className="translation-reader-notice">
                 <span>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</span>
-                {original && <button type="button" disabled={documentOpening} className="translation-document-view-btn" onClick={() => { void handleViewDocument(original.url) }}>
-                  {t('translation.documents.viewOriginal')}
-                </button>}
               </div>
             )}
+            onViewOriginal={original && !documentOpening ? path => {
+              void handleViewDocument(original.url, path ? { originalPassagePath: path } : undefined)
+            } : undefined}
             sourceFormattingUncertain={selectedDocument?.sourceFormattingUncertain}
             content={docContent}
             outline={docOutline}

@@ -49,6 +49,7 @@ import {
   decodeReaderHash,
   highlightFirstSearchTarget,
   highlightSearchTarget,
+  originalPassagePath,
   readerSectionSelector,
   readerScrollBehavior,
   scrollToReaderElement,
@@ -79,6 +80,7 @@ interface DocumentViewerProps {
   outline?: OutlineEntry[]
   className?: string
   appControls?: ReactNode
+  onViewOriginal?: (path?: string) => void
   readerNotice?: ReactNode
   headerControls?: ReactNode
   beforeDocument?: ReactNode
@@ -108,6 +110,7 @@ export function DocumentViewer({
   className = '',
   appControls,
   readerNotice,
+  onViewOriginal,
   headerControls,
   beforeDocument,
   floatingControls,
@@ -126,6 +129,7 @@ export function DocumentViewer({
 }: DocumentViewerProps) {
   const { t } = useTranslation()
   const readerShellRef = useRef<HTMLDivElement | null>(null)
+  const clickedPassage = useRef<Element | null>(null)
   const readerRef = useRef<HTMLElement | null>(null)
   const fullscreenToolbarTimerRef = useRef<number | null>(null)
   const fullscreenPointerActivityRef = useRef(0)
@@ -146,6 +150,7 @@ export function DocumentViewer({
   const [showScrollTop, setShowScrollTop] = useState(false)
   const canPreviewParagraph = !loading && !loadError && isUploadedHtmlDocumentUrl(url) &&
     plugin.id === 'html' && (!format || format === 'html' || format === 'epub')
+  const hasOriginal = Boolean(onViewOriginal)
   useEffect(() => {
     const shell = readerShellRef.current
     const actions = shell?.querySelector<HTMLElement>('.reader-floating-actions')
@@ -161,7 +166,7 @@ export function DocumentViewer({
       resize?.disconnect()
       shell.style.removeProperty('--reader-actions-height')
     }
-  }, [canPreviewParagraph, showScrollTop])
+  }, [canPreviewParagraph, showScrollTop, hasOriginal])
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null)
   const [externalLinkError, setExternalLinkError] = useState('')
   const { applyingFontFamily, readerSettingsStyle, readerSettingsProps } = useReaderSettings()
@@ -454,6 +459,15 @@ export function DocumentViewer({
     }
 
     onReaderBrowse?.()
+    if (searchTarget.originalPassagePath) {
+      const passage = readerRef.current?.querySelector('.document-html-content')?.querySelector<HTMLElement>(searchTarget.originalPassagePath)
+      if (passage) {
+        scrollToReaderElement(passage)
+        if (!passage.hasAttribute('tabindex')) passage.tabIndex = -1
+        passage.focus({ preventScroll: true })
+      }
+      return
+    }
     let highlightedRoot: HTMLElement | null = null
     const frame = requestAnimationFrame(() => {
       const root = readerRef.current
@@ -606,6 +620,9 @@ export function DocumentViewer({
       ref={readerShellRef}
       className={appClassName}
       data-reader-theme={plugin.id !== 'pdf' ? readerSettingsProps.settings.pageTheme : undefined}
+      onClickCapture={onViewOriginal ? event => {
+        if (event.target instanceof Element && readerRef.current?.contains(event.target)) clickedPassage.current = event.target
+      } : undefined}
       onFocusCapture={revealFullscreenToolbar}
       onPointerCancel={() => {
         fullscreenTouchStartRef.current = null
@@ -750,8 +767,17 @@ export function DocumentViewer({
         )}
       </main>
 
-      {(canPreviewParagraph || showScrollTop) && (
+      {(onViewOriginal || canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
+          {onViewOriginal && <button type="button" className="translation-document-view-btn"
+            title={t('translation.documents.originalPassageHint')}
+            onClick={() => {
+              const reader = readerRef.current
+              const selection = window.getSelection()
+              onViewOriginal(reader ? originalPassagePath(reader, selection?.isCollapsed ? null : selection?.anchorNode ?? null, clickedPassage.current) : undefined)
+            }}>
+            {t('translation.documents.viewOriginal')}
+          </button>}
           {canPreviewParagraph && (
             <ParagraphPreview
               key={url}

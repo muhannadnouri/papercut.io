@@ -318,3 +318,27 @@ it('shows every leaf in a long flat HTML outline without disclosure controls', a
     vi.unstubAllGlobals()
   }
 })
+
+it('focuses the corresponding source paragraph when it finishes loading', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const props = { url: '/source.html', onClose: () => {}, searchTarget: {
+    originalPassagePath: ':scope > p:nth-of-type(2)[data-papercut-section]',
+  } }
+  try {
+    await act(async () => root.render(<DocumentViewer {...props} loading content="" />))
+    await act(async () => root.render(<DocumentViewer {...props}
+      content='<p data-papercut-section="0">Uno</p><p data-papercut-section="1"><i>Dos</i></p>' />))
+    expect(document.activeElement).toBe(host.querySelector('p[data-papercut-section="1"]'))
+    expect(document.activeElement?.querySelector('i')?.textContent).toBe('Dos')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
