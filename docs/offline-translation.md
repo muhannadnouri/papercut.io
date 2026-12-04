@@ -8,7 +8,11 @@ Run `npm run desktop` on `feature/offline-translation` and launch the built app.
 In **Translation → Translation Setup**, install **Hy-MT3 7B Q4_K_M** (5.15 GB).
 Open a Spanish or French HTML article or EPUB in the Library. Choose **Translate
 document** in the reader toolbar, choose the source language, then
-start translation. Open the saved English copy under **Translated Documents**.
+start translation. Open the saved English draft under **Translated Documents**
+or in the Library. The reader identifies the draft and offers **View original**
+when the source is still in your Library. A partial draft shows how many
+passages remain in the source language, including after reopening the app
+and after automatic recovery has exhausted its attempts.
 
 Before starting, check the device and passage count on the Translation tab.
 Open **Translation Setup → Advanced** to change them. Hardware acceleration
@@ -45,7 +49,7 @@ Papercut loads the weights once per job. By default each passage gets its own
 inference context. The saved copy reconstructs validated inline markers with source-owned
 links and formatting. Unsupported passages and drafts that fail the marker checks
 keep their source text and formatting under a visible language label. Completion
-shows **Partial translation saved** when the saved document includes original
+shows **Partial English draft saved** when the saved document includes original
 passages. Coverage counts accepted English drafts and retained source passages.
 Unindexed visible text is also counted as retained. A model or storage failure
 stops the job.

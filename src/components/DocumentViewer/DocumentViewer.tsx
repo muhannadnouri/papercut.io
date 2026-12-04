@@ -79,6 +79,7 @@ interface DocumentViewerProps {
   outline?: OutlineEntry[]
   className?: string
   appControls?: ReactNode
+  readerNotice?: ReactNode
   headerControls?: ReactNode
   beforeDocument?: ReactNode
   floatingControls?: ReactNode
@@ -106,6 +107,7 @@ export function DocumentViewer({
   outline,
   className = '',
   appControls,
+  readerNotice,
   headerControls,
   beforeDocument,
   floatingControls,
@@ -658,6 +660,7 @@ export function DocumentViewer({
           />
         )}
       </header>
+      {readerNotice}
 
       {showFind && (
         <FindBar

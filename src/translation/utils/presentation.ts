@@ -31,3 +31,10 @@ export function formatStatusLabel(status: string, t: TFunction): string {
   }
   return labels[status] ?? status.charAt(0).toUpperCase() + status.slice(1)
 }
+
+/** Coverage comes from the saved variant and survives exhausted retries and app restarts. */
+export function savedDraftLabel(retained: number | undefined, language: string, locale: string, t: TFunction): string {
+  return retained
+    ? t('translation.documents.partialDraft', { count: retained, language: formatLanguageLabel(language, locale, t) })
+    : t('translation.documents.englishDraft')
+}

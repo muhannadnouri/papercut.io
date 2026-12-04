@@ -32,8 +32,8 @@ const savedDocument = {
   modelId: request.modelId, status: 'stored', createdAtMs: 1, updatedAtMs: 1,
 }
 /** Keep the hook and real controls connected so disabled buttons cannot hide a broken retry. */
-function Harness({ enabled = true }: { enabled?: boolean }) {
-  const state = useTranslationManager({ enabled, onDocumentLibraryChanged: mock.libraryChanged })
+function Harness({ enabled = true, readerUrl }: { enabled?: boolean; readerUrl?: string }) {
+  const state = useTranslationManager({ enabled, readerUrl, onDocumentLibraryChanged: mock.libraryChanged })
   useEffect(() => { manager = state }, [state])
   return createElement(TranslationPanel, {
     ...state,
@@ -73,6 +73,14 @@ async function begin(modelId = request.modelId) {
 }
 
 describe('translation manager cancellation ownership', () => {
+  it('reads saved coverage on a direct Library open without probing the model', async () => {
+    mock.list.mockResolvedValue([{ ...savedDocument, retainedOriginals: 3, retryableOriginals: 0 }])
+    await act(async () => { root.render(createElement(Harness, { enabled: false, readerUrl: savedDocument.documentUrl })) })
+    expect(manager.translatedDocuments[0].retainedOriginals).toBe(3)
+    expect(mock.capabilities).not.toHaveBeenCalled()
+    expect(mock.status).not.toHaveBeenCalled()
+  })
+
   it('keeps only the active job’s latest passage and clears it on terminal progress', async () => {
     const latestPassage = { language: 'en', retained: false, runs: [{ text: 'Hello', bold: false, italic: false }] }
     const progress = {

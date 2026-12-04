@@ -15,7 +15,8 @@ vi.mock('../api/nativeTranslation', async original => ({
 vi.mock('react-i18next', async original => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({
-    t: (key: string, options?: { language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string; translated?: number; retained?: number }) => {
+    t: (key: string, options?: { count?: number; language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string; translated?: number; retained?: number }) => {
+      if (key === 'translation.documents.partialDraft') return `Partial draft · ${options?.count} in ${options?.language}`
       if (key === 'translation.progress.coverage') return `${options?.translated} translated, ${options?.retained} kept`
       if (key === 'translation.hardware.onePassageSummary') return options?.device + ' · 1 passage at a time'
       if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to 2 passages at a time'
@@ -358,14 +359,20 @@ describe('saved-document presentation lifecycle', () => {
     expect(container.textContent).toContain('translation.documents.retryUnavailable')
   })
 
+  it('keeps the retained count visible after reopening an exhausted draft', async () => {
+    const doc = savedDocument({ retainedOriginals: 3, retryableOriginals: 0 })
+    await render({ translatedDocuments: [doc] })
+    expect(container.querySelector('.translation-document-item')?.textContent).toContain('Partial draft · 3 in French')
+    expect(container.textContent).not.toContain('translation.documents.retryOriginals')
+  })
+
   it.each(['ready', 'stored', 'needs-review'])('opens a saved %s result without a source, runtime or installed model', async status => {
     const doc = savedDocument({ status, modelId: 'removed-model' })
     await render({ selectedDocument: null, capabilities: null, modelStatuses: {}, translatedDocuments: [doc] })
     const row = container.querySelector('.translation-document-item')!
     expect(row.textContent).not.toContain('removed-model')
     expect([...row.querySelectorAll('button')].map(button => button.textContent)).toEqual(['common.view', 'common.delete'])
-    expect(row.textContent).toContain(status === 'needs-review'
-      ? 'translation.status.saved' : 'translation.progress.status.completed')
+    expect(row.textContent).toContain('translation.documents.englishDraft')
     expect(row.textContent).toContain('French → English')
     await click('common.view')
     expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith(doc.documentUrl)

@@ -559,3 +559,14 @@
   gap: 0.5rem;
   margin-top: 0.65rem;
 }
+
+.translation-reader-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: .5rem 1rem;
+  background: var(--reader-surface);
+  color: var(--text-body);
+}

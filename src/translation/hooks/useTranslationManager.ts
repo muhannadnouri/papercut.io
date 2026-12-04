@@ -69,6 +69,7 @@ interface TranslationManagerState {
 }
 
 interface TranslationManagerOptions {
+  readerUrl?: string | null
   enabled: boolean
   onDocumentLibraryChanged?: (changedDocumentUrl?: string) => Promise<void>
 }
@@ -76,6 +77,7 @@ interface TranslationManagerOptions {
 // Coordinate native job and install events with the translation panel and Library.
 export function useTranslationManager({
   enabled,
+  readerUrl,
   onDocumentLibraryChanged,
 }: TranslationManagerOptions): TranslationManagerState {
   const finishedModelInstalls = useRef(new Set<string>())
@@ -145,6 +147,16 @@ export function useTranslationManager({
       setLoading(false)
     }
   }, [])
+
+  // A draft can open directly from Library or search before Translation Setup ever loads.
+  useEffect(() => {
+    if (enabled || !readerUrl?.startsWith('/uploads/')) return
+    let current = true
+    void listTranslatedDocuments().then(docs => {
+      if (current) setTranslatedDocuments(docs)
+    }).catch(err => { if (current) setError(translationErrorMessage(err)) })
+    return () => { current = false }
+  }, [enabled, readerUrl])
 
   // Refresh both document lists while reporting a Library refresh failure separately.
   const refreshGeneratedDocuments = useCallback(async (changedDocumentUrl?: string) => {

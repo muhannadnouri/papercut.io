@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
 import { Panel } from '../../components/Panel/Panel'
 import type { TranslatedDocumentInfo, TranslationDeleteResult } from '../api/nativeTranslation'
-import { formatLanguageLabel, formatStatusLabel } from '../utils/presentation'
+import { formatLanguageLabel, savedDraftLabel } from '../utils/presentation'
 
 interface TranslatedDocumentsPanelProps {
   translatedDocuments: TranslatedDocumentInfo[]
@@ -81,7 +81,7 @@ export function TranslatedDocumentsPanel({
                     {' → '}
                     {formatLanguageLabel(doc.targetLanguage, locale, t)}
                     {modelNameById.has(doc.modelId) && <> · {modelNameById.get(doc.modelId)}</>}
-                    {' · '}{formatStatusLabel(doc.status, t)}
+                    {' · '}{savedDraftLabel(doc.retainedOriginals, doc.sourceLanguage, locale, t)}
                   </span>
                   {(doc.retainedOriginals ?? 0) > 0 && doc.retryableOriginals == null && (
                     <small>{t('translation.documents.retryUnavailable')}</small>

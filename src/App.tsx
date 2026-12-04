@@ -34,6 +34,7 @@ import {
   TranslationPanel,
   type TranslationSeedDocument,
 } from './translation/components/TranslationPanel'
+import { savedDraftLabel } from './translation/utils/presentation'
 import { useTranslationManager } from './translation/hooks/useTranslationManager'
 import { useAppConfirmation } from './components/AppDialog/useAppConfirmation'
 import { useDocumentFilters } from './hooks/useDocumentFilters'
@@ -124,7 +125,7 @@ async function loadReaderDocument(url: string): Promise<ReaderDocument> {
 }
 
 function App() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const theme = useTheme()
   const bookmarkedDocumentUrls = useBookmarkedDocumentUrls()
   const documentScanner = useDocumentScanner()
@@ -336,6 +337,7 @@ function App() {
 
   const translation = useTranslationManager({
     enabled: activeTab === 'translation',
+    readerUrl: selectedDoc,
     onDocumentLibraryChanged: handleTranslationDocumentLibraryChanged,
   })
 
@@ -580,6 +582,8 @@ function App() {
   }, [applyDeletedDocumentResults, deleteLibraryFolder])
 
   if (selectedDoc) {
+    const draft = translation.translatedDocuments.find(doc => doc.documentUrl === selectedDoc)
+    const original = draft && libraryDocuments.find(doc => doc.url === draft.sourceDocumentUrl)
     const recognitionIssueCount = documentImport.documentUrl === selectedDoc &&
       documentImport.status === 'recognized'
       ? (documentImport.recognitionIssues?.failedPages.length ?? 0) +
@@ -593,6 +597,14 @@ function App() {
             key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
             url={selectedDoc}
             format={selectedFormat}
+            readerNotice={draft && (
+              <div className="translation-reader-notice">
+                <span>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</span>
+                {original && <button type="button" disabled={documentOpening} className="translation-document-view-btn" onClick={() => { void handleViewDocument(original.url) }}>
+                  {t('translation.documents.viewOriginal')}
+                </button>}
+              </div>
+            )}
             sourceFormattingUncertain={selectedDocument?.sourceFormattingUncertain}
             content={docContent}
             outline={docOutline}

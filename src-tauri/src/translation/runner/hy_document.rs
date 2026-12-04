@@ -62,7 +62,7 @@ pub(super) fn start<R: tauri::Runtime>(
     manifest.verify_files(&dir)?;
     job.check_cancelled()?;
     let model = Session::load(&dir.join(HY_MT3_FILE.path), request.hardware_acceleration)?;
-    let title = format!("{} (English translation)", source.title);
+    let title = format!("{} (English draft)", source.title);
     let generate = |input: &str| {
         job.check_cancelled()?;
         model.generate(&request.source_language, input, || job.check_cancelled())
