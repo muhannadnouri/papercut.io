@@ -212,9 +212,9 @@ quantity and a dropped modifier before its scope grades are reported.
 
 #### Public controls for exact English emphasis
 
-The ignored native test `benchmark_public_gold_scope` runs eight authored
-controls (four per language) twice with the same local Hy weights, once with
-the desktop sampler and once with its fixed-order grammar. Set
+The ignored native test `benchmark_public_gold_scope` runs twelve authored
+controls (six per language) with the same local Hy weights. It compares the
+desktop sampler, fixed-order grammar and adjacent-pair grammar. Set
 `PAPERCUT_HY_TEST_MODEL` to the GGUF path and run the test with
 `--ignored --nocapture`. It prints the built-in English drafts for review.
 The expected ranges are fixed before generation. The scorer checks whole
@@ -222,27 +222,43 @@ phrases, style and repeated-word occurrence, and accepts reordered English
 ranges. A separate negative control injects an empty marker and verifies
 that the restoration path refuses it.
 
-| Intel Vulkan, Hy-MT3 7B | Desktop sampler | Fixed-order grammar |
-| --- | ---: | ---: |
-| Structurally accepted | 8/8 | 8/8 |
-| Exact English emphasis, Spanish | 3/4 | 3/4 |
-| Exact English emphasis, French | 4/4 | 4/4 |
+The adjacent-pair trial keeps each marker's ID, style and parent. Two leaf
+emphasis siblings separated only by whitespace may appear in either order.
+It consumes disjoint pairs in longer runs. Links, punctuation between spans
+and nested elements keep their positions relative to the pair. Where a mark
+contains source words directly, the grammar requires at least one English
+letter or digit (including Latin-1 accented letters). A parent containing
+only a nested mark does not acquire an extra word requirement. This enforces
+the presence of text; its placement and translation still need grading.
 
-Both arms returned identical English on all eight controls. Reading the
-drafts alongside the sources showed that all eight conveyed the central
-statement. On Spanish *solo dos*, both wrote “only *two* arrived,” leaving
-“only” outside the emphasis. Both marked the correct second occurrence of
-“blue” and preserved *almost*. Both kept the intended bold noun and italic
-color in the order controls but produced the awkward English “door red”
-and “bridge red.” The grammar requires source marker order, so it rules out
-the idiomatic adjective-first rendering of those two marked expressions.
+On the Core Ultra 5 325 Intel Vulkan GPU, all three arms returned identical
+English and formatting on each of the twelve controls.
 
-Keep fixed-order grammar experimental. These short controls expose a scope
-error in structurally accepted output; they do not estimate accuracy across
-articles or books. The next comparison should allow English noun and
-adjective spans to trade places while keeping their IDs and requiring text
-in marks that contain source words. Reuse the narrowed-modifier and empty-mark
-controls to measure what that change actually fixes.
+| Public controls, Hy-MT3 7B | Desktop | Fixed order | Adjacent pairs |
+| --- | ---: | ---: | ---: |
+| Structurally accepted | 12/12 | 12/12 | 12/12 |
+| Exact English emphasis, Spanish | 5/6 | 5/6 | 5/6 |
+| Exact English emphasis, French | 6/6 | 6/6 | 6/6 |
+| Idiomatic adjective-first order on the four color cases | 0/4 | 0/4 | 0/4 |
+| Median generation and restoration time per control | 3.43 s | 3.83 s | 3.84 s |
+
+The four fresh controls used “green key,” “white flag” and two translations
+of “at least three.” All four preserved the complete marked expressions.
+Hy kept source order in every color case, producing “door red,” “bridge red,”
+“key green” and “flag white.” The Spanish key draft also supplied “he” where
+the source left the subject implicit. The original scope error persisted:
+Spanish *solo dos* became “only *two*.” The other quantity controls conveyed
+the intended amounts and marked the full modifier. Timings are descriptive
+(one generation per case and arm, desktop first).
+
+A separate llama.cpp grammar-validator check on the generated paired rule
+accepted both span orders and an accented word, and rejected an empty span,
+whitespace alone, punctuation alone, an escaped ampersand alone and a duplicated
+ID. Keep the grammar experimental. Permitting reordering removed a structural
+restriction without changing Hy’s wording. These short controls all passed the
+desktop structural checks, so they cannot measure recovery on refused passages.
+A next trial can compare explicit instructions for idiomatic English order
+and full modifier scope against the current prompt, including held-out controls.
 
 The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
 It first runs ordinary recovery. If a group loses a marker, returns an

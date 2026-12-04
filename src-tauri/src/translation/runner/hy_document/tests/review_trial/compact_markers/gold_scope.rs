@@ -1,4 +1,4 @@
-//! Public paired controls. Fix acceptable marked expressions before either arm runs.
+//! Public paired controls. Fix acceptable marked expressions before any arm runs.
 use super::*;
 
 struct Mark {
@@ -87,6 +87,60 @@ const CASES: &[(&str, &str, &str, &[Mark])] = &[
         "short",
         "<p>Le réservoir était <em>presque</em> vide, mais il restait de l’eau.</p>",
         &[ALMOST],
+    ),
+    (
+        "es",
+        "new-order",
+        "<p>Guardó la <strong>llave</strong> <em>verde</em> en la caja.</p>",
+        &[
+            Mark {
+                tag: "strong",
+                wording: &["key"],
+                previous_occurrences: 0,
+            },
+            Mark {
+                tag: "em",
+                wording: &["green"],
+                previous_occurrences: 0,
+            },
+        ],
+    ),
+    (
+        "fr",
+        "new-order",
+        "<p>Le <strong>drapeau</strong> <em>blanc</em> flotte encore.</p>",
+        &[
+            Mark {
+                tag: "strong",
+                wording: &["flag"],
+                previous_occurrences: 0,
+            },
+            Mark {
+                tag: "em",
+                wording: &["white"],
+                previous_occurrences: 0,
+            },
+        ],
+    ),
+    (
+        "es",
+        "new-scope",
+        "<p>El tren llegó con <em>al menos tres</em> minutos de retraso.</p>",
+        &[Mark {
+            tag: "em",
+            wording: &["at least three", "at least 3"],
+            previous_occurrences: 0,
+        }],
+    ),
+    (
+        "fr",
+        "new-scope",
+        "<p>Elle a attendu <em>au moins trois</em> minutes devant la porte.</p>",
+        &[Mark {
+            tag: "em",
+            wording: &["at least three", "at least 3"],
+            previous_occurrences: 0,
+        }],
     ),
 ];
 
@@ -178,19 +232,23 @@ fn benchmark_public_gold_scope() {
     .unwrap();
     println!("device={}", model.device);
     for &(lang, case, source, expected) in CASES {
-        for grammar in [false, true] {
+        for (arm, grammar) in [
+            ("desktop", None),
+            ("fixed", Some(skeleton as fn(&str) -> String)),
+            ("adjacent", Some(adjacent::grammar)),
+        ] {
             let doc = parse_html_document(source);
             let target = doc.select_first("p").unwrap();
             let planning = parse_html_document(source);
             let plan = plan_block(planning.select_first("p").unwrap().as_node(), None).unwrap();
-            model.trial_grammar = grammar.then_some(skeleton);
+            model.trial_grammar = grammar;
             let start = Instant::now();
             let draft = model.generate(lang, plan.model_input(), || Ok(())).unwrap();
             let result = draft
                 .map_err(recovery::limit_reason)
                 .and_then(|s| plan.replace_block(target.as_node(), &s));
             println!(
-                "{lang}/{case} grammar={grammar} result={result:?} exact={} ms={} {}",
+                "{lang}/{case} arm={arm} result={result:?} exact={} ms={} {}",
                 result.is_ok() && exact_scope(target.as_node(), expected),
                 start.elapsed().as_millis(),
                 target.as_node()

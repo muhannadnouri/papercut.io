@@ -395,4 +395,5 @@ fn grade_grammar_span_scope() {
     }
 }
 
+mod adjacent;
 mod gold_scope;
