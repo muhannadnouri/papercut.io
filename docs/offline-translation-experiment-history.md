@@ -142,6 +142,44 @@ of desktop retries. Before spending another generation on a proposed repair,
 test it on the full source sentence under matched request and order variants,
 with the same links, geography and quantities. Check the entire result.
 
+### Matched evacuation directives in a complete linked paragraph
+
+Six native Hy-MT3 7B Q4_K_M replays on Intel Vulkan used the full two-sentence
+[Galeras lead, revision 353288](https://es.wikinews.org/w/index.php?oldid=353288).
+The published request and two synthetic variants differed only in the participle
+after *han*. Each kept the four inline links, geography, population, official's
+name and the emergency committees' report. Run the ignored
+`diagnose_public_paragraph` test with the linked paragraph on stdin,
+`PAPERCUT_HY_TEST_LANGUAGE=es` and the local GGUF in `PAPERCUT_HY_TEST_MODEL`.
+For baseline unset `PAPERCUT_TEST_TRANSLATION_HINT`. For the second generation
+supply the same hint to every variant:
+`Use the verb actually present: han pedido = have requested; han aconsejado = have advised; han ordenado = have ordered. Translate the entire passage.`
+
+| Source verb | Baseline directive | Hinted directive | Location in baseline / hinted draft |
+| --- | --- | --- | --- |
+| *han pedido* (published) | have ordered | have requested | in the south of Colombia / south of Colombia |
+| *han aconsejado* | have advised | have advised | in the south of Colombia / south of Colombia |
+| *han ordenado* | have ordered | have ordered | in the south of Colombia / south of Colombia |
+
+The baseline request and order produced identical English. The hint recovered
+the distinction (3/3 correct directives versus 2/3) but placed Nariño outside
+Colombia in all three drafts. Under a whole-paragraph grade requiring both
+force and geographic fidelity, baseline passed two of three and the hint passed
+zero. In all six drafts, the actor, immediate and preventive nature of the
+evacuation, 9,400 residents, named communities, acting governor, attribution
+and report that nobody had left were preserved. All passed the desktop markup
+validator and retained the four source destinations on Nariño, Colombia,
+Galeras volcano and Pasto. The source contained no bold or italic emphasis.
+These were AI-graded native replays on one matched family, with one generation
+per arm. They did not exercise Library persistence or automatic detection.
+
+Keep the whole-paragraph retry experimental. Next test whether a correction
+restricted to the English directive phrase can preserve an already faithful
+surrounding sentence. Use unseen requests, advice, genuine orders, negation,
+reported speech and multiple competing verbs, with abstention when the source
+and target phrases cannot be uniquely paired. Measure incorrect edits and
+missed repairs before considering a desktop change.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
