@@ -706,3 +706,30 @@ fn only_protected_local_footnotes_can_end_a_translated_word() {
         }
     }
 }
+
+#[test]
+fn repaired_opener_requires_valid_inner_markup_and_the_original_reference() {
+    let doc = parse_html_document("<p>Une <em>note</em> <sup>1</sup>.</p>");
+    let block = doc.select_first("p").unwrap();
+    let target = block.as_node();
+    let original = target.to_string();
+    let plan = plan_block(target, None).unwrap();
+    let draft = "<p One short <em data-pc='0'>note</em> <sup data-pc='1'>1</sup>.</p>";
+    for bad in [
+        draft.replace("</em>", "</strong>"),
+        draft.replace("<em data-pc='0'>note</em>", "note"),
+        draft.replace(">1</sup>", ">2</sup>"),
+        draft.replace("short", "<script/>"),
+        draft.replace("short", "&nbsp;"),
+        draft.replace("One short", "Class ='malformed'>One short"),
+        draft.trim_end_matches("</p>").to_string(),
+    ] {
+        assert!(plan.replace_block(target, &bad).is_err(), "{bad}");
+        assert_eq!(target.to_string(), original);
+    }
+    plan.replace_block(target, draft).unwrap();
+    assert_eq!(
+        target.to_string(),
+        "<p>One short <em>note</em> <sup>1</sup>.</p>"
+    );
+}

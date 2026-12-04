@@ -18,7 +18,22 @@ pub(super) fn render(
             translated: snapshot.translated,
             retained: snapshot.retained,
         },
-        |source| recovery::retry_paragraph(source, language, &fits, &mut translate),
+        |source, invalid_draft| {
+            let grouped = recovery::retry_paragraph(source, language, &fits, &mut translate)?;
+            if grouped.is_some()
+                || !invalid_draft
+                || source.text_contents().split_whitespace().count() > recovery::MAX_INTACT_WORDS
+            {
+                return Ok(grouped);
+            }
+            // Older saves discarded the malformed draft. A verified, unsplittable
+            // original needs one new draft to benefit from the corrected parser.
+            let plan = match plan_block(source, None) {
+                Ok(plan) if plan.keeps_destinations(source) && fits(plan.model_input())? => plan,
+                _ => return Ok(None),
+            };
+            Ok(Some(restore(&plan, source, translate(plan.model_input())?)))
+        },
         progress,
     )
 }
@@ -28,7 +43,7 @@ fn repair(
     saved_html: &str,
     language: &str,
     mut coverage: Coverage,
-    mut recover: impl FnMut(&NodeRef) -> Result<Option<Result<(), &'static str>>, String>,
+    mut recover: impl FnMut(&NodeRef, bool) -> Result<Option<Result<(), &'static str>>, String>,
     mut progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     let source = parse_html_document(source_html);
@@ -82,7 +97,14 @@ fn repair(
             {
                 // The source DOM is disposable and still has its real ancestors for protection checks.
                 // The saved DOM is touched only after complete, validated recovery.
-                let repaired = matches!(recover(&original)?, Some(Ok(())));
+                let invalid_draft = marked
+                    .as_element()
+                    .unwrap()
+                    .attributes
+                    .borrow()
+                    .get("data-papercut-retention-reason")
+                    == Some("invalid-draft");
+                let repaired = matches!(recover(&original, invalid_draft)?, Some(Ok(())));
                 if repaired {
                     if body {
                         marked.detach();
@@ -247,12 +269,9 @@ mod tests {
                     translated: 0,
                     retained: 1,
                 },
-                |n| {
-                    let outcome = recovery::retry_paragraph(
-                        n,
-                        &lang,
-                        &|s| model.prompt_fits(s),
-                        |s| {
+                |n, _| {
+                    let outcome =
+                        recovery::retry_paragraph(n, &lang, &|s| model.prompt_fits(s), |s| {
                             calls += 1;
                             let t = std::time::Instant::now();
                             let draft = model.generate(&lang, s, || Ok(()))?;
@@ -276,8 +295,7 @@ mod tests {
                                 }
                             }
                             Ok(draft)
-                        },
-                    )?;
+                        })?;
                     result = outcome;
                     Ok(outcome)
                 },
@@ -348,7 +366,7 @@ mod tests {
                 translated: 0,
                 retained: 1,
             },
-            |node| {
+            |node, _| {
                 node.first_child().unwrap().detach();
                 node.append(NodeRef::new_text("Other."));
                 Ok(Some(Ok(())))
@@ -374,7 +392,7 @@ mod tests {
                 translated: 1,
                 retained: 1,
             },
-            |node| {
+            |node, _| {
                 calls.push(node.text_contents());
                 for child in node.children() {
                     child.detach();
@@ -402,7 +420,7 @@ mod tests {
                     translated: 1,
                     retained: 1,
                 },
-                |_| panic!("mismatched source must never reach inference"),
+                |_, _| panic!("mismatched source must never reach inference"),
                 |_, _, _, _| Ok(()),
             )
             .unwrap();

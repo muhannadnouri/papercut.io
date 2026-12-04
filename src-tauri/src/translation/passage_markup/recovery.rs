@@ -7,7 +7,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 const MAX_GROUPS: usize = 12;
 const MAX_WORDS: usize = 140;
-const MAX_INTACT_WORDS: usize = 190;
+pub(in crate::translation) const MAX_INTACT_WORDS: usize = 190;
 
 pub(in crate::translation) fn limit_reason(limit: GenerationLimit) -> &'static str {
     match limit {

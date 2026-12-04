@@ -93,7 +93,10 @@ Older partial translations with recorded retry candidates still offer
 **Retry originals**. The saved retry verifies the source fingerprint and
 retained markup, then updates the same English copy. Cancellation, errors
 or an exhausted retry preserve that copy. New jobs already attempt this
-strategy and do not offer it again.
+strategy and do not offer it again. For a retry-eligible older save, an
+`invalid-draft` paragraph without a usable split can be generated once as
+a whole, up to 190 words and only if its actual prompt fits. Older saves store
+the original passage and the refusal reason, so recovery requires inference.
 
 ### Benchmarking a split before generation
 
@@ -1129,3 +1132,38 @@ entity handling separate unless a tagged case requires it. For improving
 meaning beyond this one recovery, use the published facts to evaluate a
 targeted terminology or edition-glossary trial, including passages where the
 glossary should have no effect.
+
+### Packaged paragraph opener recovery
+
+On desktop, a completed draft such as `<p For years, …</p>` first goes
+through the strict XML parser. Only a missing-equals parse error on a
+prose-shaped opener can trigger replacement of the single space after `p`
+with `>`. The resulting draft must pass the full save checks, including
+emphasis markers and protected reference labels. No extra model call is
+needed during the initial job. HTML-only entities such as `&nbsp;` remain
+outside this repair. Generation limits and cancellation bypass it.
+
+The packaged upgrade trial uses the public Spanish news fixture plus a fresh
+sentence about library hours. The previous Debian build translated two of
+three paragraphs and saved the news passage in Spanish. Its metadata recorded
+zero retry candidates after automatic recovery. To exercise the older
+retry-eligible format, the trial set the disposable copy’s candidate count
+to one. It kept the actual reader, source fingerprint and translated passages
+from the previous build. A zero-candidate document requires a new translation
+job to use the fix. This stage adds no library migration.
+
+The updated Debian package built with `npm run desktop -- --bundles deb`.
+WebDriver ran initial jobs and a saved retry on the Intel Vulkan device.
+The Spanish job delivered 3/3 English passages with only *shengnü* italic
+and **Thursday** bold. Cancelling the eligible retry left the English reader
+byte-identical. Completing it updated that same reader, preserving the text
+and markup of both previously accepted paragraphs. The reader regenerated
+section indices to include the recovered paragraph.
+
+The fresh French HTML delivered 2/2 English passages and preserved the marked
+spans. The museum schedule was faithful. The second paragraph rendered **deux
+cartes** as **two cards**. “Maps” was intended, but the isolated French sentence
+also allows “cards”. Treat that result as ambiguous and give a future lexical
+test enough context to distinguish the senses. The packaged trial establishes
+one recoverable real refusal. It does not measure how often refusals are
+recoverable in long books.

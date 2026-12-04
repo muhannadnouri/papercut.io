@@ -754,7 +754,26 @@ impl ParagraphPlan {
     /// Only validated text enters the saved reader. Restore element names and
     /// attributes from the source so model output cannot invent a URL or ID.
     pub(super) fn replace_block(&self, target: &NodeRef, output: &str) -> Result<(), &'static str> {
-        let (preview, issue) = self.finish_prose(output).map_err(|reason| {
+        let strict = self.finish_prose(output);
+        // Hy can put prose immediately after "<p ". Only replace that one ASCII
+        // space, then run the entire strict parser and marker validation again.
+        let repaired;
+        let prose_opener = || {
+            let body = output.strip_prefix("<p ")?.strip_suffix("</p>")?;
+            let (word, _) = body.split_once(' ')?;
+            (word.starts_with(|c: char| c.is_ascii_uppercase())
+                && word.bytes().all(|b| b.is_ascii_alphabetic())
+                && !body.split('<').next()?.contains(['=', '>']))
+            .then_some(())
+        };
+        let (output, checked) =
+            if matches!(strict, Err("xml-missing-equals")) && prose_opener().is_some() {
+                repaired = output.replacen("<p ", "<p>", 1);
+                (repaired.as_str(), self.finish_prose(&repaired))
+            } else {
+                (output, strict)
+            };
+        let (preview, issue) = checked.map_err(|reason| {
             if reason == "reference-label" {
                 "reference-label"
             } else {
