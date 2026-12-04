@@ -65,6 +65,7 @@ struct EdgeBacklink {
 }
 
 pub(super) struct ParagraphPlan {
+    century: Option<century::Century>,
     backlink: Option<EdgeBacklink>,
     input: String,
     source: Vec<PreviewRun>,
@@ -350,6 +351,7 @@ impl ParagraphPlan {
 
     fn from_node(node: &NodeRef, text: &str, bold: bool, italic: bool) -> Result<Self, String> {
         let mut plan = Self {
+            century: None,
             backlink: None,
             input: String::from("<p>"),
             source: Vec::new(),
@@ -367,6 +369,7 @@ impl ParagraphPlan {
         let mut written = 0;
         let mut previous_space = true;
         let mut ordinal_suffix = false;
+        let mut century_suffix = false;
         for edge in node.traverse() {
             let (start, child) = match edge {
                 NodeEdge::Start(child) => (true, child),
@@ -388,7 +391,23 @@ impl ParagraphPlan {
                         continue
                     }
                     "a" => "a",
-                    "sup" if is_abbreviated_ordinal_suffix(&child) => {
+                    "small" if start => {
+                        let style = open
+                            .last()
+                            .map(|&id: &usize| plan.markers[id].style.clone())
+                            .unwrap_or_default();
+                        if let Some(century) = century::Century::recognize(&child, text, style) {
+                            plan.century = Some(century);
+                            century_suffix = true;
+                            continue;
+                        }
+                        "small"
+                    }
+                    "small" if century_suffix => {
+                        century_suffix = false;
+                        continue;
+                    }
+                    "sup" if century_suffix || is_abbreviated_ordinal_suffix(&child) => {
                         ordinal_suffix = start;
                         continue;
                     }
@@ -427,6 +446,7 @@ impl ParagraphPlan {
                 push_run(&mut plan.model_runs, &normalized, style);
                 let mut source_style = style.clone();
                 source_style.superscript |= ordinal_suffix;
+                source_style.small |= century_suffix;
                 push_run(&mut plan.source, &normalized, &source_style);
                 plan.input.push_str(
                     &normalized
@@ -856,6 +876,13 @@ impl ParagraphPlan {
             .iter()
             .map(|run| run.text.as_str())
             .collect();
+        if self
+            .century
+            .as_ref()
+            .is_some_and(|c| !c.preserved(&plain, &translation))
+        {
+            return Err("reference-label");
+        }
         if self.backlink.is_some() && plain.matches('↩').count() != original.matches('↩').count()
         {
             return Err("reference-label");
@@ -999,6 +1026,7 @@ fn marker_id(n: roxmltree::Node<'_, '_>) -> Option<usize> {
     (id.to_string() == raw).then_some(id)
 }
 
+mod century;
 pub(super) mod recovery;
 
 #[cfg(test)]

@@ -820,3 +820,84 @@ fn restores_archived_organization_drafts_with_their_original_links() {
         }
     }
 }
+
+#[test]
+fn raised_centuries_keep_their_value_and_link_scope() {
+    for (roman, suffix, english) in [
+        ("I", "er", "first"),
+        ("VIII", "e", "8th"),
+        ("XIV", "e", "fourteenth"),
+        ("XIX", "e", "19th"),
+        ("XXI", "e", "21st"),
+    ] {
+        let original=format!("<p>Au <a href='#archive'>{roman}<small><sup>{suffix}</sup></small> siècle</a>, deux cartes.</p>");
+        let doc = parse_html_document(original);
+        let block = doc.select_first("p").unwrap();
+        let node = block.as_node();
+        let before = node.to_string();
+        let plan = plan_block(node, None).unwrap();
+        assert!(plan
+            .model_input()
+            .contains(&format!("{roman}{suffix} siècle")));
+        assert!(plan
+            .source
+            .iter()
+            .any(|r| r.text == suffix && r.style.small && r.style.superscript));
+        for draft in [
+            "In the <a data-pc='0'>12th century</a>, two maps.",
+            "A <a data-pc='0'>twelfth-century</a> map.",
+            "In the expected century, <a data-pc='0'>two maps</a>.",
+            &format!("In the {english} century, <a data-pc='0'>two maps</a>."),
+            &format!("In the <a data-pc='0'>{english} century</a> and the 12th century."),
+        ] {
+            assert!(plan.replace_block(node, draft).is_err());
+            assert_eq!(before, node.to_string());
+        }
+        plan.replace_block(
+            node,
+            &format!("In the <a data-pc='0'>{english} century</a>, two maps."),
+        )
+        .unwrap();
+        assert_eq!(
+            node.select_first("a[href='#archive']")
+                .unwrap()
+                .text_contents(),
+            format!("{english} century")
+        );
+    }
+}
+
+#[test]
+fn century_recognition_abstains_on_ambiguous_or_protected_superscripts() {
+    for passage in [
+        "Au XIX<small><sup>2</sup></small> siècle.",
+        "Au XIX<small><sup><a href='#n'>e</a></sup></small> siècle.",
+        "Au XIX<small><sup id='note'>e</sup></small> siècle.",
+        "Au XIX<small id='target'><sup>e</sup></small> siècle.",
+        "Avec x<small><sup>e</sup></small> siècle.",
+        "Au IIX<small><sup>e</sup></small> siècle.",
+        "Le chapitre XIX<small><sup>e</sup></small> commence.",
+        "Au XIX<small><sup>e</sup></small> siècle ou au siècle suivant.",
+    ] {
+        let doc = parse_html_document(format!("<p>{passage}</p>"));
+        let block = doc.select_first("p").unwrap();
+        let plan = plan_block(block.as_node(), None).unwrap();
+        assert!(plan.century.is_none(), "{passage}");
+        assert!(plan.model_input().contains("<sup data-pc="), "{passage}");
+    }
+}
+
+#[test]
+fn first_century_accepts_an_adjective_without_matching_the_tail_of_twenty_first() {
+    let doc = parse_html_document(
+        "<p>Le fragment du I<small><sup>er</sup></small> siècle porte deux noms.</p>",
+    );
+    let p = doc.select_first("p").unwrap();
+    let node = p.as_node();
+    let plan = plan_block(node, None).unwrap();
+    assert!(plan
+        .replace_block(node, "The twenty-first-century fragment bears two names.")
+        .is_err());
+    plan.replace_block(node, "The first-century fragment bears two names.")
+        .unwrap();
+}

@@ -1357,7 +1357,8 @@ copy as `<abbr>XXI<sup>e</sup></abbr> siècle`. Papercut already sends this
 explicit abbreviation as ordinary `XXIe siècle` text. Hy returned “21st
 century”, and the existing validator restored the whole English paragraph.
 Generation took 27.8 seconds. This single pair measures a recovery outcome;
-it cannot establish a speed difference. To repeat, pass the imported source
+it cannot establish a speed difference. To reproduce the baseline on commit
+`ca80147e`, pass the imported source
 HTML of the second French news body paragraph to the ignored native test
 `benchmark_century_ordinal` on stdin with `PAPERCUT_HY_TEST_MODEL` set.
 
@@ -1377,3 +1378,40 @@ protected label refuses the draft and preserves the original paragraph.
 Keep fixed-label validation. The next step is to qualify a French-century
 recognizer during source planning, with fresh centuries, ambiguous superscripts,
 link targets and wrong-number English controls, before a packaged replay.
+
+### Automatic recognition of a raised French century suffix
+
+For the reader spelling `XXI<small><sup>e</sup></small> siècle`, Papercut
+keeps the suffix styling in the source and sends the word `XXIe` to Hy.
+Recognition requires a canonical Roman numeral from I through XXI, the
+matching suffix (`er` for I, `e` otherwise), and a single lower-case
+`siècle` in the paragraph. It checks adjacent text nodes and attribute-free
+wrappers. IDs, linked notes, exponents, noncanonical numerals and ambiguous
+contexts retain their normal markup checks.
+
+The structural validator also checks the English ordinal. It accepts the
+corresponding numeric or spelled-out ordinal, including an adjective such
+as “first-century”, in the same
+link and emphasis scope. A changed or absent number, an extra century mention,
+or a number moved out of its original link refuses the draft. This check
+applies to the newly recognized form. Sentence meaning still requires review.
+
+The first packaged control run accepted three of four fresh French passages.
+Hy translated the fourth correctly as “The first-century fragment bears two
+names.” The validator initially required a space before “century”. With the
+adjective check, the rebuilt Linux desktop app saved all four in English in
+16.9 seconds on Intel Vulkan. Source-to-English review passed all four,
+including the manuscript's twelve leaves, the newer binding, the thirty-year
+gap between towers and the fragment's two names. The catalogue link covered
+“14th century” exactly. A regression rejects “twenty-first-century” when the
+source says first.
+
+The full packaged eclipse replay saved one English document in 85.8 seconds.
+Coverage rose from four of five passages to five of five. In the recovered
+paragraph, AI review found the dates, times, fractions, eclipse counts and
+“21st century” faithful, with all 16 link destinations on their corresponding
+terms. “First eclipse partial” is awkward English. The heading and other three
+body paragraphs matched the previous English text, including two previously
+identified meaning errors. The dateline still runs into the lead. A follow-up
+should test preserving an interior dateline break alongside trailing and
+soft-wrap controls.
