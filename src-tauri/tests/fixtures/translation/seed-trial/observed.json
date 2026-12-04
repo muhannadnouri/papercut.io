@@ -1,0 +1,212 @@
+{
+  "pedido": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 12.87,
+        "selected": true,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in the south of <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the settlements of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 12.17,
+        "selected": false,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in southern <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras Volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the settlements of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 12.54,
+        "selected": false,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in the south of <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras Volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the communities of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 19.13,
+        "selected": true,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in the south of <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the towns of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      }
+    ]
+  },
+  "ordenado": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 12.16,
+        "selected": true,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in the south of <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the settlements of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 12.48,
+        "selected": false,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in southern <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras Volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the settlements of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 12.15,
+        "selected": false,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in the south of <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras Volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the communities of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 18.35,
+        "selected": true,
+        "output": "<p>The authorities of the department of <a data-pc=\"0\">Nariño</a>, in the south of <a data-pc=\"1\">Colombia</a>, have ordered the immediate and preventive evacuation of 9,400 people residing near the <a data-pc=\"2\">Galeras volcano</a>, in the city of <a data-pc=\"3\">Pasto</a> (Briceño and Briceño Alto neighborhoods and the Genoy corregimiento) and the towns of Nariño and La Florida. However, Fabio Trujillo Benavides, acting governor of Nariño, expressed concern over reports from the emergency committees, which state that no one has left the area.</p>"
+      }
+    ]
+  },
+  "fr-advice": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 1.85,
+        "selected": true,
+        "output": "<p>A protective cardboard box serves as a support. Beware of makeshift protective measures.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 2.01,
+        "selected": false,
+        "output": "<p>A protective cardboard box serves as a stand. Beware of makeshift protective measures.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 1.84,
+        "selected": false,
+        "output": "<p>A protective carton serves as a support. Beware of makeshift protective measures.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 2.57,
+        "selected": true,
+        "output": "<p>A protective carton serves as a support. Beware of makeshift protective measures.</p>"
+      }
+    ]
+  },
+  "es-news": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 3.36,
+        "selected": false,
+        "output": "<p>The spokesperson requested that the <a data-pc=\"0\">blue pier</a> be closed, but the judge only ordered the warehouse to be closed.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 3.02,
+        "selected": true,
+        "output": "<p>The spokesperson requested that the <a data-pc=\"0\">blue dock</a> be closed, but the judge only ordered the warehouse to be closed.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 2.95,
+        "selected": false,
+        "output": "<p>The spokesperson requested that the <a data-pc=\"0\">blue dock</a> be closed, but the judge only ordered the warehouse to be closed.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 4.35,
+        "selected": true,
+        "output": "<p>The spokesperson requested that the <a data-pc=\"0\">blue dock</a> be closed, but the judge only ordered the warehouse to be closed.</p>"
+      }
+    ]
+  },
+  "fr-news": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 3.19,
+        "selected": false,
+        "output": "<p>The city advises cyclists to get off their bicycle on the <a data-pc=\"0\">small bridge</a>. It does not require them to take the detour.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 3.24,
+        "selected": true,
+        "output": "<p>The city advises cyclists to get off their bike on the <a data-pc=\"0\">small bridge</a>. It does not require them to take the detour.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 3.25,
+        "selected": false,
+        "output": "<p>The city advises cyclists to get off their bike on the <a data-pc=\"0\">small bridge</a>. It does not require them to take the detour.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 4.76,
+        "selected": true,
+        "output": "<p>The city advises cyclists to get off their bicycle on the <a data-pc=\"0\">small bridge</a>. It does not require them to take the detour.</p>"
+      }
+    ]
+  },
+  "fr-book": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 3.13,
+        "selected": true,
+        "output": "<p><em data-pc=\"0\">It no longer chimed. Yet its hands were still turning.</em> His brother kept the broken spring in a box.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 3.02,
+        "selected": false,
+        "output": "<p><em data-pc=\"0\">It no longer chimed. Yet its hands were still turning.</em> His brother kept the broken spring in a box.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 3.1,
+        "selected": false,
+        "output": "<p><em data-pc=\"0\">It no longer chimed. Yet its hands were still turning.</em> His brother kept the broken spring in a box.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 4.54,
+        "selected": true,
+        "output": "<p><em data-pc=\"0\">It no longer chimed. Yet its hands were still turning.</em> His brother kept the broken spring in a box.</p>"
+      }
+    ]
+  },
+  "es-book": {
+    "Q4": [
+      {
+        "seed": 42,
+        "seconds": 2.55,
+        "selected": true,
+        "output": "<p>The groom saddled the horse. The mule stayed by the gate, with the copper key tied to the bridle.</p>"
+      },
+      {
+        "seed": 17,
+        "seconds": 2.49,
+        "selected": false,
+        "output": "<p>The groom saddled the horse. The mule stayed by the gate, with the copper key tied to the bridle.</p>"
+      },
+      {
+        "seed": 83,
+        "seconds": 2.5,
+        "selected": false,
+        "output": "<p>The groom saddled the horse. The mule stayed by the gate, with the copper key tied to the bridle.</p>"
+      }
+    ],
+    "Q8": [
+      {
+        "seed": 42,
+        "seconds": 3.68,
+        "selected": true,
+        "output": "<p>The stableboy saddled the horse. The mule stayed by the gate, with the copper key tied to the bridle.</p>"
+      }
+    ]
+  }
+}

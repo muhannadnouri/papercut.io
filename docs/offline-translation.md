@@ -85,6 +85,8 @@ The saved reason was an invalid draft. These small, AI-graded samples illustrate
 outcomes a reader can encounter. See the [published article grades](offline-translation-experiment-history.md#published-article-acceptance-on-consequential-wording-december-4-2026)
 and the [twelve rendered passages](../src-tauri/tests/fixtures/translation/published-reference/desktop-grades.json).
 
+See the [packaged controls, seed, precision and emphasis trials](offline-translation-seed-trial.md) for the next paired comparison.
+
 ### Automatic passage recovery
 
 A new desktop job first tries each whole paragraph. Hy counts the marked-up
