@@ -158,6 +158,32 @@ on three. It accepted a deliberately misplaced italic span in both languages,
 so its emphasis grades were withheld. Keep the extra retry in the benchmark
 until fresh eligible examples demonstrate a benefit with verified emphasis.
 
+The native test `replay_explicit_examples` compares the ordinary whole-paragraph
+draft with a test-only route for spelling examples. It accepts UTF-8 reader
+HTML on stdin, using `PAPERCUT_HY_TEST_MODEL` and `PAPERCUT_HY_TEST_LANGUAGE`.
+For public controls, set `PAPERCUT_PUBLIC_EXAMPLE_OUTPUT=1` to inspect accepted
+drafts. By default the replay prints outcomes and counts only.
+
+The trial accepts a direct child marked `translate="no"` containing a single
+short example with both edges at Unicode word boundaries. It replaces that
+element with a unique marker, translates the surrounding prose and restores
+the original element and nested emphasis after validation. Ordinary italics,
+a language attribute, and a protected syllable inside a larger word do not
+qualify. All changes take place in a disposable DOM. The desktop retry still
+preserves protected passages in the original.
+
+On Intel Vulkan with Hy-MT3 7B Q4_K_M, the two original Spanish spelling
+paragraphs and the French editorial paragraph remained in the source language.
+For a paired comparison, we marked the seven and six direct italic examples
+in copies of the Spanish paragraphs. Both copies translated, restoring all 13
+example trees exactly and retaining the unmarked parenthesized syllabifications.
+The second English draft used “tilde” where “written accent” would be clearer.
+A synthetic marked French example preserved the bold letters inside italic
+*rouge* while translating ordinary italic *mur* as *wall*. An unprotected
+French control also produced italic *wall* through the normal path.
+The experiment supports explicitly protected examples. It gives no basis
+for automatically treating every intraword emphasis mark as a spelling example.
+
 A numeric footnote can sit directly after the last letter of a word, as in
 `table<sup>12</sup>`. For this case Papercut requires a superscript inside
 a local note reference (or a local note reference inside a superscript),
@@ -169,7 +195,11 @@ the reader still has to judge whether it refers to the right translated phrase.
 The synthetic Spanish community garden fixture exercises nested and
 cross-sentence emphasis, footnotes, and a long paragraph with repeated marks.
 Its deterministic drafts check both successful restoration and preservation
-of the entire original when a later group loses a mark.
+of the entire original when a later group loses a mark. A separate regression
+uses four short sentences ending in a hyphenated word. Together they exceed
+the 140-word limit between eligible cuts, so recovery makes zero model calls.
+Replacing the hyphenated endings with ordinary words makes the same paragraph
+eligible for bounded recovery.
 
 On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML
 article with **cat** bold in English and *clave* italic in the marked original.

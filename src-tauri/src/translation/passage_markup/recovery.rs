@@ -520,6 +520,29 @@ mod tests {
     }
 
     #[test]
+    fn several_short_sentences_can_exceed_the_budget_between_usable_cuts() {
+        let sentence = format!("Una {}azul-verde. ", "hoja ".repeat(49));
+        let text = sentence.repeat(4);
+        assert_eq!(text.split_sentence_bounds().count(), 4);
+        let p = paragraph(&format!("<p>{text}</p>"));
+        let original = p.to_string();
+        assert_eq!(
+            retry_sentences(&p, "es", |_| panic!("unexpected inference")),
+            Ok(None)
+        );
+        assert_eq!(p.to_string(), original);
+
+        let p = paragraph(&format!("<p>{}</p>", text.replace("azul-verde.", "verde.")));
+        assert_eq!(
+            retry_sentences(&p, "es", |input| {
+                assert!(input.split_whitespace().count() <= MAX_WORDS);
+                Ok(Ok("A green leaf.".into()))
+            }),
+            Ok(Some(Ok(())))
+        );
+    }
+
+    #[test]
     fn skips_unsafe_or_unbounded_splits_without_inference() {
         for html in [
             "<p>Une seule phrase.</p>",

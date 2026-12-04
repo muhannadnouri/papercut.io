@@ -930,4 +930,7 @@ fn marker_id(n: roxmltree::Node<'_, '_>) -> Option<usize> {
 pub(super) mod recovery;
 
 #[cfg(test)]
+mod source_examples;
+
+#[cfg(test)]
 mod tests;
