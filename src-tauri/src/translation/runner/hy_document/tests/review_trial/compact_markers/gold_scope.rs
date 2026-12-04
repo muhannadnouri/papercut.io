@@ -1,0 +1,200 @@
+//! Public paired controls. Fix acceptable marked expressions before either arm runs.
+use super::*;
+
+struct Mark {
+    tag: &'static str,
+    wording: &'static [&'static str],
+    // Distinguishes marking the first or second occurrence of the same word.
+    previous_occurrences: usize,
+}
+
+const RED: Mark = Mark {
+    tag: "em",
+    wording: &["red"],
+    previous_occurrences: 0,
+};
+const TWO_ONLY: Mark = Mark {
+    tag: "em",
+    wording: &["only two", "just two", "two only", "only 2", "just 2"],
+    previous_occurrences: 0,
+};
+const SECOND_BLUE: Mark = Mark {
+    tag: "strong",
+    wording: &["blue"],
+    previous_occurrences: 1,
+};
+const ALMOST: Mark = Mark {
+    tag: "em",
+    wording: &["almost", "nearly"],
+    previous_occurrences: 0,
+};
+const DOOR: Mark = Mark {
+    tag: "strong",
+    wording: &["door"],
+    previous_occurrences: 0,
+};
+const BRIDGE: Mark = Mark {
+    tag: "strong",
+    wording: &["bridge"],
+    previous_occurrences: 0,
+};
+
+const CASES: &[(&str, &str, &str, &[Mark])] = &[
+    (
+        "es",
+        "order",
+        "<p>La <strong>puerta</strong> <em>roja</em> sigue cerrada.</p>",
+        &[DOOR, RED],
+    ),
+    (
+        "fr",
+        "order",
+        "<p>Le <strong>pont</strong> <em>rouge</em> reste fermé.</p>",
+        &[BRIDGE, RED],
+    ),
+    (
+        "es",
+        "modifier",
+        "<p>Pidieron seis mapas, pero llegaron <em>solo dos</em>.</p>",
+        &[TWO_ONLY],
+    ),
+    (
+        "fr",
+        "modifier",
+        "<p>On attendait six cartes, mais <em>deux seulement</em> sont arrivées.</p>",
+        &[TWO_ONLY],
+    ),
+    (
+        "es",
+        "repeat",
+        "<p>El primer botón es azul. El segundo también es <strong>azul</strong>.</p>",
+        &[SECOND_BLUE],
+    ),
+    (
+        "fr",
+        "repeat",
+        "<p>Le premier ruban est bleu. Le second est <strong>bleu</strong> aussi.</p>",
+        &[SECOND_BLUE],
+    ),
+    (
+        "es",
+        "short",
+        "<p>El depósito estaba <em>casi</em> vacío, pero quedaba agua.</p>",
+        &[ALMOST],
+    ),
+    (
+        "fr",
+        "short",
+        "<p>Le réservoir était <em>presque</em> vide, mais il restait de l’eau.</p>",
+        &[ALMOST],
+    ),
+];
+
+fn normalize(s: &str) -> String {
+    s.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// Compare complete styled ranges, allowing English word order to differ. The
+// occurrence check also catches a valid-looking marker moved to a repeated word.
+fn exact_scope(block: &NodeRef, expected: &[Mark]) -> bool {
+    let mut remaining: Vec<_> = expected.iter().collect();
+    let mut prefix = String::new();
+    for n in block.descendants() {
+        if let Some(t) = n.as_text() {
+            prefix.push_str(&t.borrow());
+        } else if let Some(el) = n.as_element() {
+            let tag = el.name.local.as_ref();
+            if !matches!(tag, "strong" | "em") {
+                continue;
+            }
+            let phrase = normalize(&n.text_contents());
+            let Some(i) = remaining.iter().position(|m| {
+                m.tag == tag
+                    && m.wording.contains(&phrase.as_str())
+                    && Regex::new(&format!(r"\b{}\b", regex::escape(&phrase)))
+                        .unwrap()
+                        .find_iter(&normalize(&prefix))
+                        .count()
+                        == m.previous_occurrences
+            }) else {
+                return false;
+            };
+            remaining.remove(i);
+        }
+    }
+    remaining.is_empty()
+}
+
+#[test]
+fn gold_controls_detect_empty_shifted_and_narrowed_marks() {
+    for (html, marks, correct) in [
+        (
+            "<p>A <em>red</em> <strong>door</strong>.</p>",
+            &[DOOR, RED][..],
+            true,
+        ),
+        (
+            "<p>A <strong>red</strong> <em>door</em>.</p>",
+            &[DOOR, RED][..],
+            false,
+        ),
+        ("<p>Only <em>two</em> arrived.</p>", &[TWO_ONLY][..], false),
+        ("<p><em></em>Only two arrived.</p>", &[TWO_ONLY][..], false),
+        (
+            "<p><strong>Blue</strong>; also blue.</p>",
+            &[SECOND_BLUE][..],
+            false,
+        ),
+        (
+            "<p>Blue; also <strong>blue</strong>.</p>",
+            &[SECOND_BLUE][..],
+            true,
+        ),
+    ] {
+        assert_eq!(exact_scope(&parse_html_document(html), marks), correct);
+    }
+    let doc = parse_html_document("<p>El vaso está <em>casi</em> vacío.</p>");
+    let block = doc.select_first("p").unwrap();
+    let plan = plan_block(block.as_node(), None).unwrap();
+    assert_eq!(
+        plan.replace_block(
+            block.as_node(),
+            r#"<p>The glass is <em data-pc="0"></em> almost empty.</p>"#
+        ),
+        Err("format-empty-marker")
+    );
+}
+
+#[test]
+#[ignore = "requires local Hy weights; prints only built-in public controls"]
+fn benchmark_public_gold_scope() {
+    let mut model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    println!("device={}", model.device);
+    for &(lang, case, source, expected) in CASES {
+        for grammar in [false, true] {
+            let doc = parse_html_document(source);
+            let target = doc.select_first("p").unwrap();
+            let planning = parse_html_document(source);
+            let plan = plan_block(planning.select_first("p").unwrap().as_node(), None).unwrap();
+            model.trial_grammar = grammar.then_some(skeleton);
+            let start = Instant::now();
+            let draft = model.generate(lang, plan.model_input(), || Ok(())).unwrap();
+            let result = draft
+                .map_err(recovery::limit_reason)
+                .and_then(|s| plan.replace_block(target.as_node(), &s));
+            println!(
+                "{lang}/{case} grammar={grammar} result={result:?} exact={} ms={} {}",
+                result.is_ok() && exact_scope(target.as_node(), expected),
+                start.elapsed().as_millis(),
+                target.as_node()
+            );
+        }
+    }
+}

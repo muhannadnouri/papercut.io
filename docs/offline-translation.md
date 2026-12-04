@@ -210,6 +210,40 @@ position and style. This pairing is specific to the fixed-order grammar.
 The reviewer must accept equivalent expressions and reject both a shifted
 quantity and a dropped modifier before its scope grades are reported.
 
+#### Public controls for exact English emphasis
+
+The ignored native test `benchmark_public_gold_scope` runs eight authored
+controls (four per language) twice with the same local Hy weights, once with
+the desktop sampler and once with its fixed-order grammar. Set
+`PAPERCUT_HY_TEST_MODEL` to the GGUF path and run the test with
+`--ignored --nocapture`. It prints the built-in English drafts for review.
+The expected ranges are fixed before generation. The scorer checks whole
+phrases, style and repeated-word occurrence, and accepts reordered English
+ranges. A separate negative control injects an empty marker and verifies
+that the restoration path refuses it.
+
+| Intel Vulkan, Hy-MT3 7B | Desktop sampler | Fixed-order grammar |
+| --- | ---: | ---: |
+| Structurally accepted | 8/8 | 8/8 |
+| Exact English emphasis, Spanish | 3/4 | 3/4 |
+| Exact English emphasis, French | 4/4 | 4/4 |
+
+Both arms returned identical English on all eight controls. Reading the
+drafts alongside the sources showed that all eight conveyed the central
+statement. On Spanish *solo dos*, both wrote “only *two* arrived,” leaving
+“only” outside the emphasis. Both marked the correct second occurrence of
+“blue” and preserved *almost*. Both kept the intended bold noun and italic
+color in the order controls but produced the awkward English “door red”
+and “bridge red.” The grammar requires source marker order, so it rules out
+the idiomatic adjective-first rendering of those two marked expressions.
+
+Keep fixed-order grammar experimental. These short controls expose a scope
+error in structurally accepted output; they do not estimate accuracy across
+articles or books. The next comparison should allow English noun and
+adjective spans to trade places while keeping their IDs and requiring text
+in marks that contain source words. Reuse the narrowed-modifier and empty-mark
+controls to measure what that change actually fixes.
+
 The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
 It first runs ordinary recovery. If a group loses a marker, returns an
 empty one or produces an unreadable draft, it tries that group once more at each safe sentence boundary.

@@ -394,3 +394,5 @@ fn grade_grammar_span_scope() {
         );
     }
 }
+
+mod gold_scope;
