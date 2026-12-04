@@ -67,7 +67,11 @@ The first translation uses whole paragraphs. On retry, Papercut tries smaller
 groups of complete sentences, up to 12 groups of 140 words per paragraph.
 If bold or italics continue into the next sentence, Papercut looks for a
 boundary outside the emphasized span. If the only cut would divide that span,
-it keeps the formatted original. It keeps links together, validates each group, and
+it keeps the formatted original. A complete, capitalized sentence in
+parentheses can begin a group, as in “La boutique ouvre. (Le pain arrive.)”.
+The punctuation must close the sentence inside the parentheses. A lowercase
+aside or a parenthesized name alone supplies no such boundary.
+Papercut keeps links together, validates each group, and
 replaces the original paragraph only when every group passes. Already accepted
 English passages never enter the model again. Word counts guide splitting;
 the model still enforces its input and output token limits on each group.

@@ -72,6 +72,31 @@ fn ends_sentence(sentence: &str, language: &str) -> bool {
         )
 }
 
+// A parenthesis can introduce an inline aside. Only admit a new cut before
+// a complete, capitalized Unicode sentence enclosed by its own parentheses.
+fn starts_sentence(text: &str, language: &str) -> bool {
+    let capitalized = |s: &str| {
+        s.trim_start_matches(['«', '“', '"', '¿', '¡'])
+            .starts_with(char::is_uppercase)
+    };
+    if !text.starts_with('(') {
+        return capitalized(text);
+    }
+    let sentence = text.split_sentence_bounds().next().unwrap_or_default();
+    let Some(inner) = sentence
+        .trim_end()
+        .strip_prefix('(')
+        .and_then(|s| s.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let following = text[sentence.len()..].trim_start();
+    capitalized(inner)
+        && !inner.contains(['(', ')'])
+        && ends_sentence(inner, language)
+        && (following.is_empty() || capitalized(following))
+}
+
 #[derive(Clone, Copy)]
 enum Split {
     Balanced,
@@ -109,9 +134,7 @@ fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef
         if end < text.len()
             && !gap.is_empty()
             && ends_sentence(before, language)
-            && text[end..]
-                .trim_start_matches(['«', '“', '"', '¿', '¡'])
-                .starts_with(char::is_uppercase)
+            && starts_sentence(&text[end..], language)
             && children
                 .iter()
                 .any(|(r, n)| n.as_text().is_some() && r.start <= gap.start && gap.end <= r.end)
@@ -486,6 +509,67 @@ mod tests {
             assert_eq!(
                 retry_sentences(&p, "fr", |_| panic!("unsafe split reached the model")),
                 Ok(None)
+            );
+            assert_eq!(p.to_string(), original);
+        }
+    }
+
+    #[test]
+    fn recovers_before_independent_parenthesized_sentences() {
+        for (language, first, second, word, english) in [
+            (
+                "es",
+                "El taller abre mañana.",
+                "(¿Llueve <em>mucho</em>?)",
+                "mucho",
+                "heavily",
+            ),
+            (
+                "fr",
+                "La boutique reste ouverte.",
+                "(Le <em>pain</em> arrive.)",
+                "pain",
+                "bread",
+            ),
+        ] {
+            let p = paragraph(&format!("<p>{first}  {second}</p>"));
+            let mut inputs = Vec::new();
+            assert_eq!(
+                retry_sentences(&p, language, |input| {
+                    inputs.push(input.to_owned());
+                    Ok(Ok(input.replace(word, english)))
+                }),
+                Ok(Some(Ok(())))
+            );
+            assert_eq!(inputs.len(), 2);
+            assert!(!inputs[0].contains('(') && inputs[1].contains('('));
+            assert!(p.text_contents().contains("  ("));
+            assert_eq!(p.select_first("em").unwrap().text_contents(), english);
+        }
+    }
+
+    #[test]
+    fn parenthetical_asides_and_spanning_markup_stay_with_their_sentence() {
+        for (language, body) in [
+            (
+                "es",
+                "Llegaron temprano! (según dicen); siguieron adelante.",
+            ),
+            ("fr", "La boutique ouvre. (Paris) accueille les visiteurs."),
+            ("es", "Llegó la prof. (La clase espera.)"),
+            (
+                "fr",
+                "Elle <strong>revient demain. (Le pain</strong> arrive.)",
+            ),
+            ("es", "Hay <em>tiempo. (¿Vienes</em> mañana?)"),
+            ("fr", "La boutique ouvre. (Le mardi, sans exception"),
+        ] {
+            let p = paragraph(&format!("<p>{body}</p>"));
+            let original = p.to_string();
+            assert_eq!(
+                retry_sentences(&p, language, |_| panic!("unexpected inference")),
+                Ok(None),
+                "{body}"
             );
             assert_eq!(p.to_string(), original);
         }
