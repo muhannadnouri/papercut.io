@@ -34,6 +34,18 @@ fn ends_sentence(sentence: &str, language: &str) -> bool {
         return false;
     };
     let last = stem.split_whitespace().last().unwrap_or_default();
+    // A lexical compound can close a sentence. Keep initials, codes and
+    // abbreviated suffixes subject to the same conservative period checks.
+    let last = match last.split_once('-') {
+        Some((prefix, suffix))
+            if prefix.chars().count() >= 2
+                && prefix.chars().all(char::is_alphabetic)
+                && prefix.chars().any(char::is_lowercase) =>
+        {
+            suffix
+        }
+        _ => last,
+    };
     // Initials, common titles, dotted abbreviations, ellipses and numbers
     // often precede a capital without ending the sentence.
     last.chars().count() >= 4
@@ -520,11 +532,24 @@ mod tests {
     }
 
     #[test]
-    fn several_short_sentences_can_exceed_the_budget_between_usable_cuts() {
+    fn bounded_recovery_accepts_lexical_compounds_and_skips_abbreviated_endings() {
+        for ending in [
+            "A-verde.",
+            "pre-2026.",
+            "pré-prof.",
+            "arc--vert.",
+            "mi-ABCD.",
+        ] {
+            assert!(!ends_sentence(ending, "fr"), "{ending}");
+        }
+        assert!(ends_sentence("rouge-cerise.", "fr"));
         let sentence = format!("Una {}azul-verde. ", "hoja ".repeat(49));
         let text = sentence.repeat(4);
         assert_eq!(text.split_sentence_bounds().count(), 4);
-        let p = paragraph(&format!("<p>{text}</p>"));
+        let p = paragraph(&format!(
+            "<p>{}</p>",
+            text.replace("azul-verde.", "azul-prof.")
+        ));
         let original = p.to_string();
         assert_eq!(
             retry_sentences(&p, "es", |_| panic!("unexpected inference")),
@@ -532,7 +557,7 @@ mod tests {
         );
         assert_eq!(p.to_string(), original);
 
-        let p = paragraph(&format!("<p>{}</p>", text.replace("azul-verde.", "verde.")));
+        let p = paragraph(&format!("<p>{text}</p>"));
         assert_eq!(
             retry_sentences(&p, "es", |input| {
                 assert!(input.split_whitespace().count() <= MAX_WORDS);

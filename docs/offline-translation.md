@@ -196,10 +196,13 @@ The synthetic Spanish community garden fixture exercises nested and
 cross-sentence emphasis, footnotes, and a long paragraph with repeated marks.
 Its deterministic drafts check both successful restoration and preservation
 of the entire original when a later group loses a mark. A separate regression
-uses four short sentences ending in a hyphenated word. Together they exceed
-the 140-word limit between eligible cuts, so recovery makes zero model calls.
-Replacing the hyphenated endings with ordinary words makes the same paragraph
-eligible for bounded recovery.
+uses four short sentences with hyphenated endings. A period after a lexical
+compound such as Spanish *azul-verde* or French *rouge-cerise* can end a
+group when Unicode identifies a sentence break and the separator lies outside
+the markup. The prefix must have at least two letters, and the suffix must
+pass the existing whole-word and abbreviation checks. Abbreviated endings can
+still leave more than 140 words between eligible cuts. In that case the retry
+keeps the entire source paragraph without invoking Hy.
 
 On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML
 article with **cat** bold in English and *clave* italic in the marked original.
@@ -294,6 +297,25 @@ system-wide. Runs were sequential and the translation trial was the only
 known NPU workload. These short requests establish that Hy runs on the NPU;
 they do not measure whole-chapter throughput, energy use, or a packaged
 desktop job. [OpenVINO build and device documentation](https://github.com/ggml-org/llama.cpp/blob/b12973/docs/backend/OPENVINO.md)
+
+#### Concurrent GPU and NPU passage workers
+
+A follow-up used two local servers with those same settings and the same GGUF,
+one per device. The workload was eight alternating requests from the two
+examples above, with prompt reuse disabled. After warming each language,
+GPU-only batches took 24.63 and 24.38 seconds. An earlier batch overlapping a
+Rust build took 30.76 seconds and was excluded from the comparison.
+
+On the 23 GiB machine under its existing desktop workload, neither startup
+order reached a concurrent request. With Vulkan resident, system
+`MemAvailable` fell to 617 MiB during NPU startup. In reverse order, the
+cached NPU server became ready in 59.14 seconds and translated both warm-ups,
+then available memory fell to 294 MiB during Vulkan startup. In both trials
+the harness stopped its own servers after two consecutive half-second samples
+below 1 GiB. These are system headroom readings, not model allocation sizes.
+Mixed throughput and output agreement remain unmeasured. Keep the single
+Vulkan worker configuration on this machine; a larger-memory host would be a
+better place to measure simultaneous inference.
 
 The kernel comparison repeated the earlier 128-token prefill and 32-token
 generation workload with three timed repetitions, six CPU threads and full
