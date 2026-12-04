@@ -200,4 +200,4 @@ pub async fn translation_delete_document<R: tauri::Runtime>(
 
 #[cfg(test)]
 #[path = "admission_tests.rs"]
-mod tests;
+pub(in crate::translation) mod tests;

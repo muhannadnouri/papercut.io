@@ -7,7 +7,7 @@ use tauri::{test::MockRuntime, Manager};
 mod deletion_tests;
 #[path = "paragraph_command_tests.rs"]
 mod paragraph_command_tests;
-struct Fixture(std::path::PathBuf);
+pub(in crate::translation) struct Fixture(std::path::PathBuf);
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -15,7 +15,7 @@ impl Drop for Fixture {
 }
 
 /// Keep all app-data/cache paths isolated without starting a browser or loading a model.
-fn fixture() -> (
+pub(in crate::translation) fn fixture() -> (
     Fixture,
     tauri::App<MockRuntime>,
     tauri::WebviewWindow<MockRuntime>,

@@ -160,6 +160,171 @@ mod tests {
     use super::*;
     const ORIGINAL: &str = "<p id='r' data-papercut-retention-reason='formatting' data-papercut-translation-review='original' lang='fr'><span data-papercut-translation-review='label'>[Original French (untranslated)] </span>Autre.</p>";
 
+    /// Exercise the saved-reader match, atomic paragraph restoration and coverage
+    /// decision with real weights. Only built-in controls may print reader text.
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires local weights; optional private reader paragraph on stdin"]
+    fn replay_one_intact_save() {
+        use std::io::Read;
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input).unwrap();
+        let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+        let public = input.trim().is_empty();
+        if public {
+            input = match lang.as_str() {
+                "es" => include_str!("../../passage_markup/fixtures/intact-es.html"),
+                "fr" => include_str!("../../passage_markup/fixtures/intact-fr.html"),
+                _ => panic!("unsupported language"),
+            }
+            .into();
+        }
+        let model = Session::load(
+            std::path::Path::new(&std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+            true,
+        )
+        .unwrap();
+        if public {
+            // Fewer than the word ceiling for a paragraph, but the marked-up
+            // prompt exceeds Hy's context. Preflight must skip even the short group.
+            let text = format!(
+                "<p>Otra flor crece. Una {}hoja verde.</p>",
+                format!("{} ", "¿".repeat(100)).repeat(150)
+            );
+            let doc = parse_html_document(&text);
+            let p = doc.select_first("p").unwrap();
+            assert!(!model.test_prompt_fits(&text).unwrap());
+            assert!(
+                recovery::trial_one_intact(p.as_node(), "es", &model, |_| panic!(
+                    "over-budget prompt reached inference"
+                ))
+                .unwrap()
+                .is_none()
+            );
+        }
+        let doc = parse_html_document(&input);
+        for (index, block) in reader_block_nodes(&doc).iter().enumerate() {
+            let source = block.to_string();
+            mark_original(
+                block,
+                if lang == "es" {
+                    "Original Spanish (untranslated)"
+                } else {
+                    "Original French (untranslated)"
+                },
+                &lang,
+                "formatting",
+            );
+            let before = block.to_string();
+            // Only built-in controls go through disk storage. Private reader text
+            // uses the same verified replacement path entirely in memory.
+            let disk = public.then(|| {
+                use crate::document_uploads::{open_document_uploads_db,persist_derived_document};
+                let (dir,app,_)=crate::translation::commands::tests::fixture();
+                let app_handle=app.handle();
+                let url="/uploads/abc123.html";
+                let mut db=open_document_uploads_db(app_handle).unwrap();
+                persist_derived_document(app_handle,&mut db,"abc123",url,"Control","html",source.clone(),&[],1,|_|Ok(())).unwrap();
+                let reader=crate::translation::source::load_reader_snapshot(app_handle,url).unwrap();
+                let mut request:TranslationStartRequest=serde_json::from_value(serde_json::json!({"documentUrl":url,"modelId":"hy-mt3-7b-q4-k-m","sourceLanguage":lang,"targetLanguage":"en","qualityMode":"balanced"})).unwrap();
+                let stored=storage::persist_rendered(app_handle,&request,&reader,"initial","Control".into(),before.clone(),0,1,None).unwrap();
+                request.retry_variant_id=Some(stored.id);
+                let snapshot=storage::load_retry(app_handle,&request,&reader).unwrap().unwrap();
+                (dir,app,reader,request,snapshot,stored.document_url)
+            });
+            let mut calls = 0;
+            let mut result = None;
+            let (html, counts) = repair(
+                disk.as_ref().map_or(&source, |d| &d.2.view_html),
+                disk.as_ref().map_or(&before, |d| &d.4.html),
+                &lang,
+                Coverage {
+                    translated: 0,
+                    retained: 1,
+                },
+                |n| {
+                    let outcome = recovery::trial_one_intact(n, &lang, &model, |s| {
+                        calls += 1;
+                        let t = std::time::Instant::now();
+                        let draft = model.generate(&lang, s, || Ok(()))?;
+                        println!(
+                            "group={calls} words={} seconds={:.2}",
+                            parse_html_document(s)
+                                .text_contents()
+                                .split_whitespace()
+                                .count(),
+                            t.elapsed().as_secs_f64()
+                        );
+                        if public
+                            && parse_html_document(s)
+                                .text_contents()
+                                .split_whitespace()
+                                .count()
+                                > 140
+                        {
+                            if let Ok(out) = &draft {
+                                println!("control_draft={out}");
+                            }
+                        }
+                        Ok(draft)
+                    })?;
+                    result = outcome;
+                    Ok(outcome)
+                },
+                |_, _, _, _| Ok(()),
+            )
+            .unwrap();
+            let saved = parse_html_document(&html);
+            let p = saved.select_first("p").unwrap();
+            if counts.retained == 1 {
+                assert!(p.as_node().to_string() == before);
+            } else {
+                assert_eq!(counts.translated, 1);
+                assert_eq!(p.attributes.borrow().get("lang"), Some("en"));
+            }
+            println!(
+                "block={index} calls={calls} outcome={result:?} translated={} retained={}",
+                counts.translated, counts.retained
+            );
+            if let Some((_dir, app, reader, request, previous, url)) = disk {
+                if counts.retained == 1 {
+                    storage::finish_unchanged(app.handle(), &request, &reader, &previous).unwrap();
+                } else {
+                    storage::persist_rendered(
+                        app.handle(),
+                        &request,
+                        &reader,
+                        "retry",
+                        "Control".into(),
+                        html.clone(),
+                        counts.translated,
+                        counts.retained,
+                        Some(&previous),
+                    )
+                    .unwrap();
+                }
+                let reopened =
+                    crate::translation::source::load_reader_snapshot(app.handle(), &url).unwrap();
+                let reopened = parse_html_document(&reopened.view_html);
+                let stored = reopened.select_first("p").unwrap();
+                assert_eq!(stored.text_contents(), p.text_contents());
+                for selector in ["em", "strong"] {
+                    let spans = |n: &NodeRef| {
+                        n.select(selector)
+                            .unwrap()
+                            .map(|x| x.text_contents())
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(spans(stored.as_node()), spans(p.as_node()));
+                }
+                println!("control_reopened=true");
+            }
+            if public && counts.translated == 1 {
+                println!("control_english={}", p.as_node());
+            }
+        }
+    }
+
     #[test]
     fn verifies_the_wrapper_for_a_body_only_reader() {
         let saved = ORIGINAL

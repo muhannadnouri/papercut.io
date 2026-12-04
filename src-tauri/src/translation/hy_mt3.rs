@@ -206,6 +206,13 @@ Translate the user-facing text within the following HTML data into English.
     }
 
     const MAX_OUTPUT: usize = 1024;
+    const CONTEXT: usize = 8192;
+
+    #[cfg(test)]
+    pub(in crate::translation) fn test_prompt_fits(&self, input: &str) -> Result<bool, String> {
+        let n = self.tokenize(input)?.len();
+        Ok(n > 0 && n <= Self::CONTEXT - Self::MAX_OUTPUT)
+    }
 
     fn paired_context_tokens(longest_prompt: usize) -> u32 {
         (2 * (longest_prompt + Self::MAX_OUTPUT).next_multiple_of(256)) as u32
@@ -224,7 +231,7 @@ Translate the user-facing text within the following HTML data into English.
             num::NonZeroU32,
             time::{Duration, Instant},
         };
-        const CONTEXT: usize = 8192;
+        let context_limit = Self::CONTEXT;
 
         struct Sequence {
             source_index: usize,
@@ -244,14 +251,14 @@ Translate the user-facing text within the following HTML data into English.
             #[cfg(test)]
             if std::env::var_os("PAPERCUT_TEST_TOKEN_COUNTS").is_some() {
                 eprintln!(
-                    "budget_prompt={} context={CONTEXT} output_reserve={}",
+                    "budget_prompt={} context={context_limit} output_reserve={}",
                     tokens.len(),
                     Self::MAX_OUTPUT
                 );
             }
             if tokens.is_empty() {
                 outputs[index] = Err(GenerationLimit::InvalidOutput);
-            } else if tokens.len() > CONTEXT - Self::MAX_OUTPUT {
+            } else if tokens.len() > context_limit - Self::MAX_OUTPUT {
                 outputs[index] = Err(GenerationLimit::InputContextLimit);
             } else {
                 prompts.push((index, tokens));
@@ -268,7 +275,7 @@ Translate the user-facing text within the following HTML data into English.
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(6) as i32);
         let context_tokens = match prompts.as_slice() {
             [(_, first), (_, second)] => Self::paired_context_tokens(first.len().max(second.len())),
-            _ => CONTEXT as u32,
+            _ => context_limit as u32,
         };
         let params = LlamaContextParams::default()
             .with_n_ctx(NonZeroU32::new(context_tokens))
@@ -311,7 +318,7 @@ Translate the user-facing text within the following HTML data into English.
                 source_index,
                 position: tokens.len() as i32,
                 sampler: LlamaSampler::chain_simple([
-                    LlamaSampler::penalties(CONTEXT as i32, 1.05, 0.0, 0.0),
+                    LlamaSampler::penalties(context_limit as i32, 1.05, 0.0, 0.0),
                     LlamaSampler::top_k(20),
                     LlamaSampler::top_p(0.6, 1),
                     LlamaSampler::temp(0.7),

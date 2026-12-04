@@ -161,6 +161,8 @@ enum Split {
     EachSafeBoundary,
     #[cfg(test)]
     Semicolons,
+    #[cfg(test)]
+    OneIntact,
 }
 
 fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef, String)>> {
@@ -224,6 +226,8 @@ fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef
     let mut ranges: Vec<(Range<usize>, &str)> = Vec::new();
     let mut start = 0;
     let mut remaining = words;
+    #[cfg(test)]
+    let mut used_intact = false;
     loop {
         if ranges.len() + 1 >= MAX_GROUPS {
             return None;
@@ -235,13 +239,32 @@ fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef
             .filter(|gap| gap.start > start)
             .map(|gap| (gap, text[start..gap.start].split_whitespace().count()))
             .take_while(|(_, count)| *count <= MAX_WORDS);
-        let (cut, count) = match split {
+        let selected = match split {
             Split::Balanced => candidates.min_by_key(|(_, count)| count.abs_diff(goal)),
             #[cfg(test)]
-            Split::Semicolons => candidates.min_by_key(|(_, count)| count.abs_diff(goal)),
+            Split::Semicolons | Split::OneIntact => {
+                candidates.min_by_key(|(_, count)| count.abs_diff(goal))
+            }
             #[cfg(test)]
             Split::EachSafeBoundary => candidates.into_iter().next(),
-        }?;
+        };
+        #[cfg(test)]
+        let selected = if matches!(split, Split::OneIntact)
+            && selected.is_none()
+            && !used_intact
+            && remaining > MAX_WORDS
+        {
+            // No eligible cut within budget: take only the indivisible run, once.
+            used_intact = true;
+            match cuts.iter().find(|gap| gap.start > start) {
+                Some(gap) => Some((gap, text[start..gap.start].split_whitespace().count())),
+                None if start > 0 => break,
+                None => return None, // identical to the original whole-paragraph request
+            }
+        } else {
+            selected
+        };
+        let (cut, count) = selected?;
         ranges.push((start..cut.start, &text[cut.clone()]));
         start = cut.end;
         remaining -= count;
@@ -291,6 +314,41 @@ pub(in crate::translation) fn retry_sentences(
         Split::Balanced,
         |group, plan| translate_group(group, plan, &mut translate),
     )
+}
+
+/// Test-only admission uses the actual marked-up chat prompt before any group
+/// runs. Restoration still stages every group before replacing the paragraph.
+#[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+pub(in crate::translation) fn trial_one_intact(
+    target: &NodeRef,
+    lang: &str,
+    model: &crate::translation::hy_mt3::Session,
+    mut generate: impl FnMut(&str) -> Result<PassageDraft, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let Ok(emphasis) = source_emphasis(target) else {
+        return Ok(None);
+    };
+    let Some(planned) = groups(target, lang, Split::OneIntact) else {
+        return Ok(None);
+    };
+    let mut oversized = 0;
+    for (g, _) in planned {
+        if g.text_contents().split_whitespace().count() > MAX_WORDS {
+            oversized += 1;
+            let Ok(plan) = plan_block_with_emphasis(&copy_tree(&g), None, emphasis) else {
+                return Ok(None);
+            };
+            if !model.test_prompt_fits(plan.model_input())? {
+                return Ok(None);
+            }
+        }
+    }
+    if oversized != 1 {
+        return Ok(None);
+    }
+    apply_groups(target, lang, emphasis, Split::OneIntact, |g, p| {
+        translate_group(g, p, &mut generate)
+    })
 }
 
 fn translate_group(
@@ -394,6 +452,35 @@ mod tests {
             .unwrap()
             .as_node()
             .clone()
+    }
+
+    #[test]
+    fn exception_allows_one_indivisible_group_but_never_repeats_a_whole_paragraph() {
+        let long = format!("Una {}verde.", "hoja ".repeat(140));
+        for text in [long.clone(), format!("{long} {long}")] {
+            assert!(groups(
+                &paragraph(&format!("<p>{text}</p>")),
+                "es",
+                Split::OneIntact
+            )
+            .is_none());
+        }
+        for text in [
+            format!("{long} Otra flor crece."),
+            format!("Otra flor crece. {long}"),
+        ] {
+            let p = paragraph(&format!("<p>{text}</p>"));
+            assert!(groups(&p, "es", Split::Balanced).is_none());
+            let groups = groups(&p, "es", Split::OneIntact).unwrap();
+            assert_eq!(groups.len(), 2);
+            assert_eq!(
+                groups
+                    .iter()
+                    .filter(|(g, _)| g.text_contents().split_whitespace().count() > MAX_WORDS)
+                    .count(),
+                1
+            );
+        }
     }
 
     #[test]

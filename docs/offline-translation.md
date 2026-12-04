@@ -171,6 +171,29 @@ dimension. Keep 140 words as the desktop retry default. A candidate exception
 for a group with no safe internal cut needs bilingual evidence for meaning
 and emphasis and an end-to-end retry that validates every group before saving.
 
+The test-only `replay_one_intact_save` tries a single indivisible group above
+140 words in an otherwise split paragraph. It tokenizes the marked-up prompt
+before any inference and still reserves the full 1,024 output tokens.
+Two oversized groups, a prompt over budget, or resubmitting the identical
+whole paragraph are ineligible. A later group failure discards every staged
+group. Set the same Hy model and language variables and run with
+`--ignored --nocapture`. Empty stdin runs built-in controls through isolated
+reader storage. Supplying a single reader paragraph runs the verified
+replacement in memory and reports counts and refusal codes only.
+
+The four Spanish and French controls paired a short opening with an
+indivisible 150–154-word sentence. Both languages tested a quantity with a
+qualifier and permission versus obligation. Hy-MT3 7B on Intel Vulkan kept
+all eight intended English spans in the correct style. The two French drafts
+translated *demander un délai* as asking for “a deadline” where asking for
+more time to review the plans would better preserve the intent. These are
+four controlled cases with two shared setups, a limited sample of prose.
+The recommended next desktop change is to permit one token-checked group
+through 190 words on explicit **Retry originals**, after ordinary grouping
+fails. Keep every other group within the usual 140 words and publish only
+when the whole paragraph validates. Larger groups need separate quality
+evidence. The current desktop build still uses the 140-word limit.
+
 The fresh corpus included five original editorial examples per language in
 `passage_markup/fixtures/editorial-{es,fr}.html`. Their emphasis highlights
 distinctions such as permission versus obligation and indefinite versus
