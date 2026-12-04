@@ -73,7 +73,8 @@ pub async fn preview_translation_paragraph<R: tauri::Runtime>(
     tauri::async_runtime::spawn_blocking(move || {
         let _claim = claim;
         let source = super::source::load_paragraph_preview_source(&app, &document_url)?;
-        let plan = super::passage_markup::plan(&source, &paragraph_text, section_ordinal)?;
+        let plan = super::passage_markup::plan(&source, &paragraph_text, section_ordinal)?
+            .with_source_language(&source_language);
         super::model_store::verified::verify_local_model(
             &model,
             PREVIEW_MODEL_BYTES,

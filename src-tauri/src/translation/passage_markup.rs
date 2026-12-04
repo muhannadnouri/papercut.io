@@ -65,6 +65,7 @@ struct EdgeBacklink {
 }
 
 pub(super) struct ParagraphPlan {
+    french_source: bool,
     century: Option<century::Century>,
     backlink: Option<EdgeBacklink>,
     input: String,
@@ -304,6 +305,11 @@ fn is_abbreviated_ordinal_suffix(node: &NodeRef) -> bool {
 }
 
 impl ParagraphPlan {
+    pub(super) fn with_source_language(mut self, language: &str) -> Self {
+        self.french_source = language == "fr";
+        self
+    }
+
     /// Only a single, source-owned arrow at a known edge can be placed without model help.
     fn take_edge_backlink(
         &self,
@@ -371,6 +377,7 @@ impl ParagraphPlan {
 
     fn from_node(node: &NodeRef, text: &str, bold: bool, italic: bool) -> Result<Self, String> {
         let mut plan = Self {
+            french_source: false,
             century: None,
             backlink: None,
             input: String::from("<p>"),
@@ -910,8 +917,14 @@ impl ParagraphPlan {
         }
         let issue = issue.or_else(|| {
             match (
-                linked_word_boundaries(&original, &self.model_runs, &self.markers, true),
-                linked_word_boundaries(&plain, &translation, &self.markers, false),
+                linked_word_boundaries(
+                    &original,
+                    &self.model_runs,
+                    &self.markers,
+                    true,
+                    self.french_source,
+                ),
+                linked_word_boundaries(&plain, &translation, &self.markers, false, false),
             ) {
                 (None, _) => Some("format-source-word-boundary"),
                 (_, None) => Some("format-target-word-boundary"),
@@ -955,6 +968,7 @@ fn linked_word_boundaries<'a>(
     runs: &[PreviewRun],
     markers: &[Marker],
     source: bool,
+    french_source: bool,
 ) -> Option<Vec<LinkedWordBoundary<'a>>> {
     let mut words = text.split_word_bound_indices().peekable();
     let mut offset = 0;
@@ -972,6 +986,28 @@ fn linked_word_boundaries<'a>(
         }
         let prefix_len = offset - start;
         let right = &pair[1];
+        // French elides articles and prepositions outside ordinary linked nouns.
+        // Require the entire following word in the link; the English edge is checked independently.
+        let suffix = &word[prefix_len..];
+        if french_source
+            && matches!(
+                &word[..prefix_len],
+                "l’" | "l'" | "L’" | "L'" | "d’" | "d'" | "D’" | "D'"
+            )
+            && left.style == RunStyle::default()
+            && !right.style.superscript
+            && !right.style.small
+            && right
+                .style
+                .link
+                .as_ref()
+                .is_some_and(|link| markers[link.id].fixed_label.is_none())
+            && suffix.starts_with(char::is_lowercase)
+            && suffix.chars().all(char::is_alphabetic)
+            && right.text.starts_with(suffix)
+        {
+            continue;
+        }
         // French l’ can stay outside a styled or linked proper name even though
         // Unicode treats the article and name as one word. English is checked separately.
         if source

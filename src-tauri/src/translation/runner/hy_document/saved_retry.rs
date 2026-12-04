@@ -29,7 +29,9 @@ pub(super) fn render(
             // Older saves discarded the malformed draft. A verified, unsplittable
             // original needs one new draft to benefit from the corrected parser.
             let plan = match plan_block(source, None) {
-                Ok(plan) if plan.keeps_destinations(source) && fits(plan.model_input())? => plan,
+                Ok(plan) if plan.keeps_destinations(source) && fits(plan.model_input())? => {
+                    plan.with_source_language(language)
+                }
                 _ => return Ok(None),
             };
             Ok(Some(restore(&plan, source, translate(plan.model_input())?)))

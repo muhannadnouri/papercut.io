@@ -231,7 +231,7 @@ fn render(
                 .map_err(|_| "unsupported-source")
                 .and_then(|plan| {
                     if plan.keeps_destinations(&target) {
-                        Ok(plan)
+                        Ok(plan.with_source_language(language))
                     } else {
                         Err("protected-destination")
                     }

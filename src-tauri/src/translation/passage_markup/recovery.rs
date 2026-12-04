@@ -389,7 +389,7 @@ fn apply_groups(
                 _ => return Ok(None),
             }
         }
-        planned.push((group, separator, plan));
+        planned.push((group, separator, plan.with_source_language(language)));
     }
     let fragment = NodeRef::new_document();
     for (group, separator, plan) in planned {

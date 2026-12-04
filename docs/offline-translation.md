@@ -1284,6 +1284,14 @@ all five paragraphs and their source destinations. Only **International
 Organization for Migration** was bold and linked in the recovered sentence,
 which also preserved the translator's action and the unchanged date.
 
+For a job whose selected source language is French, ordinary links may also
+follow an unstyled elided article or preposition (*l’* or *d’*, including
+straight apostrophes) before a lowercase word. The complete alphabetic
+word after the apostrophe must start inside the link and remain in the same
+formatting run. The English word boundaries, protected reference labels and
+source-owned destinations are still checked. This applies during initial
+translation, sentence recovery and saved retries.
+
 ### Published-document acceptance after the French elision fix
 
 Tested the Debian package built for the elision change at `8b38d253` (package

@@ -101,6 +101,14 @@ fn benchmark_unseen_document() {
 
 mod notes;
 
+/// Apply the same experimental instruction to controls and tagged articles.
+fn trial_prompt(input: &str) -> String {
+    match std::env::var("PAPERCUT_TEST_TRANSLATION_HINT") {
+        Ok(hint) => format!("{hint}\nTranslate only the following HTML:\n{input}"),
+        Err(_) => input.to_owned(),
+    }
+}
+
 /// Keep raw model English available for blind grading, including drafts that
 /// the document renderer might decline. Input is public (language, text) pairs.
 #[test]
@@ -116,7 +124,7 @@ fn benchmark_plain_reference_panel() {
         let plain = element("p");
         plain.append(NodeRef::new_text(text));
         let raw = model
-            .generate(&lang, &plain.to_string(), || Ok(()))
+            .generate(&lang, &trial_prompt(&plain.to_string()), || Ok(()))
             .unwrap()
             .ok();
         println!("draft={}", serde_json::to_string(&raw).unwrap());
@@ -139,7 +147,8 @@ fn diagnose_public_paragraph() {
     let blocks = reader_block_nodes(&doc);
     assert_eq!(blocks.len(), 1);
     let node = &blocks[0];
-    let plan = plan_block(node, None).unwrap();
+    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let plan = plan_block(node, None).unwrap().with_source_language(&lang);
     assert!(plan.keeps_destinations(node));
     // Freeze the English while varying a single source boundary; this arm needs no inference.
     if let Some(path) = std::env::var_os("PAPERCUT_TEST_FROZEN_DRAFT") {
@@ -155,9 +164,8 @@ fn diagnose_public_paragraph() {
         true,
     )
     .unwrap();
-    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
     let generate = |input: &str| {
-        let draft = model.generate(&lang, input, || Ok(()))?;
+        let draft = model.generate(&lang, &trial_prompt(input), || Ok(()))?;
         println!("input={input}\ndraft={draft:?}");
         Ok(draft)
     };

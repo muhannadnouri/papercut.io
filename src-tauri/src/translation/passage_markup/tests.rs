@@ -921,3 +921,52 @@ fn only_an_interior_break_after_a_leading_small_label_is_restored() {
         }
     }
 }
+
+#[test]
+fn french_elision_outside_a_link_requires_whole_words_on_both_sides() {
+    for (lang, source, draft, expected) in [
+        (
+            "fr",
+            "l’<a href='#w'>eau potable</a>",
+            "<p>the <a data-pc='0'>drinking water</a></p>",
+            Ok(()),
+        ),
+        (
+            "fr",
+            "d'<a href='#w'>aqueduc</a>",
+            "<p>of the <a data-pc='0'>aqueduct</a></p>",
+            Ok(()),
+        ),
+        (
+            "es",
+            "l’<a href='#w'>eau potable</a>",
+            "<p>the <a data-pc='0'>water</a></p>",
+            Err("format-source-word-boundary"),
+        ),
+        (
+            "fr",
+            "d'<a href='#w'>aque</a>duc",
+            "<p>the <a data-pc='0'>aqueduct</a></p>",
+            Err("format-source-word-boundary"),
+        ),
+        (
+            "fr",
+            "d'<a href='#w'>aqueduc</a>",
+            "<p>aque<a data-pc='0'>duct</a></p>",
+            Err("format-target-word-boundary"),
+        ),
+        (
+            "fr",
+            "d'<a href='#w'>H2</a>",
+            "<p>the <a data-pc='0'>H2</a></p>",
+            Err("format-source-word-boundary"),
+        ),
+    ] {
+        let doc = parse_html_document(format!("<p>{source}</p>"));
+        let p = doc.select_first("p").unwrap();
+        let plan = plan_block(p.as_node(), None)
+            .unwrap()
+            .with_source_language(lang);
+        assert_eq!(plan.replace_block(p.as_node(), draft), expected, "{source}");
+    }
+}

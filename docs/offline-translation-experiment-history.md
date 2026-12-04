@@ -111,6 +111,37 @@ or neighboring sentences. It supports testing a narrowly targeted alternate
 generation, with genuine orders and deadline wording as controls. It does
 not establish that chunking or a blanket verb substitution would repair it.
 
+### Packaged elision fix and Spanish second-pass prompt
+
+The Debian package rebuilt with `npm run desktop -- --bundles deb` saved the
+isolated Drummondville lead on Intel Vulkan in 19.6 s (one translated, zero
+retained). All seven link destinations and English labels, the small-print
+date and its following line break were present in the saved reader. The possible
+ban, conservation request and three municipality names survived. “Water supply
+system network” remains awkward. This run covers the previously refused lead.
+The preceding whole-article run is still the evidence for the remaining blocks.
+
+For the Spanish experiment, pass the same instruction to the two ignored
+tests `benchmark_plain_reference_panel` and `diagnose_public_paragraph` using
+`PAPERCUT_TEST_TRANSLATION_HINT`: “Preserve whether the source requests,
+recommends, or requires an action, including negation. Preserve all deadlines
+and other details.” Both test arms use local Hy on Intel Vulkan. Compare the
+15-case fixture and the linked Galeras paragraph against their previous baseline
+outputs. The evaluator supplied the passages; this tests the retry's effect
+when triggered, without measuring automatic detection.
+
+| Check | Baseline | Second translation |
+| --- | --- | --- |
+| Force in the 12 short controls | 12/12 | 12/12; also corrected “by Tuesday” to “before Tuesday” on the genuine order |
+| Matched evacuation noun phrases | 2/3; request became an order | 3/3; genuine order, request and advice remained distinct |
+| Published linked evacuation paragraph | Request became an order | Same error; all four links restored and the validator accepted it |
+
+On the published paragraph, the new output also changed the location from
+“in the south of Colombia” to “south of Colombia.” Keep this instruction out
+of desktop retries. Before spending another generation on a proposed repair,
+test it on the full source sentence under matched request and order variants,
+with the same links, geography and quantities. Check the entire result.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
