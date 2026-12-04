@@ -236,6 +236,7 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
                 "b" | "strong"
                     | "i"
                     | "em"
+                    | "cite"
                     | "span"
                     | "a"
                     | "sup"
@@ -244,6 +245,7 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
                     | "time"
                     | "br"
             )
+            || (el.name.local.as_ref() == "cite" && !attrs.map.is_empty())
             || attrs.get("data-papercut-translation-review").is_some()
             || attrs.get("role").is_some_and(|v| {
                 el.name.local.as_ref() != "a" || !matches!(v, "doc-noteref" | "doc-backlink")
@@ -405,7 +407,8 @@ impl ParagraphPlan {
             if let Some(el) = child.as_element() {
                 let tag = match el.name.local.as_ref() {
                     "b" | "strong" => "strong",
-                    "i" | "em" => "em",
+                    // Cite uses an italic model marker; the saved DOM restores its source tag.
+                    "i" | "em" | "cite" => "em",
                     "a" if {
                         let attrs = el.attributes.borrow();
                         attrs.get("id").is_some_and(|id| !id.is_empty())

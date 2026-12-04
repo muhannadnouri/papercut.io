@@ -87,6 +87,8 @@ and the [twelve rendered passages](../src-tauri/tests/fixtures/translation/publi
 
 See the [packaged controls, seed, precision and emphasis trials](offline-translation-seed-trial.md) for the next paired comparison.
 
+The [longer published-document release check](offline-translation-published-release.md) grades saved GNU articles and EPUB chapters against their source and English editions. Plain inline citations retain their original HTML tag in the saved draft after their italic markers pass validation.
+
 ### Automatic passage recovery
 
 A new desktop job first tries each whole paragraph. Hy counts the marked-up

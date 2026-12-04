@@ -970,3 +970,29 @@ fn french_elision_outside_a_link_requires_whole_words_on_both_sides() {
         assert_eq!(plan.replace_block(p.as_node(), draft), expected, "{source}");
     }
 }
+
+#[test]
+fn plain_citations_use_validated_italic_markers_and_keep_source_tags() {
+    let doc = parse_html_document("<p>Le <cite>titre</cite> et le <cite>nom</cite>.</p>");
+    let target = doc.select_first("p").unwrap();
+    let node = target.as_node();
+    let plan = plan_block(node, None).unwrap();
+    let before = node.to_string();
+    assert!(plan
+        .replace_block(node, "<p>The title and name.</p>")
+        .is_err());
+    assert_eq!(node.to_string(), before);
+    plan.replace_block(
+        node,
+        "<p>The <em data-pc='0'>title</em> and the <em data-pc='1'>name</em>.</p>",
+    )
+    .unwrap();
+    let cited: Vec<_> = node
+        .select("cite")
+        .unwrap()
+        .map(|c| c.text_contents())
+        .collect();
+    assert_eq!(cited, ["title", "name"]);
+    let protected = parse_html_document("<p>Un <cite translate='no'>titre</cite>.</p>");
+    assert!(plan_block(protected.select_first("p").unwrap().as_node(), None).is_err());
+}
