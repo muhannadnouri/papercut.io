@@ -141,6 +141,38 @@ fn unverified_word_boundaries_and_parent_changes_drop_target_emphasis() {
 }
 
 #[test]
+fn reports_fixed_parse_checks_without_exposing_draft_text() {
+    let reader = source("<p>Bonjour.</p>");
+    let p = plan(&reader, "Bonjour.", None).unwrap();
+    for (draft, check) in [
+        ("<p>Hello.</b>", "xml-mismatched-tags"),
+        (
+            "<p><em data-pc='0>sun</em></p>",
+            "xml-unclosed-attribute-value",
+        ),
+        ("<p>Sun & rain</p>", "xml-malformed-entity"),
+        ("<p>Sun&nbsp;shower</p>", "xml-unknown-entity"),
+        ("<p>Hello.</p> Extra", "paragraph-envelope"),
+    ] {
+        assert_eq!(p.finish_prose(draft).err(), Some(check));
+        assert_eq!(p.finish(draft).err().as_deref(), Some(BAD_OUTPUT));
+    }
+    let doc = parse_html_document("<p>Le <em>soleil</em>.</p>");
+    let target = doc.select_first("p").unwrap();
+    let target = target.as_node();
+    let plan = plan_block(target, None).unwrap();
+    let before = target.to_string();
+    assert_eq!(
+        plan.replace_block(target, "<p>The <em data-pc='0>sun</em>.</p>"),
+        Err("invalid-draft")
+    );
+    assert_eq!(target.to_string(), before);
+    plan.replace_block(target, "<p>The <em data-pc='0'>sun</em>.</p>")
+        .unwrap();
+    assert_eq!(target.select_first("em").unwrap().text_contents(), "sun");
+}
+
+#[test]
 fn plain_drafts_can_contain_ampersands_but_must_have_one_paragraph() {
     let doc = source("<p>Été &amp; feu.</p>");
     let p = plan(&doc, "Été & feu.", None).unwrap();

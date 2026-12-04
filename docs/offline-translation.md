@@ -90,6 +90,17 @@ the nesting. `format-source-word-boundary` means the original markup divides a
 word in a way the validator cannot verify. Neither a passing marker check nor
 a refusal code measures how accurately Hy translated the prose.
 
+Run the native replay with `--ignored --nocapture` to see a `draft_check`
+on stderr when the markup validator rejects an unreadable draft. For example,
+`xml-malformed-entity` identifies a malformed character reference and
+`xml-mismatched-tags` identifies mismatched opening and closing tags.
+The codes contain no passage text, model output, attribute values or raw
+parser messages. A missing closing quote on an attribute yields
+`xml-unclosed-attribute-value`. The validator cannot establish where its value
+ends. Retaining the source keeps the original emphasis and links intact.
+The saved document continues to use the stable refusal
+reason `invalid-draft`.
+
 The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
 It first runs ordinary recovery. If a group loses a marker or returns an
 empty one, it tries that group once more at each safe sentence boundary.

@@ -522,7 +522,13 @@ impl ParagraphPlan {
     /// A preview may show plain text if ordinary emphasis was lost. A changed protected label
     /// invalidates the draft, and saving a block requires all its markers to survive.
     pub(super) fn finish(&self, output: &str) -> Result<ParagraphPreview, String> {
-        let (mut preview, issue) = self.finish_prose(output)?;
+        let (mut preview, issue) = self.finish_prose(output).map_err(|check| {
+            if check == "reference-label" {
+                REFERENCE_LABEL
+            } else {
+                BAD_OUTPUT
+            }
+        })?;
         if issue.is_some() && self.markers.iter().any(|m| m.fixed_label.is_some()) {
             return Err(REFERENCE_MARKERS.into());
         }
@@ -550,19 +556,28 @@ impl ParagraphPlan {
     fn finish_prose(
         &self,
         output: &str,
-    ) -> Result<(ParagraphPreview, Option<&'static str>), String> {
+    ) -> Result<(ParagraphPreview, Option<&'static str>), &'static str> {
         let output = output.trim();
-        if output.is_empty()
-            || output.len() > MAX_BYTES
-            || output.contains("```")
-            || output.contains("<!")
-            || output.contains("<?")
-            || output
-                .chars()
-                .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
-            || output.lines().any(|line| line.trim().is_empty())
+        if output.is_empty() {
+            return Err("empty-output");
+        }
+        if output.len() > MAX_BYTES {
+            return Err("byte-limit");
+        }
+        if output.contains("```") {
+            return Err("code-fence");
+        }
+        if output.contains("<!") || output.contains("<?") {
+            return Err("xml-declaration-or-directive");
+        }
+        if output
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\t' | '\r'))
         {
-            return Err(BAD_OUTPUT.into());
+            return Err("control-character");
+        }
+        if output.lines().any(|line| line.trim().is_empty()) {
+            return Err("blank-line");
         }
         // The model sometimes omits <p>. An envelope permits exactly that fragment
         // form while making extra paragraphs and text outside a returned <p> detectable.
@@ -585,7 +600,34 @@ impl ParagraphPlan {
                     (!self.markers.is_empty()).then_some("format-missing-marker"),
                 );
             }
-            Err(_) => return Err(BAD_OUTPUT.into()),
+            // Parser messages may quote draft text. Only fixed categories are safe to log.
+            Err(error) => {
+                return Err(match error {
+                    roxmltree::Error::UnexpectedCloseTag(_, _, _) => "xml-mismatched-tags",
+                    roxmltree::Error::MalformedEntityReference(_) => "xml-malformed-entity",
+                    roxmltree::Error::UnknownEntityReference(_, _) => "xml-unknown-entity",
+                    roxmltree::Error::DuplicatedAttribute(_, _) => "xml-duplicate-attribute",
+                    roxmltree::Error::InvalidChar2("a quote", _, _) => "xml-unquoted-attribute",
+                    roxmltree::Error::InvalidChar(b'=', _, _) => "xml-missing-equals",
+                    roxmltree::Error::InvalidChar(b'>', _, _) => "xml-unclosed-tag",
+                    roxmltree::Error::InvalidChar2("a whitespace", _, _) => {
+                        "xml-missing-tag-whitespace"
+                    }
+                    roxmltree::Error::InvalidChar(b'\'' | b'"', _, _) => {
+                        "xml-unclosed-attribute-value"
+                    }
+                    roxmltree::Error::InvalidChar(_, _, _)
+                    | roxmltree::Error::InvalidChar2(_, _, _) => "xml-unexpected-character",
+                    roxmltree::Error::InvalidAttributeValue(_) => "xml-invalid-attribute",
+                    roxmltree::Error::InvalidName(_) => "xml-invalid-name",
+                    roxmltree::Error::UnknownToken(_) => "xml-unknown-token",
+                    roxmltree::Error::UnexpectedEndOfStream
+                    | roxmltree::Error::UnclosedRootNode => "xml-incomplete",
+                    roxmltree::Error::UnknownNamespace(_, _) => "xml-unknown-namespace",
+                    roxmltree::Error::NodesLimitReached => "xml-node-limit",
+                    _ => "xml-parse",
+                })
+            }
         };
         let envelope = doc.root_element();
         let body = if let Some(p) = envelope.children().find(|n| n.has_tag_name("p")) {
@@ -597,7 +639,7 @@ impl ParagraphPlan {
                     .filter(|n| n.is_text())
                     .any(|n| !n.text().unwrap_or_default().trim().is_empty())
             {
-                return Err(BAD_OUTPUT.into());
+                return Err("paragraph-envelope");
             }
             p
         } else {
@@ -614,7 +656,7 @@ impl ParagraphPlan {
                     || n.attributes()
                         .any(|a| a.namespace().is_some() || a.name() != "data-pc")
                 {
-                    return Err(BAD_OUTPUT.into());
+                    return Err("unexpected-element-or-attribute");
                 }
                 let Some(id) = marker_id(n).filter(|&id| id < self.markers.len()) else {
                     issue.get_or_insert("format-unknown-marker");
@@ -650,7 +692,7 @@ impl ParagraphPlan {
                         .filter_map(|c| c.text())
                         .collect();
                     if normalize_text(&returned) != *label {
-                        return Err(REFERENCE_LABEL.into());
+                        return Err("reference-label");
                     }
                 }
                 seen[id] = true;
@@ -665,7 +707,7 @@ impl ParagraphPlan {
                     owner.map_or(&RunStyle::default(), |m| &m.style),
                 );
             } else {
-                return Err(BAD_OUTPUT.into());
+                return Err("non-text-node");
             }
         }
         let issue = issue
@@ -713,9 +755,12 @@ impl ParagraphPlan {
     /// attributes from the source so model output cannot invent a URL or ID.
     pub(super) fn replace_block(&self, target: &NodeRef, output: &str) -> Result<(), &'static str> {
         let (preview, issue) = self.finish_prose(output).map_err(|reason| {
-            if reason == REFERENCE_LABEL {
+            if reason == "reference-label" {
                 "reference-label"
             } else {
+                // The replay can identify the failed check without logging any model text.
+                #[cfg(test)]
+                eprintln!("draft_check={reason}");
                 "invalid-draft"
             }
         })?;
@@ -779,13 +824,13 @@ impl ParagraphPlan {
         &self,
         mut translation: Vec<PreviewRun>,
         issue: Option<&'static str>,
-    ) -> Result<(ParagraphPreview, Option<&'static str>), String> {
+    ) -> Result<(ParagraphPreview, Option<&'static str>), &'static str> {
         let plain: String = translation.iter().map(|r| r.text.as_str()).collect();
         if plain.trim().is_empty()
             || ((self.plain_words || self.markers.iter().any(|m| m.direct_words))
                 && !plain.chars().any(char::is_alphanumeric))
         {
-            return Err(BAD_OUTPUT.into());
+            return Err("no-readable-text");
         }
         let original: String = self
             .model_runs
@@ -794,7 +839,7 @@ impl ParagraphPlan {
             .collect();
         if self.backlink.is_some() && plain.matches('↩').count() != original.matches('↩').count()
         {
-            return Err(REFERENCE_LABEL.into());
+            return Err("reference-label");
         }
         let issue = issue.or_else(|| {
             match (
