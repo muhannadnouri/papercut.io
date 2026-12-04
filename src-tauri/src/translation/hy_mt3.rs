@@ -39,6 +39,8 @@ pub(super) fn translate(path: &Path, lang: &str, html: &str) -> Result<String, S
 }
 
 pub(super) struct Session {
+    #[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+    pub(super) trial_grammar: Option<fn(&str) -> String>,
     pub(super) device: String,
     pub(super) supports_two_passages: bool,
     #[cfg(all(not(mobile), feature = "native-translation-llama"))]
@@ -114,6 +116,8 @@ impl Session {
             .map_err(|e| format!("Could not load the Hy-MT3 7B model: {e}"))?;
         log::info!("Hy-MT3 using {device}");
         Ok(Self {
+            #[cfg(test)]
+            trial_grammar: None,
             model,
             backend,
             device,
@@ -316,17 +320,28 @@ Translate the user-facing text within the following HTML data into English.
             batch
                 .add_sequence(&tokens, id as i32, false)
                 .map_err(|e| format!("Could not prepare the Hy-MT3 paragraph: {e}"))?;
+            let sampler = LlamaSampler::chain_simple([
+                LlamaSampler::penalties(context_limit as i32, 1.05, 0.0, 0.0),
+                LlamaSampler::top_k(20),
+                LlamaSampler::top_p(0.6, 1),
+                LlamaSampler::temp(0.7),
+                LlamaSampler::dist(42),
+            ]).with_tokens(&tokens);
+            // Only generated tokens belong to the output grammar. Seed the normal
+            // sampler with the prompt before attaching the research-only constraint.
+            #[cfg(test)]
+            let sampler = if let Some(grammar_for) = self.trial_grammar {
+                let grammar = grammar_for(inputs[source_index]);
+                let guard = LlamaSampler::grammar(&self.model, &grammar, "root")
+                    .map_err(|_| "Could not initialize the trial output grammar")?;
+                LlamaSampler::chain_simple([guard, sampler])
+            } else {
+                sampler
+            };
             sequences.push(Sequence {
                 source_index,
                 position: tokens.len() as i32,
-                sampler: LlamaSampler::chain_simple([
-                    LlamaSampler::penalties(context_limit as i32, 1.05, 0.0, 0.0),
-                    LlamaSampler::top_k(20),
-                    LlamaSampler::top_p(0.6, 1),
-                    LlamaSampler::temp(0.7),
-                    LlamaSampler::dist(42),
-                ])
-                .with_tokens(&tokens),
+                sampler,
                 logits_index: Some(batch.n_tokens() - 1),
                 bytes: Vec::new(),
             });

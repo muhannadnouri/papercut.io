@@ -157,6 +157,59 @@ ends. Retaining the source keeps the original emphasis and links intact.
 The saved document continues to use the stable refusal
 reason `invalid-draft`.
 
+The ignored native test `compare_compact_markers` compares the usual quoted
+marker IDs with numbered tag names such as `<em0>only</em0>`. It uses the same
+source, sentence groups, Hy weights and generation settings for both arms.
+The compact output must parse with matching opening and closing IDs before
+expansion. The normal validator then checks identity, nesting, coverage and
+protected content before reconstructing source-owned elements.
+
+Supply UTF-8 reader HTML on stdin and set `PAPERCUT_HY_TEST_MODEL`,
+`PAPERCUT_HY_TEST_LANGUAGE` and `PAPERCUT_TEST_QWEN3_REVIEW_MODEL`.
+The diagnostic continues past a refused group so the local reviewer can
+assess the wording across the paragraph. It prints only timings, counts,
+refusal codes and grades. A single failed group disqualifies the paragraph.
+A literal same-style phrase match corroborates wording; exact semantic
+emphasis still requires checking which English words carry the source emphasis.
+The compact format is confined to the test binary.
+
+The ignored `compare_grammar_and_alignment` benchmark tests two other
+routes on those same groups:
+
+- **Constrained generation** uses the grammar sampler in the existing
+  llama.cpp binding. Each group has its own grammar requiring its source
+  tags, IDs and nesting in their original order, with variable English
+  prose between tags. A completed output can still move emphasis to the
+  wrong English words. Reaching the output cap still discards the draft.
+  [llama.cpp grammar documentation](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md)
+- **Word alignment** gives Hy the plain text, then uses SimAlign 0.4 with
+  local multilingual BERT on CPU to project source marks onto the English.
+  A span needs a contiguous target range and alignment for every source
+  token in the span. A target token shared with outside source words
+  disqualifies the span. The regular validator checks the reconstructed
+  paragraph. Set `PAPERCUT_TEST_ALIGNMENT_PYTHON` to a separate Python
+  environment with SimAlign, PyTorch and Transformers, and
+  `PAPERCUT_TEST_ALIGNMENT_MODEL` to a local copy of
+  `google-bert/bert-base-multilingual-cased`. The worker uses offline mode.
+  [SimAlign](https://github.com/cisnlp/simalign)
+
+Run the benchmarks serially on shared-memory graphics. The alignment arm
+holds Hy and a CPU encoder concurrently. It closes the worker and releases Hy
+before loading the reviewer. Judge controls include a known meaning error and
+an emphasis shift from a quantity to its noun. A reviewer that accepts the
+shift cannot certify exact emphasis.
+
+Keep all three routes experimental. Compact IDs remove attribute quotes
+but still permit malformed markup or missing IDs. A fixed-order grammar
+can require a tag while leaving it empty or attaching it to different words.
+Conservative alignment can abstain even when the English prose is usable.
+
+For a grammar draft that passes restoration, `grade_grammar_span_scope`
+compares each marked source expression to the English expression at the same
+position and style. This pairing is specific to the fixed-order grammar.
+The reviewer must accept equivalent expressions and reject both a shifted
+quantity and a dropped modifier before its scope grades are reported.
+
 The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
 It first runs ordinary recovery. If a group loses a marker, returns an
 empty one or produces an unreadable draft, it tries that group once more at each safe sentence boundary.

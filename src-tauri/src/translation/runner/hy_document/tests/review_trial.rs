@@ -318,3 +318,5 @@ fn grade_intact_group() {
     let restored = structure.is_ok() && note_shape(block) == notes;
     println!("grade=meaning:{meaning} emphasis:{emphasis} source_notes:{} restored_note_shape:{restored} source_terminal_note:{}",notes.len(),notes.last().is_some_and(|n|n.1));
 }
+
+mod compact_markers;

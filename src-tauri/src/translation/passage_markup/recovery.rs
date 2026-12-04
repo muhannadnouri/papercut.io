@@ -331,6 +331,29 @@ pub(in crate::translation) fn retry_paragraph(
     })
 }
 
+/// Visit the normal retry inputs on a disposable tree so an offline comparison
+/// can examine every group's wording even when one draft fails restoration.
+#[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+pub(in crate::translation) fn inspect_retry_groups(
+    target: &NodeRef,
+    language: &str,
+    fits: &dyn Fn(&str) -> Result<bool, String>,
+    mut inspect: impl FnMut(&NodeRef, &super::ParagraphPlan) -> Result<(), String>,
+) -> Result<bool, String> {
+    let emphasis = source_emphasis(target)?;
+    let visited = apply_groups(
+        &copy_tree(target),
+        language,
+        emphasis,
+        Split::OneIntact(fits),
+        |group, plan| {
+            inspect(group, plan)?;
+            Ok(Ok(()))
+        },
+    )?;
+    Ok(visited.is_some())
+}
+
 fn translate_group(
     group: &NodeRef,
     plan: &super::ParagraphPlan,
