@@ -9,6 +9,8 @@ interface TranslatedDocumentsPanelProps {
   translatedDocuments: TranslatedDocumentInfo[]
   modelNameById: ReadonlyMap<string, string>
   deleteState: TranslationDeleteResult | null
+  retryDisabled: (doc: TranslatedDocumentInfo) => boolean
+  onRetry: (doc: TranslatedDocumentInfo) => void
   onDeleteTranslatedDocument: (id: string) => Promise<void>
   onOpenTranslatedDocument: (url: string) => void | Promise<void>
 }
@@ -17,6 +19,8 @@ interface TranslatedDocumentsPanelProps {
 export function TranslatedDocumentsPanel({
   translatedDocuments,
   modelNameById,
+  retryDisabled,
+  onRetry,
   deleteState,
   onDeleteTranslatedDocument,
   onOpenTranslatedDocument,
@@ -79,8 +83,17 @@ export function TranslatedDocumentsPanel({
                     {modelNameById.has(doc.modelId) && <> · {modelNameById.get(doc.modelId)}</>}
                     {' · '}{formatStatusLabel(doc.status, t)}
                   </span>
+                  {(doc.retainedOriginals ?? 0) > 0 && doc.retryableOriginals == null && (
+                    <small>{t('translation.documents.retryUnavailable')}</small>
+                  )}
                 </div>
                 <div className="translation-document-actions">
+                  {(doc.retryableOriginals ?? 0) > 0 && (
+                    <button type="button" className="translation-document-view-btn"
+                      disabled={retryDisabled(doc)} onClick={() => onRetry(doc)}>
+                      {t('translation.documents.retryOriginals', { count: doc.retryableOriginals ?? 0 })}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="translation-document-view-btn"

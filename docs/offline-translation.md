@@ -58,6 +58,30 @@ the saved HTML carries a bounded reason code in `data-papercut-retention-reason`
 The reason distinguishes unsupported source or protected destinations, generation
 limits or timeouts, unusable output, and reference or formatting failures.
 
+### Retry passages in a partial translation
+
+Under **Translation → Translated Documents**, **Retry originals** runs a second
+pass on eligible originals in that saved copy. The count on the button is the
+number of candidates. A candidate may still have no safe place to split.
+The first translation uses whole paragraphs. On retry, Papercut tries smaller
+groups of complete sentences, up to 12 groups of 140 words per paragraph.
+If bold or italics continue into the next sentence, Papercut looks for a
+boundary outside the emphasized span. If the only cut would divide that span,
+it keeps the formatted original. It keeps links together, validates each group, and
+replaces the original paragraph only when every group passes. Already accepted
+English passages never enter the model again. Word counts guide splitting;
+the model still enforces its input and output token limits on each group.
+Protected source structures,
+device failures, and generation timeouts do not trigger sentence recovery.
+
+A new translation stores a fingerprint of its source reader. Retry checks this
+fingerprint and verifies the retained markup before updating the same English
+copy. Cancellation, an error, or a retry that recovers nothing leaves the
+previous copy in place. A completed retry records that the strategy has been
+tried, even when it recovers nothing. A partial translation made before fingerprints were
+recorded remains readable. Translating the original once with this build makes
+a new eligible partial result available for retry.
+
 On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML
 article with **cat** bold in English and *clave* italic in the marked original.
 A French EPUB kept *without cutting the thread* italic in English and **clef**

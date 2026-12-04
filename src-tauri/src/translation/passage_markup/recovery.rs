@@ -1,0 +1,380 @@
+//! Stage smaller translations away from the saved reader until every group validates.
+use super::{plan_block_with_emphasis, source_emphasis, MAX_BYTES};
+use crate::translation::hy_mt3::{GenerationLimit, PassageDraft};
+use kuchikiki::NodeRef;
+use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
+
+const MAX_GROUPS: usize = 12;
+const MAX_WORDS: usize = 140;
+
+pub(in crate::translation) fn limit_reason(limit: GenerationLimit) -> &'static str {
+    match limit {
+        GenerationLimit::InputContextLimit => "input-limit",
+        GenerationLimit::OutputTokenLimit => "output-limit",
+        GenerationLimit::TimedOut => "timed-out",
+        GenerationLimit::InvalidOutput => "invalid-draft",
+    }
+}
+
+fn copy_tree(node: &NodeRef) -> NodeRef {
+    let copy = NodeRef::new(node.data().clone());
+    for child in node.children() {
+        copy.append(copy_tree(&child));
+    }
+    copy
+}
+
+fn ends_sentence(sentence: &str, language: &str) -> bool {
+    let sentence = sentence.trim_end_matches(['”', '»', '"', '’', ')']);
+    if sentence.ends_with(['!', '?']) {
+        return true;
+    }
+    let Some(stem) = sentence.strip_suffix('.') else {
+        return false;
+    };
+    let last = stem.split_whitespace().last().unwrap_or_default();
+    // Initials, common titles, dotted abbreviations, ellipses and numbers
+    // often precede a capital without ending the sentence.
+    last.chars().count() >= 4
+        && last.chars().all(char::is_alphabetic)
+        && last.chars().any(char::is_lowercase)
+        && !matches!(
+            (language, last.to_lowercase().as_str()),
+            (
+                "fr",
+                "mlle" | "mmes" | "mlles" | "prof" | "chap" | "ibid" | "exem"
+            ) | (
+                "es",
+                "sres"
+                    | "sras"
+                    | "srta"
+                    | "srtas"
+                    | "prof"
+                    | "págs"
+                    | "aprox"
+                    | "atte"
+                    | "dpto"
+                    | "ejem"
+            )
+        )
+}
+
+fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
+    // Existing planning flattens line breaks and editorial labels. They have
+    // no reliable translated location within a recovered group.
+    if target.select_first("br, span.linenum").is_ok() {
+        return None;
+    }
+    let mut text = String::new();
+    let mut children = Vec::new();
+    for child in target.children() {
+        let start = text.len();
+        text.push_str(&child.text_contents());
+        if text.len() > MAX_BYTES || start == text.len() {
+            return None;
+        }
+        children.push((start..text.len(), child));
+    }
+    let words = text.split_whitespace().count();
+    if words < 2 || words > MAX_GROUPS * MAX_WORDS {
+        return None;
+    }
+    let mut cuts = Vec::new();
+    for (start, sentence) in text.split_sentence_bound_indices() {
+        // Unicode sentence segmentation stops at a newline, even when more
+        // whitespace follows. Retain that entire gap with its source parent.
+        let end = text.len() - text[start + sentence.len()..].trim_start().len();
+        let before = sentence.trim_end();
+        let gap = start + before.len()..end;
+        if end < text.len()
+            && !gap.is_empty()
+            && ends_sentence(before, language)
+            && text[end..]
+                .trim_start_matches(['«', '“', '"', '¿', '¡'])
+                .starts_with(char::is_uppercase)
+            && children
+                .iter()
+                .any(|(r, n)| n.as_text().is_some() && r.start <= gap.start && gap.end <= r.end)
+        {
+            cuts.push(gap);
+        }
+    }
+
+    let mut ranges: Vec<(Range<usize>, &str)> = Vec::new();
+    let mut start = 0;
+    let mut remaining = words;
+    while ranges.is_empty() || remaining > MAX_WORDS {
+        if ranges.len() + 1 >= MAX_GROUPS {
+            return None;
+        }
+        let available = MAX_GROUPS - ranges.len();
+        let goal = remaining.div_ceil(remaining.div_ceil(110).clamp(2, available));
+        let (cut, count) = cuts
+            .iter()
+            .filter(|gap| gap.start > start)
+            .map(|gap| (gap, text[start..gap.start].split_whitespace().count()))
+            .take_while(|(_, count)| *count <= MAX_WORDS)
+            .min_by_key(|(_, count)| count.abs_diff(goal))?;
+        ranges.push((start..cut.start, &text[cut.clone()]));
+        start = cut.end;
+        remaining -= count;
+    }
+    ranges.push((start..text.len(), ""));
+    let mut groups = Vec::new();
+    for (range, separator) in ranges {
+        let group = NodeRef::new(target.data().clone());
+        for (child_range, node) in &children {
+            let left = range.start.max(child_range.start);
+            let right = range.end.min(child_range.end);
+            if left >= right {
+                continue;
+            }
+            if left == child_range.start && right == child_range.end {
+                group.append(copy_tree(node));
+            } else if node.as_text().is_some() {
+                group.append(NodeRef::new_text(&text[left..right]));
+            } else {
+                return None;
+            }
+        }
+        groups.push((group, separator.to_owned()));
+    }
+    Some(groups)
+}
+
+pub(in crate::translation) fn retry_sentences(
+    target: &NodeRef,
+    language: &str,
+    mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let Ok(emphasis) = source_emphasis(target) else {
+        return Ok(None);
+    };
+    let Some(groups) = groups(target, language) else {
+        return Ok(None);
+    };
+    let mut planned = Vec::new();
+    for (group, separator) in groups {
+        let Ok(plan) = plan_block_with_emphasis(&copy_tree(&group), None, emphasis) else {
+            return Ok(None);
+        };
+        if !plan.keeps_destinations(&group) {
+            return Ok(None);
+        }
+        planned.push((group, separator, plan));
+    }
+    let fragment = NodeRef::new_document();
+    for (group, separator, plan) in planned {
+        let draft = translate(plan.model_input())?;
+        if let Err(reason) = draft
+            .map_err(limit_reason)
+            .and_then(|output| plan.replace_block(&group, &output))
+        {
+            return Ok(Some(Err(reason)));
+        }
+        for child in group.children() {
+            fragment.append(child);
+        }
+        if !separator.is_empty() {
+            fragment.append(NodeRef::new_text(separator));
+        }
+    }
+    for child in target.children() {
+        child.detach();
+    }
+    for child in fragment.children() {
+        target.append(child);
+    }
+    Ok(Some(Ok(())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translation::html::parse_html_document;
+
+    fn paragraph(html: &str) -> NodeRef {
+        parse_html_document(html)
+            .select_first("p")
+            .unwrap()
+            .as_node()
+            .clone()
+    }
+
+    #[test]
+    fn restores_local_markers_and_exact_source_separator() {
+        let p = paragraph("<p id='outer'>Un <em id='leaf'>arbre</em> immense. \n Une <a href='#fleur'>fleur</a> orange.</p>");
+        let mut inputs = Vec::new();
+        let result = retry_sentences(&p, "fr", |input| {
+            inputs.push(input.to_owned());
+            Ok(Ok(input
+                .replace("Un ", "A ")
+                .replace("arbre", "tree")
+                .replace("immense", "grew")
+                .replace("Une ", "An ")
+                .replace("fleur", "orange flower")
+                .replace(" orange.", " bloomed.")))
+        })
+        .unwrap();
+        assert_eq!(result, Some(Ok(())));
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(
+            p.text_contents(),
+            "A tree grew. \n An orange flower bloomed."
+        );
+        assert_eq!(p.select_first("em#leaf").unwrap().text_contents(), "tree");
+        assert_eq!(
+            p.select_first("a[href='#fleur']").unwrap().text_contents(),
+            "orange flower"
+        );
+        assert_eq!(
+            p.as_element().unwrap().attributes.borrow().get("id"),
+            Some("outer")
+        );
+    }
+
+    #[test]
+    fn second_group_failure_or_cancellation_preserves_the_original() {
+        let p = paragraph("<p>Un arbre pousse. Une note<a href='#n' role='doc-noteref'><sup>1</sup></a> reste.</p>");
+        let original = p.to_string();
+        for cancel in [false, true] {
+            let mut calls = 0;
+            let result = retry_sentences(&p, "fr", |input| {
+                calls += 1;
+                if calls == 1 {
+                    Ok(Ok("A tree grows.".into()))
+                } else if cancel {
+                    Err("cancelled".into())
+                } else {
+                    Ok(Ok(input.replace(">1<", ">9<")))
+                }
+            });
+            assert_eq!(calls, 2);
+            if cancel {
+                assert_eq!(result, Err("cancelled".into()));
+            } else {
+                assert_eq!(result, Ok(Some(Err("reference-label"))));
+            }
+            assert_eq!(p.to_string(), original);
+        }
+    }
+
+    #[test]
+    fn groups_keep_cross_sentence_emphasis_intact_when_a_later_cut_is_safe() {
+        for (open, close, selector) in [
+            ("<b>", "</b>", "b"),
+            ("<i>", "</i>", "i"),
+            ("<strong><em>", "</em></strong>", "strong > em"),
+        ] {
+            let p = paragraph(&format!(
+                "<p>Inicio {open}verde. Otra flor{close} crece. Una nube llega.</p>"
+            ));
+            let mut calls = 0;
+            let result = retry_sentences(&p, "es", |input| {
+                calls += 1;
+                if calls == 1 {
+                    assert!(input.contains("verde. Otra flor"));
+                } else {
+                    assert_eq!(input, "<p>Una nube llega.</p>");
+                }
+                Ok(Ok(input
+                    .replace("Inicio", "Start")
+                    .replace("verde. Otra flor", "green. Another flower")
+                    .replace("crece", "grows")
+                    .replace("Una nube llega", "A cloud arrives")))
+            });
+            assert_eq!(result, Ok(Some(Ok(()))));
+            assert_eq!(calls, 2);
+            assert_eq!(p.select(selector).unwrap().count(), 1);
+            assert_eq!(
+                p.select_first(selector).unwrap().text_contents(),
+                "green. Another flower"
+            );
+            assert_eq!(
+                p.text_contents(),
+                "Start green. Another flower grows. A cloud arrives."
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_original_markup_when_the_only_cut_would_divide_emphasis() {
+        for (open, close) in [
+            ("<strong>", "</strong>"),
+            ("<em>", "</em>"),
+            ("<b><i>", "</i></b>"),
+        ] {
+            let p = paragraph(&format!(
+                "<p>Voici {open}une rose. Deux fleurs{close} poussent.</p>"
+            ));
+            let original = p.to_string();
+            assert_eq!(
+                retry_sentences(&p, "fr", |_| panic!("unsafe split reached the model")),
+                Ok(None)
+            );
+            assert_eq!(p.to_string(), original);
+        }
+    }
+
+    #[test]
+    fn honors_emphasis_and_protection_from_ancestors() {
+        let html = "<em><section><p>Un arbre pousse. Une fleur reste.</p></section></em>";
+        let doc = parse_html_document(html);
+        let p = doc.select_first("p").unwrap().as_node().clone();
+        let mut calls = 0;
+        assert_eq!(
+            retry_sentences(&p, "fr", |input| {
+                calls += 1;
+                assert!(input.contains(r#"<em data-pc="0">"#));
+                Ok(Ok(input.replace("arbre", "tree")))
+            }),
+            Ok(Some(Ok(())))
+        );
+        assert_eq!(calls, 2);
+        assert!(p.select_first("em").is_err());
+        let protected_doc =
+            parse_html_document(html.replace("<section>", "<section translate='no'>"));
+        let protected = protected_doc.select_first("p").unwrap().as_node().clone();
+        assert_eq!(
+            retry_sentences(&protected, "fr", |_| panic!("unexpected retry")),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn large_paragraph_fits_twelve_bounded_groups() {
+        let html = format!("<p>{}</p>", "Una hoja parece verde. ".repeat(420));
+        let mut sizes = Vec::new();
+        let p = paragraph(&html);
+        assert_eq!(
+            retry_sentences(&p, "es", |input| {
+                sizes.push(input.split_whitespace().count());
+                Ok(Ok("A leaf looks green.".into()))
+            }),
+            Ok(Some(Ok(())))
+        );
+        assert_eq!(sizes, vec![140; 12]);
+    }
+
+    #[test]
+    fn skips_unsafe_or_unbounded_splits_without_inference() {
+        for html in [
+            "<p>Une seule phrase.</p>",
+            "<p><em>Un arbre pousse. Une fleur éclot.</em></p>",
+            "<p>Voici Mme. Dupont.</p>",
+            "<p>Un arbre pousse. <span class='linenum'>12</span> Une fleur éclot.</p>",
+            "<p>Un arbre pousse. Une <span id='page'>fleur</span> éclot.</p>",
+        ] {
+            assert_eq!(
+                retry_sentences(&paragraph(html), "fr", |_| panic!("unexpected retry")),
+                Ok(None)
+            );
+        }
+        let html = format!("<p>{}</p>", "Una hoja verde. ".repeat(600));
+        assert_eq!(
+            retry_sentences(&paragraph(&html), "es", |_| panic!("unexpected retry")),
+            Ok(None)
+        );
+    }
+}

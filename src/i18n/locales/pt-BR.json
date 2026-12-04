@@ -96,6 +96,9 @@
       "filesStored": "Arquivos armazenados — incompletos ou inválidos"
     },
     "documents": {
+      "retryOriginals": "Tentar novamente os originais ({{count, number}})",
+      "retryUnavailable": "A nova tentativa exige uma cópia verificável do texto original. Esta tradução ou sua fonte está indisponível para nova tentativa.",
+      "unchanged": "Nova tentativa concluída. Nenhum outro trecho foi traduzido.",
       "ariaLabel": "Documentos traduzidos",
       "title": "Documentos Traduzidos",
       "savedCount": "Salvos: {{count, number}}",

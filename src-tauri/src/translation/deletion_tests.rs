@@ -605,7 +605,9 @@ fn repeated_hy_translation_replaces_the_reader_at_the_same_url() {
             job,
             "English".into(),
             format!("<p>{text}</p>"),
+            1,
             retained,
+            None,
         )
         .unwrap();
         urls.push(result.document_url.clone());
@@ -627,4 +629,120 @@ fn repeated_hy_translation_replaces_the_reader_at_the_same_url() {
     assert_eq!(urls[0], urls[1]);
     let variants = invoke(&window, "translation_list_documents", json!({})).unwrap();
     assert_eq!(variants.as_array().unwrap().len(), 1);
+}
+
+fn seed_partial_translation(
+    app: &tauri::AppHandle<MockRuntime>,
+) -> (
+    crate::translation::source::TranslationSourceDocument,
+    crate::translation::types::TranslationStartRequest,
+) {
+    use crate::translation::{
+        source::load_reader_snapshot, storage::persist_rendered, types::TranslationStartRequest,
+    };
+    seed(app, SOURCE, None, "html");
+    let source = load_reader_snapshot(app, &format!("/uploads/{SOURCE}.html")).unwrap();
+    let mut request: TranslationStartRequest = serde_json::from_value(json!({
+        "documentUrl":source.document_url, "modelId":"hy-mt3-7b-q4-k-m",
+        "sourceLanguage":"fr","targetLanguage":"en","qualityMode":"balanced"
+    }))
+    .unwrap();
+    let saved = "<p lang='en'>Accepted English.</p><p data-papercut-translation-review='original' data-papercut-retention-reason='formatting'>Original.</p>";
+    let info = persist_rendered(
+        app,
+        &request,
+        &source,
+        "first",
+        "Book".into(),
+        saved.into(),
+        1,
+        1,
+        None,
+    )
+    .unwrap();
+    assert_eq!(info.retryable_originals, Some(1));
+    request.retry_variant_id = Some(info.id);
+    (source, request)
+}
+
+#[test]
+fn exhausted_retry_changes_only_the_persisted_retry_count() {
+    use crate::translation::storage::{finish_unchanged, list_translated_documents, load_retry};
+    let (dir, app, _) = fixture();
+    let app = app.handle();
+    let (source, request) = seed_partial_translation(app);
+    let previous = load_retry(app, &request, &source).unwrap().unwrap();
+    let db = open_document_uploads_db(app).unwrap();
+    let audio = dir.0.join("audiobooks/example");
+    fs::create_dir_all(&audio).unwrap();
+    fs::write(audio.join("audio.wav"), b"existing synthetic audio").unwrap();
+    let settings = || {
+        db.query_row(
+            "SELECT settings_json FROM translated_documents",
+            [],
+            |row| row.get::<_, String>(0),
+        )
+        .unwrap()
+    };
+    let original_settings = settings();
+    let before = snapshot(&dir.0, app);
+    db.execute_batch("CREATE TRIGGER reject_retry BEFORE UPDATE ON translated_documents BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END;").unwrap();
+    assert!(finish_unchanged(app, &request, &source, &previous).is_err());
+    assert!(load_retry(app, &request, &source).unwrap().is_some());
+    db.execute_batch("DROP TRIGGER reject_retry").unwrap();
+
+    finish_unchanged(app, &request, &source, &previous).unwrap();
+    assert_eq!(
+        list_translated_documents(app).unwrap()[0].retryable_originals,
+        Some(0)
+    );
+    assert!(load_retry(app, &request, &source).is_err());
+    assert!(finish_unchanged(app, &request, &source, &previous).is_err());
+    let mut expected: Value = serde_json::from_str(&original_settings).unwrap();
+    expected["retryableOriginals"] = json!(0);
+    assert_eq!(
+        serde_json::from_str::<Value>(&settings()).unwrap(),
+        expected
+    );
+    // Undo the sole allowed metadata difference and compare every other row and file.
+    db.execute(
+        "UPDATE translated_documents SET settings_json=?1",
+        [original_settings],
+    )
+    .unwrap();
+    assert_eq!(before, snapshot(&dir.0, app));
+}
+
+#[test]
+fn saved_retry_rejects_mismatched_provenance_and_rolls_back_a_stale_replacement() {
+    use crate::translation::storage::{load_retry, persist_rendered};
+    let (dir, app, _) = fixture();
+    let app = app.handle();
+    let (source, mut request) = seed_partial_translation(app);
+    let previous = load_retry(app, &request, &source).unwrap().unwrap();
+    let mut changed = source.clone();
+    changed.view_html.push_str(" ");
+    assert!(load_retry(app, &request, &changed).is_err());
+    request.source_language = "es".into();
+    assert!(load_retry(app, &request, &source).is_err());
+    request.source_language = "fr".into();
+    let db = open_document_uploads_db(app).unwrap();
+    db.execute("UPDATE translated_documents SET settings_json='{}'", [])
+        .unwrap();
+    assert!(load_retry(app, &request, &source).is_err());
+    let before = snapshot(&dir.0, app);
+    assert!(persist_rendered(
+        app,
+        &request,
+        &source,
+        "second",
+        "Book".into(),
+        "<p>New.</p>".into(),
+        2,
+        0,
+        Some(&previous)
+    )
+    .unwrap_err()
+    .contains("changed during the retry"));
+    assert_eq!(before, snapshot(&dir.0, app));
 }

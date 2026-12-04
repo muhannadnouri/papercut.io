@@ -77,6 +77,7 @@ export async function getTranslationHardware(): Promise<TranslationHardware> {
 }
 
 export interface TranslationStartRequest {
+  retryVariantId?: string
   hardwareAcceleration?: boolean
   twoPassages?: boolean
   jobId?: string
@@ -117,6 +118,9 @@ export interface TranslationJobProgress {
 }
 
 export interface TranslatedDocumentInfo {
+  qualityMode?: string
+  retainedOriginals?: number
+  retryableOriginals?: number | null
   id: string
   documentUrl: string
   sourceDocumentUrl: string

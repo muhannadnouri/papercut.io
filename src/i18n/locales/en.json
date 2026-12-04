@@ -96,6 +96,9 @@
       "filesStored": "Files stored — incomplete or invalid"
     },
     "documents": {
+      "retryOriginals": "Retry originals ({{count, number}})",
+      "retryUnavailable": "Selective retry needs a saved source snapshot. This copy or its source is unavailable for retry.",
+      "unchanged": "Retry finished. No additional passages were translated.",
       "ariaLabel": "Translated documents",
       "title": "Translated Documents",
       "savedCount": "Saved: {{count, number}}",

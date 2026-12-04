@@ -7,6 +7,7 @@ use crate::document_uploads::{
     delete_derived_document, open_document_uploads_db, persist_derived_document, validate_upload_id,
 };
 use rusqlite::{params, OptionalExtension};
+use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Runtime;
 
@@ -19,13 +20,21 @@ pub(super) fn list_translated_documents<R: Runtime>(
     let mut stmt = db
         .prepare(
             "SELECT id, source_path, source_document_url, title, source_language, target_language, \
-                    model_id, status, created_at_ms, updated_at_ms \
+                    model_id, status, created_at_ms, updated_at_ms, quality_mode, settings_json, source_document_id \
              FROM translated_documents ORDER BY updated_at_ms DESC",
         )
         .map_err(db_err)?;
     let rows = stmt
         .query_map([], |row| {
+            let settings: serde_json::Value =
+                serde_json::from_str(&row.get::<_, String>(11)?).unwrap_or_default();
             Ok(TranslatedDocumentInfo {
+                quality_mode: row.get(10)?,
+                retained_originals: settings["retainedOriginals"].as_u64().unwrap_or(0) as usize,
+                retryable_originals: row
+                    .get::<_, Option<String>>(12)?
+                    .and_then(|_| settings["retryableOriginals"].as_u64())
+                    .map(|count| count as usize),
                 id: row.get(0)?,
                 document_url: row.get(1)?,
                 source_document_url: row.get(2)?,
@@ -43,7 +52,143 @@ pub(super) fn list_translated_documents<R: Runtime>(
     rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
 }
 
+pub(crate) struct RetrySnapshot {
+    pub(crate) html: String,
+    title: String,
+    pub(crate) translated: usize,
+    pub(crate) retained: usize,
+    settings: String,
+    saved_at: i64,
+    source_imported_at: i64,
+}
+
+pub(super) fn retryable_originals(
+    document: &kuchikiki::NodeRef,
+) -> impl Iterator<Item = kuchikiki::NodeRef> + '_ {
+    document
+        .select("[data-papercut-translation-review='original']")
+        .expect("static selector")
+        .filter(|el| {
+            matches!(
+                el.attributes.borrow().get("data-papercut-retention-reason"),
+                Some(
+                    "input-limit"
+                        | "output-limit"
+                        | "invalid-draft"
+                        | "reference-label"
+                        | "formatting"
+                )
+            )
+        })
+        .map(|el| el.as_node().clone())
+}
+
+pub(super) fn load_retry<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: &TranslationStartRequest,
+    source: &TranslationSourceDocument,
+) -> Result<Option<RetrySnapshot>, String> {
+    let Some(id) = &request.retry_variant_id else {
+        return Ok(None);
+    };
+    let stale = "Cannot retry because the saved translation or its original reader has changed.";
+    if id != &request.settings_id(&source.document_id) {
+        return Err(stale.into());
+    }
+    let db = open_translation_db(app)?;
+    let url = format!("/uploads/{id}.html");
+    let (settings, saved_at, source_imported_at): (String, i64, i64) = db
+        .query_row(
+            "SELECT settings_json, updated_at_ms,
+         (SELECT imported_at_ms FROM uploaded_documents WHERE id=source_document_id)
+         FROM translated_documents WHERE id=?1 AND source_document_id=?2
+         AND source_document_url=?3 AND source_language=?4 AND target_language=?5 AND model_id=?6
+         AND quality_mode=?7 AND source_path=?8 AND status='ready' AND engine_id='llama.cpp'",
+            params![
+                id,
+                source.document_id,
+                request.document_url,
+                request.source_language,
+                request.target_language,
+                request.model_id,
+                request.quality_mode,
+                url
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(db_err)?
+        .ok_or(stale)?;
+    let metadata: serde_json::Value = serde_json::from_str(&settings).map_err(|_| stale)?;
+    if metadata["sourceReaderSha256"]
+        != format!("{:x}", Sha256::digest(source.view_html.as_bytes()))
+        || metadata["retryableOriginals"].as_u64().unwrap_or(0) == 0
+    {
+        return Err(stale.into());
+    }
+    let saved = super::source::load_paragraph_preview_source(app, &url)?;
+    Ok(Some(RetrySnapshot {
+        html: saved.view_html,
+        title: saved.title,
+        translated: metadata["translatedPassages"].as_u64().ok_or(stale)? as usize,
+        retained: metadata["retainedOriginals"].as_u64().ok_or(stale)? as usize,
+        settings,
+        saved_at,
+        source_imported_at,
+    }))
+}
+
+/// Caller holds an immediate write transaction, so validation also covers the following update.
+fn check_retry_snapshot(
+    db: &rusqlite::Connection,
+    id: &str,
+    source: &TranslationSourceDocument,
+    previous: &RetrySnapshot,
+) -> Result<(), String> {
+    let same: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM translated_documents WHERE id=?1 AND settings_json=?2
+            AND source_document_id=?3 AND updated_at_ms=?4 AND EXISTS(
+                SELECT 1 FROM uploaded_documents WHERE id=?3 AND imported_at_ms=?5))",
+            params![
+                id,
+                previous.settings,
+                source.document_id,
+                previous.saved_at,
+                previous.source_imported_at
+            ],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if !same {
+        return Err("The saved translation changed during the retry.".into());
+    }
+    Ok(())
+}
+
+/// Record an exhausted retry without promoting reader files or regenerating index rows.
+pub(super) fn finish_unchanged<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: &TranslationStartRequest,
+    source: &TranslationSourceDocument,
+    previous: &RetrySnapshot,
+) -> Result<(), String> {
+    let mut db = open_document_uploads_db(app)?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(db_err)?;
+    let id = request.settings_id(&source.document_id);
+    check_retry_snapshot(&tx, &id, source, previous)?;
+    tx.execute(
+        "UPDATE translated_documents SET settings_json=json_set(settings_json, '$.retryableOriginals', 0)
+         WHERE id=?1",
+        [id],
+    ).map_err(db_err)?;
+    tx.commit().map_err(db_err)
+}
+
 /// Commit variant provenance in the same transaction as its reader and search rows.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn persist_rendered<R: Runtime>(
     app: &tauri::AppHandle<R>,
     request: &TranslationStartRequest,
@@ -51,14 +196,31 @@ pub(super) fn persist_rendered<R: Runtime>(
     job_id: &str,
     title: String,
     view_html: String,
+    translated: usize,
     retained: usize,
+    retry: Option<&RetrySnapshot>,
 ) -> Result<TranslatedDocumentInfo, String> {
     let now = now_ms()?;
+    let title = retry
+        .map(|previous| previous.title.clone())
+        .unwrap_or(title);
     let id = request.settings_id(&source.document_id);
     let document_url = format!("/uploads/{id}.html");
+    let retryable = if retry.is_some()
+        || retained == 0
+        || source
+            .view_html
+            .contains("data-papercut-translation-review=")
+    {
+        0
+    } else {
+        retryable_originals(&super::html::parse_html_document(&view_html)).count()
+    };
     let settings_json = serde_json::json!({
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
-        "retainedOriginals": retained, "sourceFormatting": source.source_formatting,
+        "retainedOriginals": retained, "translatedPassages": translated,
+        "sourceReaderSha256": format!("{:x}", Sha256::digest(source.view_html.as_bytes())),
+        "retryableOriginals": retryable, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;
@@ -73,6 +235,9 @@ pub(super) fn persist_rendered<R: Runtime>(
         &source.assets,
         now,
         |tx| {
+            if let Some(previous) = retry {
+                check_retry_snapshot(tx, &id, source, previous)?;
+            }
             tx.execute(
                 "INSERT INTO translated_documents
                   (id, source_document_id, source_document_url, title, source_language, target_language,
@@ -102,6 +267,9 @@ pub(super) fn persist_rendered<R: Runtime>(
 
     Ok(TranslatedDocumentInfo {
         id,
+        quality_mode: request.quality_mode.clone(),
+        retained_originals: retained,
+        retryable_originals: Some(retryable),
         document_url,
         source_document_url: source.document_url.clone(),
         title,

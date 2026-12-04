@@ -357,7 +357,11 @@ export function useTranslationManager({
         result,
         message: result.message,
       }))
-      await refreshGeneratedDocuments()
+      if (result.status === 'unchanged') {
+        await refresh()
+      } else {
+        await refreshGeneratedDocuments()
+      }
     } catch (err) {
       const status = err instanceof TranslationError && err.code === 'operation-cancelled' ? 'cancelled' : 'failed'
       setStartState((current) => ({
@@ -372,7 +376,7 @@ export function useTranslationManager({
         message: translationErrorMessage(err),
       }))
     }
-  }, [refreshGeneratedDocuments])
+  }, [refresh, refreshGeneratedDocuments])
 
   // Address the active native job by ID when cancellation is requested.
   const onCancelTranslation = useCallback(async () => {

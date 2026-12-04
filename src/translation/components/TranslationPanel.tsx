@@ -157,6 +157,7 @@ export function TranslationPanel({
     ? t('translation.progress.coverage', { translated: coverage.translatedPassages, retained: coverage.retainedOriginals })
     : undefined
   const partial = (startState.result?.retainedOriginals ?? 0) > 0
+  const unchanged = startState.result?.status === 'unchanged'
   const jobMessage = startState.result
     ? coverageMessage ?? (partial
       ? t('translation.status.savedWithOriginals', { count: startState.result.retainedOriginals })
@@ -224,7 +225,7 @@ export function TranslationPanel({
             >
               <strong>
                 {startState.result
-                  ? t(partial ? 'translation.status.partialTranslationSaved' : 'translation.status.translationComplete')
+                  ? t(unchanged ? 'translation.documents.unchanged' : partial ? 'translation.status.partialTranslationSaved' : 'translation.status.translationComplete')
                   : jobCancelled ? t('translation.progress.status.cancelled')
                     : jobFailed ? t('translation.status.translationFailed') : t('translation.status.translationInProgress')}
               </strong>
@@ -463,6 +464,22 @@ export function TranslationPanel({
       <TranslatedDocumentsPanel
         translatedDocuments={translatedDocuments}
         modelNameById={modelNameById}
+        retryDisabled={doc => loading || startState.checking || !doc.qualityMode || doc.modelId !== activeModelId ||
+          !modelStatuses[doc.modelId]?.installed || Boolean(modelRemoveState.removingModelId || modelInstallState.installingModelId) ||
+          (desktopHardware && hardware.loading)}
+        onRetry={doc => {
+          if (!doc.qualityMode) { return }
+          void onStartTranslationPreflight({
+            retryVariantId: doc.id,
+            documentUrl: doc.sourceDocumentUrl,
+            sourceLanguage: doc.sourceLanguage,
+            targetLanguage: doc.targetLanguage,
+            modelId: doc.modelId,
+            qualityMode: doc.qualityMode,
+            hardwareAcceleration: hardware.hardwareAcceleration,
+            twoPassages: false,
+          }, doc.title)
+        }}
         deleteState={deleteState}
         onDeleteTranslatedDocument={onDeleteTranslatedDocument}
         onOpenTranslatedDocument={onOpenTranslatedDocument}

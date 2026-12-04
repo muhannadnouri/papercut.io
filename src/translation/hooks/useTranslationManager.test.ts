@@ -98,6 +98,17 @@ describe('translation manager cancellation ownership', () => {
     expect(manager.startState.progress?.latestPassage).toBeUndefined()
   })
 
+  it('refreshes saved retry eligibility after an unchanged result without invalidating the Library', async () => {
+    mock.list.mockResolvedValue([{ ...savedDocument, retryableOriginals: 0, retainedOriginals: 1 }])
+    mock.start.mockImplementationOnce(async ({ jobId }) => ({ jobId, status: 'unchanged', message: 'Unchanged' }))
+    await act(async () => {
+      await manager.onStartTranslationPreflight({ ...request, retryVariantId: savedDocument.id }, 'Saved')
+    })
+    expect(manager.translatedDocuments[0].retryableOriginals).toBe(0)
+    expect(mock.list).toHaveBeenCalledOnce()
+    expect(mock.libraryChanged).not.toHaveBeenCalled()
+  })
+
   it('keeps native engine cancellation on the existing Rust command', async () => {
     const native = await begin()
     expect(manager.startState.documentTitle).toBe('Synthetic book')

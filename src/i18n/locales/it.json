@@ -96,6 +96,9 @@
       "filesStored": "File presenti — incompleti o non validi"
     },
     "documents": {
+      "retryOriginals": "Riprova i passaggi originali ({{count, number}})",
+      "retryUnavailable": "Per riprovare serve una copia verificabile del testo originale. Questa traduzione o la sua fonte non è disponibile per un nuovo tentativo.",
+      "unchanged": "Tentativo concluso. Nessun altro passaggio tradotto.",
       "ariaLabel": "Documenti tradotti",
       "title": "Documenti Tradotti",
       "savedCount": "Salvati: {{count, number}}",

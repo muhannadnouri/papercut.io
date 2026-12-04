@@ -335,6 +335,19 @@ function savedDocument(overrides: Partial<TranslatedDocumentInfo> = {}): Transla
 
 // Exercise the extracted view through its real parent to cover status and callback boundaries.
 describe('saved-document presentation lifecycle', () => {
+  it('retries only the chosen partial variant using its saved source and settings', async () => {
+    const doc = savedDocument({ qualityMode: 'balanced', retryableOriginals: 1, retainedOriginals: 2 })
+    await render({ translatedDocuments: [doc], modelStatuses: { [hy.id]: installed } })
+    await click('translation.documents.retryOriginals')
+    expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      documentUrl: doc.sourceDocumentUrl, retryVariantId: doc.id, sourceLanguage: doc.sourceLanguage,
+      targetLanguage: doc.targetLanguage, qualityMode: 'balanced', modelId: doc.modelId, twoPassages: false,
+    }), doc.title)
+    await render({ translatedDocuments: [{ ...doc, retryableOriginals: null }] })
+    expect(container.textContent).not.toContain('translation.documents.retryOriginals')
+    expect(container.textContent).toContain('translation.documents.retryUnavailable')
+  })
+
   it.each(['ready', 'stored', 'needs-review'])('opens a saved %s result without a source, runtime or installed model', async status => {
     const doc = savedDocument({ status, modelId: 'removed-model' })
     await render({ selectedDocument: null, capabilities: null, modelStatuses: {}, translatedDocuments: [doc] })

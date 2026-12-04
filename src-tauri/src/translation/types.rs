@@ -148,6 +148,8 @@ pub(crate) struct TranslationModelRemoveResponse {
 pub(crate) struct TranslationStartRequest {
     #[serde(default)]
     pub(crate) job_id: Option<String>,
+    #[serde(default)]
+    pub(crate) retry_variant_id: Option<String>,
     pub(crate) document_url: String,
     pub(crate) source_language: String,
     pub(crate) target_language: String,
@@ -248,6 +250,9 @@ pub(crate) struct TranslatedDocumentInfo {
     pub(crate) id: String,
     pub(crate) document_url: String,
     pub(crate) source_document_url: String,
+    pub(crate) quality_mode: String,
+    pub(crate) retained_originals: usize,
+    pub(crate) retryable_originals: Option<usize>,
     pub(crate) title: String,
     pub(crate) source_language: String,
     pub(crate) target_language: String,

@@ -96,6 +96,9 @@
       "filesStored": "文件已存储 — 不完整或无效"
     },
     "documents": {
+      "retryOriginals": "重试原文段落（{{count, number}}）",
+      "retryUnavailable": "重试需要可验证的原文快照。此译本或其原文无法用于重试。",
+      "unchanged": "重试完成。没有新增译文。",
       "ariaLabel": "翻译文档",
       "title": "翻译文档",
       "savedCount": "已保存：{{count, number}}",

@@ -120,7 +120,14 @@ pub(super) fn plan(
 
 /// Mutates only the planning DOM. The saved source remains intact on refusal.
 pub(super) fn plan_block(node: &NodeRef, selected: Option<&str>) -> Result<ParagraphPlan, String> {
-    let (bold, italic) = source_emphasis(&node)?;
+    plan_block_with_emphasis(node, selected, source_emphasis(node)?)
+}
+
+fn plan_block_with_emphasis(
+    node: &NodeRef,
+    selected: Option<&str>,
+    (bold, italic): (bool, bool),
+) -> Result<ParagraphPlan, String> {
     for line_break in node.select("br").expect("valid selector") {
         line_break.as_node().insert_before(NodeRef::new_text(" "));
     }
@@ -847,6 +854,8 @@ fn marker_id(n: roxmltree::Node<'_, '_>) -> Option<usize> {
     let id: usize = raw.parse().ok()?;
     (id.to_string() == raw).then_some(id)
 }
+
+pub(super) mod recovery;
 
 #[cfg(test)]
 mod tests;

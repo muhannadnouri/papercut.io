@@ -15,11 +15,11 @@ fn main() {
     let native_tts_shared = std::env::var_os("CARGO_FEATURE_NATIVE_TTS_SHARED").is_some();
 
     if target_os == "linux" && native_tts_shared {
-        // Debian/RPM installs place Tauri resources in /usr/lib/<productName>.
-        // The app binary is /usr/bin/app and resources install to /usr/lib/Papercut, so this rpath lets the dynamic loader
-        // find bundled sherpa-onnx shared libraries without requiring users to
-        // edit LD_LIBRARY_PATH. The same relative layout is used in AppImage.
-        println!("cargo:rustc-link-arg-bin=app=-Wl,-rpath,$ORIGIN/../lib/Papercut");
+        // Tauri copies bundle resources in place. Its native/ subdirectory keeps those
+        // writes away from profile-root libraries already mapped by running Cargo tests.
+        // Debian and RPM use this path. linuxdeploy collects AppImage dependencies
+        // in usr/lib and rewrites the packaged executable's search path.
+        println!("cargo:rustc-link-arg-bin=app=-Wl,-rpath,$ORIGIN/../lib/Papercut/native");
     }
 
     if target_os == "macos" && native_tts_shared {

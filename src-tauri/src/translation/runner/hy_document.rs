@@ -3,14 +3,16 @@ use super::*;
 use crate::document_uploads::reader_block_nodes;
 use crate::translation::{
     html::parse_html_document,
-    hy_mt3::{GenerationLimit, PassageDraft, Session},
+    hy_mt3::{PassageDraft, Session},
     model_store::{TranslationModelManifest, HY_MT3_FILE},
-    passage_markup::{plan_block, ParagraphPlan},
-    storage::persist_rendered,
+    passage_markup::{plan_block, recovery, ParagraphPlan},
+    storage,
     types::{LatestPassage, PassageRun},
 };
 use kuchikiki::NodeRef;
 use unicode_segmentation::UnicodeSegmentation;
+
+mod saved_retry;
 
 /// Hold the model for the whole document, with cancellation allowed until the save
 /// claim. A declined passage retains its source markup; an inference error aborts the job.
@@ -28,6 +30,7 @@ pub(super) fn start<R: tauri::Runtime>(
         .unwrap_or(&key);
     let job = lifecycle::Job::new(state, &key, id, manifest.directory_name)?;
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
+    let retry = storage::load_retry(app, &request, &source)?;
     let dir = resolve_translation_model_dir(app, manifest)?;
     let started = Instant::now();
     let report = |status: &str,
@@ -60,40 +63,77 @@ pub(super) fn start<R: tauri::Runtime>(
     job.check_cancelled()?;
     let model = Session::load(&dir.join(HY_MT3_FILE.path), request.hardware_acceleration)?;
     let title = format!("{} (English translation)", source.title);
-    let (html, coverage) = render(
-        &source.view_html,
-        &title,
-        &request.source_language,
-        || request.two_passages && model.supports_two_passages,
-        |input| {
-            job.check_cancelled()?;
-            model.generate(&request.source_language, input, || job.check_cancelled())
-        },
-        |inputs| {
-            job.check_cancelled()?;
-            model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
-        },
-        |done, total, counts, passage| {
-            report(
-                "translating",
-                done,
-                total,
-                Some(&model.device),
-                counts,
-                passage,
-            )
-        },
-    )?;
+    let generate = |input: &str| {
+        job.check_cancelled()?;
+        model.generate(&request.source_language, input, || job.check_cancelled())
+    };
+    let progress = |done, total, counts, passage| {
+        report(
+            "translating",
+            done,
+            total,
+            Some(&model.device),
+            counts,
+            passage,
+        )
+    };
+    let (html, coverage) = match &retry {
+        Some(snapshot) => saved_retry::render(
+            &source.view_html,
+            snapshot,
+            &request.source_language,
+            generate,
+            progress,
+        )?,
+        None => render(
+            &source.view_html,
+            &title,
+            &request.source_language,
+            || request.two_passages && model.supports_two_passages,
+            generate,
+            |inputs| {
+                job.check_cancelled()?;
+                model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
+            },
+            progress,
+        )?,
+    };
     let retained = coverage.retained;
+    job.check_cancelled()?;
     let _save = state.claim_save(id)?;
-    let stored = persist_rendered(app, &request, &source, id, title, html, retained)?;
+    let (status, message) = if let Some(previous) = retry
+        .as_ref()
+        .filter(|previous| retained == previous.retained)
+    {
+        storage::finish_unchanged(app, &request, &source, previous)?;
+        (
+            "unchanged",
+            "No additional passages could be translated.".to_owned(),
+        )
+    } else {
+        let stored = storage::persist_rendered(
+            app,
+            &request,
+            &source,
+            id,
+            title,
+            html,
+            coverage.translated,
+            retained,
+            retry.as_ref(),
+        )?;
+        (
+            "stored",
+            format!(
+                "Saved “{}”. Passages kept in the original language: {retained}.",
+                stored.title
+            ),
+        )
+    };
     Ok(TranslationStartResponse {
         job_id: id.into(),
-        status: "stored".into(),
-        message: format!(
-            "Saved “{}”. Passages kept in the original language: {retained}.",
-            stored.title
-        ),
+        status: status.into(),
+        message,
         retained_originals: Some(retained),
         translated_passages: coverage.translated,
     })
@@ -197,19 +237,6 @@ fn render(
         done += 1;
         progress(done, total, counts, Some(passage))
     };
-    fn restore(
-        plan: &ParagraphPlan,
-        target: &NodeRef,
-        draft: PassageDraft,
-    ) -> Result<(), &'static str> {
-        let output = draft.map_err(|reason| match reason {
-            GenerationLimit::InputContextLimit => "input-limit",
-            GenerationLimit::OutputTokenLimit => "output-limit",
-            GenerationLimit::TimedOut => "timed-out",
-            GenerationLimit::InvalidOutput => "invalid-draft",
-        })?;
-        plan.replace_block(target, &output)
-    }
     while let Some((target, plan)) = passages.next() {
         let plan = match plan {
             Ok(plan) => plan,
@@ -242,6 +269,15 @@ fn render(
         el.as_node().append(NodeRef::new_text(title));
     }
     Ok((saved.to_string(), counts))
+}
+
+fn restore(
+    plan: &ParagraphPlan,
+    target: &NodeRef,
+    draft: PassageDraft,
+) -> Result<(), &'static str> {
+    let output = draft.map_err(recovery::limit_reason)?;
+    plan.replace_block(target, &output)
 }
 
 /// Extract only reader text and emphasis. Retained passages already carry a separate
@@ -356,6 +392,7 @@ fn mark_original(node: &NodeRef, label: &str, language: &str, reason: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::translation::hy_mt3::GenerationLimit;
     fn render(
         html: &str,
         title: &str,
@@ -441,6 +478,47 @@ mod tests {
             counts.retained,
             links.len(),
             links.iter().filter(|l| l.2).count()
+        );
+    }
+
+    /// Run only the changed-input strategy against source blocks supplied through stdin.
+    /// This isolates recovery coverage without storing reader text or dumping model output.
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires a local model and reader HTML on stdin"]
+    fn replay_sentence_recovery() {
+        use std::{io::Read, path::PathBuf};
+        let mut html = String::new();
+        std::io::stdin().read_to_string(&mut html).unwrap();
+        let doc = parse_html_document(html);
+        let path = PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap());
+        let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+        assert!(matches!(lang.as_str(), "fr" | "es"));
+        let model = Session::load(&path, true).unwrap();
+        let mut recovered_words = 0;
+        let mut total_words = 0;
+        let blocks = reader_block_nodes(&doc);
+        assert!(!blocks.is_empty());
+        for (index, block) in blocks.iter().enumerate() {
+            let words = block.text_contents().split_whitespace().count();
+            total_words += words;
+            let before = block.to_string();
+            let mut groups = 0;
+            let outcome = recovery::retry_sentences(block, &lang, |input| {
+                groups += 1;
+                model.generate(&lang, input, || Ok(()))
+            })
+            .unwrap();
+            if outcome == Some(Ok(())) {
+                recovered_words += words;
+            } else {
+                assert!(before == block.to_string(), "a refused block changed");
+            }
+            println!("block={} groups={groups} result={outcome:?}", index + 1);
+        }
+        println!(
+            "device={} recovered_source_words={recovered_words}/{total_words}",
+            model.device
         );
     }
 
