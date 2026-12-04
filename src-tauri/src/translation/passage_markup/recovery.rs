@@ -33,6 +33,10 @@ fn ends_sentence(sentence: &str, language: &str) -> bool {
     let Some(stem) = sentence.strip_suffix('.') else {
         return false;
     };
+    ends_in_full_word(stem, language)
+}
+
+fn ends_in_full_word(stem: &str, language: &str) -> bool {
     let last = stem.split_whitespace().last().unwrap_or_default();
     // A lexical compound can close a sentence. Keep initials, codes and
     // abbreviated suffixes subject to the same conservative period checks.
@@ -70,6 +74,59 @@ fn ends_sentence(sentence: &str, language: &str) -> bool {
                     | "ejem"
             )
         )
+}
+
+/// A linked note is transparent only for deciding whether the preceding word
+/// can end a sentence. Its subtree, label and period stay in the first group.
+fn ends_at_note(
+    sentence: &str,
+    end: usize,
+    children: &[(Range<usize>, NodeRef)],
+    language: &str,
+) -> bool {
+    let Some(stem) = sentence.strip_suffix('.') else {
+        return false;
+    };
+    let word = stem.trim_end_matches(|c: char| c.is_ascii_digit());
+    if word.len() == stem.len() {
+        return false;
+    }
+    let last = word.split_whitespace().last().unwrap_or_default();
+    // A single quoted word carries both delimiters. In a longer quotation
+    // only the closing delimiter touches its final word.
+    let last = [('«', '»'), ('“', '”'), ('"', '"')]
+        .into_iter()
+        .find_map(|(open, close)| {
+            let unquoted = last.strip_suffix(close)?;
+            Some(unquoted.strip_prefix(open).unwrap_or(unquoted))
+        })
+        .unwrap_or(last);
+    if !ends_in_full_word(last, language) {
+        return false;
+    }
+    let note_end = end - 1;
+    let note_start = note_end - (stem.len() - word.len());
+    let Some((_, node)) = children
+        .iter()
+        .find(|(r, _)| r.start == note_start && r.end == note_end)
+    else {
+        return false;
+    };
+    let Some(inner) = node.first_child().filter(|n| n.next_sibling().is_none()) else {
+        return false;
+    };
+    let tag = |n: &NodeRef| n.as_element().map(|e| e.name.local.clone());
+    let anchor = match (tag(node).as_deref(), tag(&inner).as_deref()) {
+        (Some("sup"), Some("a")) => &inner,
+        (Some("a"), Some("sup")) => node,
+        _ => return false,
+    };
+    let attrs = anchor.as_element().unwrap().attributes.borrow();
+    (attrs.get("role") == Some("doc-noteref") || attrs.get("epub:type") == Some("noteref"))
+        && attrs
+            .get("href")
+            .and_then(|h| h.strip_prefix('#'))
+            .is_some_and(|f| !f.is_empty() && !f.chars().any(char::is_whitespace))
 }
 
 // A parenthesis can introduce an inline aside. Only admit a new cut before
@@ -135,7 +192,8 @@ fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef
         let gap = start + before.len()..end;
         if end < text.len()
             && !gap.is_empty()
-            && ends_sentence(before, language)
+            && (ends_sentence(before, language)
+                || ends_at_note(before, gap.start, &children, language))
             && starts_sentence(&text[end..], language)
             && children
                 .iter()
@@ -524,6 +582,60 @@ mod tests {
             p.as_element().unwrap().attributes.borrow().get("id"),
             Some("outer")
         );
+    }
+
+    #[test]
+    fn linked_note_before_period_stays_with_its_sentence() {
+        for (language, word, note, next) in [
+            (
+                "fr",
+                "ouverte",
+                "<a role='doc-noteref' href='#fn'><sup>12</sup></a>",
+                "La pluie arrive.",
+            ),
+            (
+                "es",
+                "«abierta»",
+                "<sup><a epub:type='noteref' href='#fn'>12</a></sup>",
+                "La lluvia llega.",
+            ),
+        ] {
+            let p = paragraph(&format!("<p>{word}{note}.  {next}</p>"));
+            let mut calls = Vec::new();
+            assert_eq!(
+                retry_sentences(&p, language, |input| {
+                    calls.push(input.to_owned());
+                    Ok(Ok(input
+                        .replace("ouverte", "open")
+                        .replace("abierta", "open")
+                        .replace(next, "Rain comes.")))
+                }),
+                Ok(Some(Ok(())))
+            );
+            assert_eq!(calls.len(), 2);
+            assert!(calls[0].contains(">12<") && !calls[1].contains(">12<"));
+            assert_eq!(
+                p.select_first("a[href='#fn']").unwrap().text_contents(),
+                "12"
+            );
+            assert!(p.text_contents().ends_with("12.  Rain comes."));
+        }
+    }
+
+    #[test]
+    fn ordinary_numbers_exponents_and_abbreviations_cannot_supply_a_note_boundary() {
+        for end in [
+            "volume12",
+            "volume<sup>12</sup>",
+            "volume<a href='#fn'><sup>12</sup></a>",
+            "volume<sup><a role='doc-noteref' href='https://example.org'>12</a></sup>",
+            "«prof»<sup><a role='doc-noteref' href='#fn'>12</a></sup>",
+        ] {
+            let p = paragraph(&format!("<p>{end}.  La neige tombe.</p>"));
+            assert!(groups(&p, "fr", Split::Balanced).is_none(), "{end}");
+        }
+        let spanning = paragraph("<p><em>volume<sup><a role='doc-noteref' href='#fn'>12</a></sup>.  La pluie</em> arrive.</p>");
+        assert!(groups(&spanning, "fr", Split::Balanced).is_none());
     }
 
     #[test]

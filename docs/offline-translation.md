@@ -225,6 +225,12 @@ keep the same marker, label, nesting, and word-final attachment. Papercut
 restores the link destination from the source. This checks the note's structure;
 the reader still has to judge whether it refers to the right translated phrase.
 
+When a period immediately follows a numeric note, sentence recovery checks
+the word before the note, including a quoted word. A local note link and a
+superscript must wrap the same digits. The note and period stay with the
+preceding group. An ordinary number, an exponent, or a note attached to a
+known abbreviation supplies no new cut. The per-group limit remains 140 words.
+
 The synthetic Spanish community garden fixture exercises nested and
 cross-sentence emphasis, footnotes, and a long paragraph with repeated marks.
 Its deterministic drafts check both successful restoration and preservation
