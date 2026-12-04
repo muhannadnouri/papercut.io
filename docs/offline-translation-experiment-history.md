@@ -2,6 +2,26 @@
 
 Historical benchmark, implementation and acceptance records. For the current product and build instructions, see [Offline Translation](offline-translation.md).
 
+## Qwen 4 on Intel integrated graphics (December 4, 2026)
+
+The release tested here is Qwen4-35B-A3B. Its active parameter count understates its storage needs. The community UD-IQ2_XXS build uses two GGUF shards totaling about 23.4 GB. The second shard holds the embedding table that the runtime can page in from SSD. Papercut’s pinned inference runtime predates support for this architecture. The experiment uses an isolated llama.cpp b12992 Vulkan binary with one model loaded at a time. [Qwen model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) · [GGUF files](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) · [SSD offload instructions](https://unsloth.ai/docs/models/qwen4)
+
+On the Core Ultra 5 325 with 23 GiB usable memory, start `llama-server` with `-c 2048 -np 1 -t 6 --device Vulkan0 -ngl 99 --no-warmup --cache-ram 0 --reasoning off --host 127.0.0.1 --port 19384`. For Qwen 4 add `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --reasoning-budget 0`. Run `python3 scripts/experiments/benchmark_translation_chat.py --port 19384`, adding `--judge` for the Qwen models. The runner uses greedy decoding and reports wall time, completion tokens, and raw output per case. The six passages cover nested emphasis, links, footnotes, limiting quantities, and a French material and safety instruction. The four reviewer controls each require the correct answer under both label orders.
+
+| Model | Server ready | Six translations, excluding startup | Runtime Vulkan allocation | Peak memory charged to benchmark scope |
+| --- | ---: | ---: | ---: | ---: |
+| Hy-MT3 7B Q4_K_M | 2.81 s | 26.32 s | 5.15 GiB | 2.73 GiB |
+| Qwen3 8B Q4_K_M | 2.42 s | 23.87 s | 4.74 GiB | 4.47 GiB |
+| Qwen4-35B-A3B UD-IQ2_XXS | 11.65 s | 24.25 s | 10.59 GiB | 10.96 GiB |
+
+These are single serial runs with a warm filesystem, a 14 GiB scope memory limit and a 512 MiB scope swap limit. Driver allocations, shared file pages and scope charges use different accounting on this integrated GPU. Do not add the two memory columns. Qwen 4 reported 11.0 GiB of host model mappings. Lowest sampled host memory available during its run was 7.42 GiB. Whole chapters, simultaneous jobs, larger contexts and Papercut packaging were outside this trial.
+
+- **Spanish.** Qwen 4 correctly translated *caja de archivos* as “archive box,” where Hy produced “filing cabinet.” On the limiting phrase *solo dos*, Hy italicized “Only two,” Qwen 4 italicized just “two” and wrapped the HTML in a Markdown fence, and Qwen3 italicized “boxes.” All three delivered the nested emphasis, anchors and note markers on the four longer passages.
+- **French.** All retained the emphasized greenhouse negation. Both Qwens rendered the physical gate as “portal” on the second garden passage. Qwen 4 preserved the makeshift-protection warning, but introduced a cardboard **box** and dropped its protective function. Qwen3 changed “makeshift” to “cheap.” Hy kept the warning but used the ambiguous “protective carton.”
+- **Reviewer.** Qwen 4 rejected every candidate under both answer orders. This catches all three planted errors and also rejects the faithful translation twice. Qwen3 passed two of the four paired controls and changed its verdict on misplaced emphasis and negation when labels were reversed. Neither result supports automatically accepting, rejecting or rewriting drafts with these judges.
+
+Keep Hy as the desktop translator. This low-bit Qwen 4 fits the measured workload but offers no consistent meaning or emphasis advantage for the larger download and working set. These are AI-reviewed examples on a standalone server, not a population accuracy estimate. A future model comparison should include unseen full articles and a mix of faithful and subtly flawed translations before changing desktop behavior.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
