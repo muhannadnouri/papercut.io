@@ -65,12 +65,19 @@
     content: '';
     inset-block-start: 0;
     block-size: min(86vh, 38rem);
-    background: radial-gradient(circle, var(--accent-text) 0.9px, transparent 1.35px) center / 22px 22px;
-    mask-image:
-      radial-gradient(ellipse var(--corner-width) 84% at left 10%, #000 12%, transparent),
-      radial-gradient(ellipse var(--corner-width) 84% at right 10%, #000 12%, transparent);
+    background: var(--accent-text);
+    /* One SVG per corner: CSS gradient dots repaint every scroll frame in software-rendered WebKitGTK. */
+    mask:
+      url('./assets/corner-dots.svg') left calc(-1 * var(--corner-width)) top / calc(2 * var(--corner-width)) 100% no-repeat,
+      url('./assets/corner-dots.svg') right calc(-1 * var(--corner-width)) top / calc(2 * var(--corner-width)) 100% no-repeat;
     opacity: 0.28;
   }
+}
+
+/* Four visible Search results usually scroll; fixed decorations repaint every frame in software-rendered WebKitGTK. */
+.app-browse:has(.tab-panel[data-tab="search"] .result-card:nth-of-type(4):not([data-inert] *))::before,
+.app-browse:has(.tab-panel[data-tab="search"] .result-card:nth-of-type(4):not([data-inert] *))::after {
+  display: none;
 }
 
 .app-header-shell-busy {
