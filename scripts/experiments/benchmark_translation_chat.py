@@ -17,9 +17,11 @@ Translate the user-facing text within the following HTML data into English.
 """
 
 
-def complete(port, prompt, limit):
+def complete(port, prompt, limit, *, grammar=None):
     payload = {"messages": [{"role": "user", "content": prompt}], "temperature": 0,
                "seed": 42, "max_tokens": limit, "chat_template_kwargs": {"enable_thinking": False}}
+    if grammar is not None:
+        payload["grammar"] = grammar
     request = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions",
                                      json.dumps(payload).encode(), {"Content-Type": "application/json"})
     start = time.monotonic()

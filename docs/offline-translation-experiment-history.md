@@ -230,6 +230,51 @@ automatic edit, establish whether it can uniquely pair the source actor,
 action and affected entity with the same English clause. Use the two wrong
 edits as regression controls and evaluate on new cases.
 
+### Can a local verifier pair actors and directives?
+
+The [read-only verifier benchmark](../scripts/experiments/verify_directive_pairs.py) supplies
+two Spanish clauses and two English clauses per case. Ten new cases cover requests,
+advice, obligations, negation, changed objects, reported actors and unresolved
+pronouns. Two controls replay the faithful hospital and tunnel translations that
+the phrase repair would damage. The experiment supplies the clause boundaries
+and independently specified answers. The verifier sees only the texts and the
+scoring instructions. Each case runs twice with English clause order reversed.
+A case passes only if both Spanish clauses get the correct English index and
+verdict (or required abstention) in both orders. Reordered trials are repeated
+measurements on the same examples.
+
+On the Core Ultra 5 325, use the local Vulkan server settings and quants from
+the Qwen 4 comparison above. Run `python3 scripts/experiments/verify_directive_pairs.py --port 19384`
+and repeat with `--constrained`. Without the grammar, Qwen3 8B produced 0/24
+usable two-code responses and Qwen4-35B-A3B produced 4/24. Neither passed a
+case in both orders. The grammar forces a syntactically valid response while
+allowing either counterpart, faithful/changed, or abstention independently for
+each clause. Both then returned 24/24 parseable responses.
+
+| With constrained output | Qwen3 8B | Qwen 4 |
+| --- | ---: | ---: |
+| Cases fully correct in both orders | 0/12 | 5/12 |
+| Changed clauses both located and flagged | 2/12 | 0/12 |
+| Faithful clauses falsely flagged | 14/32 | 0/32 |
+| Required abstentions on ambiguous actors | 0/4 | 3/4 |
+| Total time for 24 requests on loaded model | 12.94 s | 28.72 s |
+
+There were six distinct planted clause errors, each presented in both orders.
+Qwen3 flagged four error presentations, but pointed to the right counterpart
+only twice. It labeled the other eight faithful. Qwen 4 abstained on eleven
+errors and accepted one: when the English clauses were reversed, it accepted
+the pilots' **request** to close the blue dock as an **order**. It abstained on
+eight faithful presentations as well. Its five stable case passes were all
+faithful controls, including the hospital and tunnel sentences. Neither model
+both localized and flagged a planted error consistently under reversal.
+
+Keep the verifier outside desktop retry, edit and approval decisions. The
+synthetic panel tests Spanish directive attribution with known clause boundaries;
+it cannot establish general translation accuracy. For the next stage, test
+whether readers can navigate directly from a consequential English passage to
+its corresponding formatted source in a saved document, including after restart.
+That comparison remains useful when the model cannot decide who issued an order.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
