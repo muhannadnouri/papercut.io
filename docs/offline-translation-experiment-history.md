@@ -28,6 +28,42 @@ The community model named `qwen4_exp-8b-obliterated-abliterated-kompress-ultra` 
 
 Two newly written articles (tool lending in Spanish and a footbridge reopening in French) each contained a heading, three paragraphs, two emphasis spans and one link. Packaged Hy saved all eight blocks in English, in 18.7 s and 17.8 s respectively. Both destinations and all four emphasis spans matched. Standalone Qwen 4 translated all eight blocks with matching emphasis and link labels, but fenced one Spanish HTML paragraph in Markdown. On the French control, Hy preserved “footbridge” while Qwen generalized it to “bridge”; Qwen preserved “guardrails” while Hy narrowed them to “handrails.” Only Hy exercised the packaged validator and save path.
 
+## Published article acceptance on consequential wording (December 4, 2026)
+
+Packaged Hy-MT3 7B Q4_K_M at `5d0b1597`, Intel Vulkan, default single passage. The inputs were two previously unused Wikinews reader bodies: heading, all prose, image captions as paragraphs, inline links and emphasis, and the complete French advice list. Site navigation, images, source bibliographies and related-story links were excluded. Each article ran in its own fresh Library. Timing starts at **Run Translation** and ends at the completion notice. Grades below are an AI bilingual reading of every saved block against its corresponding input. A material change alters an instruction, factual relationship or degree of certainty. A precision issue records narrower, broader or less idiomatic wording separately.
+
+| Published source and revision | Saved English | Kept original | Wall time |
+| --- | ---: | ---: | ---: |
+| [Galeras evacuation, Spanish, rev. 353288](https://es.wikinews.org/w/index.php?oldid=353288) | 7 | 0 | 39.8 s |
+| [Drummondville water shortage, French, rev. 861758](https://fr.wikinews.org/w/index.php?oldid=861758) | 16 | 1 | 59.6 s |
+
+### Spanish saved-reader grades
+
+| Reader block | Grade and evidence |
+| --- | --- |
+| 1, headline | Pass. The headline itself reports an order to evacuate. |
+| 2, map caption | Precision. “Nariño Department Localization” is awkward for a map showing its location. |
+| 3, dateline | Pass. Date and bold scope survived. |
+| 4, first body paragraph | Material error. The authorities *han pedido* evacuation; English says they “have ordered” it. The later mandatory order in block 5 is genuine. Population of 9,400, acting governor, place names and report that nobody had left survived. |
+| 5, decision and assistance | Precision. The mandatory order, conditional availability, amounts and 47 shelters survived. “Expenditure” weakens the source's description of a disbursement for each evacuating family. |
+| 6, observatory | Pass. Attribution, level two out of four and a probable eruption within days or weeks survived, including the italic quotation. |
+| 7, location and history | Pass. Elevation, distance and year survived. |
+
+### French saved-reader grades
+
+| Reader block | Grade and evidence |
+| --- | --- |
+| 1–2, title and first caption | Both pass. A risk of shortage and a request to reduce consumption remain distinct. |
+| 3, dateline and lead | Retained in French with reason `formatting`. The proposed outdoor-use ban and names of three connected municipalities were unavailable in English. The saved reason does not identify the offending marker. |
+| 4–5, plant subheading and population paragraph | Both pass. The subheading, one-of-several-causes qualification, construction timing and demand regulations survived. |
+| 6, watering restrictions | Pass. Every other day after 8 p.m., the permit for newly seeded lawns and the possibility of fines all survived. |
+| 7–8, second caption and advice subheading | Both pass. |
+| 9–10, taps and washing machine | Both pass. Actions and conditions survived; “Stop the water” is awkward but understandable. |
+| 11, sweeping | Precision. “Courtyard entrances” is a narrower rendering of the Québec expression for yard entrances or driveways. Sweeping instead of hosing is clear. |
+| 12–17, remaining advice | All six pass: watering can, native flowers, leaking taps, toilet tank displacement, low-flow showerhead and collecting gutter water for the garden. |
+
+All 14 article links kept their destinations and corresponding phrases: five in Spanish, two in translated French and seven in the retained French lead. All four bold or italic spans kept their scope. The nine French instructions stayed in list order. Keep the feature described as an English draft. Next isolate the French lead and inspect the rejected model output before changing the validator. Separately, test Spanish requests, advice and orders in a blinded contrast set before considering any automatic wording change.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
