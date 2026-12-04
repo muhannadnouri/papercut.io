@@ -257,8 +257,48 @@ whitespace alone, punctuation alone, an escaped ampersand alone and a duplicated
 ID. Keep the grammar experimental. Permitting reordering removed a structural
 restriction without changing Hy’s wording. These short controls all passed the
 desktop structural checks, so they cannot measure recovery on refused passages.
-A next trial can compare explicit instructions for idiomatic English order
-and full modifier scope against the current prompt, including held-out controls.
+
+#### Prompt-only comparison
+
+The ignored native test `benchmark_scope_prompt` uses the desktop sampler
+and restoration path for both prompts. The candidate replaces the exact
+structure instruction with permission to move sibling emphasis into natural
+English order and an instruction to retain the full marked expression,
+including limiting modifiers. IDs and parent relationships remain protected.
+
+Run with `PAPERCUT_HY_TEST_MODEL` and `--ignored --nocapture` to review the
+public drafts. The test pairs the twelve existing controls with six new
+held-out cases covering color adjectives, limiting quantities and polarity
+or repeated words. The English ranges are specified before generation.
+Each arm uses a fresh inference context. The first arm alternates by passage.
+
+On the Core Ultra 5 325 Intel Vulkan GPU, the candidate fixed neither
+targeted error. Both prompts passed structural restoration on all 18 controls.
+
+| Paired Hy-MT3 7B controls | Desktop prompt | Candidate prompt |
+| --- | ---: | ---: |
+| Exact emphasis on existing controls | 11/12 | 11/12 |
+| Exact emphasis on held-out controls | 5/6 | 5/6 |
+| Idiomatic adjective-first order | 0/6 | 0/6 |
+| Median generation and restoration time per control | 3.23 s | 2.98 s |
+
+Both prompts rendered Spanish *solo dos* as “only *two*” and
+**como máximo cuatro** as “A maximum of **four**.” Both kept the quantity
+and limit in the sentence, but moved the emphasis off the limiting words.
+The held-out French **à peine cinq** retained its full emphasis as
+**barely five**. Both preserved the Spanish negation and marked the second
+French “no” correctly. All six color cases kept the styles on the right
+words but read in source order, including “notebook black” and “lamp yellow.”
+Both inferred “he” for Spanish *guardó*, whose subject is unspecified.
+
+Keep the desktop prompt. These short authored controls had one measured
+generation per arm in the completed run. They establish neither a sustained
+speed advantage nor a document-wide accuracy rate. The next comparison
+should use the existing plain-text translation and word-alignment benchmark
+on the same controls. Score English word order before restoring emphasis,
+then count exact restorations, misplaced spans and abstentions separately.
+
+#### Sentence and clause recovery trials
 
 The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
 It first runs ordinary recovery. If a group loses a marker, returns an

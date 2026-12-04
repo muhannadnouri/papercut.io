@@ -237,22 +237,29 @@ fn benchmark_public_gold_scope() {
             ("fixed", Some(skeleton as fn(&str) -> String)),
             ("adjacent", Some(adjacent::grammar)),
         ] {
-            let doc = parse_html_document(source);
-            let target = doc.select_first("p").unwrap();
-            let planning = parse_html_document(source);
-            let plan = plan_block(planning.select_first("p").unwrap().as_node(), None).unwrap();
             model.trial_grammar = grammar;
-            let start = Instant::now();
-            let draft = model.generate(lang, plan.model_input(), || Ok(())).unwrap();
-            let result = draft
-                .map_err(recovery::limit_reason)
-                .and_then(|s| plan.replace_block(target.as_node(), &s));
-            println!(
-                "{lang}/{case} arm={arm} result={result:?} exact={} ms={} {}",
-                result.is_ok() && exact_scope(target.as_node(), expected),
-                start.elapsed().as_millis(),
-                target.as_node()
-            );
+            run_case(&model, lang, case, source, expected, arm);
         }
     }
 }
+
+// Both comparisons go through the same planner, model session and restoration checks.
+fn run_case(model: &Session, lang: &str, case: &str, source: &str, expected: &[Mark], arm: &str) {
+    let doc = parse_html_document(source);
+    let target = doc.select_first("p").unwrap();
+    let planning = parse_html_document(source);
+    let plan = plan_block(planning.select_first("p").unwrap().as_node(), None).unwrap();
+    let start = Instant::now();
+    let draft = model.generate(lang, plan.model_input(), || Ok(())).unwrap();
+    let result = draft
+        .map_err(recovery::limit_reason)
+        .and_then(|s| plan.replace_block(target.as_node(), &s));
+    println!(
+        "{lang}/{case} arm={arm} result={result:?} exact={} ms={} {}",
+        result.is_ok() && exact_scope(target.as_node(), expected),
+        start.elapsed().as_millis(),
+        target.as_node()
+    );
+}
+
+mod prompt;

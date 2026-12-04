@@ -41,6 +41,8 @@ pub(super) fn translate(path: &Path, lang: &str, html: &str) -> Result<String, S
 pub(super) struct Session {
     #[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
     pub(super) trial_grammar: Option<fn(&str) -> String>,
+    #[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+    pub(super) trial_instruction: Option<&'static str>,
     pub(super) device: String,
     pub(super) supports_two_passages: bool,
     #[cfg(all(not(mobile), feature = "native-translation-llama"))]
@@ -118,6 +120,8 @@ impl Session {
         Ok(Self {
             #[cfg(test)]
             trial_grammar: None,
+            #[cfg(test)]
+            trial_instruction: None,
             model,
             backend,
             device,
@@ -197,9 +201,12 @@ Translate the user-facing text within the following HTML data into English.
 ### Source Data
 ";
 
+        let instruction = INSTRUCTION;
+        #[cfg(test)]
+        let instruction = self.trial_instruction.unwrap_or(instruction);
         let model = &self.model;
         let message =
-            LlamaChatMessage::new("user".into(), format!("{INSTRUCTION}{paragraph_html}"))
+            LlamaChatMessage::new("user".into(), format!("{instruction}{paragraph_html}"))
                 .map_err(|e| format!("Invalid paragraph text: {e}"))?;
         let template = model
             .chat_template(None)
