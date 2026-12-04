@@ -901,3 +901,23 @@ fn first_century_accepts_an_adjective_without_matching_the_tail_of_twenty_first(
     plan.replace_block(node, "The first-century fragment bears two names.")
         .unwrap();
 }
+
+#[test]
+fn only_an_interior_break_after_a_leading_small_label_is_restored() {
+    for (source, expected) in [
+        ("<small>Date</small><br>First line<br>wrap", 1),
+        ("<small>Date</small> First line<br>wrap", 0),
+        ("<small>Date<br></small>", 0),
+        ("<small>Date</small><br>", 0),
+    ] {
+        let doc = parse_html_document(format!("<p>{source}</p>"));
+        let block = doc.select_first("p").unwrap();
+        let plan = plan_block(block.as_node(), None).unwrap();
+        plan.replace_block(block.as_node(), plan.model_input())
+            .unwrap();
+        assert_eq!(block.as_node().select("br").unwrap().count(), expected);
+        if expected == 1 {
+            assert!(block.as_node().select_first("small + br").is_ok());
+        }
+    }
+}

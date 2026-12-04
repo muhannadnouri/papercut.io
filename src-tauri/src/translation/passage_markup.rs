@@ -177,6 +177,26 @@ fn plan_block_with_emphasis(
     Ok(plan)
 }
 
+/// A leading small-print label gives an interior break a source-owned anchor.
+/// Ordinary prose wraps and trailing breaks have no such boundary in English.
+fn label_separator(label: &NodeRef) -> Option<NodeRef> {
+    let blank = |n: &NodeRef| n.as_text().is_some_and(|s| s.borrow().trim().is_empty());
+    if label.as_element()?.name.local.as_ref() != "small"
+        || !label.preceding_siblings().all(|n| blank(&n))
+        || label.parent()?.as_element()?.name.local.as_ref() != "p"
+    {
+        return None;
+    }
+    let separator = label.following_siblings().find(|n| !blank(n))?;
+    let el = separator.as_element()?;
+    (el.name.local.as_ref() == "br"
+        && el.attributes.borrow().map.is_empty()
+        && separator
+            .following_siblings()
+            .any(|n| !n.text_contents().trim().is_empty()))
+    .then(|| NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone()))
+}
+
 fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
     let mut bold = false;
     let mut italic = false;
@@ -819,17 +839,18 @@ impl ParagraphPlan {
                     parent.append(NodeRef::new_text(text));
                     return;
                 }
-                let shell = marker_id(n)
-                    .and_then(|id| plan.markers[id].element.as_ref())
-                    .and_then(|node| node.as_element())
-                    .map(|el| {
-                        NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone())
-                    });
+                let source = marker_id(n).and_then(|id| plan.markers[id].element.as_ref());
+                let shell = source.and_then(|node| node.as_element()).map(|el| {
+                    NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone())
+                });
                 for child in n.children() {
                     append(plan, shell.as_ref().unwrap_or(parent), child);
                 }
                 if let Some(shell) = shell {
                     parent.append(shell);
+                    if let Some(separator) = source.and_then(label_separator) {
+                        parent.append(separator);
+                    }
                 }
             }
             append(self, &fragment, doc.root_element());

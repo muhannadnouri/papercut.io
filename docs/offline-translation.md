@@ -1415,3 +1415,22 @@ body paragraphs matched the previous English text, including two previously
 identified meaning errors. The dateline still runs into the lead. A follow-up
 should test preserving an interior dateline break alongside trailing and
 soft-wrap controls.
+
+### Dateline breaks in translated articles
+
+When an HTML paragraph begins with a small-print label followed by a plain
+`<br>` and more prose, the saved English copy restores the break immediately
+after the translated label. The source markup supplies its position. No
+additional model call is needed. Ordinary line wraps within prose and a
+trailing break on an otherwise standalone date still collapse. A native
+regression covers all three cases and a label with no following break.
+
+In the packaged Intel Vulkan replay, French news saved 5/5 passages in
+93.1 seconds. The saved reader has one break between the small date and the
+lead. Spanish news saved 7/7 in 56.4 seconds, with no extra break after its
+standalone date. Each job produced one English document. Every passage's
+text, link destinations, link text and emphasis matched the preceding saved
+baseline for that language. This carries forward the earlier AI meaning
+grades of 2/4 French and 5/5 Spanish body paragraphs. In particular, the two
+French safety-advice errors remain. Coverage is a count of delivered
+passages, not a translation accuracy score.
