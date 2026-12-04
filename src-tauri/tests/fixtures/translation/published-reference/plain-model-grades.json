@@ -1,0 +1,157 @@
+[
+  {
+    "case": "es-articles-1",
+    "model": "hy",
+    "text": "No one may be arbitrarily detained, imprisoned, or exiled.",
+    "grade": "pass"
+  },
+  {
+    "case": "es-articles-1",
+    "model": "mad",
+    "text": "No one shall be subjected to arbitrary arrest, detention or exile.",
+    "grade": "pass"
+  },
+  {
+    "case": "es-articles-2",
+    "model": "hy",
+    "text": "Everyone has the right, under conditions of full equality, to be heard publicly and fairly by an independent and impartial tribunal, for the determination of their rights and obligations or for the examination of any accusation against them in criminal matters.",
+    "grade": "pass"
+  },
+  {
+    "case": "es-articles-2",
+    "model": "mad",
+    "text": "Everyone is entitled in full equality to a fair and public hearing by an independent and impartial tribunal in the determination of his rights and obligations and of any criminal charge against him.",
+    "grade": "pass"
+  },
+  {
+    "case": "es-book-1",
+    "model": "hy",
+    "text": "In a place in La Mancha, whose name I do not wish to recall, not long ago there lived a gentleman of the sort with a lance in its scabbard, an old buckler, a thin pony, and a running greyhound.",
+    "grade": "fail",
+    "reason": "Lance in scabbard instead of on rack."
+  },
+  {
+    "case": "es-book-1",
+    "model": "mad",
+    "text": "In a place in the Manche, whose name I do not want to remember, not long ago there lived a nobleman of the shipyard spearmen, old-fashioned, skinny-haired, and running-greyhound.",
+    "grade": "fail",
+    "reason": "Shipyard spearmen; shield and horse lost."
+  },
+  {
+    "case": "es-book-2",
+    "model": "hy",
+    "text": "He had in his house a housekeeper who was over forty, and a niece who was not yet twenty, and a farmhand and market worker, who both saddled the donkey and handled the pruning shears. Our gentleman was approaching fifty years of age; he was of sturdy build, lean in flesh, gaunt-faced, a great early riser, and fond of hunting.",
+    "grade": "fail",
+    "reason": "Horse becomes donkey."
+  },
+  {
+    "case": "es-book-2",
+    "model": "mad",
+    "text": "He had a housekeeper in his forties, a niece not even twenty, and a young man who worked in the fields and in the marketplace, and who saddled the dew as he took the pruning shears. He was as old as our nobleman at fifty. He was of a rough complexion, dry of flesh, and a smooth face.",
+    "grade": "fail",
+    "reason": "Saddles dew; age and description corrupted, hunting and early rising lost."
+  },
+  {
+    "case": "es-news-1",
+    "model": "hy",
+    "text": "On weekends, in Shanghai's People's Park, the paths are filled with umbrellas covered with handwritten notes. Parents stand nearby and exchange information about their single children: age, height, educational background, income, and whether they own a house. This is one of China's most famous marriage markets, where since 2005, personal hopes and social expectations have converged in public.",
+    "grade": "pass"
+  },
+  {
+    "case": "es-news-1",
+    "model": "mad",
+    "text": "On weekends, the streets of Shanghai’s People’s Park are filled with umbrellas covered with handwritten papers, and parents stand by and exchange information about their unmarried children: age, height, education, income, and whether they own a home. This is one of China’s most famous marriage markets, where since 2005, personal hopes and social expectations have met in public.",
+    "grade": "pass"
+  },
+  {
+    "case": "es-news-2",
+    "model": "hy",
+    "text": "",
+    "grade": "empty",
+    "reason": "No visible English after parsing malformed opening tag.",
+    "raw": "<p For years, the word&nbsp;shengnü (剩女), literally translated as \"surplus women,\" hovered over many women whose profiles appeared there.</p>",
+    "raw_meaning_post_unblind": "pass"
+  },
+  {
+    "case": "es-news-2",
+    "model": "mad",
+    "text": "For years, the word shengnü (剩女), literally translated as \"surplus women\", was used to describe many women whose profiles appeared there.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-articles-1",
+    "model": "hy",
+    "text": "No one may be arbitrarily arrested, detained, or exiled.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-articles-1",
+    "model": "mad",
+    "text": "No one shall be subjected to arbitrary arrest, detention or exile.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-articles-2",
+    "model": "hy",
+    "text": "Everyone has the right, in full equality, to have their case heard fairly and publicly by an independent and impartial tribunal, which shall decide either on their rights and obligations or on the merits of any criminal charge brought against them.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-articles-2",
+    "model": "mad",
+    "text": "Everyone is entitled in full equality to a fair and public hearing by an independent and impartial tribunal in the determination of his rights and obligations and of any criminal charge against him.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-book-1",
+    "model": "hy",
+    "text": "In the year 1872, the house bearing number 7 on Saville-row, Burlington Gardens--the house in which Sheridan died in 1814--was inhabited by Phileas Fogg, Esq., one of the most singular and most remarkable members of the Reform Club of London, although he seemed to make it a point not to do anything that might attract attention.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-book-1",
+    "model": "mad",
+    "text": "In the year 1872, the house at number seven of Saville-row, Burlington Gardens,--the house in which Sheridan died in 1814--was inhabited by Phileas Fogg, left, one of the most singular and notable members of the London Reform-Club, though he seemed to take it upon himself to do nothing that might draw attention.",
+    "grade": "fail",
+    "reason": "Introduces “left” in place of the honorific."
+  },
+  {
+    "case": "fr-book-2",
+    "model": "hy",
+    "text": "It was said that he resembled Byron--in his head, for as for his feet he was impeccable--, but a Byron with a mustache and sideburns, a Byron impassive, who would have lived a thousand years without aging.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-book-2",
+    "model": "mad",
+    "text": "He was said to resemble Byron, in the head, for he was impeccable in the feet, but a Byron with mustache and favorites, an impassive Byron, who would have lived a thousand years without aging.",
+    "grade": "fail",
+    "reason": "Sideburns become favorites."
+  },
+  {
+    "case": "fr-news-1",
+    "model": "hy",
+    "text": "This article is part of Global Voices' November 2026 Spotlight series, titled \"Justice as Infrastructure\". As part of this special feature, Global Voices is partnering with the Hague Institute for Law Innovation (HiiL) to highlight the various ways in which justice constitutes an essential infrastructure for any society. You can support this editorial work by making a donation here.",
+    "grade": "fail",
+    "reason": "Changes published name of HiiL."
+  },
+  {
+    "case": "fr-news-1",
+    "model": "mad",
+    "text": "This article is part of Global Voices’ November 2026 Spotlight series, “Justice as Infrastructure.” In this special feature, Global Voices is partnering with the Hague Institute for Legal Innovation (HiiL) to highlight the ways in which justice is a vital infrastructure for any society. You can support this editorial work by donating here.",
+    "grade": "fail",
+    "reason": "Changes published name of HiiL."
+  },
+  {
+    "case": "fr-news-2",
+    "model": "hy",
+    "text": "Bahruz Samadov is an Azerbaijani political scientist, a peace activist, and a doctoral candidate at Charles University in Prague — at least, he was until the summer of 2024. On August 21, 2024, the State Security Service arrested him while he was visiting his grandmother in Baku. At the time, Global Voices had reported his arrest, in the context of broader repression targeting critical voices, ahead of COP29, organized by Azerbaijan in November 2024.",
+    "grade": "pass"
+  },
+  {
+    "case": "fr-news-2",
+    "model": "mad",
+    "text": "Bahruz Samadov is an Azerbaijani political scientist, peace activist and PhD candidate at Charles University in Prague — at least until the summer of 2024. On August 21, 2024, the State Security Service arrested him while he was visiting his grandmother in Baku. At the time, Global Voices reported his arrest, in the context of a wider crackdown on critical voices ahead of the COP29, hosted by Azerbaijan in November 2024.",
+    "grade": "pass"
+  }
+]

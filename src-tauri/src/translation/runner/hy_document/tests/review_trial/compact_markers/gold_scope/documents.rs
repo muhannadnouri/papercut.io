@@ -100,3 +100,25 @@ fn benchmark_unseen_document() {
 }
 
 mod notes;
+
+/// Keep raw model English available for blind grading, including drafts that
+/// the document renderer might decline. Input is public (language, text) pairs.
+#[test]
+#[ignore = "requires local Hy weights and plain public passages on stdin"]
+fn benchmark_plain_reference_panel() {
+    let rows: Vec<(String, String)> = serde_json::from_reader(std::io::stdin()).unwrap();
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    for (lang, text) in rows {
+        let plain = element("p");
+        plain.append(NodeRef::new_text(text));
+        let raw = model
+            .generate(&lang, &plain.to_string(), || Ok(()))
+            .unwrap()
+            .ok();
+        println!("draft={}", serde_json::to_string(&raw).unwrap());
+    }
+}

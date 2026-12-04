@@ -1046,3 +1046,42 @@ back into their English originals. The classics and declaration could be familia
 to the model. Keep the feature positioned as a reviewable draft. A paired,
 offline MADLAD-400 3B prose run on these exact inputs would test whether the
 lexical failures justify investigating a second engine.
+
+### Plain prose comparison against MADLAD-400 3B
+
+On the same twelve frozen blocks, strip inline elements and preserve their
+visible text in document order. Each process loads one model and translates
+one paragraph at a time. The ignored native test `benchmark_plain_reference_panel`
+reads JSON pairs of language code and text on stdin, using Hy's desktop prompt
+and a plain paragraph wrapper. The
+[MADLAD runner](../scripts/experiments/madlad_reference_panel.py) takes the same
+stdin and a checkpoint directory. It prefixes the text with the English target
+token, appends EOS, and uses greedy decoding. We used CTranslate2 4.9.1 and
+SentencePiece 0.2.3 with the [pinned Nextcloud INT8 conversion](https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/tree/aa32bbdeba7880eff2096ec044cb155a340a9400).
+The 2,950,208,329-byte model binary matched its published SHA-256.
+
+| Core Ultra 5 325, one run per setup | Hy-MT3 7B Q4_K_M, Intel Vulkan | MADLAD 3B INT8, CPU, four threads |
+| --- | ---: | ---: |
+| Nonempty visible drafts | 11/12 | 12/12 |
+| Faithful visible drafts | 8/12 | 7/12 |
+| Process elapsed including load | 66.45 s | 21.61 s |
+| Peak sampled process-tree PSS | 4.91 GiB | 6.79 GiB |
+
+An AI reviewer scored randomized, model-anonymous pairs against the frozen
+facts. Six passed for both, two only for Hy (both Verne), one only for
+MADLAD (Spanish news), and three for neither (both Cervantes and the HiiL
+name). MADLAD introduced “left” for Fogg's honorific and “favorites” for
+sideburns. Both failed on the horse in Cervantes. After unblinding, inspecting
+Hy's apparently empty news draft revealed faithful English embedded in a
+malformed opening paragraph tag. Counting raw semantics alone would give Hy
+9/12, but no English was visible to the parser. Preserve that distinction in
+future scoring. [Grades and exceptional raw draft](../src-tauri/tests/fixtures/translation/published-reference/plain-model-grades.json).
+
+Keep Hy as the desktop model. MADLAD's faster CPU result merits keeping it
+as a comparator, but gives insufficient reason to build a formatting path.
+The timings compare complete local configurations, including import/startup
+and model loading in each process. PSS was sampled roughly every 250 ms and
+excludes unattributed GPU memory. This small panel cannot rank the models
+generally or measure chapter throughput. A focused next experiment is to
+measure how often rejected drafts actually contain recoverable English and
+test any proposed wrapper repair against corrupt inner markup before shipping it.
