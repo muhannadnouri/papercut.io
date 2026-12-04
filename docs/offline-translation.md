@@ -114,6 +114,24 @@ most 12 smaller inputs. A failed sentence or cancellation discards the
 staged paragraph. The replay reports extra model calls and their inference
 time separately. Compare the two replays on the same device and source.
 
+The ignored native test `compare_clause_recovery` compares whole paragraphs
+with a test-only splitter that also considers whitespace after a semicolon
+outside inline markup. With empty stdin it compares six built-in Spanish and
+French controls and prints the English for review. With reader HTML on stdin
+it runs only the split trial and prints outcomes and counts. It uses the same
+weights, language environment variables, group limits and restoration checks
+as the sentence replay.
+
+On the Core Ultra 5 325 Intel GPU, Hy-MT3 7B accepted all six whole drafts
+and all six split drafts. All six pairs retained the expected emphasis elements.
+The two timetable controls preserved meaning, with capitalization or spacing
+differences. In the other split drafts, Spanish *ella* and French *ses*
+survived in English, a request for the blue box became “Bring the blue!”,
+and a pronoun referring to a cup became *she*. The whole French drafts also
+had limitations: “her” inferred Camille's gender, and “chipped” was less
+precise than “cracked” for *fêlée*. Retain whole-sentence context for desktop
+retry. Passing structural validation does not detect these errors.
+
 The real-model French control `check_model_sentence_emphasis` injects a
 missing marker into one group and lets Hy translate the smaller inputs.
 On the Core Ultra 5 325 Vulkan GPU it made two sentence calls and restored

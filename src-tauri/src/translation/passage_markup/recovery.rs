@@ -102,6 +102,8 @@ enum Split {
     Balanced,
     #[cfg(test)]
     EachSafeBoundary,
+    #[cfg(test)]
+    Semicolons,
 }
 
 fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef, String)>> {
@@ -143,6 +145,24 @@ fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef
         }
     }
 
+    #[cfg(test)]
+    if matches!(split, Split::Semicolons) {
+        // Leave punctuation with its source clause and never cut inside an inline element.
+        for (i, _) in text.match_indices(';') {
+            let start = i + 1;
+            let end = text.len() - text[start..].trim_start().len();
+            if start < end
+                && end < text.len()
+                && children
+                    .iter()
+                    .any(|(r, n)| n.as_text().is_some() && r.start <= start && end <= r.end)
+            {
+                cuts.push(start..end);
+            }
+        }
+        cuts.sort_by_key(|r| r.start);
+        cuts.dedup();
+    }
     let mut ranges: Vec<(Range<usize>, &str)> = Vec::new();
     let mut start = 0;
     let mut remaining = words;
@@ -159,6 +179,8 @@ fn groups(target: &NodeRef, language: &str, split: Split) -> Option<Vec<(NodeRef
             .take_while(|(_, count)| *count <= MAX_WORDS);
         let (cut, count) = match split {
             Split::Balanced => candidates.min_by_key(|(_, count)| count.abs_diff(goal)),
+            #[cfg(test)]
+            Split::Semicolons => candidates.min_by_key(|(_, count)| count.abs_diff(goal)),
             #[cfg(test)]
             Split::EachSafeBoundary => candidates.into_iter().next(),
         }?;
@@ -314,6 +336,79 @@ mod tests {
             .unwrap()
             .as_node()
             .clone()
+    }
+
+    #[test]
+    fn semicolon_trial_keeps_spanning_emphasis_and_link_intact() {
+        for html in [
+            "<p>Un <em>arbre; deux</em> fleurs.</p>",
+            "<p>Une <a href='#a'>rose; une fleur</a>.</p>",
+        ] {
+            let p = paragraph(html);
+            assert!(groups(&p, "fr", Split::Semicolons).is_none());
+        }
+    }
+
+    /// Only the built-in synthetic controls may print translated text. Stdin replays
+    /// report aggregate results so reader content stays in memory.
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires local Hy weights"]
+    fn compare_clause_recovery() {
+        use crate::translation::hy_mt3::Session;
+        use std::io::Read;
+        let model = Session::load(
+            std::path::Path::new(&std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+            true,
+        )
+        .unwrap();
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input).unwrap();
+        let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap_or_else(|_| "es".into());
+        let controls = [
+            ("es", "<p>El museo cierra los <em>lunes</em>; la biblioteca abre los <strong>martes</strong>.</p>"),
+            ("es", "<p>La jueza absolvió al médico; <em>ella</em> salió primero.</p>"),
+            ("es", "<p>Solo quedan dos cajas (la roja y la azul); ¡trae la <em>azul</em>!</p>"),
+            ("fr", "<p>Le train part à <em>huit heures</em> ; le bus part à <strong>midi</strong>.</p>"),
+            ("fr", "<p>Camille a défendu deux clients devant le tribunal ; ses <em>honoraires</em> restent impayés.</p>"),
+            ("fr", "<p>Paul a posé la tasse près du verre ; <em>elle</em> était fêlée.</p>"),
+        ];
+        let synthetic = input.trim().is_empty();
+        let doc = parse_html_document(&input);
+        let cases: Vec<_> = if synthetic {
+            controls.iter().map(|(l, h)| (*l, paragraph(h))).collect()
+        } else {
+            doc.select("p")
+                .unwrap()
+                .map(|p| (language.as_str(), p.as_node().clone()))
+                .collect()
+        };
+        assert!(!cases.is_empty());
+        for (lang, p) in cases {
+            let original = p.to_string();
+            if synthetic {
+                let whole = copy_tree(&p);
+                let plan = super::super::plan_block(&whole, None).unwrap();
+                let outcome =
+                    translate_group(&whole, &plan, &mut |s| model.generate(lang, s, || Ok(())))
+                        .unwrap();
+                println!("whole={outcome:?} {whole}");
+            }
+            let mut calls = 0;
+            let emphasis = source_emphasis(&p).unwrap();
+            let result = apply_groups(&p, lang, emphasis, Split::Semicolons, |group, plan| {
+                calls += 1;
+                translate_group(group, plan, &mut |s| model.generate(lang, s, || Ok(())))
+            })
+            .unwrap();
+            if result != Some(Ok(())) {
+                assert!(p.to_string() == original);
+            }
+            println!("block=clause calls={calls} result={result:?}");
+            if synthetic {
+                println!("split={p}");
+            }
+        }
     }
 
     #[test]
