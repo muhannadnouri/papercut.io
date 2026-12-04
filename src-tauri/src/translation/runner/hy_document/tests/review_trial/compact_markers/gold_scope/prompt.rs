@@ -21,7 +21,7 @@ const fn mark(tag: &'static str, wording: &'static [&'static str]) -> Mark {
     }
 }
 
-const HELD_OUT: &[(&str, &str, &str, &[Mark])] = &[
+pub(super) const HELD_OUT: &[(&str, &str, &str, &[Mark])] = &[
     (
         "es",
         "held-order",

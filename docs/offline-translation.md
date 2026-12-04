@@ -293,10 +293,62 @@ Both inferred “he” for Spanish *guardó*, whose subject is unspecified.
 
 Keep the desktop prompt. These short authored controls had one measured
 generation per arm in the completed run. They establish neither a sustained
-speed advantage nor a document-wide accuracy rate. The next comparison
-should use the existing plain-text translation and word-alignment benchmark
-on the same controls. Score English word order before restoring emphasis,
-then count exact restorations, misplaced spans and abstentions separately.
+speed advantage nor a document-wide accuracy rate.
+
+#### Plain English followed by emphasis alignment
+
+The ignored native test `benchmark_plain_alignment_scope` sends the visible
+text of each of the same 18 public controls to Hy in a single paragraph tag.
+It prints the English before alignment, unloads Hy, then passes those drafts
+to the existing offline SimAlign worker. Each proposed placement goes through
+desktop restoration and the same exact-range and repeated-word checks. Run
+with the same GGUF, Python and alignment checkpoint variables described above
+and `--ignored --nocapture`.
+
+| Same 18 public passages | Desktop tagged input (previous run) | Plain input + SimAlign |
+| --- | ---: | ---: |
+| Adjective before noun in the six color drafts, before restoration | 0/6 | 6/6 |
+| Delivered passages with exact emphasis | 16 | 15 |
+| Delivered passages with misplaced or incomplete emphasis | 2 | 0 |
+| Abstained | 0 | 3 |
+
+On the Core Ultra 5 325, Hy-MT3 7B generated on Intel Vulkan and SimAlign
+ran on CPU. The complete benchmark took 33.73 s in one run. Exact placements
+were 7/9 Spanish and 8/9 French. Both repeated-word controls picked the
+correct occurrence. Spanish *solo dos* became *only two*, recovering the
+modifier. The three abstentions were Spanish “green key” and “a maximum of
+four,” and French “barely five.” The latter two plain drafts conveyed the
+quantity correctly. The plain “green key” draft also inferred a male subject
+and used “saved” for putting away a physical key. French “Red Bridge”
+introduced proper-name capitalization in a delivered draft.
+
+Keep this route experimental. It improved word order and corrected one known
+emphasis error, but delivered fewer exactly formatted passages overall.
+These authored sentences do not establish the error rate on document prose.
+A useful next control is a local Argos HTML run on these same passages, with
+independent checks for untranslated text, complete meaning and styled ranges.
+
+#### Lessons from LibreTranslate
+
+BigIron AI compared local engines against human references. On 100 English-to-French
+news sentences, LibreTranslate scored 62.0 chrF versus 63.1 for a 27B LLM and
+57.5 for a 3B LLM. LibreTranslate took 47 seconds versus 544 seconds for the
+3B on comparable four-core CPUs. Those numbers support testing a small,
+language-pair-specific engine. Papercut needs Spanish and French **into**
+English, and chrF measures reference-text similarity. Exact emphasis needs a
+separate check. The author's Markdown test also showed why providing explicit
+HTML matters for protecting code and links. [Video](https://youtu.be/RTKO_NkErPI)
+and [benchmark and methodology](https://www.bigiron.cc/guides/translating-documents-locally-llms-vs-libretranslate-and-argos-measured).
+
+LibreTranslate routes HTML through an adapter that parses the document and
+protects elements such as code and subtrees marked `translate="no"`. The
+upstream Argos tag-injection routine can translate a short block and its marked
+phrases separately, then search for each translated phrase in the English.
+It uses the first matching substring, so a repeated word can match the wrong
+occurrence. A direct comparison should score which occurrence is styled as
+well as whether tags survived. [LibreTranslate API implementation](https://github.com/LibreTranslate/LibreTranslate/blob/main/libretranslate/app.py),
+[HTML adapter](https://github.com/LibreTranslate/argos-translate-files/blob/main/argostranslatefiles/translatehtml.py)
+and [Argos tag placement](https://github.com/argosopentech/argos-translate/blob/master/argostranslate/tags.py).
 
 #### Sentence and clause recovery trials
 

@@ -263,3 +263,55 @@ fn run_case(model: &Session, lang: &str, case: &str, source: &str, expected: &[M
 }
 
 mod prompt;
+
+#[test]
+#[ignore = "requires local Hy, SimAlign Python and a local alignment checkpoint"]
+fn benchmark_plain_alignment_scope() {
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    println!("device={}", model.device);
+    let mut drafts = Vec::new();
+    for &(lang, case, source, expected) in CASES.iter().chain(prompt::HELD_OUT) {
+        let doc = parse_html_document(source);
+        let block = doc.select_first("p").unwrap();
+        let plain = element("p");
+        plain.append(NodeRef::new_text(block.text_contents()));
+        let start = Instant::now();
+        let raw = model
+            .generate(lang, &plain.to_string(), || Ok(()))
+            .unwrap()
+            .unwrap();
+        let english = parse_html_document(&raw)
+            .select_first("body")
+            .unwrap()
+            .text_contents();
+        println!(
+            "{lang}/{case} generation_ms={} english={english}",
+            start.elapsed().as_millis()
+        );
+        drafts.push((lang, case, source, expected, english));
+    }
+    // Scoring the same drafts after unloading Hy avoids overlapping the models' memory.
+    drop(model);
+    let (mut worker, mut align) = alignment_worker();
+    for (lang, case, source, expected, english) in drafts {
+        let doc = parse_html_document(source);
+        let block = doc.select_first("p").unwrap();
+        let plan = plan_block(block.as_node(), None).unwrap();
+        let reply = align(plan.model_input(), &english).unwrap();
+        let result = reply["draft"]
+            .as_str()
+            .ok_or("alignment-unresolved")
+            .and_then(|d| plan.replace_block(block.as_node(), d));
+        println!(
+            "{lang}/{case} restored={result:?} exact={} html={}",
+            result.is_ok() && exact_scope(block.as_node(), expected),
+            block.as_node()
+        );
+    }
+    drop(align);
+    assert!(worker.wait().unwrap().success());
+}

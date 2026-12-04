@@ -179,20 +179,13 @@ fn skeleton(input: &str) -> String {
         + r#"prose ::= ([^<>&\x00-\x1f] | "&amp;" | "&lt;" | "&gt;" | "&quot;" | "&apos;")*"#
 }
 
-#[test]
-#[ignore = "requires local Hy, Qwen, SimAlign Python and a local alignment checkpoint"]
-fn compare_grammar_and_alignment() {
+// Drop the request closure to close stdin before waiting for the offline worker.
+fn alignment_worker() -> (
+    std::process::Child,
+    impl FnMut(&str, &str) -> Result<serde_json::Value, String>,
+) {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Command, Stdio};
-    let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
-    let mut input = String::new();
-    std::io::stdin().read_to_string(&mut input).unwrap();
-    let doc = parse_html_document(input);
-    let mut model = Session::load(
-        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
-        true,
-    )
-    .unwrap();
     let mut worker = Command::new(std::env::var_os("PAPERCUT_TEST_ALIGNMENT_PYTHON").unwrap())
         .arg(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -207,7 +200,7 @@ fn compare_grammar_and_alignment() {
         .unwrap();
     let mut writer = worker.stdin.take().unwrap();
     let mut reader = BufReader::new(worker.stdout.take().unwrap());
-    let mut align = |src: &str, en: &str| -> Result<serde_json::Value, String> {
+    let align = move |src: &str, en: &str| -> Result<serde_json::Value, String> {
         writeln!(writer, "{}", serde_json::json!([src, en]))
             .and_then(|_| writer.flush())
             .map_err(|_| "alignment worker write failed")?;
@@ -217,6 +210,22 @@ fn compare_grammar_and_alignment() {
             .map_err(|_| "alignment worker read failed")?;
         serde_json::from_str(&line).map_err(|_| "alignment worker returned no result".into())
     };
+    (worker, align)
+}
+
+#[test]
+#[ignore = "requires local Hy, Qwen, SimAlign Python and a local alignment checkpoint"]
+fn compare_grammar_and_alignment() {
+    let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).unwrap();
+    let doc = parse_html_document(input);
+    let mut model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let (mut worker, mut align) = alignment_worker();
     // Check placement against known English. Counting the emitted tags alone
     // cannot expose a shift from a quantity to its noun.
     for (s, t, expected) in [
@@ -309,7 +318,7 @@ fn compare_grammar_and_alignment() {
             }
         }
     }
-    drop(writer);
+    drop(align);
     assert!(worker.wait().unwrap().success());
     drop(model);
     grade_pairs(&language, pairs);
