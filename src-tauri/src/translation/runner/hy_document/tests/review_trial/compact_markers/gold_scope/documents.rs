@@ -98,3 +98,5 @@ fn benchmark_unseen_document() {
         counts.translated, counts.retained
     );
 }
+
+mod notes;

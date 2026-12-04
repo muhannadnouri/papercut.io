@@ -1,6 +1,6 @@
 # Offline Translation
 
-Desktop document translation updated on 2026-12-03. The [experiment history](offline-translation-experiment-history.md) records the model comparisons and release decisions.
+Desktop document translation updated on 2026-12-04. The [experiment history](offline-translation-experiment-history.md) records the model comparisons and release decisions.
 
 ## Save an English document with Hy-MT3
 
@@ -451,10 +451,7 @@ Loading Hy once per document and unloading it before alignment affects both
 the timing and memory comparison. The candidate delivered seven fewer
 translations for roughly four seconds saved across the corpus.
 
-Keep desktop as the default. The next targeted experiment should give a note
-body its referencing sentence as context, and check whether the note alone
-is faithfully translated without copying text from that sentence. Include
-unambiguous notes and repeated or missing references as controls.
+Keep desktop as the default. The note-context trial below revisits the two Spanish note errors.
 
 Run the ignored native test `benchmark_unseen_document` with the model settings
 above, `PAPERCUT_TEST_DOCUMENT` (input fixture), `PAPERCUT_HY_TEST_LANGUAGE`
@@ -462,6 +459,54 @@ above, `PAPERCUT_TEST_DOCUMENT` (input fixture), `PAPERCUT_HY_TEST_LANGUAGE`
 `PAPERCUT_TEST_DOCUMENT_OUTPUT` (a fresh output filename). For the alignment
 arm set `PAPERCUT_TEST_ALIGNMENT_METHOD=fallback` and the worker/checkpoint paths.
 Use separate output files and withhold the arm key during grading.
+
+#### Footnote context and branch decision
+
+The ignored native test `benchmark_footnote_context` compares the current
+desktop prompt with a prompt that supplies the referring sentence and asks
+for the note alone. Four single-reference cases reproduce the note bodies
+from the HTML and EPUB trial. Two fresh controls provide two source references
+each and two provide none, in which case both arms use the desktop prompt.
+References are manually identified to test the best case for retrieval. The
+test uses the existing GGUF, sampler, planner and restoration checks. Run with
+`PAPERCUT_HY_TEST_MODEL` and `--ignored --nocapture`.
+
+| Source note | Desktop reading | With reference context |
+| --- | --- | --- |
+| Spanish archive box consultation | Checking out at a counter | Inquiring about a filing cabinet. The object and action are still wrong. |
+| Spanish manuscript hand | “Second-hand uses purple ink” | “The second hand uses purple ink.” Plausible manuscript terminology, though the second writer is still implicit. |
+| French street gate | “street portal” | “street entrance,” a clearer rendering |
+| French register distinguishing tools from material delivered the previous day | Preserves the distinction and date, with “hardware” for material | Translates the referring sentence about the last crate and two empty crates. Omits the register and date entirely. |
+
+All 16 drafts passed HTML restoration. The two multi-reference pairs retained
+the marked phrase and the note's meaning. The two missing-reference pairs
+were byte-identical. The contextual arm substituted the reference for the note
+on one of six context-bearing inputs. The desktop arm did so on none. Eight
+generations plus restoration took 13.97 s for desktop and 12.84 s for the
+candidate on the Intel Vulkan device, excluding model load. This small run
+measures the outcome of the whole prompt change and cannot isolate a timing
+benefit from context. Keep context experimental.
+
+**Branch decision.** Hy-MT3 remains the desktop engine for a reviewable local
+English draft. Source-owned destinations, atomic saves, bounded recovery and
+explicit source retention address document integrity. They cannot certify
+semantic fidelity on accepted English. The longer-document trial delivered
+faithful meaning and exact emphasis together on five of eight prose blocks.
+That sample does not support a near-perfect translation claim. The tested
+critic also missed most material errors at its review budget. Freeze prompt
+and placement changes for the next evaluation. Use previously unseen,
+rights-cleared Spanish and French passages with published human English
+translations, record critical facts and source emphasis before generating,
+and report meaning errors, formatting errors and refusals separately by
+language and format. Published translations may use different editorial
+emphasis, so assess styled ranges against the source.
+
+If a second engine is needed after establishing that baseline, MADLAD-400
+3B is a distinct text-quality comparator with a documented 1.65 GB quantized
+Candle implementation. Quantization size alone does not establish speed,
+meaning or markup support. Start with the same prose and only evaluate
+integration if it wins on factual fidelity and local resource use.
+[Model card](https://huggingface.co/google/madlad400-3b-mt)
 
 #### Sentence and clause recovery trials
 
