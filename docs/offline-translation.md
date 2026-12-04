@@ -358,7 +358,7 @@ adjacent styles that switch order. Run `benchmark_plain_alignment_scope` and
 paths and `PAPERCUT_TEST_ALIGNMENT_METHOD=fallback`. Set the method to
 `itermax` for the dense-only comparison on the 18. The native fallback
 replay took 37.02 seconds including model loads. Keep the fallback experimental
-pending a blind test on longer, previously unseen HTML and EPUB passages.
+on the basis of the longer document trial below.
 
 #### Lessons from LibreTranslate
 
@@ -400,6 +400,68 @@ additional controls Argos again preserved the second marked quantity and the
 limiting phrase, but produced “vessel blue Move” for the blue boat. These
 results favor retaining Argos as a CPU comparison only. A matching styled
 range can coexist with a serious meaning error in the same sentence.
+
+#### Blind comparison on longer HTML and EPUB passages
+
+Four newly authored fixtures in `src-tauri/tests/fixtures/translation/reader-trial`
+cover an HTML article and a zipped EPUB chapter in each language. Each contains
+two multi-sentence prose passages, a linked note body, nested bold/italics and
+a superscript note reference. EPUB import adds two chapter headings across the
+corpus. The same local Hy-MT3 7B Q4_K_M ran one passage at a time on Intel Vulkan.
+The desktop arm uses the regular renderer and automatic recovery. The candidate
+translates plain text, unloads Hy, projects marks with strict-first IterMax on
+CPU, then passes proposals through desktop restoration. An unresolved proposal
+keeps the original. Each arm ran in its own process and wrote one rendered HTML
+file. This measures file import through file output, excluding UI startup,
+model verification and production library/SQLite persistence.
+
+Within each document the arms were randomly assigned A/B. An AI reviewer read
+source and both rendered outputs and recorded meaning, range and note-placement
+grades before revealing the key. Refusals remained visible. The rubric treats
+a wrong referent, object or action as material, accepts intelligible awkward
+prose for meaning, and counts a misplaced inner range even if the outer one
+is correct. Each count below is per passage, including multiple styles when present.
+
+| Outcome | Desktop | Plain English + alignment |
+| --- | ---: | ---: |
+| Translated reader blocks (includes 4 note bodies and 2 headings) | 14/14 | 7/14 |
+| Translated multi-sentence prose passages | 8/8 | 1/8 |
+| Delivered prose with exact emphasis | 7/8 | 1/8 |
+| Delivered prose with both faithful meaning and exact emphasis | 5/8 | 1/8 |
+| Notes referenced at the correct point in translated prose | 4/4 | 0/4 |
+| Link and note destinations resolving in rendered files, including originals | 8/8 | 8/8 |
+| Material meaning errors among delivered reader blocks | 4/14 | 2/7 |
+
+On the Spanish article the desktop draft italicized “one reference desk,” where
+only “reference desk” was italicized in the source. It also rendered an archive
+box as a filing cabinet. In the Spanish chapter the narrative referred back
+to Inés as “he.” Both paths misread the short note about consulting an archive
+box as checking out at a counter and the note about a second writer's hand as
+“Second-hand.” On the French sail passage the candidate delivered fluent
+“the almost white sail” with the correct nested ranges. Desktop preserved both
+ranges but wrote “the sail almost white.”
+
+Across all four documents desktop took 69.71 s, then 67.51 s on repeat.
+Alignment took 65.17 s, then 63.44 s. The eight repeated output files matched
+their respective originals byte for byte. Both peaked at about 4.92 GiB of
+sampled proportional resident memory (process tree PSS on Linux, sampled
+about every 250 ms during the repeat). This includes resident mapped pages,
+with shared pages apportioned, and does not measure all driver/device memory.
+Loading Hy once per document and unloading it before alignment affects both
+the timing and memory comparison. The candidate delivered seven fewer
+translations for roughly four seconds saved across the corpus.
+
+Keep desktop as the default. The next targeted experiment should give a note
+body its referencing sentence as context, and check whether the note alone
+is faithfully translated without copying text from that sentence. Include
+unambiguous notes and repeated or missing references as controls.
+
+Run the ignored native test `benchmark_unseen_document` with the model settings
+above, `PAPERCUT_TEST_DOCUMENT` (input fixture), `PAPERCUT_HY_TEST_LANGUAGE`
+(es/fr), `PAPERCUT_TEST_DOCUMENT_ARM` (desktop/alignment), and
+`PAPERCUT_TEST_DOCUMENT_OUTPUT` (a fresh output filename). For the alignment
+arm set `PAPERCUT_TEST_ALIGNMENT_METHOD=fallback` and the worker/checkpoint paths.
+Use separate output files and withhold the arm key during grading.
 
 #### Sentence and clause recovery trials
 

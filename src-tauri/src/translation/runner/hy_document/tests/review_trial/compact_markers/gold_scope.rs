@@ -357,3 +357,5 @@ fn fallback_alignment_keeps_public_control_ranges() {
     drop(align);
     assert!(worker.wait().unwrap().success());
 }
+
+mod documents;

@@ -83,6 +83,8 @@ pub(crate) use types::{
 };
 
 #[cfg(test)]
+pub(crate) use epub::parse_epub_document;
+#[cfg(test)]
 pub(crate) use html::prepare_html_document;
 pub(crate) use html::{
     is_line_label_text, is_reader_href, normalize_text, reader_block_nodes, sanitize_html,
