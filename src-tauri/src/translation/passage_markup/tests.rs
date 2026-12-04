@@ -733,3 +733,90 @@ fn repaired_opener_requires_valid_inner_markup_and_the_original_reference() {
         "<p>One short <em>note</em> <sup>1</sup>.</p>"
     );
 }
+
+#[test]
+fn elided_article_can_precede_a_linked_name_without_entering_the_english_link() {
+    for (article, name, translated) in [
+        ("l’", "Organisation", "Organization"),
+        (
+            "L'",
+            "<strong>Organisation</strong>",
+            "<strong>Organization</strong>",
+        ),
+        ("l'", "<em>Organisation</em>", "<em>Organization</em>"),
+    ] {
+        let source = format!("<p>{article}<a href='https://iom.int/'>{name}</a> répond.</p>");
+        let doc = parse_html_document(source);
+        let p = doc.select_first("p").unwrap();
+        let node = p.as_node();
+        let plan = plan_block(node, None).unwrap();
+        let draft = plan
+            .model_input()
+            .replace(article, "The ")
+            .replace("Organisation", "Organization")
+            .replace("répond", "responds");
+        plan.replace_block(node, &draft).unwrap();
+        assert_eq!(
+            node.to_string(),
+            format!("<p>The <a href=\"https://iom.int/\">{translated}</a> responds.</p>")
+        );
+    }
+}
+
+#[test]
+fn elision_recovery_keeps_source_and_target_midword_checks() {
+    for (before, linked, after, reason) in [
+        ("in", "Formation", "", "format-source-word-boundary"),
+        ("l’", "association", "", "format-source-word-boundary"),
+        ("l’", "Orga", "nisation", "format-source-word-boundary"),
+        ("l’", "Organisation", "", "format-target-word-boundary"),
+    ] {
+        let doc = parse_html_document(format!(
+            "<p>{before}<a href='#org'>{linked}</a>{after}.</p>"
+        ));
+        let p = doc.select_first("p").unwrap();
+        let node = p.as_node();
+        let original = node.to_string();
+        let plan = plan_block(node, None).unwrap();
+        assert_eq!(
+            plan.replace_block(node, "<p>Orga<a data-pc='0'>nization</a>.</p>"),
+            Err(reason)
+        );
+        assert_eq!(node.to_string(), original);
+    }
+}
+
+/// Hold inference constant: the public IOM draft was already correct when its save failed.
+#[test]
+fn restores_archived_organization_drafts_with_their_original_links() {
+    let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/translation/published-reference/organization-grades.json"
+    )))
+    .unwrap();
+    for row in rows {
+        let doc = parse_html_document(format!("<p>{}</p>", row["source_html"].as_str().unwrap()));
+        let p = doc.select_first("p").unwrap();
+        let node = p.as_node();
+        let plan = plan_block(node, None).unwrap();
+        let links = |p: &NodeRef| {
+            p.select("a[href]")
+                .unwrap()
+                .map(|a| a.attributes.borrow().get("href").unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let before = links(node);
+        plan.replace_block(node, row["draft_in_both"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(before, links(node));
+        if row["case"] == "fr-migration" {
+            assert_eq!(
+                node.select_first("a > strong").unwrap().text_contents(),
+                "International Organization for Migration"
+            );
+            assert_eq!(node.text_contents(), "The translator restored the name of the International Organization for Migration without modifying the date.");
+        } else {
+            assert_eq!(node.to_string(), row["rendered_baseline"].as_str().unwrap());
+        }
+    }
+}

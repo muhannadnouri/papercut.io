@@ -923,16 +923,24 @@ fn linked_word_boundaries<'a>(
             continue;
         }
         let prefix_len = offset - start;
-        // French elision leaves the article outside an italicized proper name.
+        let right = &pair[1];
+        // French l’ can stay outside a styled or linked proper name even though
+        // Unicode treats the article and name as one word. English is checked separately.
         if source
             && matches!(&word[..prefix_len], "l’" | "l'" | "L’" | "L'")
             && left.style == RunStyle::default()
-            && pair[1].style.italic
+            && (right.style.italic
+                || (!right.style.small
+                    && !right.style.superscript
+                    && right
+                        .style
+                        .link
+                        .as_ref()
+                        .is_some_and(|link| markers[link.id].fixed_label.is_none())))
             && word[prefix_len..].starts_with(char::is_uppercase)
         {
             continue;
         }
-        let right = &pair[1];
         // Unicode groups a word and an attached superscript numeral together.
         // Require the complete suffix to be a source-owned, protected note,
         // so an exponent, model-inserted link, or note inside a word cannot qualify.

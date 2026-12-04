@@ -1244,3 +1244,29 @@ controls but no improvement on the matched names. Exact catalog matching
 here covers neither arbitrary URLs nor unseen aliases. The next experiment
 should replay French elision before plain linked, bold linked and italic
 proper names alongside mid-word link and misplaced-emphasis controls.
+
+### French article before a linked name
+
+Papercut accepts a source boundary such as
+`l’<a href="…"><strong>Organisation …</strong></a>`. Unicode groups the
+article and the first word together, while the author links only the name.
+The source check now recognizes a plain or bold ordinary link here, alongside
+the existing italic case. It requires an unstyled article, a straight or curly
+apostrophe and an uppercase initial after it. The English link must still
+start and end at valid boundaries. The source supplies the destination and
+formatting. The translation prompt and model are unchanged.
+
+Regression cases cover plain, bold and italic links, uppercase and lowercase
+articles, and both apostrophe forms. They also exercise a link beginning
+inside an ordinary word, a lowercase suffix after the article, a link ending
+inside a name, and an English draft splitting a word. Each rejection keeps
+the source paragraph intact.
+
+Replaying the ten frozen organization drafts through restoration delivered
+10/10 English passages, up from 9/10. The other nine matched their archived
+reader HTML exactly. A separate Debian package built with
+`npm run desktop -- --bundles deb` translated the five French cases on Intel
+Vulkan in an isolated library. The single saved English document contained
+all five paragraphs and their source destinations. Only **International
+Organization for Migration** was bold and linked in the recovered sentence,
+which also preserved the translator's action and the unchanged date.
