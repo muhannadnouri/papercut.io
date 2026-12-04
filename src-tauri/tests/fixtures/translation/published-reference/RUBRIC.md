@@ -42,3 +42,25 @@ placement in the restored reader. A structural refusal delivers no English.
 Record per-passage outcomes before computing totals. Timing covers generation
 on the loaded model and excludes startup. This is a diagnostic panel with known
 failures and deliberately constructed controls, not a population sample.
+
+## Verified linked organization names
+
+Ten new, authored editorial sentences use the official English names and
+destinations of the [Council of Europe](https://www.coe.int/en/web/portal/home),
+[European Council](https://www.consilium.europa.eu/en/european-council/),
+[International Maritime Organization](https://www.imo.org/en/about/pages/default.aspx)
+and [International Organization for Migration](https://iom.int/).
+The sentences are test scenarios. For each source anchor, match both its
+visible label in the source language and its exact href to the frozen catalog.
+On abstention, use the unchanged desktop prompt.
+
+Grade each whole sentence for the correct institutions, actions, roles,
+qualifiers and quantities. In the two-council cases, preserve attribution and
+order. Preserve page three versus thirteen, and restoration of the name without
+changing the date. For the unlinked cases check mention counts (Spanish) and
+title versus note (French). In mismatch cases the reviewer marks a name
+because its link leads elsewhere. In nearby-link cases preserve the reference
+to a separate page or address and its position. Grade links separately for
+unchanged destinations, count, order, translated anchor scope and nested
+emphasis. A missing source link must stay absent. An intentionally mismatched
+destination must survive as authored. A rejected draft delivers no English.

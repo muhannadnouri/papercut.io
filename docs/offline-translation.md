@@ -1210,3 +1210,37 @@ or missing links. Grade the surrounding sentence as well as the name and link.
 The present trial supplied the correct name manually and did not test lookup.
 To reproduce it, run the ignored native test `benchmark_terminology_and_context`
 with the local GGUF path in `PAPERCUT_HY_TEST_MODEL`.
+
+### Verified organization names on linked passages
+
+Ten fresh authored sentences (five Spanish, five French) went through one
+loaded Hy-MT3 7B Q4_K_M on Intel Vulkan. The baseline used the desktop prompt.
+The candidate added the official English name only when both the source
+anchor label and exact URL matched a local four-organization catalog. Six
+anchors qualified across four passages. The two missing-link, two mismatched-
+destination and two generic nearby-link passages used the baseline prompt in
+both arms. Both arms ran for every case, alternating which went first.
+[Sources and grading criteria](../src-tauri/tests/fixtures/translation/published-reference/RUBRIC.md#verified-linked-organization-names).
+
+Every pair produced identical raw drafts, including all four hinted passages.
+An AI reviewer graded shuffled outputs with the arm hidden. Both arms preserved
+the sentence meaning in 10/10 drafts and delivered faithful English in 9/10
+passages. “Publisher” was accepted as a possible reading of the isolated
+Spanish *editora*. Seven of eight linked passages delivered English with the
+correct anchor wording, destination and emphasis; both unlinked passages
+stayed unlinked. All source destinations survived, including the deliberately
+mismatched ones. Generation took 36.56 seconds for baseline and 35.87 for the
+candidate, excluding load. One run per arm cannot establish a speed advantage.
+[Source, draft, rendered output and grades for every pair](../src-tauri/tests/fixtures/translation/published-reference/organization-grades.json).
+
+The French migration draft correctly restored the organization's English name
+and kept the date unchanged. The source placed the elided article outside the
+bold linked name (`l’<a …><strong>Organisation …</strong></a>`). The save
+validator classified the transition as `format-source-word-boundary` and kept
+the source. Its existing French elision exception requires italic text.
+
+Keep the desktop prompt. The trial established abstention on these six
+controls but no improvement on the matched names. Exact catalog matching
+here covers neither arbitrary URLs nor unseen aliases. The next experiment
+should replay French elision before plain linked, bold linked and italic
+proper names alongside mid-word link and misplaced-emphasis controls.
