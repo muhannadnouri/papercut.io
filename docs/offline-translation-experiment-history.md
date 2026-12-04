@@ -24,6 +24,10 @@ Keep Hy as the desktop translator. This low-bit Qwen 4 fits the measured workloa
 
 The community model named `qwen4_exp-8b-obliterated-abliterated-kompress-ultra` was screened on December 4. Its card lists two Qwen3.5-9B derivatives as bases. At revision `5317566` the repository contained configuration, a model card, benchmark and training records, and no inference weights. Its published metrics do not measure Spanish/French translation or emphasis placement. Defer a local trial unless runnable weights and task-relevant evidence become available. [Model card and file inventory](https://huggingface.co/PeetPedro/qwen4_exp-8b-obliterated-abliterated-kompress-ultra/tree/5317566e4aca1837bd7542c70b3728f83854a09c)
 
+### Short article controls
+
+Two newly written articles (tool lending in Spanish and a footbridge reopening in French) each contained a heading, three paragraphs, two emphasis spans and one link. Packaged Hy saved all eight blocks in English, in 18.7 s and 17.8 s respectively. Both destinations and all four emphasis spans matched. Standalone Qwen 4 translated all eight blocks with matching emphasis and link labels, but fenced one Spanish HTML paragraph in Markdown. On the French control, Hy preserved “footbridge” while Qwen generalized it to “bridge”; Qwen preserved “guardrails” while Hy narrowed them to “handrails.” Only Hy exercised the packaged validator and save path.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
