@@ -798,8 +798,8 @@ impl ParagraphPlan {
         }
         let issue = issue.or_else(|| {
             match (
-                linked_symbol_boundaries(&original, &self.model_runs, true),
-                linked_symbol_boundaries(&plain, &translation, false),
+                linked_word_boundaries(&original, &self.model_runs, &self.markers, true),
+                linked_word_boundaries(&plain, &translation, &self.markers, false),
             ) {
                 (None, _) => Some("format-source-word-boundary"),
                 (_, None) => Some("format-target-word-boundary"),
@@ -824,17 +824,29 @@ impl ParagraphPlan {
     }
 }
 
-// Most marks must end at a Unicode word boundary. A source link may cover just
-// the symbol in a technical value (e.g. W in W110). Require the same link,
-// symbol, and complete value in English before accepting that interior break.
-fn linked_symbol_boundaries<'a>(
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum LinkedWordBoundary<'a> {
+    Symbol {
+        id: usize,
+        word: &'a str,
+        prefix_len: usize,
+    },
+    Note {
+        id: usize,
+    },
+}
+
+// Compare protected intra-word boundaries by source marker identity. The prose
+// preceding a footnote can change in English; the digits of a technical value cannot.
+fn linked_word_boundaries<'a>(
     text: &'a str,
     runs: &[PreviewRun],
+    markers: &[Marker],
     source: bool,
-) -> Option<Vec<(usize, &'a str, usize)>> {
+) -> Option<Vec<LinkedWordBoundary<'a>>> {
     let mut words = text.split_word_bound_indices().peekable();
     let mut offset = 0;
-    let mut symbols = Vec::new();
+    let mut boundaries = Vec::new();
     for pair in runs.windows(2) {
         let left = &pair[0];
         offset += left.text.len();
@@ -856,6 +868,32 @@ fn linked_symbol_boundaries<'a>(
         {
             continue;
         }
+        let right = &pair[1];
+        // Unicode groups a word and an attached superscript numeral together.
+        // Require the complete suffix to be a source-owned, protected note,
+        // so an exponent, model-inserted link, or note inside a word cannot qualify.
+        if let Some(note) = &right.style.link {
+            let marker = &markers[note.id];
+            if right.style.superscript
+                && word[..prefix_len].ends_with(char::is_alphabetic)
+                && word[prefix_len..] == right.text
+                && right.text.bytes().all(|c| c.is_ascii_digit())
+                && note.href.starts_with('#')
+                && marker.fixed_label.as_deref() == Some(right.text.as_str())
+                && marker
+                    .element
+                    .as_ref()
+                    .and_then(|node| node.as_element())
+                    .is_some_and(|el| {
+                        let attrs = el.attributes.borrow();
+                        attrs.get("role") == Some("doc-noteref")
+                            || attrs.get("epub:type") == Some("noteref")
+                    })
+            {
+                boundaries.push(LinkedWordBoundary::Note { id: note.id });
+                continue;
+            }
+        }
         let link = left.style.link.as_ref()?;
         if pair[1].style != RunStyle::default()
             || left.text != word[..prefix_len]
@@ -864,10 +902,14 @@ fn linked_symbol_boundaries<'a>(
         {
             return None;
         }
-        symbols.push((link.id, word, prefix_len));
+        boundaries.push(LinkedWordBoundary::Symbol {
+            id: link.id,
+            word,
+            prefix_len,
+        });
     }
-    symbols.sort_unstable();
-    Some(symbols)
+    boundaries.sort_unstable();
+    Some(boundaries)
 }
 
 fn direct_words(n: roxmltree::Node<'_, '_>) -> bool {

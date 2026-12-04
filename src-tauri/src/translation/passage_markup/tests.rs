@@ -548,11 +548,27 @@ fn garden_recovery_keeps_cross_sentence_italics_and_protects_note_destinations()
         .model_input()
         .replace("Una mesa", "A table")
         .replace("queda libre", "is available");
+    for bad in [
+        draft.replace(">1<", ">9<"),
+        draft.replace("<a ", "<a href='#elsewhere' "),
+        draft
+            .replace("table<a ", "tab<a ")
+            .replace("</a> is", "</a>le is"),
+        draft.replace("table<a ", "table2<a "),
+    ] {
+        assert!(plan.replace_block(adjacent.as_node(), &bad).is_err());
+        assert_eq!(adjacent.as_node().to_string(), original);
+    }
+    plan.replace_block(adjacent.as_node(), &draft).unwrap();
+    assert_eq!(adjacent.text_contents(), "A table1 is available.");
     assert_eq!(
-        plan.replace_block(adjacent.as_node(), &draft),
-        Err("format-source-word-boundary")
+        adjacent
+            .as_node()
+            .select_first("a[role='doc-noteref'][href='#note'] > sup")
+            .unwrap()
+            .text_contents(),
+        "1"
     );
-    assert_eq!(adjacent.as_node().to_string(), original);
 
     let notes = doc.select_first("#notes").unwrap();
     let result = recovery::retry_sentences(notes.as_node(), "es", |input| {
@@ -622,6 +638,39 @@ fn long_garden_paragraph_recovers_all_groups_or_keeps_every_source_mark() {
                     .collect();
                 assert_eq!(marks, vec![expected; 20]);
             }
+        }
+    }
+}
+
+#[test]
+fn only_protected_local_footnotes_can_end_a_translated_word() {
+    for (anchor, accepted) in [
+        (
+            "<a href='#note' epub:type='noteref'><sup>12</sup></a>",
+            true,
+        ),
+        ("<a href='#note'><sup>12</sup></a>", false),
+        ("<a href='#note' role='doc-noteref'>12</a>", false),
+        (
+            "<a href='https://example.org/note' role='doc-noteref'><sup>12</sup></a>",
+            false,
+        ),
+        ("<sup>12</sup>", false),
+    ] {
+        let doc = parse_html_document(&format!("<p>Voilà un café{anchor}.</p>"));
+        let target = doc.select_first("p").unwrap();
+        let original = target.as_node().to_string();
+        let plan = plan_block(target.as_node(), None).unwrap();
+        let draft = plan
+            .model_input()
+            .replace("Voilà un café", "Here is a café");
+        let result = plan.replace_block(target.as_node(), &draft);
+        if accepted {
+            result.unwrap();
+            assert_eq!(target.text_contents(), "Here is a café12.");
+        } else {
+            assert_eq!(result, Err("format-source-word-boundary"));
+            assert_eq!(target.as_node().to_string(), original);
         }
     }
 }

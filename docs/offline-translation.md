@@ -90,6 +90,14 @@ the nesting. `format-source-word-boundary` means the original markup divides a
 word in a way the validator cannot verify. Neither a passing marker check nor
 a refusal code measures how accurately Hy translated the prose.
 
+A numeric footnote can sit directly after the last letter of a word, as in
+`table<sup>12</sup>`. For this case Papercut requires a superscript inside
+a local note reference (or a local note reference inside a superscript),
+identified by `role="doc-noteref"` or `epub:type="noteref"`. The draft must
+keep the same marker, label, nesting, and word-final attachment. Papercut
+restores the link destination from the source. This checks the note's structure;
+the reader still has to judge whether it refers to the right translated phrase.
+
 The synthetic Spanish community garden fixture exercises nested and
 cross-sentence emphasis, footnotes, and a long paragraph with repeated marks.
 Its deterministic drafts check both successful restoration and preservation
