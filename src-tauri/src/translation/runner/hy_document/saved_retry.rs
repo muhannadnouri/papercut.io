@@ -18,7 +18,7 @@ pub(super) fn render(
             translated: snapshot.translated,
             retained: snapshot.retained,
         },
-        |source| recovery::retry_saved_paragraph(source, language, &fits, &mut translate),
+        |source| recovery::retry_paragraph(source, language, &fits, &mut translate),
         progress,
     )
 }
@@ -195,7 +195,7 @@ mod tests {
             let doc = parse_html_document(&text);
             let p = doc.select_first("p").unwrap();
             assert!(!model.prompt_fits(&text).unwrap());
-            assert!(recovery::retry_saved_paragraph(
+            assert!(recovery::retry_paragraph(
                 p.as_node(),
                 "es",
                 &|s| model.prompt_fits(s),
@@ -230,6 +230,9 @@ mod tests {
                 let reader=crate::translation::source::load_reader_snapshot(app_handle,url).unwrap();
                 let mut request:TranslationStartRequest=serde_json::from_value(serde_json::json!({"documentUrl":url,"modelId":"hy-mt3-7b-q4-k-m","sourceLanguage":lang,"targetLanguage":"en","qualityMode":"balanced"})).unwrap();
                 let stored=storage::persist_rendered(app_handle,&request,&reader,"initial","Control".into(),before.clone(),0,1,None).unwrap();
+                crate::document_uploads::open_document_uploads_db(app_handle).unwrap().execute(
+                    "UPDATE translated_documents SET settings_json=json_set(settings_json, '$.retryableOriginals', 1) WHERE id=?1", [&stored.id],
+                ).unwrap();
                 request.retry_variant_id=Some(stored.id);
                 let snapshot=storage::load_retry(app_handle,&request,&reader).unwrap().unwrap();
                 (dir,app,reader,request,snapshot,stored.document_url)
@@ -245,7 +248,7 @@ mod tests {
                     retained: 1,
                 },
                 |n| {
-                    let outcome = recovery::retry_saved_paragraph(
+                    let outcome = recovery::retry_paragraph(
                         n,
                         &lang,
                         &|s| model.prompt_fits(s),

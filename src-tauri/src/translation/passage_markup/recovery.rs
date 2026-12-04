@@ -315,9 +315,9 @@ pub(in crate::translation) fn retry_sentences(
     )
 }
 
-/// Use ordinary sentence cuts first. Only the explicit saved-reader retry may
+/// Use ordinary sentence cuts first. A recovery attempt can
 /// admit one indivisible run, with its actual prompt checked before generation.
-pub(in crate::translation) fn retry_saved_paragraph(
+pub(in crate::translation) fn retry_paragraph(
     target: &NodeRef,
     lang: &str,
     fits: &dyn Fn(&str) -> Result<bool, String>,
@@ -408,7 +408,11 @@ pub(in crate::translation) fn trial_marker_recovery(
         Split::Balanced,
         |group, plan| {
             let result = translate_group(group, plan, &mut |input| translate(input, false))?;
-            if !attempted && matches!(result, Err("format-missing-marker" | "format-empty-marker"))
+            if !attempted
+                && matches!(
+                    result,
+                    Err("format-missing-marker" | "format-empty-marker" | "invalid-draft")
+                )
             {
                 attempted = true;
                 let retry = apply_groups(
@@ -482,7 +486,7 @@ mod tests {
                     let original = p.to_string();
                     let checked = std::cell::Cell::new(0);
                     let mut calls = 0;
-                    let result = retry_saved_paragraph(
+                    let result = retry_paragraph(
                         &p,
                         "es",
                         &|prompt| {
@@ -515,7 +519,7 @@ mod tests {
             let p = paragraph(&format!("<p>{long} La palabra l<em>u</em>na aparece.</p>"));
             let before = p.to_string();
             let mut calls = 0;
-            let result = retry_saved_paragraph(&p, "es", &|_| Ok(true), |input| {
+            let result = retry_paragraph(&p, "es", &|_| Ok(true), |input| {
                 calls += 1;
                 if calls == 1 {
                     return Ok(Ok("A green leaf.".into()));

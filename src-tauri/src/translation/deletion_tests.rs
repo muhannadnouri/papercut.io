@@ -660,7 +660,12 @@ fn seed_partial_translation(
         None,
     )
     .unwrap();
-    assert_eq!(info.retryable_originals, Some(1));
+    assert_eq!(info.retryable_originals, Some(0));
+    // Recreate the metadata of a partial translation saved before automatic recovery.
+    open_document_uploads_db(app).unwrap().execute(
+        "UPDATE translated_documents SET settings_json=json_set(settings_json, '$.retryableOriginals', 1) WHERE id=?1",
+        [&info.id],
+    ).unwrap();
     request.retry_variant_id = Some(info.id);
     (source, request)
 }

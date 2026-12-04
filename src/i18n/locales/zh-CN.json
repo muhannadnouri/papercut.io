@@ -53,6 +53,7 @@
       "operationInProgress": "此翻译操作已在进行中。",
       "operationCancelled": "翻译已取消。",
       "sourceNotFound": "找不到源文档。",
+      "noAcceptedPassages": "所有段落均未能译出。你仍可在文库中打开原文。",
       "noTranslatableText": "此文档没有可翻译的文本。",
       "qualityCheckFailed": "翻译文档未通过质量检查，因此未保存。",
       "documentNotFound": "找不到翻译文档。",
@@ -137,6 +138,7 @@
       "status": {
         "loadingModel": "正在加载模型",
         "starting": "正在启动",
+        "recovering": "正在分段重试翻译此段落",
         "translating": "正在翻译",
         "validating": "正在验证",
         "storing": "正在保存",

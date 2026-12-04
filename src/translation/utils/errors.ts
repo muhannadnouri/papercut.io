@@ -8,6 +8,7 @@ const ERROR_KEYS = {
   'operation-in-progress': 'translation.errors.operationInProgress',
   'operation-cancelled': 'translation.errors.operationCancelled',
   'source-not-found': 'translation.errors.sourceNotFound',
+  'no-accepted-passages': 'translation.errors.noAcceptedPassages',
   'no-translatable-text': 'translation.errors.noTranslatableText',
   'quality-check-failed': 'translation.errors.qualityCheckFailed',
   'translated-document-not-found': 'translation.errors.documentNotFound',

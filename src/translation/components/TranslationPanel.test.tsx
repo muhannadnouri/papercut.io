@@ -157,6 +157,16 @@ describe('Hy-MT3 desktop workbench', () => {
     }), 'Book')
   })
 
+  it('shows automatic recovery with the document progress and cancel control', async () => {
+    await render({ startState: { ...props.startState, checking: true, jobId: 'hy', message: 'recovering', progress: {
+      jobId: 'hy', modelId: hy.id, status: 'recovering', message: 'recovering',
+      elapsedMs: 1, completedSegments: 1, totalSegments: 4, percent: 25,
+    } } })
+    expect(container.textContent).toContain('translation.progress.status.recovering')
+    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25')
+    expect(button('common.cancel').disabled).toBe(false)
+  })
+
   it.each(['Intel Graphics (Vulkan GPU)', 'Core Ultra (CPU)'])('shows the device reported by the running job: %s', async device => {
     await render({ startState: { ...props.startState, checking: true, jobId: 'hy', message: 'translating', progress: {
       jobId: 'hy', modelId: 'hy-mt3-7b-q4-k-m', status: 'translating', device, message: '', percent: 0,

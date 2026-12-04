@@ -96,11 +96,29 @@ pub(super) fn start<R: tauri::Runtime>(
                 job.check_cancelled()?;
                 model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
             },
+            |target, done, total, counts| {
+                let mut announced = false;
+                recovery::retry_paragraph(
+                    target,
+                    &request.source_language,
+                    &|s| model.prompt_fits(s),
+                    |input| {
+                        if !announced {
+                            report("recovering", done, total, Some(&model.device), counts, None)?;
+                            announced = true;
+                        }
+                        generate(input)
+                    },
+                )
+            },
             progress,
         )?,
     };
     let retained = coverage.retained;
     job.check_cancelled()?;
+    if retry.is_none() && coverage.translated == 0 {
+        return Err("No passages could be translated. The original document is available in your library.".into());
+    }
     let _save = state.claim_save(id)?;
     let (status, message) = if let Some(previous) = retry
         .as_ref()
@@ -155,6 +173,12 @@ fn render(
     mut use_pair: impl FnMut() -> bool,
     mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
     mut translate_pair: impl FnMut([&str; 2]) -> Result<[PassageDraft; 2], String>,
+    mut recover: impl FnMut(
+        &NodeRef,
+        usize,
+        usize,
+        Coverage,
+    ) -> Result<Option<Result<(), &'static str>>, String>,
     mut progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     let planning = parse_html_document(html);
@@ -217,7 +241,21 @@ fn render(
         .peekable();
     let mut done = 0;
     let mut finish = |target: NodeRef, result: Result<(), &'static str>| {
-        let reason = result.err();
+        // Publish one result per reader block. Recovery stages groups off the DOM,
+        // so a late refusal or cancellation cannot expose a partial paragraph.
+        let result = match result {
+            Err(reason) if storage::retryable_reason(reason) => {
+                recover(&target, done, total, counts)?.unwrap_or(Err(reason))
+            }
+            other => other,
+        };
+        let reason = result.err().map(|reason| {
+            if reason.starts_with("format-") {
+                "formatting"
+            } else {
+                reason
+            }
+        });
         if let Some(reason) = reason {
             mark_original(&target, label, language, reason);
             counts.retained += 1;
@@ -416,6 +454,7 @@ mod tests {
             || false,
             |input| Ok(translate(input)?.ok_or(GenerationLimit::InvalidOutput)),
             |_| unreachable!(),
+            |_, _, _, _| Ok(None),
             |done, total, _, passage| progress(done, total, passage),
         )
         .map(|(html, counts)| (html, counts.retained))
@@ -442,6 +481,7 @@ mod tests {
             || false,
             |input| model.generate(&language, input, || Ok(())),
             |_| unreachable!(),
+            |_, _, _, _| Ok(None),
             |done, total, _, passage| {
                 if let Some(reason) = passage.and_then(|p| p.retention_reason) {
                     *reasons.entry(reason).or_insert(0_usize) += 1;
@@ -488,6 +528,81 @@ mod tests {
             links.len(),
             links.iter().filter(|l| l.2).count()
         );
+    }
+
+    /// Measure both routes on the same source and loaded model. If a whole draft
+    /// fails, its time plus the split time estimates today's automatic recovery.
+    /// Input stays on stdin. Diagnostics expose only timing, counts and verdicts.
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires local Hy weights and reader HTML on stdin"]
+    fn compare_early_split() {
+        use std::io::Read;
+        let mut input = String::new();
+        std::io::stdin().read_to_string(&mut input).unwrap();
+        let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+        let public = input.trim().is_empty();
+        if public {
+            input = match language.as_str() {
+                "es" => "<p>El lunes Marta dejó una caja junto a la puerta. Su hermana había pedido <strong>tres</strong> mapas para la escuela. Marta entregó <em>solo dos</em> porque el tercero seguía en el archivo.</p>",
+                "fr" => "<p>Lundi, Camille a laissé une caisse devant la porte. Sa sœur avait demandé <strong>trois</strong> cartes pour l’école. Camille en a livré <em>deux seulement</em> car la troisième était encore aux archives.</p>",
+                _ => panic!("unsupported test language"),
+            }.into();
+        }
+        let model = Session::load(
+            std::path::Path::new(&std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+            true,
+        )
+        .unwrap();
+        let doc = parse_html_document(input);
+        let blocks = reader_block_nodes(&doc);
+        assert!(!blocks.is_empty());
+        for (i, block) in blocks.iter().enumerate() {
+            let source = block.to_string();
+            let target = parse_html_document(&source);
+            let target = target.select_first("p").unwrap();
+            let plan = plan_block(block, None).unwrap();
+            let start = Instant::now();
+            let whole = restore(
+                &plan,
+                target.as_node(),
+                model
+                    .generate(&language, plan.model_input(), || Ok(()))
+                    .unwrap(),
+            );
+            println!(
+                "whole={} words={} result={whole:?} ms={}",
+                i + 1,
+                block.text_contents().split_whitespace().count(),
+                start.elapsed().as_millis()
+            );
+            if public && whole.is_ok() {
+                println!("public_whole={}", target.as_node().to_string());
+            }
+            // Reparse the source: planning may have normalized the first DOM.
+            let fresh = parse_html_document(&source);
+            let target = fresh.select_first("p").unwrap();
+            let start = Instant::now();
+            let mut calls = 0;
+            let split = recovery::retry_paragraph(
+                target.as_node(),
+                &language,
+                &|s| model.prompt_fits(s),
+                |s| {
+                    calls += 1;
+                    model.generate(&language, s, || Ok(()))
+                },
+            )
+            .unwrap();
+            println!(
+                "split={} calls={calls} result={split:?} ms={}",
+                i + 1,
+                start.elapsed().as_millis()
+            );
+            if public && split == Some(Ok(())) {
+                println!("public_split={}", target.as_node().to_string());
+            }
+        }
     }
 
     /// Run only the changed-input strategy against source blocks supplied through stdin.
@@ -675,6 +790,7 @@ mod tests {
                     Ok(second.replace("Deux", "Two")),
                 ])
             },
+            |_, _, _, _| Ok(None),
             |done, total, counts, passage| {
                 assert_eq!(counts.translated + counts.retained, done);
                 assert_eq!(total, 5);
@@ -716,6 +832,7 @@ mod tests {
             "Example", "fr", || false,
             |input| if input.contains("Bonjour") { Ok(Err(GenerationLimit::OutputTokenLimit)) } else { Ok(Ok("plain draft".into())) },
             |_| unreachable!(),
+            |_, _, _, _| Ok(None),
             |done, _, counts, passage| {
                 if let Some(p) = passage { reasons.push(p.retention_reason.unwrap()); }
                 assert_eq!(done, counts.retained);
@@ -757,6 +874,7 @@ mod tests {
             || true,
             |_| panic!("queued passage was started"),
             |_| Ok(std::array::from_fn(|_| Err(GenerationLimit::TimedOut))),
+            |_, _, _, _| Ok(None),
             |done, _, _, _| {
                 events.push(done);
                 if done == 1 {
@@ -768,6 +886,51 @@ mod tests {
         );
         assert_eq!(result.unwrap_err(), "cancelled");
         assert_eq!(events, [0, 1]);
+    }
+
+    #[test]
+    fn automatic_recovery_counts_once_and_does_not_retry_protected_or_accepted_blocks() {
+        let mut attempts = 0;
+        let mut latest = Vec::new();
+        let (saved, counts) = super::render(
+            "<p><em>Première phrase.</em> Deuxième phrase.</p><p>Accepté.</p><p><code>IV</code></p>",
+            "Test", "fr", || true,
+            |_| unreachable!(),
+            |[_, second]| Ok([Err(GenerationLimit::OutputTokenLimit), Ok(second.replace("Accepté", "Accepted"))]),
+            |target, done, total, counts| {
+                attempts += 1;
+                assert_eq!((done, total, counts.translated), (0, 3, 0));
+                recovery::retry_paragraph(target, "fr", &|_| Ok(true), |input| {
+                    Ok(Ok(input.replace("Première phrase", "First sentence").replace("Deuxième phrase", "Second sentence")))
+                })
+            },
+            |_, _, _, event| { if let Some(p) = event {latest.push(p.retained);} Ok(()) },
+        ).unwrap();
+        assert_eq!((attempts, counts.translated, counts.retained), (1, 2, 1));
+        assert_eq!(latest, [false, false, true]);
+        assert!(saved.contains("<em>First sentence.</em>"));
+    }
+
+    #[test]
+    fn cancellation_in_automatic_recovery_returns_no_rendered_document() {
+        let result = super::render(
+            "<p>Première phrase. Deuxième phrase.</p>",
+            "Test",
+            "fr",
+            || false,
+            |_| Ok(Err(GenerationLimit::InputContextLimit)),
+            |_| unreachable!(),
+            |target, _, _, _| {
+                recovery::retry_paragraph(target, "fr", &|_| Ok(true), |_| {
+                    Err("cancelled".into())
+                })
+            },
+            |done, _, _, _| {
+                assert_eq!(done, 0);
+                Ok(())
+            },
+        );
+        assert_eq!(result.unwrap_err(), "cancelled");
     }
 
     #[test]

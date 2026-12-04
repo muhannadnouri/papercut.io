@@ -58,17 +58,19 @@ the saved HTML carries a bounded reason code in `data-papercut-retention-reason`
 The reason distinguishes unsupported source or protected destinations, generation
 limits or timeouts, unusable output, and reference or formatting failures.
 
-### Retry passages in a partial translation
+### Automatic passage recovery
 
-Under **Translation → Translated Documents**, **Retry originals** runs a second
-pass on eligible originals in that saved copy. The count on the button is the
-number of candidates. A candidate may still have no safe place to split.
-The first translation uses whole paragraphs. On retry, Papercut tries smaller
-groups of complete sentences, up to 12 groups per paragraph. The usual
+A new desktop job first tries each whole paragraph. Hy counts the marked-up
+prompt before inference. Its 8,192-token context reserves 1,024 tokens for
+output, so a prompt above 7,168 tokens skips whole-paragraph generation.
+An admitted prompt can still reach the output cap before Hy finishes.
+
+When a paragraph hits either token limit or fails an eligible draft, formatting
+or reference check, the same job automatically tries smaller groups of complete sentences, up to 12 groups per paragraph. The usual
 group limit is 140 words. If a group has no safe internal cut, one group
 of 141–190 words may stay intact. Papercut checks its actual Hy prompt,
 including markup and instructions, before sending any group for translation.
-All groups still have to fit the paragraph and model budgets.
+The generator checks the prompt budget for each remaining group before inference.
 If bold or italics continue into the next sentence, Papercut looks for a
 boundary outside the emphasized span. If no valid grouping preserves it,
 the paragraph stays in the original. A complete, capitalized sentence in
@@ -82,13 +84,59 @@ the model still enforces its input and output token limits on each group.
 Protected source structures,
 device failures, and generation timeouts do not trigger sentence recovery.
 
-A new translation stores a fingerprint of its source reader. Retry checks this
-fingerprint and verifies the retained markup before updating the same English
-copy. Cancellation, an error, or a retry that recovers nothing leaves the
-previous copy in place. A completed retry records that the strategy has been
-tried, even when it recovers nothing. A partial translation made before fingerprints were
-recorded remains readable. Translating the original once with this build makes
-a new eligible partial result available for retry.
+The progress card shows when recovery is generating smaller sections. It
+counts each paragraph once, after its final outcome. Cancel discards work
+before the single save. A job with zero accepted passages reports failure
+and leaves the original available. A partial result shows the retained count.
+
+Older partial translations with recorded retry candidates still offer
+**Retry originals**. The saved retry verifies the source fingerprint and
+retained markup, then updates the same English copy. Cancellation, errors
+or an exhausted retry preserve that copy. New jobs already attempt this
+strategy and do not offer it again.
+
+### Benchmarking a split before generation
+
+The ignored native test `compare_early_split` runs the same input whole and
+as safe sentence groups on one loaded Hy-MT3. Set `PAPERCUT_HY_TEST_MODEL`,
+`PAPERCUT_HY_TEST_LANGUAGE` and `PAPERCUT_TEST_TOKEN_COUNTS=1`. Supply reader
+paragraphs on stdin, or leave stdin empty for the built-in meaning and emphasis
+control. Only the built-in control prints English. The measured times exclude
+model loading. If the whole attempt hits its output cap, automatic recovery
+incurs both times. Splitting early incurs just the group time.
+
+On the Core Ultra 5 325 Intel Vulkan GPU, one run per arm gave the following
+results. The chapter controls combine previously benchmarked public-domain
+chapter paragraphs. Generate the two bulletin inputs with
+`python3 scripts/experiments/early_split_bulletins.py es` or the same command
+with `fr`, and pipe them into the native test binary. Each bulletin pair has identical wording within its
+language. The marked version emphasizes a weekday and an item on every line.
+
+| Control | Whole prompt tokens | Whole attempt | Early groups |
+| --- | ---: | --- | --- |
+| Spanish meaning control | 176 | 6.4 s, accepted | 7.6 s, accepted |
+| French meaning control | 178 | 6.9 s, accepted | 6.8 s, accepted |
+| Spanish chapter | 474 | 25.4 s, accepted | 38.0 s, accepted |
+| French chapter | 791 | 41.5 s, accepted | 43.4 s, accepted |
+| Spanish plain bulletin, 400 words | 810 | 61.7 s, accepted | 54.9 s, accepted |
+| Spanish marked bulletin, 400 words | 1,784 | 89.7 s, output limit | 120.7 s, accepted |
+| French plain bulletin, 520 words | 1,034 | 53.0 s, accepted | 56.0 s, accepted |
+| French marked bulletin, 520 words | 1,952 | 92.0 s, output limit | 71.3 s, missing marker |
+
+The two meaning controls kept the request for **three** and delivery of *only
+two* under both strategies. English “her sister” assigns a gender to Camille
+that the French possessive alone does not specify. Structural acceptance in
+the table establishes that the draft passed the restoration checks.
+
+Routing prompts above 1,024 input tokens straight to groups would have
+caught both capped attempts and split one whole-paragraph success. It would
+have saved about 90 seconds on each capped attempt. Only the Spanish marked
+bulletin produced an accepted recovery. An earlier set of 41 Spanish/French
+whole-passage runs had no output-cap hits and no prompt above 495 tokens.
+These samples do not establish a threshold for ordinary articles or books.
+Keep predictive splitting experimental and use automatic recovery after a
+measured failure. On a held-out benchmark, count unnecessary splits and review
+the accepted English alongside recovered coverage and elapsed time.
 
 For diagnosis, the native test `replay_sentence_recovery` reads UTF-8 reader
 HTML from standard input and reports the number of groups attempted and the
@@ -110,8 +158,8 @@ The saved document continues to use the stable refusal
 reason `invalid-draft`.
 
 The test-only `replay_failed_marker_groups` accepts the same UTF-8 input.
-It first runs ordinary recovery. If a group loses a marker or returns an
-empty one, it tries that group once more at each safe sentence boundary.
+It first runs ordinary recovery. If a group loses a marker, returns an
+empty one or produces an unreadable draft, it tries that group once more at each safe sentence boundary.
 It keeps emphasis spanning a boundary together and skips a group that has
 no safe split. Each paragraph can trigger this extra round once, with at
 most 12 smaller inputs. A failed sentence or cancellation discards the
@@ -142,6 +190,13 @@ On the Core Ultra 5 325 Vulkan GPU it made two sentence calls and restored
 the exact intended spans in English: *apples* and **oranges**. This checks a
 known translation with an induced failure. Structural validation alone
 cannot confirm the intended emphasis on an unfamiliar passage.
+
+For a completed translation, `grade_saved_pair` takes a JSON array containing
+the source and saved English HTML on stdin. It uses the same local reviewer
+and control checks as the recovery trial. `corroborate_saved_emphasis` accepts
+the same input and reports how many marked phrases match an independent
+generation with Hy in the same style. This literal check leaves synonyms
+and context-dependent translations unresolved.
 
 The ignored native test `grade_local_recovery` compares whole-paragraph
 translation, ordinary recovery and the sentence trial on the same input.
@@ -190,7 +245,7 @@ all eight intended English spans in the correct style. The two French drafts
 translated *demander un délai* as asking for “a deadline” where asking for
 more time to review the plans would better preserve the intent. These are
 four controlled cases with two shared setups, a limited sample of prose.
-The desktop exception applies only to **Retry originals**. Larger groups
+The desktop exception applies during bounded paragraph recovery. Larger groups
 need separate quality evidence.
 
 A packaged Intel Vulkan smoke test started with one accepted paragraph and

@@ -53,6 +53,7 @@
       "operationInProgress": "This translation operation is already in progress.",
       "operationCancelled": "Translation was cancelled.",
       "sourceNotFound": "The source document could not be found.",
+      "noAcceptedPassages": "No passages could be translated. You can still open the original in your library.",
       "noTranslatableText": "This document has no text that can be translated.",
       "qualityCheckFailed": "The translated document did not pass quality checks and was not saved.",
       "documentNotFound": "The translated document could not be found.",
@@ -137,6 +138,7 @@
       "status": {
         "loadingModel": "Loading Model",
         "starting": "Starting",
+        "recovering": "Retrying this passage in smaller sections",
         "translating": "Translating",
         "validating": "Validating",
         "storing": "Saving",

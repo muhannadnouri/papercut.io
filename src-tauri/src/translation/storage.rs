@@ -62,6 +62,13 @@ pub(crate) struct RetrySnapshot {
     source_imported_at: i64,
 }
 
+pub(super) fn retryable_reason(reason: &str) -> bool {
+    matches!(
+        reason,
+        "input-limit" | "output-limit" | "invalid-draft" | "reference-label" | "formatting"
+    )
+}
+
 pub(super) fn retryable_originals(
     document: &kuchikiki::NodeRef,
 ) -> impl Iterator<Item = kuchikiki::NodeRef> + '_ {
@@ -69,16 +76,10 @@ pub(super) fn retryable_originals(
         .select("[data-papercut-translation-review='original']")
         .expect("static selector")
         .filter(|el| {
-            matches!(
-                el.attributes.borrow().get("data-papercut-retention-reason"),
-                Some(
-                    "input-limit"
-                        | "output-limit"
-                        | "invalid-draft"
-                        | "reference-label"
-                        | "formatting"
-                )
-            )
+            el.attributes
+                .borrow()
+                .get("data-papercut-retention-reason")
+                .is_some_and(retryable_reason)
         })
         .map(|el| el.as_node().clone())
 }
@@ -206,21 +207,13 @@ pub(super) fn persist_rendered<R: Runtime>(
         .unwrap_or(title);
     let id = request.settings_id(&source.document_id);
     let document_url = format!("/uploads/{id}.html");
-    let retryable = if retry.is_some()
-        || retained == 0
-        || source
-            .view_html
-            .contains("data-papercut-translation-review=")
-    {
-        0
-    } else {
-        retryable_originals(&super::html::parse_html_document(&view_html)).count()
-    };
+    // New jobs already tried bounded recovery. Older rows retain their recorded
+    // candidate counts and can still use the explicit saved-reader retry.
     let settings_json = serde_json::json!({
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": format!("{:x}", Sha256::digest(source.view_html.as_bytes())),
-        "retryableOriginals": retryable, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": 0, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;
@@ -269,7 +262,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         id,
         quality_mode: request.quality_mode.clone(),
         retained_originals: retained,
-        retryable_originals: Some(retryable),
+        retryable_originals: Some(0),
         document_url,
         source_document_url: source.document_url.clone(),
         title,

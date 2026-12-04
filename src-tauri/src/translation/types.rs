@@ -55,6 +55,9 @@ fn translation_error_code(message: &str) -> &'static str {
     if message.contains("source document was not found") {
         return "source-not-found";
     }
+    if message.starts_with("no passages could be translated") {
+        return "no-accepted-passages";
+    }
     if message.contains("no matching reader passages") {
         return "no-translatable-text";
     }

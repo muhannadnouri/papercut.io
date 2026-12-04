@@ -532,7 +532,7 @@ function TranslationProgressMeter({
 }) {
   const statusLabel = formatStatusLabel(progress.status, t)
   const indeterminate = !['stored', 'completed', 'cancelled', 'failed'].includes(progress.status) &&
-    (progress.status !== 'translating' || progress.totalSegments <= 0)
+    (!['translating', 'recovering'].includes(progress.status) || progress.totalSegments <= 0)
 
   return (
     <div className="translation-job-progress">

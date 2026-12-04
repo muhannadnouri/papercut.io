@@ -31,6 +31,22 @@ fn marked_phrases(html: &str) -> String {
     serde_json::json!({"bold":phrases("strong,b"),"italic":phrases("em,i")}).to_string()
 }
 
+/// Grade an already saved source/draft pair without regenerating the passage.
+#[test]
+#[ignore = "requires local Hy weights and a source/draft HTML pair on stdin"]
+fn corroborate_saved_emphasis() {
+    let (source, draft): (String, String) = serde_json::from_reader(std::io::stdin()).unwrap();
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let (matched, total) =
+        check_marked_phrases(&model, &lang, &source, &parse_html_document(draft));
+    println!("same_style_phrase_matches={matched}/{total}");
+}
+
 /// Count literal corroboration only: a same-model translation of an isolated
 /// phrase must occur in the same style. Consume each target occurrence once.
 /// Synonyms and context-dependent wording remain unresolved.
@@ -142,6 +158,19 @@ fn grade_local_recovery() {
         println!("block={i} whole={first:?} baseline={base:?} trial={result:?} extra={extra} seconds={seconds:.2?}");
     }
     drop(model);
+    grade_pairs(&lang, pairs);
+}
+
+/// Reuse the calibration controls on saved English instead of regenerating it.
+#[test]
+#[ignore = "requires a local Qwen reviewer and a source/draft HTML pair on stdin"]
+fn grade_saved_pair() {
+    let (source, draft): (String, String) = serde_json::from_reader(std::io::stdin()).unwrap();
+    let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    grade_pairs(&language, vec![(0, source, draft)]);
+}
+
+fn grade_pairs(lang: &str, pairs: Vec<(usize, String, String)>) {
     let judge = Session::load(
         &PathBuf::from(std::env::var_os("PAPERCUT_TEST_QWEN3_REVIEW_MODEL").unwrap()),
         true,
