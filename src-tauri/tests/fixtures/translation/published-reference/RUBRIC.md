@@ -18,3 +18,27 @@ The two HTML inputs excerpt Articles 9 and 10 of General Assembly resolution 217
 Four additional prose blocks frozen before news inference. Score the Spanish market account for weekends, location, handwritten notices, parents, all five characteristics and 2005. Score the second paragraph for the duration, the quoted term and the women whose profiles appeared; only *shengnü* is italic. Score the French introduction for November 2026, partnership, justice theme and donation invitation; retain italic introduction and all three link scopes/destinations. Score the biography for Samadov's roles, university, summer qualification, 21 August 2024, visit to grandmother in Baku, agency, wider crackdown, COP29 and November host; preserve three links and add no emphasis.
 
 Text excerpts and inline markup from Global Voices, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), wrapped as standalone fixtures. Lina Ma, translated by Michelle Manríquez, [Spanish edition](https://es.globalvoices.org/2026/12/04/las-mujeres-chinas-solteras-estan-reescribiendo-el-guion-del-matrimonio/) and [English original](https://globalvoices.org/2026/11/05/unmarried-chinese-women-are-rewriting-the-marriage-script/). Global Voices Eurasia, translated by Hitantsoa Fortunat, [French edition](https://fr.globalvoices.org/2026/11/25/304391/) and [English original](https://globalvoices.org/2026/11/14/letter-from-a-jailed-azerbaijani-political-prisoner-reveals-deadly-consequences-of-silence/). These four references test translation back into the original English.
+
+## Terminology and context trial
+
+Score the current desktop prompt, a sense-qualified glossary entry, and a
+single source-language context sentence on the same eight passages. The
+benchmark supplies the hints by hand. Both candidate prompts use the same
+HTML boundary instruction. Keep the three published targets' criteria above,
+including HiiL's published English name. For the five authored controls:
+
+| Case | Required meaning | Exact emphasis |
+| --- | --- | --- |
+| map | She unfolded a map to find the lake trail. | The map |
+| card | On the third turn/round she played or put down a card and won the game. | The card |
+| shipyard | A shipyard repaired two boats before Monday. | Shipyard |
+| horse-control | The girl gave the horse water and left the saddle on the ground. | Horse |
+| institution-control | A new institute will open in Lyon in April. Preserve location and month. | New institute including its modifier |
+
+The card and shipyard deliberately receive a wrong-sense hint. The Lyon
+example receives an unrelated institution name. These test the consequences
+of bad retrieval. Grade meaning separately from semantic emphasis and link
+placement in the restored reader. A structural refusal delivers no English.
+Record per-passage outcomes before computing totals. Timing covers generation
+on the loaded model and excludes startup. This is a diagnostic panel with known
+failures and deliberately constructed controls, not a population sample.

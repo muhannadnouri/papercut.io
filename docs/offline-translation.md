@@ -1167,3 +1167,46 @@ also allows “cards”. Treat that result as ambiguous and give a future lexica
 test enough context to distinguish the senses. The packaged trial establishes
 one recoverable real refusal. It does not measure how often refusals are
 recoverable in long books.
+
+### Terminology and context on lexical failures
+
+One loaded Hy-MT3 7B Q4_K_M on Intel Vulkan translated eight tagged passages
+three ways. Each case used the desktop prompt alone, a hand-supplied glossary
+hint, and a single source-language context sentence. The candidates added
+their hint and an HTML boundary to the standard prompt. Arm order rotated
+by passage. The three published targets were selected for known failures.
+Five fresh controls included correct, unrelated and wrong-sense hints.
+An AI reviewer graded shuffled drafts with the arm labels hidden against
+the [passage rubric](../src-tauri/tests/fixtures/translation/published-reference/RUBRIC.md#terminology-and-context-trial).
+Scope measures which phrase carries the style or link, independently of
+whether the chosen English word is accurate.
+
+| Eight passages per arm | Faithful English | Correct emphasis and link placement | Generation on loaded model |
+| --- | ---: | ---: | ---: |
+| Desktop prompt | 4/8 | 8/8 | 43.4 s |
+| Terminology | 4/8 | 8/8 | 41.9 s |
+| Context sentence | 4/8 | 8/8 | 42.5 s |
+
+All 24 drafts passed restoration. Terminology fixed HiiL's published name
+and recovered both horse and saddle in the fresh Spanish control. It also
+turned a shipyard repairing boats into a rack and a playing card into a map,
+despite the instruction to use a hint only when its sense fit. On Cervantes,
+the hinted household passage recovered the horse but turned the housekeeper
+into a mistress. The opening passage used both glossary entries but produced
+“those who lance on a rack”. Matching a glossary string would incorrectly
+credit these drafts.
+
+The context arm passed the same four passages as baseline. It did improve
+one failed control from “donkey” and “chair” to “pony” and “saddle”. We graded
+“pony” as an unsupported narrowing of the source; accepting it would give
+context 5/8. One run per arm on this selected panel does not establish a
+throughput difference or a general translation accuracy rate.
+[Rendered passages and grades](../src-tauri/tests/fixtures/translation/published-reference/terminology-grades.json).
+
+Keep the desktop prompt. The most promising narrower experiment is verified
+proper names when a source link identifies the organization. Compare against
+baseline on fresh linked names, similarly named organizations and unrelated
+or missing links. Grade the surrounding sentence as well as the name and link.
+The present trial supplied the correct name manually and did not test lookup.
+To reproduce it, run the ignored native test `benchmark_terminology_and_context`
+with the local GGUF path in `PAPERCUT_HY_TEST_MODEL`.

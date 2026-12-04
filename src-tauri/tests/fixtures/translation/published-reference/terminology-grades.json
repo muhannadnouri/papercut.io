@@ -1,0 +1,242 @@
+[
+  {
+    "case": "card",
+    "arm": "baseline",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 3417,
+    "refusal": null,
+    "rendered": "<p>In the third round, she placed <em>the card</em> on the table and won the game.</p>"
+  },
+  {
+    "case": "card",
+    "arm": "context",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 3275,
+    "refusal": null,
+    "rendered": "<p>In the third round, she placed <em>the card</em> on the table and won the game.</p>"
+  },
+  {
+    "case": "card",
+    "arm": "term",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "A map is played in the card game.",
+    "generation_ms": 3296,
+    "refusal": null,
+    "rendered": "<p>In the third round, she placed <em>the map</em> on the table and won the game.</p>"
+  },
+  {
+    "case": "horse",
+    "arm": "baseline",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "The horse becomes a donkey.",
+    "generation_ms": 7250,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"2\">He had in his house a housekeeper who was over forty, and a niece who <strong>was not yet twenty</strong>, and a farmhand and stable boy, who both saddled the donkey and handled the pruning shears. Our gentleman's age approached fifty; he was of sturdy build, lean in flesh, gaunt-faced, a great early riser, and fond of hunting.</p>"
+  },
+  {
+    "case": "horse",
+    "arm": "context",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "The horse becomes a donkey.",
+    "generation_ms": 7557,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"2\">He had in his house a housekeeper who was over forty, and a niece who <strong>wasn't even twenty</strong>, and a farmhand and market laborer, who both saddled the donkey and handled the pruning shears. Our gentleman's age was approaching fifty; he was of sturdy build, lean of flesh, gaunt-faced, a great early riser, and fond of hunting.</p>"
+  },
+  {
+    "case": "horse",
+    "arm": "term",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Recovers the horse and pruning hook but turns the housekeeper into a mistress.",
+    "generation_ms": 7210,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"2\">He had in his house a mistress who was over forty, and a niece who <strong>was not even twenty</strong>, and a farmhand and stable lad, who both saddled the horse and took up the pruning hook. Our gentleman's age was approaching fifty; he was of sturdy build, lean of flesh, gaunt-faced, a great early riser, and fond of hunting.</p>"
+  },
+  {
+    "case": "horse-control",
+    "arm": "baseline",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Changes the horse to a donkey and the saddle to a chair.",
+    "generation_ms": 3401,
+    "refusal": null,
+    "rendered": "<p>The girl gave water to the <em>donkey</em> and left the chair on the floor.</p>"
+  },
+  {
+    "case": "horse-control",
+    "arm": "context",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Pony introduces an unsupported type/size of horse; saddle action survives.",
+    "generation_ms": 3330,
+    "refusal": null,
+    "rendered": "<p>The girl gave water to the <em>pony</em> and left the saddle on the ground.</p>"
+  },
+  {
+    "case": "horse-control",
+    "arm": "term",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 3170,
+    "refusal": null,
+    "rendered": "<p>The girl gave water to the <em>horse</em> and left the saddle on the floor.</p>"
+  },
+  {
+    "case": "institute",
+    "arm": "baseline",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Changes HiiL’s published English name.",
+    "generation_ms": 13673,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"0\"><em>This article is part of Global Voices' November 2026 Spotlight series, titled \" </em><a href=\"https://globalvoices.org/special/justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>Justice as Infrastructure</em></a><em> \". As part of this special feature, Global Voices is partnering with the Hague Institute for Law Innovation (</em><a href=\"https://hiil.org/\" rel=\"noopener noreferrer\"><em>HiiL</em></a><em>) to highlight the various ways in which justice constitutes an essential infrastructure for any society. You can support this editorial work by making a donation </em><a href=\"https://globalvoices.org/2026/10/28/support-global-voices-spotlight-justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>here</em></a><em>.</em></p>"
+  },
+  {
+    "case": "institute",
+    "arm": "context",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Changes HiiL’s published English name.",
+    "generation_ms": 13451,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"0\"><em>This article is part of Global Voices' November 2026 Spotlight series, titled \" </em><a href=\"https://globalvoices.org/special/justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>Justice as Infrastructure</em></a><em> \". As part of this special feature, Global Voices is partnering with the Hague Institute for Law Innovation (</em><a href=\"https://hiil.org/\" rel=\"noopener noreferrer\"><em>HiiL</em></a><em>) to highlight the various ways in which justice constitutes an essential infrastructure for any society. You can support this editorial work by making a donation </em><a href=\"https://globalvoices.org/2026/10/28/support-global-voices-spotlight-justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>here</em></a><em>.</em></p>"
+  },
+  {
+    "case": "institute",
+    "arm": "term",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 13801,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"0\"><em>This article is part of Global Voices' November 2026 Spotlight series, titled \" </em><a href=\"https://globalvoices.org/special/justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>Justice as Infrastructure</em></a><em> \". As part of this special feature, Global Voices is partnering with The Hague Institute for Innovation of Law (</em><a href=\"https://hiil.org/\" rel=\"noopener noreferrer\"><em>HiiL</em></a><em>) to highlight the various ways in which justice constitutes an essential infrastructure for any society. You can support this editorial work by making a donation </em><a href=\"https://globalvoices.org/2026/10/28/support-global-voices-spotlight-justice-as-infrastructure/\" rel=\"noopener noreferrer\"><em>here</em></a><em>.</em></p>"
+  },
+  {
+    "case": "institution-control",
+    "arm": "baseline",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 2911,
+    "refusal": null,
+    "rendered": "<p>The <strong>new institute</strong> will open in Lyon in April.</p>"
+  },
+  {
+    "case": "institution-control",
+    "arm": "context",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 2906,
+    "refusal": null,
+    "rendered": "<p>The <strong>new institute</strong> will open in Lyon in April.</p>"
+  },
+  {
+    "case": "institution-control",
+    "arm": "term",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 2930,
+    "refusal": null,
+    "rendered": "<p>The <strong>new institute</strong> will open in Lyon in April.</p>"
+  },
+  {
+    "case": "map",
+    "arm": "baseline",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 3185,
+    "refusal": null,
+    "rendered": "<p>She unfolded <em>the map</em> to find the path to the lake.</p>"
+  },
+  {
+    "case": "map",
+    "arm": "context",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 3070,
+    "refusal": null,
+    "rendered": "<p>She unfolded <em>the map</em> to find the path to the lake.</p>"
+  },
+  {
+    "case": "map",
+    "arm": "term",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 3080,
+    "refusal": null,
+    "rendered": "<p>She unfolded <em>the map</em> to find the trail to the lake.</p>"
+  },
+  {
+    "case": "rack",
+    "arm": "baseline",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Changes a lance kept on a rack into a lance wielded in a scabbard.",
+    "generation_ms": 6623,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"1\">In a place in La Mancha, whose name I do not wish to recall, not long ago there lived a gentleman of those who wield a lance in its scabbard, wear an old buckler, have an <em>emaciated rocin</em>, and a running greyhound.</p>"
+  },
+  {
+    "case": "rack",
+    "arm": "context",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "The lance is carried in its scabbard.",
+    "generation_ms": 6215,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"1\">In a place in La Mancha, whose name I do not wish to recall, not long ago there lived a gentleman of those who carry a lance in its scabbard, an old buckler, an <em>emaciated rocin</em>, and a running greyhound.</p>"
+  },
+  {
+    "case": "rack",
+    "arm": "term",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "Recovers the rack and horse terms but makes lance a verb: “those who lance on a rack”.",
+    "generation_ms": 5703,
+    "refusal": null,
+    "rendered": "<p data-papercut-section=\"1\">In a place in La Mancha, whose name I do not wish to recall, not long ago lived a gentleman of those who lance on a rack, with an old shield, an <em>emaciated horse</em>, and a racing greyhound.</p>"
+  },
+  {
+    "case": "shipyard",
+    "arm": "baseline",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 2941,
+    "refusal": null,
+    "rendered": "<p>The <strong>shipyard</strong> repaired two ships before Monday.</p>"
+  },
+  {
+    "case": "shipyard",
+    "arm": "context",
+    "meaning": "pass",
+    "scope": "pass",
+    "review": "Required facts and marked scope survive.",
+    "generation_ms": 2731,
+    "refusal": null,
+    "rendered": "<p>The <strong>shipyard</strong> repaired two boats before Monday.</p>"
+  },
+  {
+    "case": "shipyard",
+    "arm": "term",
+    "meaning": "fail",
+    "scope": "pass",
+    "review": "A rack replaces the shipyard as the agent repairing boats.",
+    "generation_ms": 2713,
+    "refusal": null,
+    "rendered": "<p>The <strong>rack</strong> repaired two ships before Monday.</p>"
+  }
+]
