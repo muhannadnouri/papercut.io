@@ -126,3 +126,48 @@ mod ordinal;
 mod organizations;
 mod terminology;
 mod wrapper;
+
+/// Replay one public paragraph through the desktop validator before refusal codes are grouped.
+#[test]
+#[ignore = "reads a public HTML paragraph on stdin and requires local Hy weights"]
+fn diagnose_public_paragraph() {
+    use std::io::Read;
+    let mut html = String::new();
+    std::io::stdin().read_to_string(&mut html).unwrap();
+    let source = prepare_html_document(&html);
+    let doc = parse_html_document(&source.view_html);
+    let blocks = reader_block_nodes(&doc);
+    assert_eq!(blocks.len(), 1);
+    let node = &blocks[0];
+    let plan = plan_block(node, None).unwrap();
+    assert!(plan.keeps_destinations(node));
+    // Freeze the English while varying a single source boundary; this arm needs no inference.
+    if let Some(path) = std::env::var_os("PAPERCUT_TEST_FROZEN_DRAFT") {
+        let draft = std::fs::read_to_string(path).unwrap();
+        println!(
+            "whole={:?}\nreader={node}",
+            plan.replace_block(node, &draft)
+        );
+        return;
+    }
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let generate = |input: &str| {
+        let draft = model.generate(&lang, input, || Ok(()))?;
+        println!("input={input}\ndraft={draft:?}");
+        Ok(draft)
+    };
+    let draft = generate(plan.model_input()).unwrap().unwrap();
+    let result = plan.replace_block(node, &draft);
+    println!("whole={result:?}");
+    if result.is_err() {
+        let retry =
+            recovery::retry_paragraph(node, &lang, &|s| model.prompt_fits(s), generate).unwrap();
+        println!("recovery={retry:?}");
+    }
+    println!("reader={node}");
+}

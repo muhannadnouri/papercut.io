@@ -64,6 +64,53 @@ Packaged Hy-MT3 7B Q4_K_M at `5d0b1597`, Intel Vulkan, default single passage. T
 
 All 14 article links kept their destinations and corresponding phrases: five in Spanish, two in translated French and seven in the retained French lead. All four bold or italic spans kept their scope. The nine French instructions stayed in list order. Keep the feature described as an English draft. Next isolate the French lead and inspect the rejected model output before changing the validator. Separately, test Spanish requests, advice and orders in a blinded contrast set before considering any automatic wording change.
 
+### French lead replay and Spanish directive controls
+
+On the same Intel Vulkan device, the single Drummondville lead reproduced
+`format-source-word-boundary`. Bounded sentence recovery returned no grouping.
+Hy had produced all seven numbered links and the small-print date. Its English
+preserved the possible ban, request to reduce consumption and three municipality
+names. “Water supply system network” is redundant. The source-side Unicode word
+check treats an elided prefix and the following linked noun as one word. Its
+existing exception covers an elided article before an uppercase name.
+
+Holding this exact English draft fixed, insert one diagnostic space after the
+apostrophe on a disposable source copy. The first site is the article before
+linked *eau potable*; the second is the preposition before linked *aqueduc*.
+The original and either one-space variant returned the same refusal. With
+both sites separated, the normal validator restored all seven destinations
+to their respective English phrases, the date styling and the dateline break.
+These spaces isolate the cause; inserting spaces into imported French is
+unnecessary. A candidate source-boundary rule needs negative controls for a
+link ending inside a word, an English midword boundary, fixed notes, technical
+symbols and non-French text.
+
+To reproduce, feed the single public source paragraph to the ignored native
+test `diagnose_public_paragraph` with `PAPERCUT_HY_TEST_LANGUAGE=fr` and
+`PAPERCUT_HY_TEST_MODEL` set to the Hy GGUF. It prints source, draft and
+restored reader to stdout; use public fixtures. Set `PAPERCUT_TEST_FROZEN_DRAFT`
+to a file containing just the returned English HTML to test alternate source
+boundaries without loading the model.
+
+The [Spanish directive panel](../src-tauri/tests/fixtures/translation/published-reference/spanish-directives.json)
+runs through `benchmark_plain_reference_panel` on stdin. The first 12 cases
+were shuffled before generation. Each received its own plain paragraph, with
+no labels or neighboring paragraphs. The English outputs were classified for
+directive force before comparison with the shuffled key. In fixture order the
+key is advice, order, order, order, request explicitly excluding an order,
+request, current obligation versus former advice, request, advice, request,
+advice, and advice explicitly excluding a requirement. All 12 matched. One
+order rendered “before Tuesday” as “by Tuesday,” which can include Tuesday;
+the force score does not cover that deadline error.
+
+The final three controls were a separate, unblinded follow-up using the same
+evacuation noun phrase and changing only the verb. In fixture order, Hy
+rendered order/request/advice as order/order/advice. The request and the order
+produced identical English. This reproduces the published error without links
+or neighboring sentences. It supports testing a narrowly targeted alternate
+generation, with genuine orders and deadline wording as controls. It does
+not establish that chunking or a blanket verb substitution would repair it.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
