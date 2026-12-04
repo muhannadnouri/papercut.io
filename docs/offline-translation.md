@@ -1270,3 +1270,75 @@ Vulkan in an isolated library. The single saved English document contained
 all five paragraphs and their source destinations. Only **International
 Organization for Migration** was bold and linked in the recovered sentence,
 which also preserved the translator's action and the unchanged date.
+
+### Published-document acceptance after the French elision fix
+
+Tested the Debian package built for the elision change at `8b38d253` (package
+SHA-256 `9370c6d87c365cc15c5b4b00596a90d995b2cb9c397abc3d4a5f3303905093af`).
+WebDriver opened each file in its own empty Papercut library, selected the
+source language and submitted a single desktop job using the installed Hy-MT3
+7B Q4_K_M on Intel Vulkan. Timings run from clicking Run Translation to the
+completion notice, including model loading. Inspect the saved English HTML
+alongside the imported source reader. Count a passage as faithful when it
+preserves the facts, relationships, qualifications and literary images;
+awkward English alone does not fail a passage. Grade the meaning of the
+emphasized and linked phrases separately from the presence of their tags and
+destinations. Report retained source separately from incorrect English.
+
+The four inputs were new to this branch's acceptance runs. The HTML files
+contain the news headline, dateline and all body paragraphs, with inline
+formatting and links preserved. Wiki navigation, media and source lists were
+excluded. For EPUB, wrap each complete short literary piece in a one-chapter
+edition using the published-reference fixture's OPF and spine. These compact
+editions exercise desktop EPUB import; they do not measure whole-book latency.
+
+| Input | Published revision |
+| --- | --- |
+| Spanish HTML | [Wikinoticias, solar eclipse from Brazil to Mongolia](https://es.wikinews.org/w/index.php?oldid=608821) |
+| French HTML | [Wikinews, lunar and solar eclipses](https://fr.wikinews.org/w/index.php?oldid=299014) |
+| Spanish EPUB | [Juan Ramón Jiménez, *Platero y yo*, VII, “El loco”](https://es.wikisource.org/w/index.php?oldid=1630494) |
+| French EPUB | [Jules Renard, *Histoires naturelles*, “Le Cygne”](https://fr.wikisource.org/w/index.php?oldid=10404122) |
+
+| Document | App passages | English saved | Original retained | Faithful body paragraphs / all body paragraphs | Job time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Spanish news | 7 | 7 | 0 | 5/5 | 54.6 s |
+| French news | 5 | 4 | 1 | 1/4 | 114.8 s |
+| Spanish chapter | 7 | 7 | 0 | 2/5 | 27.1 s |
+| French chapter | 12 | 12 | 0 | 8/10 | 30.5 s |
+
+Each job produced one English document. The saved blocks matched the UI
+coverage counts. The 31 app passages include six headings (the EPUB reader
+adds a book heading to each chapter heading) and one standalone Spanish
+dateline. Those seven passed. Among the 24 body paragraphs, 16 were faithful,
+seven had meaning errors and one stayed in French. These are AI judgments
+against the source, with no independent bilingual review. Treat the counts as
+a diagnostic for these documents, not a general estimate of model accuracy.
+
+| Body paragraph (one-based) | Meaning issue in the saved reader |
+| --- | --- |
+| French news 2 | Retained with `reference-label`. The source has a raised ordinal letter in the century number. The saved file records the reason but does not identify which draft change triggered it. |
+| French news 3 | A cardboard support became a “protective cardboard box”, adding a physical object to a quoted instruction. |
+| French news 4 | Improvised protection became “wealth-protection”, losing the point of the warning. |
+| Spanish chapter 1 | Sustained cries became loud cries. The strict grade counts the lost duration; the rest of the scene is recognizable. |
+| Spanish chapter 4 | The distant threshing floors became “high eras”. |
+| Spanish chapter 5 | The children repeat “madman” in broken syllables. English gives “The car! The car!”, severing the echo of paragraph 2. |
+| French chapter 2 | The swan withdrawing its neck became “he removes”, leaving the action incomplete. |
+| French chapter 5 | The swan being disillusioned only briefly became an impersonal statement about a remaining moment. |
+
+Of the 55 source anchors, 39 appeared on the corresponding English phrases;
+the other 16 remained on the original French phrases in the retained block.
+Zero missing or misplaced anchors and zero misplaced bold/italic spans were
+observed. All nine such spans appeared in English (one bold date and eight
+italic quotations). Both published chapters were plain prose. Two dateline
+line breaks disappeared during translation: one trailing break in the Spanish
+date and one meaningful separator between the French date and its lead.
+The French lead also contained awkward English word order, though its factual
+content survived.
+
+Keep the feature positioned as a reviewable draft. The first targeted recovery
+trial should isolate the French ordinal from ordinary footnotes, mathematical
+superscripts and linked note labels. Replay the single refused paragraph and
+check its dates, quantities, link scopes and ordinal before changing the
+validator. Track the dateline separator separately. The seven delivered meaning
+errors need their own evaluation; structural recovery cannot establish their
+accuracy.
