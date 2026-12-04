@@ -5,11 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TranslationPanel } from './TranslationPanel'
 import type { TranslatedDocumentInfo, TranslationModelInfo, TranslationModelStatus } from '../api/nativeTranslation'
 
+const probeHardware = vi.hoisted(() => vi.fn())
+vi.mock('../api/nativeTranslation', async original => ({
+  ...await original<typeof import('../api/nativeTranslation')>(),
+  getTranslationHardware: probeHardware,
+}))
+
 // Interpolate confirmation payloads so refresh tests can detect a stale document title.
 vi.mock('react-i18next', async original => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({
-    t: (key: string, options?: { language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string }) => {
+    t: (key: string, options?: { language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string; translated?: number; retained?: number }) => {
+      if (key === 'translation.progress.coverage') return `${options?.translated} translated, ${options?.retained} kept`
+      if (key === 'translation.hardware.onePassageSummary') return options?.device + ' · 1 passage at a time'
+      if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to 2 passages at a time'
       if (key === 'translation.progress.downloadSize') return options?.downloaded + ' of ' + options?.total
       if (key === 'translation.progress.retainedPassage') return 'Kept in the original language (' + options?.language + ')'
       if (key === 'translation.progress.device') return 'Using ' + options?.device
@@ -44,6 +53,8 @@ function button(text: string) {
 async function click(text: string) { await act(async () => { button(text).click() }) }
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  localStorage.clear()
+  probeHardware.mockReset().mockResolvedValue({ gpuName: 'Intel Arc', supportsTwoPassages: true })
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   props = {
     capabilities: { available: true, backend: 'test', reason: '', platform: 'linux', defaultQualityMode: 'balanced', models: [hy] },
@@ -59,6 +70,93 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() })
 
 describe('Hy-MT3 desktop workbench', () => {
+  it('shows the effective device and limit and remembers advanced settings across remounts', async () => {
+    expect(container.textContent).toContain('Intel Arc (GPU) · 1 passage at a time')
+    await click('translation.models.setup')
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('Intel Arc (GPU) · 1 passage at a time')
+    const details = dialog.querySelector('details')!
+    expect(details.open).toBe(false)
+    details.querySelector('summary')!.click()
+    const [acceleration, parallel] = details.querySelectorAll<HTMLInputElement>('input')
+    expect(details.querySelector('#' + parallel.getAttribute('aria-describedby'))?.textContent)
+      .toBe('translation.hardware.memoryFallback')
+    expect(acceleration.checked).toBe(true)
+    expect(parallel.checked).toBe(false)
+    await act(async () => parallel.click())
+    expect(dialog.textContent).toContain('Intel Arc (GPU) · Up to 2 passages at a time')
+    await act(async () => acceleration.click())
+    expect(parallel.disabled).toBe(true)
+    expect(dialog.textContent).toContain('CPU · 1 passage at a time')
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    await render({ modelStatuses: { [hy.id]: installed } })
+    expect(container.textContent).toContain('CPU · 1 passage at a time')
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({
+      hardwareAcceleration: false, twoPassages: false,
+    }), 'Book')
+    await click('translation.models.setup')
+    const reopened = container.querySelector('[role="dialog"]')!
+    reopened.querySelector('summary')!.click()
+    await act(async () => reopened.querySelector<HTMLInputElement>('input')!.click())
+    expect(reopened.textContent).toContain('Intel Arc (GPU) · Up to 2 passages at a time')
+    await act(async () => reopened.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({
+      hardwareAcceleration: true, twoPassages: true,
+    }), 'Book')
+  })
+
+  it('announces a pending probe and falls back to one CPU passage if detection fails', async () => {
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    let fail!: () => void
+    probeHardware.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject }))
+    await render({ modelStatuses: { [hy.id]: installed } })
+    expect(button('translation.workbench.run').disabled).toBe(true)
+    expect(container.querySelector('.translation-hardware-summary[role="status"]')?.textContent)
+      .toBe('translation.hardware.checking')
+    await act(async () => fail())
+    expect(container.textContent).toContain('CPU · 1 passage at a time')
+    expect(container.textContent).toContain('translation.hardware.probeFailed')
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({
+      hardwareAcceleration: false, twoPassages: false,
+    }), 'Book')
+  })
+
+  it('shows one CPU passage and disables acceleration when no GPU is available', async () => {
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    probeHardware.mockResolvedValue({ gpuName: null, supportsTwoPassages: false })
+    await render()
+    await click('translation.models.setup')
+    const dialog = container.querySelector('[role="dialog"]')!
+    expect(dialog.textContent).toContain('CPU · 1 passage at a time')
+    const [acceleration, parallel] = dialog.querySelectorAll<HTMLInputElement>('input')
+    expect(acceleration.disabled).toBe(true)
+    expect(acceleration.checked).toBe(false)
+    expect(dialog.querySelector('#' + acceleration.getAttribute('aria-describedby'))?.textContent)
+      .toBe('translation.hardware.noGpu')
+    expect(parallel.disabled).toBe(true)
+  })
+
+  it('honors GPU acceleration on hardware limited to one passage', async () => {
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    localStorage.setItem('papercut.translationPreferences.v1', JSON.stringify({
+      hardwareAcceleration: true, twoPassages: true,
+    }))
+    probeHardware.mockResolvedValue({ gpuName: 'Discrete GPU', supportsTwoPassages: false })
+    await render({ modelStatuses: { [hy.id]: installed } })
+    expect(container.textContent).toContain('Discrete GPU (GPU) · 1 passage at a time')
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({
+      hardwareAcceleration: true, twoPassages: false,
+    }), 'Book')
+  })
+
   it.each(['Intel Graphics (Vulkan GPU)', 'Core Ultra (CPU)'])('shows the device reported by the running job: %s', async device => {
     await render({ startState: { ...props.startState, checking: true, jobId: 'hy', message: 'translating', progress: {
       jobId: 'hy', modelId: 'hy-mt3-7b-q4-k-m', status: 'translating', device, message: '', percent: 0,
@@ -87,15 +185,34 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(details.open).toBe(true)
     expect(details.querySelector('p[lang="en"]')?.textContent).toBe('<hello> there')
     expect(details.querySelector('strong em')?.textContent).toBe('<hello>')
-    const retained = { language: 'fr', retained: true, runs: [{ text: 'Bonjour', bold: false, italic: true }] }
+    const retained = { language: 'fr', retained: true, retentionReason: 'protected-destination' as const, runs: [{ text: 'Bonjour', bold: false, italic: true }] }
     await render({ startState: { ...props.startState, progress: { ...progress, latestPassage: retained } } })
     expect(document.activeElement).toBe(summary)
     expect(details.open).toBe(true)
     expect(details.querySelector('p[lang="fr"] em')?.textContent).toBe('Bonjour')
     expect(details.textContent).toContain('Kept in the original language (French)')
+    expect(details.textContent).toContain('translation.progress.retentionReasons.protected-destination')
     expect(details.textContent).not.toContain('<hello>')
     await render({ startState: { ...props.startState, checking: false } })
     expect(container.querySelector('details')).toBeNull()
+  })
+
+  it('distinguishes live passage counts from the coverage of the saved copy', async () => {
+    const progress = {
+      jobId: 'hy', modelId: hy.id, status: 'translating', message: '', percent: 50,
+      elapsedMs: 1, completedSegments: 2, totalSegments: 4, translatedPassages: 2, retainedOriginals: 0,
+    }
+    await render({ startState: { ...props.startState, checking: true, jobId: 'hy', progress } })
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('2 translated, 0 kept')
+    const result = { jobId: 'hy', status: 'stored', message: 'Saved', translatedPassages: 3, retainedOriginals: 1 }
+    await render({ startState: { ...props.startState, checking: false, message: result.message, result } })
+    const saved = container.querySelector('[role="status"]')!
+    expect(saved.textContent).toContain('translation.status.partialTranslationSaved')
+    expect(saved.textContent).toContain('3 translated, 1 kept')
+    expect(saved.querySelector('[role="progressbar"]')).toBeNull()
+    await render({ startState: { ...props.startState, result: { ...result, translatedPassages: 4, retainedOriginals: 0 } } })
+    expect(saved.textContent).toContain('translation.status.translationComplete')
+    expect(saved.textContent).toContain('4 translated, 0 kept')
   })
 
   it('shows the running book and Cancel together through preparation, even if the selection changes', async () => {
@@ -184,7 +301,7 @@ describe('Hy-MT3 desktop workbench', () => {
     await act(async () => { source.value = 'es'; source.dispatchEvent(new Event('change', { bubbles: true })) })
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith({
-      documentUrl: '/uploads/book.html', modelId: hy.id, sourceLanguage: 'es', targetLanguage: 'en', qualityMode: 'balanced',
+      documentUrl: '/uploads/book.html', modelId: hy.id, sourceLanguage: 'es', targetLanguage: 'en', qualityMode: 'balanced', hardwareAcceleration: true, twoPassages: false,
     }, 'Book')
   })
 
@@ -195,7 +312,11 @@ describe('Hy-MT3 desktop workbench', () => {
 
   it('keeps saved documents accessible when the runtime has no supported model', async () => {
     const doc = savedDocument()
+    await act(async () => root.unmount())
+    root = createRoot(container)
+    probeHardware.mockClear()
     await render({ capabilities: { ...props.capabilities!, platform: 'android', available: false, models: [] }, translatedDocuments: [doc] })
+    expect(probeHardware).not.toHaveBeenCalled()
     expect(container.querySelector('.translation-selected-document')).toBeNull()
     expect(container.querySelector('.translation-model-list')).toBeNull()
     await click('common.view')

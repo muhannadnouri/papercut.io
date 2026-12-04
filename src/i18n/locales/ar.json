@@ -22,7 +22,8 @@
       "translationComplete": "اكتملت الترجمة",
       "translationInProgress": "الترجمة قيد التنفيذ",
       "translationFailed": "فشلت الترجمة",
-      "savedWithOriginals": "تم حفظ المستند الإنجليزي. عدد المقاطع المحفوظة بلغتها الأصلية: {{count}}.",
+      "savedWithOriginals": "عدد المقاطع التي بقيت بلغتها الأصلية: {{count, number}}.",
+      "partialTranslationSaved": "تم حفظ الترجمة الجزئية",
       "translationCompleteMessage": "المستند المترجم جاهز.",
       "saved": "محفوظ",
       "dismissTranslation": "إغلاق حالة الترجمة",
@@ -71,6 +72,18 @@
       "document": "مستند",
       "htmlEpubOnly": "الترجمة تدعم مستندات HTML وEPUB فقط."
     },
+    "hardware": {
+      "advanced": "خيارات متقدمة",
+      "acceleration": "تسريع الأجهزة",
+      "twoPassages": "ترجمة مقطعين في وقت واحد",
+      "memoryFallback": "عندما تقلّ الذاكرة المتاحة، يترجم Papercut مقطعًا واحدًا في كل مرة.",
+      "parallelRequiresGpu": "يتطلب معالج رسوميات مدعومًا مع تفعيل تسريع الأجهزة.",
+      "checking": "جارٍ التحقق من أجهزة الترجمة…",
+      "onePassageSummary": "الجهاز: {{device}} · مقطع واحد في كل مرة",
+      "twoPassageSummary": "الجهاز: {{device}} · حتى مقطعين في كل مرة",
+      "noGpu": "لم يُكتشف معالج رسوميات متوافق.",
+      "probeFailed": "تعذّر التحقق من توفر معالج الرسوميات. تم اختيار وحدة المعالجة المركزية."
+    },
     "models": {
       "setup": "إعدادات الترجمة",
       "ariaLabel": "نماذج الترجمة",
@@ -100,7 +113,18 @@
       "description": "ستتم إزالة «{{name}}» و{{size}} من بيانات النموذج المنزلة. ستبقى المستندات المترجمة الحالية محفوظة."
     },
     "progress": {
-      "latestPassage": "آخر مقطع مترجم",
+      "latestPassage": "آخر مقطع",
+      "coverage": "المقاطع المترجمة: {{translated, number}} · المقاطع التي بقيت بلغتها الأصلية: {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "تعذّر على المترجم معالجة هذا المحتوى.",
+        "protected-destination": "قد تؤدي ترجمة هذا المقطع إلى تعطيل وجهة أحد الروابط.",
+        "input-limit": "تجاوز طول المقطع حد إدخال النموذج.",
+        "output-limit": "تجاوز طول المسودة حد إخراج النموذج.",
+        "invalid-draft": "لم ينتج النموذج مسودة صالحة للاستخدام.",
+        "reference-label": "غيّرت المسودة تسمية مرجع محمي.",
+        "formatting": "لم تحافظ المسودة على التنسيق المطلوب.",
+        "timed-out": "تجاوزت الترجمة الوقت المحدد."
+      },
       "retainedPassage": "تم الاحتفاظ بالمقطع بلغته الأصلية ({{language}})",
       "job": "اكتملت مهمة الترجمة بنسبة {{percent, number}}٪",
       "downloadSize": "{{downloaded}} من {{total}}",

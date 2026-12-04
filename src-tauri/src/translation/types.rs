@@ -153,6 +153,21 @@ pub(crate) struct TranslationStartRequest {
     pub(crate) target_language: String,
     pub(crate) model_id: String,
     pub(crate) quality_mode: String,
+    #[serde(default = "default_hardware_acceleration")]
+    pub(crate) hardware_acceleration: bool,
+    #[serde(default)]
+    pub(crate) two_passages: bool,
+}
+
+fn default_hardware_acceleration() -> bool {
+    true
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TranslationHardware {
+    pub(crate) gpu_name: Option<String>,
+    pub(crate) supports_two_passages: bool,
 }
 
 impl TranslationStartRequest {
@@ -177,6 +192,7 @@ impl TranslationStartRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationStartResponse {
+    pub(crate) translated_passages: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) retained_originals: Option<usize>,
     pub(crate) job_id: String,
@@ -187,6 +203,8 @@ pub(crate) struct TranslationStartResponse {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationJobProgress {
+    pub(crate) translated_passages: usize,
+    pub(crate) retained_originals: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) latest_passage: Option<LatestPassage>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -202,7 +220,10 @@ pub(crate) struct TranslationJobProgress {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct LatestPassage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) retention_reason: Option<&'static str>,
     pub(super) language: String,
     pub(super) retained: bool,
     pub(super) runs: Vec<PassageRun>,

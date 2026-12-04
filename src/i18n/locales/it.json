@@ -22,7 +22,8 @@
       "translationComplete": "Traduzione Completata",
       "translationInProgress": "Traduzione In Corso",
       "translationFailed": "Traduzione Non Riuscita",
-      "savedWithOriginals": "Documento in inglese salvato. Passaggi conservati nella lingua originale: {{count}}.",
+      "savedWithOriginals": "Passaggi conservati nella lingua originale: {{count, number}}.",
+      "partialTranslationSaved": "Traduzione parziale salvata",
       "translationCompleteMessage": "Il documento tradotto è pronto.",
       "saved": "Salvato",
       "dismissTranslation": "Chiudi lo stato della traduzione",
@@ -71,6 +72,18 @@
       "document": "Documento",
       "htmlEpubOnly": "La traduzione supporta solo documenti HTML ed EPUB."
     },
+    "hardware": {
+      "advanced": "Avanzate",
+      "acceleration": "Accelerazione hardware",
+      "twoPassages": "Traduci due passaggi alla volta",
+      "memoryFallback": "Quando la memoria disponibile è insufficiente, Papercut traduce un passaggio alla volta.",
+      "parallelRequiresGpu": "Richiede una GPU compatibile con l’accelerazione hardware attiva.",
+      "checking": "Verifica dell’hardware per la traduzione…",
+      "onePassageSummary": "Dispositivo: {{device}} · 1 passaggio alla volta",
+      "twoPassageSummary": "Dispositivo: {{device}} · Fino a 2 passaggi alla volta",
+      "noGpu": "Nessuna GPU compatibile rilevata.",
+      "probeFailed": "Impossibile verificare la disponibilità della GPU. È stata selezionata la CPU."
+    },
     "models": {
       "setup": "Impostazioni di traduzione",
       "ariaLabel": "Modelli di traduzione",
@@ -100,7 +113,18 @@
       "description": "“{{name}}” e {{size}} di dati del modello scaricati verranno rimossi. I documenti tradotti esistenti resteranno disponibili."
     },
     "progress": {
-      "latestPassage": "Ultimo passaggio tradotto",
+      "latestPassage": "Ultimo passaggio",
+      "coverage": "Passaggi tradotti: {{translated, number}} · Conservati nella lingua originale: {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "Il traduttore non è riuscito a elaborare questo contenuto.",
+        "protected-destination": "Tradurre questo passaggio potrebbe compromettere la destinazione di un collegamento.",
+        "input-limit": "Il passaggio ha superato il limite di input del modello.",
+        "output-limit": "La bozza ha superato il limite di output del modello.",
+        "invalid-draft": "Il modello non ha prodotto una bozza utilizzabile.",
+        "reference-label": "La bozza ha modificato l’etichetta di un riferimento protetto.",
+        "formatting": "La bozza non ha mantenuto la formattazione richiesta.",
+        "timed-out": "La traduzione ha superato il tempo disponibile."
+      },
       "retainedPassage": "Passaggio mantenuto nella lingua originale ({{language}})",
       "job": "Processo di traduzione completato al {{percent, number}}%",
       "downloadSize": "{{downloaded}} di {{total}}",

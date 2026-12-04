@@ -22,7 +22,8 @@
       "translationComplete": "Traducción Completada",
       "translationInProgress": "Traducción En Curso",
       "translationFailed": "Error De Traducción",
-      "savedWithOriginals": "Documento en inglés guardado. Pasajes conservados en el idioma original: {{count}}.",
+      "savedWithOriginals": "Pasajes conservados en el idioma original: {{count, number}}.",
+      "partialTranslationSaved": "Traducción parcial guardada",
       "translationCompleteMessage": "El documento traducido está listo.",
       "saved": "Guardado",
       "dismissTranslation": "Cerrar estado de traducción",
@@ -71,6 +72,18 @@
       "document": "Documento",
       "htmlEpubOnly": "La traducción solo admite documentos HTML y EPUB."
     },
+    "hardware": {
+      "advanced": "Avanzado",
+      "acceleration": "Aceleración por hardware",
+      "twoPassages": "Traducir dos pasajes a la vez",
+      "memoryFallback": "Cuando queda poca memoria disponible, Papercut traduce un pasaje a la vez.",
+      "parallelRequiresGpu": "Requiere una GPU compatible con la aceleración por hardware activada.",
+      "checking": "Comprobando el hardware de traducción…",
+      "onePassageSummary": "Dispositivo: {{device}} · 1 pasaje a la vez",
+      "twoPassageSummary": "Dispositivo: {{device}} · Hasta 2 pasajes a la vez",
+      "noGpu": "No se detectó ninguna GPU compatible.",
+      "probeFailed": "No se pudo comprobar la disponibilidad de la GPU. Se ha seleccionado la CPU."
+    },
     "models": {
       "setup": "Configuración de traducción",
       "ariaLabel": "Modelos de traducción",
@@ -100,7 +113,18 @@
       "description": "Se eliminarán «{{name}}» y {{size}} de datos descargados del modelo. Los documentos traducidos existentes se conservarán."
     },
     "progress": {
-      "latestPassage": "Último pasaje traducido",
+      "latestPassage": "Último pasaje",
+      "coverage": "Pasajes traducidos: {{translated, number}} · Conservados en el idioma original: {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "El traductor no pudo procesar este contenido.",
+        "protected-destination": "Traducir este pasaje podría alterar el destino de un enlace.",
+        "input-limit": "El pasaje superó el límite de entrada del modelo.",
+        "output-limit": "El borrador superó el límite de salida del modelo.",
+        "invalid-draft": "El modelo no generó un borrador utilizable.",
+        "reference-label": "El borrador cambió la etiqueta de una referencia protegida.",
+        "formatting": "El borrador no conservó el formato necesario.",
+        "timed-out": "La traducción superó el tiempo disponible."
+      },
       "retainedPassage": "Se ha conservado en el idioma original ({{language}})",
       "job": "Tarea de traducción completada al {{percent, number}}%",
       "downloadSize": "{{downloaded}} de {{total}}",

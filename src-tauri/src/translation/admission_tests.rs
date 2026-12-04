@@ -35,6 +35,7 @@ fn fixture() -> (
             preview_translation_paragraph,
             crate::document_uploads::commands::document_uploads_import_paths,
             translation_capabilities,
+            get_translation_hardware,
             translation_start,
             translation_install_model,
             translation_model_status,
@@ -107,5 +108,33 @@ fn desktop_catalog_only_exposes_the_passage_model() {
             crate::translation::model_store::HY_MT3_ID
         );
         assert_eq!(capabilities.available, crate::translation::hy_mt3::COMPILED);
+    }
+}
+
+#[test]
+fn document_hardware_preferences_default_and_decode_per_job() {
+    let mut payload = json!({"documentUrl":"reader", "sourceLanguage":"es", "targetLanguage":"en",
+        "modelId":"hy", "qualityMode":"balanced"});
+    let legacy: TranslationStartRequest = serde_json::from_value(payload.clone()).unwrap();
+    assert!(legacy.hardware_acceleration);
+    assert!(!legacy.two_passages);
+    payload["hardwareAcceleration"] = false.into();
+    payload["twoPassages"] = true.into();
+    let explicit: TranslationStartRequest = serde_json::from_value(payload).unwrap();
+    assert!(!explicit.hardware_acceleration);
+    assert!(explicit.two_passages);
+    assert_eq!(legacy.settings_id("reader"), explicit.settings_id("reader"));
+}
+
+#[test]
+fn hardware_probe_uses_the_wire_contract_without_weights() {
+    let (_dir, _app, window) = fixture();
+    let info = invoke(&window, "get_translation_hardware", json!({})).unwrap();
+    assert!(info["supportsTwoPassages"].is_boolean());
+    assert!(info.as_object().unwrap().contains_key("gpuName"));
+    if !crate::translation::hy_mt3::COMPILED || info["gpuName"].is_null() {
+        assert_eq!(info, json!({"gpuName":null, "supportsTwoPassages":false}));
+    } else {
+        assert!(!info["gpuName"].as_str().unwrap().is_empty());
     }
 }

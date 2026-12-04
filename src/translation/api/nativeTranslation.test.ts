@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getTranslationCapabilities, HY_MT3_MODEL_ID, resetTranslationCapabilities, startTranslationJob } from './nativeTranslation'
+import { getTranslationCapabilities, getTranslationHardware, HY_MT3_MODEL_ID, resetTranslationCapabilities, startTranslationJob } from './nativeTranslation'
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
@@ -25,8 +25,15 @@ it.each(['ios', 'android'])('keeps translation unavailable on %s', async platfor
   await expect(getTranslationCapabilities()).resolves.toMatchObject({ available: false, models: [] })
 })
 
+it('requests the native translation hardware without starting a job', async () => {
+  const hardware = { gpuName: 'Intel Arc Graphics', supportsTwoPassages: true }
+  invoke.mockResolvedValue(hardware)
+  await expect(getTranslationHardware()).resolves.toEqual(hardware)
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('get_translation_hardware', undefined)
+})
+
 it('dispatches the document and language pair to the native runner', async () => {
-  const request = { modelId: HY_MT3_MODEL_ID, documentUrl: 'book.html', sourceLanguage: 'es', targetLanguage: 'en', qualityMode: 'balanced' }
+  const request = { modelId: HY_MT3_MODEL_ID, documentUrl: 'book.html', sourceLanguage: 'es', targetLanguage: 'en', qualityMode: 'balanced', hardwareAcceleration: true, twoPassages: true }
   invoke.mockResolvedValue({ jobId: 'a', status: 'stored' })
   await expect(startTranslationJob(request)).resolves.toMatchObject({ status: 'stored' })
   expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_start', { request })

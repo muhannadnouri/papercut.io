@@ -367,3 +367,102 @@ fn editorial_labels_remain_in_the_source_while_real_ranges_reach_hy() {
         assert!(plan(&doc, &text, None).is_err(), "{label}");
     }
 }
+
+#[test]
+fn translates_prose_around_source_owned_edge_backlinks() {
+    let anchor = "<a id='return' role='doc-backlink' href='#ref' title='Back'><sup>↩︎</sup></a>";
+    for leading in [false, true] {
+        let content = if leading {
+            format!("{anchor} Une note.")
+        } else {
+            format!("Une note. {anchor}")
+        };
+        let imported = crate::document_uploads::prepare_html_document(&format!("<p>{content}</p>"));
+        let doc = source(&imported.view_html);
+        let reader = parse_html_document(&doc.view_html);
+        let target = reader.select_first("p").unwrap();
+        let original_link = reader.select_first("a").unwrap().as_node().to_string();
+        let plan = plan(&doc, &target.text_contents(), None).unwrap();
+        assert_eq!(plan.model_input(), "<p>Une note.</p>");
+        assert!(plan.keeps_destinations(target.as_node()));
+        let expected = if leading {
+            "↩︎ A note."
+        } else {
+            "A note. ↩︎"
+        };
+        let preview = plan.finish("<p>A note.</p>").unwrap();
+        assert_eq!(
+            preview
+                .translation
+                .iter()
+                .map(|run| run.text.as_str())
+                .collect::<String>(),
+            expected
+        );
+        assert_eq!(
+            plan.replace_block(target.as_node(), "A note. ↩"),
+            Err("reference-label")
+        );
+        plan.replace_block(target.as_node(), "<p>A note.</p>")
+            .unwrap();
+        assert_eq!(target.text_contents(), expected);
+        let restored = reader.select_first("a").unwrap();
+        assert_eq!(restored.as_node().to_string(), original_link);
+        let saved = crate::document_uploads::prepare_html_document(&reader.to_string());
+        let sanitized = parse_html_document(&saved.view_html);
+        let saved_link = sanitized
+            .select_first("a[role='doc-backlink'][href='#ref']")
+            .unwrap();
+        assert_eq!(
+            saved_link.attributes.borrow().map,
+            restored.attributes.borrow().map
+        );
+        assert_eq!(
+            saved_link
+                .as_node()
+                .select_first("sup")
+                .unwrap()
+                .text_contents(),
+            "↩︎"
+        );
+    }
+}
+
+#[test]
+fn keeps_ambiguous_or_unsafe_backlinks_for_review() {
+    for content in [
+        "Un <a role='doc-backlink' href='#ref'>↩</a> mot.",
+        "<em><a role='doc-backlink' href='#ref'>↩</a> Mot.</em>",
+        "Mot. <a role='doc-backlink' href='https://example.org/'>↩</a>",
+        "Mot. <a role='doc-backlink' href='#ref'>Retour</a>",
+        "<a role='doc-backlink' href='#one'>↩</a> Mot. <a role='doc-backlink' href='#two'>↩</a>",
+    ] {
+        let reader = parse_html_document(&format!("<p>{content}</p>"));
+        assert!(
+            plan_block(reader.select_first("p").unwrap().as_node(), None).is_err(),
+            "{content}"
+        );
+    }
+}
+
+#[test]
+fn reports_changed_reference_text_separately_from_lost_formatting() {
+    let reader = parse_html_document("<p>Une <em>note</em><sup>1</sup>.</p>");
+    let target = reader.select_first("p").unwrap();
+    let plan = plan_block(target.as_node(), None).unwrap();
+    assert_eq!(
+        plan.replace_block(
+            target.as_node(),
+            "One <em data-pc='0'>note</em><sup data-pc='1'>2</sup>."
+        ),
+        Err("reference-label")
+    );
+    assert_eq!(
+        plan.replace_block(target.as_node(), "One note<sup data-pc='1'>1</sup>."),
+        Err("formatting")
+    );
+    assert_eq!(
+        plan.replace_block(target.as_node(), "<p><img/></p>"),
+        Err("invalid-draft")
+    );
+}

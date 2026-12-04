@@ -216,6 +216,8 @@ export function useTranslationManager({
           ...current,
           progress: {
             ...progress,
+            translatedPassages: progress.translatedPassages ?? current.progress?.translatedPassages,
+            retainedOriginals: progress.retainedOriginals ?? current.progress?.retainedOriginals,
             latestPassage: terminal.includes(progress.status)
               ? undefined
               : progress.latestPassage ?? current.progress?.latestPassage,

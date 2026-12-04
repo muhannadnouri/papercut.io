@@ -11,6 +11,7 @@ mod config;
 mod hash;
 mod html;
 mod hy_mt3;
+mod hy_slots;
 mod llama_device;
 mod model_install;
 mod model_store;

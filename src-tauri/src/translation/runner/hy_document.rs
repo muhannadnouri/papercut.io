@@ -3,9 +3,9 @@ use super::*;
 use crate::document_uploads::reader_block_nodes;
 use crate::translation::{
     html::parse_html_document,
-    hy_mt3::Session,
+    hy_mt3::{GenerationLimit, PassageDraft, Session},
     model_store::{TranslationModelManifest, HY_MT3_FILE},
-    passage_markup::plan_block,
+    passage_markup::{plan_block, ParagraphPlan},
     storage::persist_rendered,
     types::{LatestPassage, PassageRun},
 };
@@ -30,13 +30,20 @@ pub(super) fn start<R: tauri::Runtime>(
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
     let dir = resolve_translation_model_dir(app, manifest)?;
     let started = Instant::now();
-    let report = |status: &str, done: usize, total: usize, device: Option<&str>, latest_passage| {
+    let report = |status: &str,
+                  done: usize,
+                  total: usize,
+                  device: Option<&str>,
+                  coverage: Coverage,
+                  latest_passage| {
         job.check_cancelled()?;
         emit_translation_progress(
             app,
             TranslationJobProgress {
                 job_id: id.into(),
                 latest_passage,
+                translated_passages: coverage.translated,
+                retained_originals: coverage.retained,
                 status: status.into(),
                 message: status.into(),
                 device: device.map(str::to_owned),
@@ -48,18 +55,36 @@ pub(super) fn start<R: tauri::Runtime>(
             },
         )
     };
-    report("loading-model", 0, 0, None, None)?;
+    report("loading-model", 0, 0, None, Coverage::default(), None)?;
     manifest.verify_files(&dir)?;
     job.check_cancelled()?;
-    let model = Session::load(&dir.join(HY_MT3_FILE.path))?;
+    let model = Session::load(&dir.join(HY_MT3_FILE.path), request.hardware_acceleration)?;
     let title = format!("{} (English translation)", source.title);
-    let (html, retained) = render(
+    let (html, coverage) = render(
         &source.view_html,
         &title,
         &request.source_language,
-        |input| model.generate(&request.source_language, input, || job.check_cancelled()),
-        |done, total, passage| report("translating", done, total, Some(&model.device), passage),
+        || request.two_passages && model.supports_two_passages,
+        |input| {
+            job.check_cancelled()?;
+            model.generate(&request.source_language, input, || job.check_cancelled())
+        },
+        |inputs| {
+            job.check_cancelled()?;
+            model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
+        },
+        |done, total, counts, passage| {
+            report(
+                "translating",
+                done,
+                total,
+                Some(&model.device),
+                counts,
+                passage,
+            )
+        },
     )?;
+    let retained = coverage.retained;
     let _save = state.claim_save(id)?;
     let stored = persist_rendered(app, &request, &source, id, title, html, retained)?;
     Ok(TranslationStartResponse {
@@ -70,7 +95,14 @@ pub(super) fn start<R: tauri::Runtime>(
             stored.title
         ),
         retained_originals: Some(retained),
+        translated_passages: coverage.translated,
     })
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+struct Coverage {
+    translated: usize,
+    retained: usize,
 }
 
 /// Pair blocks by reader order before planning can change their markup. Count each retained
@@ -79,9 +111,11 @@ fn render(
     html: &str,
     title: &str,
     language: &str,
-    mut translate: impl FnMut(&str) -> Result<Option<String>, String>,
-    mut progress: impl FnMut(usize, usize, Option<LatestPassage>) -> Result<(), String>,
-) -> Result<(String, usize), String> {
+    mut use_pair: impl FnMut() -> bool,
+    mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
+    mut translate_pair: impl FnMut([&str; 2]) -> Result<[PassageDraft; 2], String>,
+    mut progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
+) -> Result<(String, Coverage), String> {
     let planning = parse_html_document(html);
     let saved = parse_html_document(html);
     let blocks = reader_block_nodes(&planning);
@@ -95,7 +129,7 @@ fn render(
     } else {
         "Original French (untranslated)"
     };
-    let mut retained = 0;
+    let mut counts = Coverage::default();
     // Reader indexing may omit standalone text in containers, tables or captions.
     // Keep those ranges visible and identified as well.
     let body = saved
@@ -120,32 +154,83 @@ fn render(
         let span = element("span");
         node.insert_before(span.clone());
         span.append(node);
-        mark_original(&span, label, language);
-        retained += 1;
+        mark_original(&span, label, language, "unsupported-source");
+        counts.retained += 1;
     }
-    progress(0, total, None)?;
-    for (i, (block, target)) in blocks.into_iter().zip(targets).enumerate() {
-        let mut accepted = false;
-        if let Ok(plan) = plan_block(&block, None) {
-            if plan.keeps_destinations(&target) {
-                if let Some(output) = translate(plan.model_input())? {
-                    accepted = plan.replace_block(&target, &output).is_ok();
-                }
-            }
-        }
-        if accepted {
+    progress(0, total, counts, None)?;
+    let mut passages = blocks
+        .into_iter()
+        .zip(targets)
+        .map(|(block, target)| {
+            let plan = plan_block(&block, None)
+                .map_err(|_| "unsupported-source")
+                .and_then(|plan| {
+                    if plan.keeps_destinations(&target) {
+                        Ok(plan)
+                    } else {
+                        Err("protected-destination")
+                    }
+                });
+            (target, plan)
+        })
+        .peekable();
+    let mut done = 0;
+    let mut finish = |target: NodeRef, result: Result<(), &'static str>| {
+        let reason = result.err();
+        if let Some(reason) = reason {
+            mark_original(&target, label, language, reason);
+            counts.retained += 1;
+        } else {
             target
                 .as_element()
                 .unwrap()
                 .attributes
                 .borrow_mut()
                 .insert("lang", "en".into());
-        } else {
-            mark_original(&target, label, language);
-            retained += 1;
+            counts.translated += 1;
         }
-        let passage = latest_passage(&target, if accepted { "en" } else { language }, !accepted);
-        progress(i + 1, total, Some(passage))?;
+        let passage = latest_passage(
+            &target,
+            if reason.is_some() { language } else { "en" },
+            reason,
+        );
+        done += 1;
+        progress(done, total, counts, Some(passage))
+    };
+    fn restore(
+        plan: &ParagraphPlan,
+        target: &NodeRef,
+        draft: PassageDraft,
+    ) -> Result<(), &'static str> {
+        let output = draft.map_err(|reason| match reason {
+            GenerationLimit::InputContextLimit => "input-limit",
+            GenerationLimit::OutputTokenLimit => "output-limit",
+            GenerationLimit::TimedOut => "timed-out",
+            GenerationLimit::InvalidOutput => "invalid-draft",
+        })?;
+        plan.replace_block(target, &output)
+    }
+    while let Some((target, plan)) = passages.next() {
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(reason) => {
+                finish(target, Err(reason))?;
+                continue;
+            }
+        };
+        if let Some((next_target, Ok(next_plan))) =
+            passages.next_if(|(_, next_plan)| next_plan.is_ok() && use_pair())
+        {
+            let [first, second] = translate_pair([plan.model_input(), next_plan.model_input()])?;
+            let result = restore(&plan, &target, first);
+            finish(target, result)?;
+            let result = restore(&next_plan, &next_target, second);
+            finish(next_target, result)?;
+        } else {
+            let output = translate(plan.model_input())?;
+            let result = restore(&plan, &target, output);
+            finish(target, result)?;
+        }
     }
     if let Ok(el) = saved.select_first("html") {
         el.attributes.borrow_mut().insert("lang", "en".into());
@@ -156,12 +241,12 @@ fn render(
         }
         el.as_node().append(NodeRef::new_text(title));
     }
-    Ok((saved.to_string(), retained))
+    Ok((saved.to_string(), counts))
 }
 
 /// Extract only reader text and emphasis. Retained passages already carry a separate
 /// status flag, so omit the review label that was added for the saved document.
-fn latest_passage(block: &NodeRef, language: &str, retained: bool) -> LatestPassage {
+fn latest_passage(block: &NodeRef, language: &str, reason: Option<&'static str>) -> LatestPassage {
     const MAX_RUNS: usize = 64;
     let mut remaining_bytes = 1024;
     let mut runs: Vec<PassageRun> = Vec::new();
@@ -223,7 +308,8 @@ fn latest_passage(block: &NodeRef, language: &str, retained: bool) -> LatestPass
     }
     LatestPassage {
         language: language.into(),
-        retained,
+        retained: reason.is_some(),
+        retention_reason: reason,
         runs,
     }
 }
@@ -235,7 +321,7 @@ fn element(name: &str) -> NodeRef {
         .as_node()
         .clone()
 }
-fn mark_original(node: &NodeRef, label: &str, language: &str) {
+fn mark_original(node: &NodeRef, label: &str, language: &str, reason: &str) {
     // The sanitizer rebuilds <body>, so mark a child when the importer used
     // the body itself as its only readable block.
     let wrapper;
@@ -263,12 +349,101 @@ fn mark_original(node: &NodeRef, label: &str, language: &str) {
     node.prepend(marker);
     let mut attrs = node.as_element().unwrap().attributes.borrow_mut();
     attrs.insert("lang", language.into());
+    attrs.insert("data-papercut-retention-reason", reason.into());
     attrs.insert("data-papercut-translation-review", "original".into());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn render(
+        html: &str,
+        title: &str,
+        language: &str,
+        mut translate: impl FnMut(&str) -> Result<Option<String>, String>,
+        mut progress: impl FnMut(usize, usize, Option<LatestPassage>) -> Result<(), String>,
+    ) -> Result<(String, usize), String> {
+        super::render(
+            html,
+            title,
+            language,
+            || false,
+            |input| Ok(translate(input)?.ok_or(GenerationLimit::InvalidOutput)),
+            |_| unreachable!(),
+            |done, total, _, passage| progress(done, total, passage),
+        )
+        .map(|(html, counts)| (html, counts.retained))
+    }
+
+    /// Read a sanitized reader snapshot from stdin. Only counts and reason codes leave
+    /// the process, so local coverage checks need no fixture, library import, or saved draft.
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[test]
+    #[ignore = "requires a local model and reader HTML on stdin"]
+    fn replay_reader_coverage() {
+        use std::{collections::BTreeMap, io::Read, path::PathBuf};
+        let mut source = String::new();
+        std::io::stdin().read_to_string(&mut source).unwrap();
+        let path = PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap());
+        let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+        assert!(matches!(language.as_str(), "fr" | "es"));
+        let model = Session::load(&path, true).unwrap();
+        let mut reasons = BTreeMap::new();
+        let (html, counts) = super::render(
+            &source,
+            "Coverage",
+            &language,
+            || false,
+            |input| model.generate(&language, input, || Ok(())),
+            |_| unreachable!(),
+            |done, total, _, passage| {
+                if let Some(reason) = passage.and_then(|p| p.retention_reason) {
+                    *reasons.entry(reason).or_insert(0_usize) += 1;
+                    println!("passage {done}/{total}: {reason}");
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        let result = parse_html_document(crate::document_uploads::sanitize_html(&html));
+        let original = parse_html_document(&source);
+        assert_eq!(
+            result
+                .select("[data-papercut-retention-reason]")
+                .unwrap()
+                .count(),
+            counts.retained
+        );
+        fn backlinks(doc: &NodeRef) -> Vec<(String, String, bool)> {
+            let ids: HashSet<_> = doc
+                .select("[id]")
+                .unwrap()
+                .filter_map(|n| n.attributes.borrow().get("id").map(str::to_owned))
+                .collect();
+            doc.select("a[role=doc-backlink]")
+                .unwrap()
+                .map(|a| {
+                    let href = a.attributes.borrow().get("href").unwrap_or("").to_owned();
+                    let resolves = href.strip_prefix('#').is_some_and(|id| ids.contains(id));
+                    (href, a.text_contents(), resolves)
+                })
+                .collect()
+        }
+        let links = backlinks(&result);
+        assert!(
+            links == backlinks(&original),
+            "backlink target, label or destination changed"
+        );
+        println!(
+            "device={} translated={} retained={} backlinks={} resolving={} reasons={reasons:?}",
+            model.device,
+            counts.translated,
+            counts.retained,
+            links.len(),
+            links.iter().filter(|l| l.2).count()
+        );
+    }
+
     #[test]
     fn progress_reports_final_english_or_retained_source_with_emphasis() {
         let mut events = Vec::new();
@@ -335,10 +510,132 @@ mod tests {
     }
 
     #[test]
+    fn paired_and_single_passages_publish_and_save_in_reader_order() {
+        let mut events = Vec::new();
+        let mut pairs = 0;
+        let mut singles = 0;
+        let (saved, retained) = super::render(
+            "<p>Un.</p><p>Deux.</p><p>Trois.</p><p><code>IV</code></p><p>Cinq.</p>",
+            "Numbers",
+            "fr",
+            || true,
+            |input| {
+                singles += 1;
+                Ok(Ok(input.replace("Trois", "Three").replace("Cinq", "Five")))
+            },
+            |[first, second]| {
+                pairs += 1;
+                assert!(first.contains("Un."));
+                assert!(second.contains("Deux."));
+                Ok([
+                    Err(GenerationLimit::OutputTokenLimit),
+                    Ok(second.replace("Deux", "Two")),
+                ])
+            },
+            |done, total, counts, passage| {
+                assert_eq!(counts.translated + counts.retained, done);
+                assert_eq!(total, 5);
+                if let Some(passage) = passage {
+                    assert_eq!(done, events.len() + 1);
+                    events.push((passage.retained, passage.runs[0].text.clone()));
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!((pairs, singles, retained.retained), (1, 2, 2));
+        let expected = [
+            (true, "Un."),
+            (false, "Two."),
+            (false, "Three."),
+            (true, "IV"),
+            (false, "Five."),
+        ];
+        let document = parse_html_document(saved);
+        let blocks: Vec<_> = document.select("p").unwrap().collect();
+        assert_eq!(blocks.len(), expected.len());
+        assert_eq!(events.len(), expected.len());
+        for ((block, event), (retained, text)) in blocks.iter().zip(events).zip(expected) {
+            assert_eq!((event.0, event.1.as_str()), (retained, text));
+            assert_eq!(
+                block.attributes.borrow().get("lang"),
+                Some(if retained { "fr" } else { "en" })
+            );
+            assert!(block.text_contents().ends_with(text));
+        }
+    }
+
+    #[test]
+    fn retained_reasons_survive_sanitizing_and_match_live_coverage() {
+        let mut reasons = Vec::new();
+        let (html, counts) = super::render(
+            "<p>Bonjour</p><p>Texte <b>gras</b></p><p><code>AB</code></p><p><span id='cite'>Lire</span></p>",
+            "Example", "fr", || false,
+            |input| if input.contains("Bonjour") { Ok(Err(GenerationLimit::OutputTokenLimit)) } else { Ok(Ok("plain draft".into())) },
+            |_| unreachable!(),
+            |done, _, counts, passage| {
+                if let Some(p) = passage { reasons.push(p.retention_reason.unwrap()); }
+                assert_eq!(done, counts.retained);
+                Ok(())
+            },
+        ).unwrap();
+        assert_eq!((counts.translated, counts.retained), (0, 4));
+        assert_eq!(
+            reasons,
+            [
+                "output-limit",
+                "formatting",
+                "unsupported-source",
+                "protected-destination"
+            ]
+        );
+        let reader = parse_html_document(crate::document_uploads::sanitize_html(&html));
+        let stored: Vec<_> = reader
+            .select("[data-papercut-translation-review=original]")
+            .unwrap()
+            .map(|el| {
+                el.attributes
+                    .borrow()
+                    .get("data-papercut-retention-reason")
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(reasons, stored);
+    }
+
+    #[test]
+    fn cancellation_during_pair_progress_stops_queued_work() {
+        let mut events = Vec::new();
+        let result = super::render(
+            "<p>Un.</p><p>Deux.</p><p>Trois.</p>",
+            "Numbers",
+            "fr",
+            || true,
+            |_| panic!("queued passage was started"),
+            |_| Ok(std::array::from_fn(|_| Err(GenerationLimit::TimedOut))),
+            |done, _, _, _| {
+                events.push(done);
+                if done == 1 {
+                    Err("cancelled".to_owned())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        assert_eq!(result.unwrap_err(), "cancelled");
+        assert_eq!(events, [0, 1]);
+    }
+
+    #[test]
     fn bounded_preview_keeps_graphemes_whole() {
         let prefix = "a".repeat(1023);
         let doc = parse_html_document(format!("<p>{prefix}👩‍🚀</p>"));
-        let preview = latest_passage(doc.select_first("p").unwrap().as_node(), "fr", true);
+        let preview = latest_passage(
+            doc.select_first("p").unwrap().as_node(),
+            "fr",
+            Some("formatting"),
+        );
         assert_eq!(preview.runs[0].text, format!("{prefix}…"));
     }
 

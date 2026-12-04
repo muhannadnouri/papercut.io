@@ -22,7 +22,8 @@
       "translationComplete": "Translation Complete",
       "translationInProgress": "Translation in Progress",
       "translationFailed": "Translation Failed",
-      "savedWithOriginals": "English document saved. Passages kept in the original language: {{count}}.",
+      "savedWithOriginals": "Passages kept in the original language: {{count, number}}.",
+      "partialTranslationSaved": "Partial translation saved",
       "translationCompleteMessage": "The translated document is ready.",
       "saved": "Saved",
       "dismissTranslation": "Dismiss translation status",
@@ -71,6 +72,18 @@
       "document": "Document",
       "htmlEpubOnly": "Translation supports HTML and EPUB documents only."
     },
+    "hardware": {
+      "advanced": "Advanced",
+      "acceleration": "Hardware acceleration",
+      "twoPassages": "Translate two passages at once",
+      "memoryFallback": "When available memory is low, Papercut translates one passage at a time.",
+      "parallelRequiresGpu": "Requires a supported GPU with hardware acceleration enabled.",
+      "checking": "Checking translation hardware…",
+      "onePassageSummary": "Device: {{device}} · 1 passage at a time",
+      "twoPassageSummary": "Device: {{device}} · Up to 2 passages at a time",
+      "noGpu": "No compatible GPU detected.",
+      "probeFailed": "Couldn’t check GPU availability. CPU selected."
+    },
     "models": {
       "setup": "Translation Setup",
       "ariaLabel": "Translation models",
@@ -100,7 +113,18 @@
       "description": "\"{{name}}\" and {{size}} of downloaded model data will be removed. Existing translated documents will remain."
     },
     "progress": {
-      "latestPassage": "Latest Translated Passage",
+      "latestPassage": "Latest passage",
+      "coverage": "Passages translated: {{translated, number}} · Kept in the original language: {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "The translator could not process this source content.",
+        "protected-destination": "Translating this passage could break a link destination.",
+        "input-limit": "The passage exceeded the model’s input limit.",
+        "output-limit": "The draft exceeded the model’s output limit.",
+        "invalid-draft": "The model did not produce a usable draft.",
+        "reference-label": "The draft changed a protected reference label.",
+        "formatting": "The draft could not preserve the required formatting.",
+        "timed-out": "The translation took too long."
+      },
       "retainedPassage": "Kept in the original language ({{language}})",
       "job": "Translation job {{percent, number}}% complete",
       "downloadSize": "{{downloaded}} of {{total}}",

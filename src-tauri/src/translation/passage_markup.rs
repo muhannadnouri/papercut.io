@@ -53,7 +53,19 @@ struct Marker {
     fixed_label: Option<String>,
 }
 
+const BACKLINK: &str = "a[role='doc-backlink']";
+const REFERENCE_LABEL: &str = "The draft changed a protected reference label.";
+const REFERENCE_MARKERS: &str = "The draft could not preserve the paragraph’s reference markers.";
+
+struct EdgeBacklink {
+    node: NodeRef,
+    leading: bool,
+    separated: bool,
+    runs: Vec<PreviewRun>,
+}
+
 pub(super) struct ParagraphPlan {
+    backlink: Option<EdgeBacklink>,
     input: String,
     source: Vec<PreviewRun>,
     model_runs: Vec<PreviewRun>,
@@ -121,11 +133,18 @@ pub(super) fn plan_block(node: &NodeRef, selected: Option<&str>) -> Result<Parag
         .select("span.linenum")
         .expect("valid selector")
         .collect();
-    if labels.is_empty() {
+    let mut backlinks = node.select(BACKLINK).expect("valid selector");
+    let backlink = backlinks.next();
+    if backlinks.next().is_some() {
+        return Err(UNSUPPORTED.into());
+    }
+    if labels.is_empty() && backlink.is_none() {
         return Ok(full);
     }
-    // Preserve the complete source projection. Only omit explicitly marked,
-    // plain numeric labels from the detached document used for inference.
+    let backlink = backlink
+        .map(|link| full.take_edge_backlink(node, link.as_node(), &text))
+        .transpose()?;
+    // Keep numeric editorial labels in the source projection only.
     for label in labels {
         let el = label.as_node();
         let value = el.text_contents();
@@ -146,6 +165,7 @@ pub(super) fn plan_block(node: &NodeRef, selected: Option<&str>) -> Result<Parag
     }
     let mut plan = ParagraphPlan::from_node(&node, &prose, bold, italic)?;
     plan.source = full.source;
+    plan.backlink = backlink;
     Ok(plan)
 }
 
@@ -196,9 +216,9 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
                     | "br"
             )
             || attrs.get("data-papercut-translation-review").is_some()
-            || attrs
-                .get("role")
-                .is_some_and(|v| el.name.local.as_ref() != "a" || v != "doc-noteref")
+            || attrs.get("role").is_some_and(|v| {
+                el.name.local.as_ref() != "a" || !matches!(v, "doc-noteref" | "doc-backlink")
+            })
             || attrs
                 .get("epub:type")
                 .is_some_and(|v| el.name.local.as_ref() != "a" || v != "noteref")
@@ -256,8 +276,74 @@ fn is_abbreviated_ordinal_suffix(node: &NodeRef) -> bool {
 }
 
 impl ParagraphPlan {
+    /// Only a single, source-owned arrow at a known edge can be placed without model help.
+    fn take_edge_backlink(
+        &self,
+        node: &NodeRef,
+        anchor: &NodeRef,
+        text: &str,
+    ) -> Result<EdgeBacklink, String> {
+        let label = anchor.text_contents();
+        let attrs = anchor.as_element().ok_or(UNSUPPORTED)?.attributes.borrow();
+        if anchor.parent().as_ref() != Some(node)
+            || !matches!(label.as_str(), "↩" | "↩︎" | "↩️")
+            || !attrs.get("href").is_some_and(|href| {
+                href.strip_prefix('#').is_some_and(|fragment| {
+                    !fragment.is_empty() && !fragment.chars().any(char::is_whitespace)
+                })
+            })
+            || attrs.get("epub:type").is_some()
+            || anchor
+                .descendants()
+                .filter_map(|n| n.into_element_ref())
+                .any(|el| {
+                    !matches!(
+                        el.name.local.as_ref(),
+                        "sup" | "em" | "i" | "small" | "strong" | "b" | "span"
+                    )
+                })
+        {
+            return Err(UNSUPPORTED.into());
+        }
+        let blank = |n: NodeRef| n.as_text().is_some_and(|s| s.borrow().trim().is_empty());
+        let leading = anchor.preceding_siblings().all(blank);
+        let trailing = anchor.following_siblings().all(blank);
+        if leading == trailing {
+            return Err(UNSUPPORTED.into());
+        }
+        let separated = if leading {
+            text.strip_prefix(&label)
+                .is_some_and(|s| s.starts_with(' '))
+        } else {
+            text.strip_suffix(&label).is_some_and(|s| s.ends_with(' '))
+        };
+        let id = self
+            .markers
+            .iter()
+            .position(|m| m.element.as_ref() == Some(anchor))
+            .ok_or(UNSUPPORTED)?;
+        let mut runs: Vec<_> = self
+            .source
+            .iter()
+            .filter(|run| run.style.link.as_ref().is_some_and(|link| link.id == id))
+            .cloned()
+            .collect();
+        for run in &mut runs {
+            // Reserve an ID outside the model's marker range for the restored link.
+            run.style.link.as_mut().unwrap().id = MAX_MARKERS;
+        }
+        anchor.detach();
+        Ok(EdgeBacklink {
+            node: anchor.clone(),
+            leading,
+            separated,
+            runs,
+        })
+    }
+
     fn from_node(node: &NodeRef, text: &str, bold: bool, italic: bool) -> Result<Self, String> {
         let mut plan = Self {
+            backlink: None,
             input: String::from("<p>"),
             source: Vec::new(),
             model_runs: Vec::new(),
@@ -429,6 +515,29 @@ impl ParagraphPlan {
     /// A preview may show plain text if ordinary emphasis was lost. A changed protected label
     /// invalidates the draft, and saving a block requires all its markers to survive.
     pub(super) fn finish(&self, output: &str) -> Result<ParagraphPreview, String> {
+        let mut preview = self.finish_prose(output)?;
+        if let Some(link) = &self.backlink {
+            let mut edge = link.runs.clone();
+            if link.leading {
+                if link.separated {
+                    edge.push(PreviewRun {
+                        text: " ".into(),
+                        style: RunStyle::default(),
+                    });
+                }
+                edge.append(&mut preview.translation);
+                preview.translation = edge;
+            } else {
+                if link.separated {
+                    push_run(&mut preview.translation, " ", &RunStyle::default());
+                }
+                preview.translation.append(&mut edge);
+            }
+        }
+        Ok(preview)
+    }
+
+    fn finish_prose(&self, output: &str) -> Result<ParagraphPreview, String> {
         let output = output.trim();
         if output.is_empty()
             || output.len() > MAX_BYTES
@@ -515,7 +624,7 @@ impl ParagraphPlan {
                         .filter_map(|c| c.text())
                         .collect();
                     if normalize_text(&returned) != *label {
-                        return Err("The draft changed a protected reference label.".into());
+                        return Err(REFERENCE_LABEL.into());
                     }
                 }
                 seen[id] = true;
@@ -544,7 +653,13 @@ impl ParagraphPlan {
             .markers
             .iter()
             .filter_map(|m| m.element.as_ref())
-            .filter_map(|n| n.as_element())
+            .cloned()
+            .chain(
+                self.backlink
+                    .iter()
+                    .flat_map(|b| b.node.inclusive_descendants()),
+            )
+            .filter_map(|n| n.into_element_ref())
         {
             for key in ["id", "name"] {
                 if let Some(value) = el.attributes.borrow().get(key) {
@@ -567,10 +682,16 @@ impl ParagraphPlan {
 
     /// Only validated text enters the saved reader. Restore element names and
     /// attributes from the source so model output cannot invent a URL or ID.
-    pub(super) fn replace_block(&self, target: &NodeRef, output: &str) -> Result<(), String> {
-        let preview = self.finish(output)?;
+    pub(super) fn replace_block(&self, target: &NodeRef, output: &str) -> Result<(), &'static str> {
+        let preview = self
+            .finish_prose(output)
+            .map_err(|reason| match reason.as_str() {
+                REFERENCE_LABEL => "reference-label",
+                REFERENCE_MARKERS => "formatting",
+                _ => "invalid-draft",
+            })?;
         if !preview.formatting_preserved {
-            return Err(UNSUPPORTED.into());
+            return Err("formatting");
         }
         let fragment = NodeRef::new_document();
         if self.markers.is_empty() {
@@ -579,7 +700,7 @@ impl ParagraphPlan {
             }
         } else {
             let xml = format!("<envelope>{output}</envelope>");
-            let doc = roxmltree::Document::parse(&xml).map_err(|_| BAD_OUTPUT)?;
+            let doc = roxmltree::Document::parse(&xml).map_err(|_| "invalid-draft")?;
             fn append(plan: &ParagraphPlan, parent: &NodeRef, n: roxmltree::Node) {
                 if let Some(text) = n.text().filter(|_| n.is_text()) {
                     parent.append(NodeRef::new_text(text));
@@ -599,6 +720,22 @@ impl ParagraphPlan {
                 }
             }
             append(self, &fragment, doc.root_element());
+        }
+        if let Some(link) = &self.backlink {
+            let anchor = target
+                .select_first(BACKLINK)
+                .map_err(|_| "reference-label")?;
+            if link.leading {
+                if link.separated {
+                    fragment.prepend(NodeRef::new_text(" "));
+                }
+                fragment.prepend(anchor.as_node().clone());
+            } else {
+                if link.separated {
+                    fragment.append(NodeRef::new_text(" "));
+                }
+                fragment.append(anchor.as_node().clone());
+            }
         }
         for child in target.children() {
             child.detach();
@@ -626,11 +763,15 @@ impl ParagraphPlan {
             .iter()
             .map(|run| run.text.as_str())
             .collect();
+        if self.backlink.is_some() && plain.matches('↩').count() != original.matches('↩').count()
+        {
+            return Err(REFERENCE_LABEL.into());
+        }
         preserved &= linked_symbol_boundaries(&original, &self.model_runs, true)
             .zip(linked_symbol_boundaries(&plain, &translation, false))
             .is_some_and(|(source, target)| source == target);
         if !preserved && self.markers.iter().any(|m| m.fixed_label.is_some()) {
-            return Err("The draft could not preserve the paragraph’s reference markers.".into());
+            return Err(REFERENCE_MARKERS.into());
         }
         if !preserved {
             translation = vec![PreviewRun {

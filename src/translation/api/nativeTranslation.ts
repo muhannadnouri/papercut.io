@@ -66,7 +66,19 @@ export interface TranslationModelRemoveResult {
   bytesFreed: number
 }
 
+export interface TranslationHardware {
+  gpuName: string | null
+  supportsTwoPassages: boolean
+}
+
+export async function getTranslationHardware(): Promise<TranslationHardware> {
+  if (!isNativeTranslationRuntime() || isMobileUserAgent()) throw unavailableError()
+  return invokeTranslation<TranslationHardware>('get_translation_hardware')
+}
+
 export interface TranslationStartRequest {
+  hardwareAcceleration?: boolean
+  twoPassages?: boolean
   jobId?: string
   documentUrl: string
   sourceLanguage: string
@@ -76,6 +88,7 @@ export interface TranslationStartRequest {
 }
 
 export interface TranslationStartResult {
+  translatedPassages?: number
   retainedOriginals?: number
   jobId: string
   status: string
@@ -83,9 +96,13 @@ export interface TranslationStartResult {
 }
 
 export interface TranslationJobProgress {
+  translatedPassages?: number
+  retainedOriginals?: number
   latestPassage?: {
     language: string
     retained: boolean
+    retentionReason?: 'unsupported-source' | 'protected-destination' | 'input-limit' | 'output-limit'
+      | 'invalid-draft' | 'reference-label' | 'formatting' | 'timed-out'
     runs: Pick<ParagraphPreviewRun, 'text' | 'bold' | 'italic'>[]
   }
   device?: string

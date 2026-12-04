@@ -10,10 +10,21 @@ Open a Spanish or French HTML article or EPUB in the Library. Choose **Translate
 document** in the reader toolbar, choose the source language, then
 start translation. Open the saved English copy under **Translated Documents**.
 
-Hy-MT3 is the only model offered for new desktop translations. During translation
-the progress panel names the selected Vulkan GPU or CPU. Removing the model in
+Before starting, check the device and passage count on the Translation tab.
+Open **Translation Setup → Advanced** to change them. Hardware acceleration
+is on by default and selects a supported GPU when available. Turn it off to
+use the CPU. One passage at a time is the default. On Linux integrated Vulkan
+graphics, you can allow up to two passages when memory permits. Choices are
+saved for subsequent jobs. During translation the progress panel names the
+device used by the loaded model. Removing the model in
 **Translation Setup** frees its storage. Saved English documents remain readable
 in the Library.
+
+The pre-job summary uses the translation runtime's device selection without
+loading the model weights. The summary stays next to **Run Translation** so
+you can check it without opening Setup. **Advanced** holds the controls that
+change it. See Nielsen Norman Group on [visibility of system status](https://www.nngroup.com/articles/visibility-system-status/)
+and [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/).
 
 During download, the byte counter shows the amount received and the total size.
 The setup dialog can be closed while the download continues. Papercut verifies
@@ -21,20 +32,31 @@ the model before announcing installation. During translation, the job card
 shows the document title, progress, device and Cancel action. Cancelling during
 generation discards the unfinished draft. The source stays available for a retry.
 
-Expand **Latest Translated Passage** during a job to read the most recently
+Expand **Latest passage** during a job to read the most recently
 finished passage. It appears after the first passage and updates in place.
 Bold and italic spans come from the paragraph prepared for the saved reader.
-If Papercut keeps the original, the preview labels its language. Long previews
+If Papercut keeps the original, the preview shows its language and the reason.
+The job card counts translated and retained passages as the job runs. Long previews
 end with an ellipsis. The full text stays in the document. The preview travels
 in the progress event and disappears when the job ends. The only document
 write is the normal final save.
 
-Papercut loads the weights once per job. Each passage gets its own inference
-context. The saved copy reconstructs validated inline markers with source-owned
+Papercut loads the weights once per job. By default each passage gets its own
+inference context. The saved copy reconstructs validated inline markers with source-owned
 links and formatting. Unsupported passages and drafts that fail the marker checks
 keep their source text and formatting under a visible language label. Completion
-reports how many passages were retained, including zero. The count measures
-fallbacks, not translation accuracy. A model or storage failure stops the job.
+shows **Partial translation saved** when the saved document includes original
+passages. Coverage counts accepted English drafts and retained source passages.
+Unindexed visible text is also counted as retained. A model or storage failure
+stops the job.
+
+For a footnote with a single, clearly marked return arrow at the start or end,
+Papercut translates the prose and reattaches the original return link. The
+model never receives that arrow or its destination. Ambiguous or unsupported
+backlinks retain their source passage. For new jobs, each retained range in
+the saved HTML carries a bounded reason code in `data-papercut-retention-reason`.
+The reason distinguishes unsupported source or protected destinations, generation
+limits or timeouts, unusable output, and reference or formatting failures.
 
 On the Core Ultra 5 325, the packaged reader saved and reopened a Spanish HTML
 article with **cat** bold in English and *clave* italic in the marked original.
@@ -93,16 +115,154 @@ of the same DRM client in the app PID's `/proc/<pid>/fdinfo/`, then compare the
 changes in `drm-cycles-ccs` and `drm-total-cycles-ccs`. A 3D/render graph
 can stay low during compute work. [Linux Xe counter definitions](https://docs.kernel.org/gpu/xe/xe-drm-usage-stats.html)
 
-The desktop build uses up to six CPU inference threads and translates one
+The desktop build uses up to six CPU inference threads and defaults to one
 passage at a time. On this Core Ultra 5 325, a CPU-only sweep with one, four,
 six and eight threads generated 3.23, 8.82, 9.69 and 9.04 tokens/s. A separate
 llama.cpp benchmark shared a resident 7B model across two concurrent Vulkan
 requests. On a short Spanish/French pair, aggregate generation rose from 11.63
 to 14.27 tokens/s, while median individual latency rose from 3.39 to 5.53 s.
-The benchmark used greedy decoding with shorter contexts. Before enabling
-batching in the reader, compare full chapters under the shipping settings for
-elapsed time, peak memory, emphasis, retained counts and cancellation. Keep
-previews and final assembly in reading order if passages finish out of order.
+The benchmark used greedy decoding with shorter contexts. The whole-chapter follow-up is below.
+
+### Whole chapters on one resident Hy-MT3 7B
+
+The initial trial supported testing two slots in the desktop reader with a
+memory check and ordered delivery. This experiment
+ran llama-server directly on the Core Ultra 5 325, so it exercises inference
+and cancellation without invoking the reader, preview, or document save.
+
+The inputs were all six body paragraphs of Jiménez’s *Tormenta* and all four
+of Voltaire’s *Candide* VI, plus a heading for each, using the earlier normalized
+EPUB transcriptions. Each trial used one resident Q4_K_M, Vulkan build 12858
+(33/33 layers offloaded), six CPU threads, 8,192 context tokens per slot,
+the desktop HTML prompt, seed 42, its penalties/top-k/top-p/temperature sampler
+and the 1,024-token output cap. Each configuration received a warm-up. The slot
+order was 1, 2, 2, 1, with chapter order reversed for the repeats. Times exclude
+loading, import and saving. [Spanish edition](https://www.gutenberg.org/ebooks/39209)
+· [French EPUB](https://www.ebooksgratuits.com/epub/voltaire_candide.epub)
+
+| Chapter | One slot, seconds | Two slots, seconds | Reduction in mean elapsed time |
+|---|---:|---:|---:|
+| *Tormenta* | 28.11 / 25.01 | 18.47 / 21.03 | 25.6% |
+| *Candide* VI | 41.88 / 40.18 | 28.17 / 29.00 | 30.3% |
+
+Peak sampled Xe resident GTT was 6.53 GiB with one slot and 7.54 GiB with two.
+The KV cache grew from 1,024 to 2,048 MiB. Process RSS peaked at 174 and 172 MiB
+respectively. On this integrated GPU the driver allocations use shared system
+RAM. RSS alone misses them, and adding these measures can double-count pages.
+The lowest observed system-wide available memory was 1.23 and 0.71 GiB on the
+23 GiB machine, including competing desktop usage. Samples were taken at 100 ms.
+
+All 48 chapter outputs stopped normally and preserved the expected paragraph
+and inline tag structure. Eleven of twelve distinct source passages produced
+identical English across all four jobs. The remaining French paragraph varied
+on one two-slot run. It translated *très pathétique* as “very pathetic” in
+place of “very poignant”; its wording of *faux-bourdon* improved. Both
+versions retained an erroneous “convinced that he had married his gossip”.
+AI review found a material meaning error in the same five source passages
+under both schedules (three Spanish, two French including its heading).
+All three Spanish *Angelus* spans and the French *san-benito,* span kept their
+intended emphasis. Separate Spanish and French controls put **red door** in
+bold and *white house* in italics under both schedules, including simultaneous
+generation. The literary sample is small and was graded without human review.
+
+After the first streamed output from each active request, disconnecting every
+request and polling until all slots were idle took 124–126 ms with one slot
+and 148–149 ms with two. A fresh translation succeeded after every cancellation.
+Some later paragraphs finished before earlier ones in both batched chapters.
+Those observations motivated the packaged reader trial below.
+
+### Packaged two-slot trial
+
+Build with `npm run desktop`. Enable two passages in Translation Setup to try
+this Linux integrated-Vulkan mode. The native renderer pairs adjacent eligible
+passages. They share a llama.cpp context, each with its own sequence, sampler
+and an 8,192-token context limit. After a pair finishes, the renderer validates both
+outputs, publishes previews in source order, and moves on to the next blocks.
+The document still has a single final save.
+
+Admission uses Linux `MemAvailable` after tokenization and before allocating
+each pair. Both sequences reserve space for the longer prompt plus its full
+1,024-token output allowance, rounded up to 256-token units. Each sequence
+retains the usual 8,192-token upper limit. The estimated KV allocation uses
+128 KiB per context token. The guard also leaves 256 MiB for compute and driver
+buffers and 1 GiB for the desktop. Short pairs can qualify at 1,600 MiB of
+available memory. A pair requiring the full context needs 3,328 MiB. Unknown or lower headroom uses one slot.
+If creating the pair context
+returns an allocation error, the worker retries those inputs sequentially.
+This threshold is a trial setting for this model on shared-memory graphics.
+For a repeatable low-memory test, `PAPERCUT_HY_TRIAL_AVAILABLE_MIB=256` caps
+the available-memory reading. It can only reduce the measured value.
+
+On a packaged five-passage Spanish HTML fixture, Cancel reached its terminal
+UI in 0.96 s after both sequences had sampled a token, with three passages
+still queued. Neither sequence finished, no passage preview appeared, and the
+source hash, document storage and translation library were unchanged.
+On retry, the second passage finished after 22 tokens and the first after 65.
+The next eligible pair also finished in reverse. All five preview events
+arrived in source order. React displayed the latest available passage per
+paint, so intermediate previews could be skipped. The retained Spanish text
+kept its language label and italic span. The library and filesystem were
+checked mid-job; at completion there was one translation-row insertion and
+one promotion of the staged document. The 256 MiB test ceiling selected one
+slot and produced byte-identical saved HTML with the same single commit.
+
+The packaged DEB was replayed on a Core Ultra 5 325 with Intel integrated
+Vulkan graphics. Each cell is one full job from a fresh profile, with one
+model load per job and the same WebKit configuration. The two-slot run
+admitted all three Spanish pairs and both French pairs.
+
+| Chapter | End to end, one → two slots | Translating, one → two slots | Peak sampled GPU GTT, one → two slots |
+| --- | --- | --- | --- |
+| Spanish, *Tormenta* HTML, 7 blocks | 43.59 → 39.95 s (8% less) | 31.75 → 26.99 s | 6.53 → 6.49 GiB |
+| French, *Candide* VI EPUB, 5 blocks | 65.90 → 48.70 s (26% less) | 54.23 → 37.45 s | 6.68 → 6.50 GiB |
+
+GTT measures driver-accounted graphics memory for the app. Total process and
+system RAM peaks were not measured in this packaged comparison. Each job
+saved one English document and retained zero source passages. Comparing the
+complete saved texts found wording differences in two blocks per language.
+For instance, “amid rends of clouds” became “amid tears in the clouds”.
+Both schedules kept all three Spanish *Angelus* spans and the French
+*san-benito,* span. Both also rendered the French legal “convaincu d’avoir”
+as “convinced that he had”, losing the accusation. This was an AI comparison.
+
+### Longer EPUB and time to first preview
+
+On the same Intel GPU, the complete “Monsieur Myriel” chapter of Hugo’s
+*Les Misérables* supplied 17 passages (967 words including its title).
+Four packaged jobs ran in alternating order: two passages, one, two, one.
+An earlier run overlapped verification and was excluded. Each used a fresh
+profile and the same model and EPUB. For timing we pinned the preceding
+packaged build, which exposes the same scheduling code through its trial
+flag. The desktop controls are verified separately.
+
+In the rebuilt DEB, turning on two passages in Setup showed the Intel GPU
+and the two-passage limit before starting. The job decoded both sequences in
+one context. After switching acceleration off and relaunching the same profile,
+the pre-job summary showed CPU and one passage. That job completed on the CPU.
+
+| Measurement | One passage, both runs | Up to two passages, both runs |
+| --- | --- | --- |
+| Click to completion | 118.52 / 118.40 s | 99.94 / 96.45 s |
+| Click to first preview received in the UI | 4.37 / 4.40 s | 10.88 / 8.47 s |
+| Peak app and child processes, proportional set size | 5.27 / 5.27 GiB | 5.34 / 5.26 GiB |
+| Lowest system available memory | 11.19 / 11.08 GiB | 11.07 / 11.48 GiB |
+| Peak driver-reported graphics memory | 6.69 / 6.69 GiB | 6.47 / 6.47 GiB |
+
+The preview measurement ends at the first frontend event carrying the passage.
+Memory was sampled roughly every quarter-second. Process and graphics memory
+can overlap on this integrated GPU. Host-wide swap-out was about 126 MiB in
+the first paired run and negligible in the other three runs. Each paired
+job admitted all eight pairs. Every run delivered 17 ordered passages, kept
+both italic spans and saved one English copy. Duplicate runs of each mode
+produced identical HTML. Three passages changed wording between modes.
+Both rendered Napoleon’s address *Sire* as “My Lord”. The literary review
+was performed by an AI.
+
+**Keep one passage as the default and offer two in Advanced.** Pairing cut
+mean completion time by 17.1% and delayed the first preview by 5.29 seconds.
+A short first passage can wait for its longer partner. Readers translating
+in the background can choose the faster completion time. These measurements
+cover one machine with ample headroom.
 
 ## Mobile feasibility
 

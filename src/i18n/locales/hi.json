@@ -22,7 +22,8 @@
       "translationComplete": "अनुवाद पूरा हुआ",
       "translationInProgress": "अनुवाद जारी है",
       "translationFailed": "अनुवाद विफल हुआ",
-      "savedWithOriginals": "अंग्रेज़ी दस्तावेज़ सहेजा गया। मूल भाषा में रखे गए अंशों की संख्या: {{count}}।",
+      "savedWithOriginals": "मूल भाषा में रखे गए अंश: {{count, number}}।",
+      "partialTranslationSaved": "आंशिक अनुवाद सहेजा गया",
       "translationCompleteMessage": "अनुवादित दस्तावेज़ तैयार है।",
       "saved": "सहेजा गया",
       "dismissTranslation": "अनुवाद स्थिति बंद करें",
@@ -71,6 +72,18 @@
       "document": "दस्तावेज़",
       "htmlEpubOnly": "अनुवाद केवल HTML और EPUB दस्तावेज़ों का समर्थन करता है।"
     },
+    "hardware": {
+      "advanced": "उन्नत",
+      "acceleration": "हार्डवेयर त्वरण",
+      "twoPassages": "एक साथ दो अंशों का अनुवाद करें",
+      "memoryFallback": "उपलब्ध मेमोरी कम होने पर Papercut एक बार में एक ही अंश का अनुवाद करता है।",
+      "parallelRequiresGpu": "इसके लिए संगत GPU और चालू हार्डवेयर त्वरण आवश्यक हैं।",
+      "checking": "अनुवाद के लिए हार्डवेयर की जाँच हो रही है…",
+      "onePassageSummary": "डिवाइस: {{device}} · एक बार में 1 अंश",
+      "twoPassageSummary": "डिवाइस: {{device}} · एक बार में अधिकतम 2 अंश",
+      "noGpu": "कोई संगत GPU नहीं मिला।",
+      "probeFailed": "GPU की उपलब्धता की जाँच नहीं हो पाई। CPU चुना गया है।"
+    },
     "models": {
       "setup": "अनुवाद सेटअप",
       "ariaLabel": "अनुवाद मॉडल",
@@ -100,7 +113,18 @@
       "description": "“{{name}}” और डाउनलोड किए गए मॉडल डेटा में से {{size}} हटा दिया जाएगा। मौजूदा अनुवादित दस्तावेज़ बने रहेंगे।"
     },
     "progress": {
-      "latestPassage": "नवीनतम अनूदित अंश",
+      "latestPassage": "नवीनतम अंश",
+      "coverage": "अनूदित अंश: {{translated, number}} · मूल भाषा में रखे गए अंश: {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "अनुवादक इस सामग्री को संसाधित नहीं कर सका।",
+        "protected-destination": "इस अंश का अनुवाद करने से किसी लिंक का गंतव्य बदल सकता था।",
+        "input-limit": "अंश मॉडल की इनपुट सीमा से लंबा था।",
+        "output-limit": "मसौदा मॉडल की आउटपुट सीमा से लंबा था।",
+        "invalid-draft": "मॉडल उपयोगी मसौदा तैयार नहीं कर सका।",
+        "reference-label": "मसौदे में एक संरक्षित संदर्भ का लेबल बदल गया था।",
+        "formatting": "मसौदे में ज़रूरी स्वरूपण बरकरार नहीं रहा।",
+        "timed-out": "अनुवाद में तय समय से अधिक समय लगा।"
+      },
       "retainedPassage": "यह अंश मूल भाषा में रखा गया है ({{language}})",
       "job": "अनुवाद कार्य {{percent, number}}% पूरा",
       "downloadSize": "{{total}} में से {{downloaded}}",

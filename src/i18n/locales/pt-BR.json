@@ -22,7 +22,8 @@
       "translationComplete": "Tradução Concluída",
       "translationInProgress": "Tradução Em Andamento",
       "translationFailed": "Falha Na Tradução",
-      "savedWithOriginals": "Documento em inglês salvo. Trechos mantidos no idioma original: {{count}}.",
+      "savedWithOriginals": "Trechos mantidos no idioma original: {{count, number}}.",
+      "partialTranslationSaved": "Tradução parcial salva",
       "translationCompleteMessage": "O documento traduzido está pronto.",
       "saved": "Salvo",
       "dismissTranslation": "Fechar status da tradução",
@@ -71,6 +72,18 @@
       "document": "Documento",
       "htmlEpubOnly": "A tradução oferece suporte apenas a documentos HTML e EPUB."
     },
+    "hardware": {
+      "advanced": "Avançado",
+      "acceleration": "Aceleração de hardware",
+      "twoPassages": "Traduzir duas passagens por vez",
+      "memoryFallback": "Quando há pouca memória disponível, o Papercut traduz uma passagem por vez.",
+      "parallelRequiresGpu": "Requer uma GPU compatível com a aceleração de hardware ativada.",
+      "checking": "Verificando o hardware de tradução…",
+      "onePassageSummary": "Dispositivo: {{device}} · 1 passagem por vez",
+      "twoPassageSummary": "Dispositivo: {{device}} · Até 2 passagens por vez",
+      "noGpu": "Nenhuma GPU compatível foi detectada.",
+      "probeFailed": "Não foi possível verificar a disponibilidade da GPU. A CPU foi selecionada."
+    },
     "models": {
       "setup": "Configuração da tradução",
       "ariaLabel": "Modelos de tradução",
@@ -100,7 +113,18 @@
       "description": "“{{name}}” e {{size}} de dados baixados do modelo serão removidos. Os documentos traduzidos existentes serão mantidos."
     },
     "progress": {
-      "latestPassage": "Último trecho traduzido",
+      "latestPassage": "Último trecho",
+      "coverage": "Trechos traduzidos: {{translated, number}} · Mantidos no idioma original: {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "O tradutor não conseguiu processar este conteúdo.",
+        "protected-destination": "Traduzir este trecho poderia comprometer o destino de um link.",
+        "input-limit": "O trecho ultrapassou o limite de entrada do modelo.",
+        "output-limit": "O rascunho ultrapassou o limite de saída do modelo.",
+        "invalid-draft": "O modelo não gerou um rascunho utilizável.",
+        "reference-label": "O rascunho alterou o rótulo de uma referência protegida.",
+        "formatting": "O rascunho não preservou a formatação necessária.",
+        "timed-out": "A tradução excedeu o tempo disponível."
+      },
       "retainedPassage": "Trecho mantido no idioma original ({{language}})",
       "job": "Tarefa de tradução {{percent, number}}% concluída",
       "downloadSize": "{{downloaded}} de {{total}}",

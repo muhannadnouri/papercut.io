@@ -95,6 +95,14 @@ pub fn translation_capabilities() -> TranslationCapabilities {
     translation_capabilities_backend()
 }
 
+/// Inspect the runtime's preferred accelerator before downloading or loading a model.
+#[tauri::command]
+pub async fn get_translation_hardware() -> Result<super::types::TranslationHardware, String> {
+    tauri::async_runtime::spawn_blocking(super::llama_device::hardware)
+        .await
+        .map_err(|err| format!("Translation hardware probe failed: {err}"))?
+}
+
 /// Return install status for the Hy-MT3 model.
 #[tauri::command]
 pub async fn translation_model_status<R: tauri::Runtime>(

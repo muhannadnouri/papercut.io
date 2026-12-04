@@ -85,8 +85,12 @@ describe('translation manager cancellation ownership', () => {
     await act(async () => { mock.progress!({ ...progress, latestPassage }) })
     expect(manager.startState.progress).toBeNull()
     progress.jobId = manager.startState.jobId
-    await act(async () => { mock.progress!({ ...progress, latestPassage }); mock.progress!(progress) })
+    await act(async () => {
+      mock.progress!({ ...progress, latestPassage, translatedPassages: 1, retainedOriginals: 0 })
+      mock.progress!(progress)
+    })
     expect(manager.startState.progress?.latestPassage).toEqual(latestPassage)
+    expect(manager.startState.progress).toMatchObject({ translatedPassages: 1, retainedOriginals: 0 })
     await act(async () => { mock.progress!({ ...progress, status: 'cancelled' }); mock.progress!({ ...progress, latestPassage }) })
     expect(manager.startState.progress?.latestPassage).toBeUndefined()
     expect(container.querySelector('.translation-latest-passage')).toBeNull()

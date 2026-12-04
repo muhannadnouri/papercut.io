@@ -6,6 +6,7 @@ import { SettingsIcon } from '../../components/SettingsIcon/SettingsIcon'
 import { Panel } from '../../components/Panel/Panel'
 import { TranslatedDocumentsPanel } from './TranslatedDocumentsPanel'
 import { formatLanguageLabel, formatStatusLabel } from '../utils/presentation'
+import { useTranslationHardware } from '../hooks/useTranslationHardware'
 import './TranslationPanel.css'
 import type {
   TranslatedDocumentInfo,
@@ -95,6 +96,16 @@ export function TranslationPanel({
   const modelOptions = capabilities?.models ?? []
   const selectedModel = capabilities?.available ? modelOptions.find(model => model.available) : undefined
   const activeModelId = selectedModel?.id ?? ''
+  const desktopHardware = Boolean(selectedModel && ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? ''))
+  const hardware = useTranslationHardware(desktopHardware)
+  const hardwareSummary = desktopHardware && (
+    <div className="translation-hardware-summary" role="status">
+      {hardware.loading
+        ? t('translation.hardware.checking')
+        : t(hardware.twoPassages ? 'translation.hardware.twoPassageSummary' : 'translation.hardware.onePassageSummary', { device: hardware.device })}
+      {hardware.failed && <small>{t('translation.hardware.probeFailed')}</small>}
+    </div>
+  )
   const [setupOpen, setSetupOpen] = useState(false)
   const [confirmingModelId, setConfirmingModelId] = useState('')
   const confirmingModel = modelOptions.find(model => model.id === confirmingModelId)
@@ -114,7 +125,7 @@ export function TranslationPanel({
     ?? 'balanced'
   const supportedDocument = Boolean(selectedDocument && ['html', 'epub'].includes(selectedDocument.format ?? ''))
   const modelNameById = new Map(modelOptions.map(model => [model.id, model.name]))
-  const jobStatusKey = 'job:' + startState.message
+  const jobStatusKey = 'job:' + startState.jobId + ':' + startState.message
   const removeStatusKey = 'remove:' + modelRemoveState.message
   // Dismiss this specific result so a later operation can display a different message.
   const dismissStatus = (key: string) => {
@@ -141,10 +152,15 @@ export function TranslationPanel({
     Boolean(modelRemoveState.message)
   const latestPassage = startState.checking && startState.progress?.jobId === startState.jobId
     ? startState.progress.latestPassage : undefined
+  const coverage = startState.result ?? startState.progress
+  const coverageMessage = coverage?.translatedPassages !== undefined && coverage.retainedOriginals !== undefined
+    ? t('translation.progress.coverage', { translated: coverage.translatedPassages, retained: coverage.retainedOriginals })
+    : undefined
+  const partial = (startState.result?.retainedOriginals ?? 0) > 0
   const jobMessage = startState.result
-    ? startState.result.retainedOriginals !== undefined
+    ? coverageMessage ?? (partial
       ? t('translation.status.savedWithOriginals', { count: startState.result.retainedOriginals })
-      : t('translation.status.translationCompleteMessage')
+      : t('translation.status.translationCompleteMessage'))
     : startState.cancelling
       ? t('translation.status.cancellingJob')
       : startState.checking && !startState.progress
@@ -208,7 +224,7 @@ export function TranslationPanel({
             >
               <strong>
                 {startState.result
-                  ? t('translation.status.translationComplete')
+                  ? t(partial ? 'translation.status.partialTranslationSaved' : 'translation.status.translationComplete')
                   : jobCancelled ? t('translation.progress.status.cancelled')
                     : jobFailed ? t('translation.status.translationFailed') : t('translation.status.translationInProgress')}
               </strong>
@@ -229,9 +245,10 @@ export function TranslationPanel({
                   {jobMessage}
                 </span>
               )}
-              {startState.progress && (
+              {startState.progress && !partial && (
                 <TranslationProgressMeter progress={startState.progress} t={t} />
               )}
+              {startState.checking && coverageMessage && <small>{coverageMessage}</small>}
               {startState.checking && (
                 <button
                   type="button"
@@ -252,6 +269,9 @@ export function TranslationPanel({
                 <p>{t('translation.progress.retainedPassage', {
                   language: formatLanguageLabel(latestPassage.language, locale, t),
                 })}</p>
+              )}
+              {latestPassage.retained && latestPassage.retentionReason && (
+                <p>{t(`translation.progress.retentionReasons.${latestPassage.retentionReason}`)}</p>
               )}
               <p lang={latestPassage.language} dir="auto">
                 {latestPassage.runs.map((run, index) => {
@@ -345,6 +365,7 @@ export function TranslationPanel({
               disabled={
                 Boolean(modelInstallState.installingModelId) ||
                 Boolean(modelRemoveState.removingModelId) ||
+                (desktopHardware && hardware.loading) ||
                 !activeModelId ||
                 !supportedDocument ||
                 !modelStatuses[activeModelId]?.installed
@@ -357,11 +378,14 @@ export function TranslationPanel({
                   targetLanguage: activeTargetLanguage,
                   modelId: activeModelId,
                   qualityMode: activeQualityMode,
+                  hardwareAcceleration: hardware.hardwareAcceleration,
+                  twoPassages: hardware.twoPassages,
                 }, selectedDocument.title)
               }}
             >
               {t('translation.workbench.run')}
             </button>
+            {!setupOpen && hardwareSummary}
           </div>
         </div>
       ) : (
@@ -411,6 +435,28 @@ export function TranslationPanel({
               )
             })}
           </div>
+          {desktopHardware && <>
+            {hardwareSummary}
+            <details className="translation-hardware-options">
+              <summary>{t('translation.hardware.advanced')}</summary>
+              <label>
+                <input type="checkbox" checked={!hardware.noGpu && hardware.preferences.hardwareAcceleration}
+                  disabled={hardware.noGpu} aria-describedby={hardware.noGpu ? 'translation-no-gpu' : undefined}
+                  onChange={event => hardware.changePreference('hardwareAcceleration', event.target.checked)} />
+                {t('translation.hardware.acceleration')}
+              </label>
+              {hardware.noGpu && <small id="translation-no-gpu">{t('translation.hardware.noGpu')}</small>}
+              <label>
+                <input type="checkbox" checked={hardware.twoPassages} disabled={!hardware.parallelAvailable}
+                  aria-describedby="translation-parallel-help"
+                  onChange={event => hardware.changePreference('twoPassages', event.target.checked)} />
+                {t('translation.hardware.twoPassages')}
+              </label>
+              <small id="translation-parallel-help">
+                {t(hardware.parallelAvailable ? 'translation.hardware.memoryFallback' : 'translation.hardware.parallelRequiresGpu')}
+              </small>
+            </details>
+          </>}
         </AppDialog>
       )}
 

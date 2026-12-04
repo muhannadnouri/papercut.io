@@ -22,7 +22,8 @@
       "translationComplete": "翻译完成",
       "translationInProgress": "正在翻译",
       "translationFailed": "翻译失败",
-      "savedWithOriginals": "英文文档已保存。保留原文的段落数：{{count}}。",
+      "savedWithOriginals": "保留原文的段落数：{{count, number}}。",
+      "partialTranslationSaved": "已保存部分翻译的文档",
       "translationCompleteMessage": "翻译后的文档已准备就绪。",
       "saved": "已保存",
       "dismissTranslation": "关闭翻译状态",
@@ -71,6 +72,18 @@
       "document": "文档",
       "htmlEpubOnly": "翻译仅支持 HTML 和 EPUB 文档。"
     },
+    "hardware": {
+      "advanced": "高级",
+      "acceleration": "硬件加速",
+      "twoPassages": "同时翻译两个段落",
+      "memoryFallback": "可用内存不足时，Papercut 每次只翻译一个段落。",
+      "parallelRequiresGpu": "需要兼容的 GPU，并且必须启用硬件加速。",
+      "checking": "正在检测翻译硬件…",
+      "onePassageSummary": "设备：{{device}} · 每次 1 个段落",
+      "twoPassageSummary": "设备：{{device}} · 每次最多 2 个段落",
+      "noGpu": "未检测到兼容的 GPU。",
+      "probeFailed": "无法检测 GPU 是否可用。已选择 CPU。"
+    },
     "models": {
       "setup": "翻译设置",
       "ariaLabel": "翻译模型",
@@ -100,7 +113,18 @@
       "description": "将移除“{{name}}”及 {{size}} 的已下载模型数据。现有翻译文档将保留。"
     },
     "progress": {
-      "latestPassage": "最新翻译段落",
+      "latestPassage": "最新段落",
+      "coverage": "已翻译段落：{{translated, number}} · 保留原文的段落：{{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "翻译器无法处理这段原文。",
+        "protected-destination": "翻译此段可能会导致链接目标失效。",
+        "input-limit": "段落长度超出了模型的输入上限。",
+        "output-limit": "译文长度超出了模型的输出上限。",
+        "invalid-draft": "模型未能生成可用的译文。",
+        "reference-label": "译文更改了受保护的引用标签。",
+        "formatting": "译文未能保留所需的格式。",
+        "timed-out": "翻译超时。"
+      },
       "retainedPassage": "此段落保留了原文 ({{language}})",
       "job": "翻译任务已完成 {{percent, number}}%",
       "downloadSize": "{{downloaded}} / {{total}}",

@@ -40,6 +40,7 @@ pub(crate) fn sanitize_html(html: &str) -> String {
             "name",
             "data-papercut-section",
             "data-papercut-translation-review",
+            "data-papercut-retention-reason",
             "role",
             "epub:type",
             "translate",
@@ -102,6 +103,18 @@ fn filter_reader_attribute<'a>(
             Some(Cow::Borrowed(value))
         }
         (_, "data-papercut-translation-review") => None,
+        (_, "data-papercut-retention-reason") => matches!(
+            value,
+            "unsupported-source"
+                | "protected-destination"
+                | "input-limit"
+                | "output-limit"
+                | "timed-out"
+                | "invalid-draft"
+                | "reference-label"
+                | "formatting"
+        )
+        .then_some(Cow::Borrowed(value)),
         (_, "role" | "epub:type") => {
             super::super::search_content::safe_role(attribute, value).map(Cow::Owned)
         }
