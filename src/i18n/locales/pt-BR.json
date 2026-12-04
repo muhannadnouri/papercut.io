@@ -101,6 +101,7 @@
       "englishDraft": "Rascunho em inglês",
       "partialDraft": "Rascunho parcial em inglês · Trechos em {{language}}: {{count, number}}",
       "originalPassageHint": "Abrir o original no trecho selecionado ou no primeiro visível",
+      "returnToDraft": "Voltar ao rascunho em inglês",
       "viewOriginal": "Ver original",
       "retryOriginals": "Tentar novamente os originais ({{count, number}})",
       "retryUnavailable": "A nova tentativa exige uma cópia verificável do texto original. Esta tradução ou sua fonte está indisponível para nova tentativa.",

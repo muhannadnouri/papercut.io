@@ -583,6 +583,7 @@ function App() {
 
   if (selectedDoc) {
     const draft = translation.translatedDocuments.find(doc => doc.documentUrl === selectedDoc)
+    const returnDraftUrl = searchOpenTarget?.returnDraftUrl
     const original = draft && libraryDocuments.find(doc => doc.url === draft.sourceDocumentUrl)
     const recognitionIssueCount = documentImport.documentUrl === selectedDoc &&
       documentImport.status === 'recognized'
@@ -603,7 +604,10 @@ function App() {
               </div>
             )}
             onViewOriginal={original && !documentOpening ? path => {
-              void handleViewDocument(original.url, path ? { originalPassagePath: path } : undefined)
+              void handleViewDocument(original.url, { readerPassagePath: path, returnDraftUrl: selectedDoc })
+            } : undefined}
+            onReturnToDraft={returnDraftUrl && !documentOpening ? () => {
+              void handleViewDocument(returnDraftUrl, { readerPassagePath: searchOpenTarget?.readerPassagePath })
             } : undefined}
             sourceFormattingUncertain={selectedDocument?.sourceFormattingUncertain}
             content={docContent}

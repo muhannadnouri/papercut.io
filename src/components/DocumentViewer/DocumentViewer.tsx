@@ -49,7 +49,7 @@ import {
   decodeReaderHash,
   highlightFirstSearchTarget,
   highlightSearchTarget,
-  originalPassagePath,
+  readerPassagePath,
   readerSectionSelector,
   readerScrollBehavior,
   scrollToReaderElement,
@@ -80,6 +80,7 @@ interface DocumentViewerProps {
   outline?: OutlineEntry[]
   className?: string
   appControls?: ReactNode
+  onReturnToDraft?: () => void
   onViewOriginal?: (path?: string) => void
   readerNotice?: ReactNode
   headerControls?: ReactNode
@@ -111,6 +112,7 @@ export function DocumentViewer({
   appControls,
   readerNotice,
   onViewOriginal,
+  onReturnToDraft,
   headerControls,
   beforeDocument,
   floatingControls,
@@ -150,7 +152,7 @@ export function DocumentViewer({
   const [showScrollTop, setShowScrollTop] = useState(false)
   const canPreviewParagraph = !loading && !loadError && isUploadedHtmlDocumentUrl(url) &&
     plugin.id === 'html' && (!format || format === 'html' || format === 'epub')
-  const hasOriginal = Boolean(onViewOriginal)
+  const hasComparisonAction = Boolean(onViewOriginal || onReturnToDraft)
   useEffect(() => {
     const shell = readerShellRef.current
     const actions = shell?.querySelector<HTMLElement>('.reader-floating-actions')
@@ -166,7 +168,7 @@ export function DocumentViewer({
       resize?.disconnect()
       shell.style.removeProperty('--reader-actions-height')
     }
-  }, [canPreviewParagraph, showScrollTop, hasOriginal])
+  }, [canPreviewParagraph, showScrollTop, hasComparisonAction])
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null)
   const [externalLinkError, setExternalLinkError] = useState('')
   const { applyingFontFamily, readerSettingsStyle, readerSettingsProps } = useReaderSettings()
@@ -459,8 +461,8 @@ export function DocumentViewer({
     }
 
     onReaderBrowse?.()
-    if (searchTarget.originalPassagePath) {
-      const passage = readerRef.current?.querySelector('.document-html-content')?.querySelector<HTMLElement>(searchTarget.originalPassagePath)
+    if (searchTarget.readerPassagePath) {
+      const passage = readerRef.current?.querySelector('.document-html-content')?.querySelector<HTMLElement>(searchTarget.readerPassagePath)
       if (passage) {
         scrollToReaderElement(passage)
         if (!passage.hasAttribute('tabindex')) passage.tabIndex = -1
@@ -767,14 +769,17 @@ export function DocumentViewer({
         )}
       </main>
 
-      {(onViewOriginal || canPreviewParagraph || showScrollTop) && (
+      {(hasComparisonAction || canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
+          {onReturnToDraft && <button type="button" className="translation-document-view-btn" onClick={onReturnToDraft}>
+            {t('translation.documents.returnToDraft')}
+          </button>}
           {onViewOriginal && <button type="button" className="translation-document-view-btn"
             title={t('translation.documents.originalPassageHint')}
             onClick={() => {
               const reader = readerRef.current
               const selection = window.getSelection()
-              onViewOriginal(reader ? originalPassagePath(reader, selection?.isCollapsed ? null : selection?.anchorNode ?? null, clickedPassage.current) : undefined)
+              onViewOriginal(reader ? readerPassagePath(reader, selection?.isCollapsed ? null : selection?.anchorNode ?? null, clickedPassage.current) : undefined)
             }}>
             {t('translation.documents.viewOriginal')}
           </button>}

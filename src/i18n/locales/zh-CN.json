@@ -101,6 +101,7 @@
       "englishDraft": "英文草稿",
       "partialDraft": "部分英文草稿 · 保留的{{language}}段落数：{{count, number}}",
       "originalPassageHint": "在所选段落或首个可见段落处打开原文",
+      "returnToDraft": "返回英文草稿",
       "viewOriginal": "查看原文",
       "retryOriginals": "重试原文段落（{{count, number}}）",
       "retryUnavailable": "重试需要可验证的原文快照。此译本或其原文无法用于重试。",

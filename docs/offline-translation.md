@@ -14,7 +14,9 @@ when the source is still in your Library. To compare a passage, click its paragr
 or select its text, then choose **View original** in the floating reader controls.
 With no visible selection or clicked paragraph, the reader uses the first visible
 passage. If it cannot locate the corresponding block, it opens the source at the
-beginning. This also works with previously saved drafts. A partial draft shows how many
+beginning. Choose **Return to English draft** to resume at the paragraph you
+left, even if you scrolled elsewhere in the original. The return button appears
+when you open the original from its draft. This also works with previously saved drafts. A partial draft shows how many
 passages remain in the source language, including after reopening the app
 and after automatic recovery has exhausted its attempts.
 
@@ -65,6 +67,23 @@ backlinks retain their source passage. For new jobs, each retained range in
 the saved HTML carries a bounded reason code in `data-papercut-retention-reason`.
 The reason distinguishes unsupported source or protected destinations, generation
 limits or timeouts, unusable output, and reference or formatting failures.
+
+### What a complete draft tells you
+
+A count of zero retained passages means every counted passage was saved in
+English. For example, all seven blocks of the published Spanish evacuation
+article were delivered. The italic volcano quotation preserved both the alert
+level and the timeframe, but the opening paragraph translated *han pedido*
+(“have requested”) as “have ordered.” A material meaning error can pass the
+formatting and completeness checks. In the French watering restrictions,
+the alternate days, 8 p.m. cutoff and permit exception all survived.
+
+In the twelve-passage published-reference panel, eleven passages were saved in
+English and eight passed the meaning and formatting review. One Spanish news
+paragraph stayed visibly labeled in Spanish with *shengnü* still in italics.
+The saved reason was an invalid draft. These small, AI-graded samples illustrate
+outcomes a reader can encounter. See the [published article grades](offline-translation-experiment-history.md#published-article-acceptance-on-consequential-wording-december-4-2026)
+and the [twelve rendered passages](../src-tauri/tests/fixtures/translation/published-reference/desktop-grades.json).
 
 ### Automatic passage recovery
 

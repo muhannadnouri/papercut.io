@@ -287,8 +287,12 @@ and the seven links in the retained French lead. The EPUB checks reached the
 corresponding paragraph inside each chapter. These checks measure navigation
 and source formatting. They do not grade the English text.
 
-Next, test returning from the source to the same English passage so that a
-reader can keep their place while comparing wording.
+The return-trip replay used the Debian package from `npm run desktop -- --bundles deb`.
+For each of the same six targets, the test captured the saved paragraph's inline
+HTML, opened the matching original, moved to the top of the source and chose
+**Return to English draft**. All six landed on a focused paragraph in the saved
+draft with the same inline HTML, including the retained French lead. This run
+reopened existing drafts and did not regenerate any translations.
 
 ## Try the local Hy-MT3 7B paragraph preview
 

@@ -327,7 +327,7 @@ it('focuses the corresponding source paragraph when it finishes loading', async 
   document.body.append(host)
   const root = createRoot(host)
   const props = { url: '/source.html', onClose: () => {}, searchTarget: {
-    originalPassagePath: ':scope > p:nth-of-type(2)[data-papercut-section]',
+    readerPassagePath: ':scope > p:nth-of-type(2)[data-papercut-section]',
   } }
   try {
     await act(async () => root.render(<DocumentViewer {...props} loading content="" />))

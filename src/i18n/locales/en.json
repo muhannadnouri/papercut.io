@@ -101,6 +101,7 @@
       "englishDraft": "English draft",
       "partialDraft": "Partial English draft · Passages kept in {{language}}: {{count, number}}",
       "originalPassageHint": "Open the original at the selected or first visible passage",
+      "returnToDraft": "Return to English draft",
       "viewOriginal": "View original",
       "retryOriginals": "Retry originals ({{count, number}})",
       "retryUnavailable": "Selective retry needs a saved source snapshot. This copy or its source is unavailable for retry.",

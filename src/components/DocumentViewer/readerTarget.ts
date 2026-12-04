@@ -24,7 +24,7 @@ const draftBlocks = '[data-papercut-section], [data-papercut-translation-review=
 
 /** Retained blocks are left out of the draft search index. Translation keeps block containers
  * in place, so a body-relative path can also locate passages in older saved drafts. */
-export function originalPassagePath(reader: HTMLElement, selected: Node | null, clicked: Element | null): string | undefined {
+export function readerPassagePath(reader: HTMLElement, selected: Node | null, clicked: Element | null): string | undefined {
   const body = reader.querySelector('.document-html-content')
   if (!body) return
   const visible = (node: Element) => {
@@ -45,7 +45,7 @@ export function originalPassagePath(reader: HTMLElement, selected: Node | null, 
     }
     parts.unshift(el.localName + ':nth-of-type(' + position + ')')
   }
-  return ':scope > ' + parts.join(' > ') + '[data-papercut-section]'
+  return ':scope > ' + parts.join(' > ') + ':is(' + draftBlocks + ')'
 }
 
 export function clearSearchTargetHighlight(root: HTMLElement): void {

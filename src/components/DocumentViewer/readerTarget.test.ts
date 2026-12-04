@@ -6,7 +6,7 @@ import {
   vi,
 } from 'vitest'
 import {
-  originalPassagePath,
+  readerPassagePath,
   readerSectionSelector,
   scrollToReaderElement,
   scrollToReaderRange,
@@ -33,11 +33,13 @@ it('matches older saved passages past a retained block without using the renumbe
   const visible = new DOMRect(0, 20, 400, 50)
   vi.spyOn(first, 'getBoundingClientRect').mockReturnValue(visible)
   vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(visible)
-  const path = originalPassagePath(reader, second.querySelector('b')!.firstChild, first)
+  const path = readerPassagePath(reader, second.querySelector('b')!.firstChild, first)
   expect(original.querySelector(path!)?.innerHTML).toBe('<b>Dos</b>')
-  expect(original.querySelector(originalPassagePath(reader, null, second)!)?.textContent).toBe('Dos')
+  expect(original.querySelector(readerPassagePath(reader, null, second)!)?.textContent).toBe('Dos')
   vi.spyOn(second, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -100, 400, 20))
-  expect(original.querySelector(originalPassagePath(reader, null, second)!)?.textContent).toBe('Uno')
+  const retainedPath = readerPassagePath(reader, null, second)!
+  expect(original.querySelector(retainedPath)?.textContent).toBe('Uno')
+  expect(reader.querySelector('.document-html-content')?.querySelector(retainedPath)).toBe(first)
   original.querySelectorAll('p')[1].remove()
   expect(original.querySelector(path!)).toBeNull()
 })
