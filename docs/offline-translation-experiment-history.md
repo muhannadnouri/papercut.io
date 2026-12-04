@@ -22,6 +22,8 @@ These are single serial runs with a warm filesystem, a 14 GiB scope memory limit
 
 Keep Hy as the desktop translator. This low-bit Qwen 4 fits the measured workload but offers no consistent meaning or emphasis advantage for the larger download and working set. These are AI-reviewed examples on a standalone server, not a population accuracy estimate. A future model comparison should include unseen full articles and a mix of faithful and subtly flawed translations before changing desktop behavior.
 
+The community model named `qwen4_exp-8b-obliterated-abliterated-kompress-ultra` was screened on December 4. Its card lists two Qwen3.5-9B derivatives as bases. At revision `5317566` the repository contained configuration, a model card, benchmark and training records, and no inference weights. Its published metrics do not measure Spanish/French translation or emphasis placement. Defer a local trial unless runnable weights and task-relevant evidence become available. [Model card and file inventory](https://huggingface.co/PeetPedro/qwen4_exp-8b-obliterated-abliterated-kompress-ultra/tree/5317566e4aca1837bd7542c70b3728f83854a09c)
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph

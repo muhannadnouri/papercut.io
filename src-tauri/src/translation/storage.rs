@@ -209,10 +209,11 @@ pub(super) fn persist_rendered<R: Runtime>(
     let document_url = format!("/uploads/{id}.html");
     // New jobs already tried bounded recovery. Older rows retain their recorded
     // candidate counts and can still use the explicit saved-reader retry.
+    let fingerprint = format!("{:x}", Sha256::digest(source.view_html.as_bytes()));
     let settings_json = serde_json::json!({
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
-        "sourceReaderSha256": format!("{:x}", Sha256::digest(source.view_html.as_bytes())),
+        "sourceReaderSha256": fingerprint,
         "retryableOriginals": 0, "sourceFormatting": source.source_formatting,
     })
     .to_string();
@@ -230,6 +231,19 @@ pub(super) fn persist_rendered<R: Runtime>(
         |tx| {
             if let Some(previous) = retry {
                 check_retry_snapshot(tx, &id, source, previous)?;
+            } else {
+                // Compare under the writer lock. An error rolls back both the index and reader files.
+                let regresses: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM translated_documents WHERE id=?1 AND status='ready'
+                     AND json_valid(settings_json)
+                     AND json_extract(settings_json, '$.sourceReaderSha256')=?2
+                     AND json_type(settings_json, '$.translatedPassages')='integer'
+                     AND json_extract(settings_json, '$.translatedPassages')>?3)",
+                    params![id, fingerprint, translated], |row| row.get(0),
+                ).map_err(db_err)?;
+                if regresses {
+                    return Err(super::types::LOWER_COVERAGE.into());
+                }
             }
             tx.execute(
                 "INSERT INTO translated_documents

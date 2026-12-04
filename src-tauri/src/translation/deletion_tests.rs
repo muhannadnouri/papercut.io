@@ -631,6 +631,39 @@ fn repeated_hy_translation_replaces_the_reader_at_the_same_url() {
     assert_eq!(variants.as_array().unwrap().len(), 1);
 }
 
+#[test]
+fn full_rerun_preserves_higher_coverage_only_for_the_same_reader() {
+    use crate::translation::storage::persist_rendered;
+    let (dir, app, _) = fixture();
+    let app = app.handle();
+    let (mut source, mut request) = seed_partial_translation(app);
+    request.retry_variant_id = None;
+    let save =
+        |reader: &crate::translation::source::TranslationSourceDocument, accepted, retained| {
+            persist_rendered(
+                app,
+                &request,
+                reader,
+                "rerun",
+                "Book".into(),
+                "<p>Replacement.</p>".into(),
+                accepted,
+                retained,
+                None,
+            )
+        };
+    save(&source, 2, 0).unwrap();
+    let before = snapshot(&dir.0, app);
+    assert_eq!(
+        save(&source, 1, 1).unwrap_err(),
+        crate::translation::types::LOWER_COVERAGE
+    );
+    assert_eq!(before, snapshot(&dir.0, app));
+    save(&source, 2, 0).unwrap();
+    source.view_html.push_str("<p>Changed source.</p>");
+    save(&source, 1, 1).unwrap();
+}
+
 fn seed_partial_translation(
     app: &tauri::AppHandle<MockRuntime>,
 ) -> (

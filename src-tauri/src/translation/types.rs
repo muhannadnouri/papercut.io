@@ -29,8 +29,14 @@ impl From<String> for TranslationCommandError {
     }
 }
 
+pub(super) const LOWER_COVERAGE: &str =
+    "This run translated fewer passages. Your previous English draft was kept.";
+
 /// Classify expected user-actionable failures without changing internal error types.
 fn translation_error_code(message: &str) -> &'static str {
+    if message == LOWER_COVERAGE {
+        return "lower-coverage";
+    }
     let message = message.to_ascii_lowercase();
     if message.contains("cancelled") {
         return "operation-cancelled";

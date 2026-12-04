@@ -53,6 +53,7 @@
       "operationInProgress": "此翻译操作已在进行中。",
       "operationCancelled": "翻译已取消。",
       "sourceNotFound": "找不到源文档。",
+      "lowerCoverage": "本次翻译的段落较少，已保留之前的英文草稿。",
       "noAcceptedPassages": "所有段落均未能译出。你仍可在文库中打开原文。",
       "noTranslatableText": "此文档没有可翻译的文本。",
       "qualityCheckFailed": "翻译文档未通过质量检查，因此未保存。",

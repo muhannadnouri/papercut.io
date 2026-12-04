@@ -53,6 +53,7 @@
       "operationInProgress": "Cette opération de traduction est déjà en cours.",
       "operationCancelled": "La traduction a été annulée.",
       "sourceNotFound": "Le document source est introuvable.",
+      "lowerCoverage": "Cette tentative a traduit moins de passages. Votre version anglaise précédente a été conservée.",
       "noAcceptedPassages": "Aucun passage n’a pu être traduit. Vous pouvez ouvrir l’original dans votre bibliothèque.",
       "noTranslatableText": "Ce document ne contient aucun texte traduisible.",
       "qualityCheckFailed": "Le document traduit n’a pas réussi les contrôles de qualité et n’a pas été enregistré.",

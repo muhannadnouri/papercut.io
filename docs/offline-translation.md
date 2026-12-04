@@ -93,6 +93,15 @@ counts each paragraph once, after its final outcome. Cancel discards work
 before the single save. A job with zero accepted passages reports failure
 and leaves the original available. A partial result shows the retained count.
 
+Rerunning the same translation can replace the saved draft at its existing
+Library URL. When the saved reader fingerprint matches the source and the
+previous job recorded more accepted passages, Papercut rejects the replacement
+and tells the user it kept the previous draft. The comparison happens inside
+the save transaction so the reader, search index and metadata stay together.
+Equal coverage can still replace the draft. A changed source or an older save
+without comparable counts and a fingerprint follows the usual save path.
+Passage counts measure coverage only; they cannot rank two English wordings.
+
 Older partial translations with recorded retry candidates still offer
 **Retry originals**. The saved retry verifies the source fingerprint and
 retained markup, then updates the same English copy. Cancellation, errors
