@@ -555,6 +555,9 @@ mod tests {
         );
     }
 
+    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    mod review_trial;
+
     /// Force a missing marker in one group so this control measures which English
     /// words Hy emphasizes when translating its two sentences independently.
     #[cfg(all(not(mobile), feature = "native-translation-llama"))]

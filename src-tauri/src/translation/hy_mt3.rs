@@ -139,6 +139,41 @@ impl Session {
         })
     }
 
+    /// Offline benchmark only. Score the two Qwen3 answer tokens in a fresh
+    /// non-thinking context; source, draft and logits never leave this process.
+    #[cfg(test)]
+    pub(super) fn review_choice(&self, question: &str) -> char {
+        use llama_cpp_2::{
+            context::params::LlamaContextParams, llama_batch::LlamaBatch, model::AddBos,
+        };
+        let prompt = format!("<|im_start|>user\n{question} /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n");
+        let tokens = self.model.str_to_token(&prompt, AddBos::Never).unwrap();
+        assert!(tokens.len() < 8192);
+        let mut ctx = self
+            .model
+            .new_context(
+                self.backend,
+                LlamaContextParams::default()
+                    .with_n_ctx(std::num::NonZeroU32::new(8192))
+                    .with_n_batch(tokens.len() as u32),
+            )
+            .unwrap();
+        let mut batch = LlamaBatch::new(tokens.len(), 1);
+        batch.add_sequence(&tokens, 0, false).unwrap();
+        ctx.decode(&mut batch).unwrap();
+        let logits = ctx.get_logits();
+        let score = |label| {
+            let ids = self.model.str_to_token(label, AddBos::Never).unwrap();
+            assert_eq!(ids.len(), 1);
+            logits[ids[0].0 as usize]
+        };
+        if score("A") > score("B") {
+            'A'
+        } else {
+            'B'
+        }
+    }
+
     fn tokenize(
         &self,
         paragraph_html: &str,

@@ -106,6 +106,58 @@ the exact intended spans in English: *apples* and **oranges**. This checks a
 known translation with an induced failure. Structural validation alone
 cannot confirm the intended emphasis on an unfamiliar passage.
 
+The ignored native test `grade_local_recovery` compares whole-paragraph
+translation, ordinary recovery and the sentence trial on the same input.
+It runs Hy first, unloads it, then loads a local Qwen3 8B Q4_K_M grader.
+Set `PAPERCUT_HY_TEST_MODEL`, `PAPERCUT_HY_TEST_LANGUAGE` (`es` or `fr`)
+and `PAPERCUT_TEST_QWEN3_REVIEW_MODEL`, and supply UTF-8 reader HTML on stdin.
+Only verdicts, counts and timings are printed. The grader rates meaning and
+marked phrases separately. It reverses the answer labels and abstains on
+disagreement. If it misses a control, it withholds that dimension's grade.
+An isolated translation that matches an English phrase in the same style
+provides a lexical cross-check. Synonyms and context-dependent wording can
+disagree even when both translations are valid.
+
+The fresh corpus included five original editorial examples per language in
+`passage_markup/fixtures/editorial-{es,fr}.html`. Their emphasis highlights
+distinctions such as permission versus obligation and indefinite versus
+definite articles. No model replies were altered.
+
+The literary sample used four accented, UTF-8 reader paragraphs per book.
+The GITenberg HTML files declare Latin-1. After decoding that charset,
+selection took 30–125-word paragraphs with at least one emphasis mark, at
+least two sentence breaks followed by a capital letter, and only emphasis
+elements inside the paragraph. Ranking used mark count, then source order.
+Zero-based paragraph indices in ranked order were 8, 68, 338, 529 for
+Spanish and 2943, 959, 1675, 238 for French.
+[Galdós, *Miau*](https://www.gutenberg.org/ebooks/52392) ·
+[Stendhal, *Le rouge et le noir*](https://www.gutenberg.org/ebooks/798)
+
+A further 13 public grammar paragraphs were selected for denser markup.
+The Spanish set used paragraphs 13, 14, 48, 46, 9 and 20 of the accentuation
+article and paragraph 0 of the pronoun article. The French set used paragraphs
+19, 26 and 18 of the pronoun article and 64, 122 and 25 of the participle
+article. These are zero-based paragraph positions in the tested HTML snapshots.
+Original emphasis and link nesting were kept, and relative links were resolved
+against the source wiki.
+[Spanish accentuation](https://es.wikipedia.org/wiki/Acentuaci%C3%B3n_del_idioma_espa%C3%B1ol) ·
+[Spanish personal pronouns](https://es.wikipedia.org/wiki/Pronombre_personal) ·
+[French personal pronouns](https://fr.wikipedia.org/wiki/Pronom_personnel_en_fran%C3%A7ais) ·
+[French participle agreement](https://fr.wikipedia.org/wiki/Accord_du_participe_pass%C3%A9_en_fran%C3%A7ais)
+
+| Fresh cases | Whole paragraphs accepted | Additional ordinary recoveries | Additional sentence-trial recoveries | Retained |
+|---|---:|---:|---:|---:|
+| Spanish (16) | 14 | 0 | 0 | 2 |
+| French (15) | 13 | 1 | 0 | 1 |
+
+All three remaining passages failed the source word-boundary check on
+ordinary recovery. None triggered an extra sentence call. Acceptance here
+measures structural validation. Among 25 grouped drafts available to the
+grader, Qwen provisionally passed 22 for meaning and gave inconsistent votes
+on three. It accepted a deliberately misplaced italic span in both languages,
+so its emphasis grades were withheld. Keep the extra retry in the benchmark
+until fresh eligible examples demonstrate a benefit with verified emphasis.
+
 A numeric footnote can sit directly after the last letter of a word, as in
 `table<sup>12</sup>`. For this case Papercut requires a superscript inside
 a local note reference (or a local note reference inside a superscript),
@@ -162,6 +214,73 @@ the device Papercut selected when it loaded the model. On supported Intel
 graphics, Papercut explicitly selects the physical Vulkan device and requests
 all model layers for offload. The CPU still verifies the model file at the
 start of each job, prepares prompts, samples tokens and coordinates decoding.
+
+### Intel NPU trial on Linux
+
+An isolated llama.cpp b12973 OpenVINO 2026.5 build translated with the same
+Hy-MT3 7B Q4_K_M GGUF on a Core Ultra 5 325. The host kernel driver was
+`intel_vpu`. OpenVINO enumerated `Intel(R) AI Boost (NPU 5010)` after adding
+Intel's 1.39.1 user-space driver and compiler to the test process's library
+path. Papercut's Linux release still offers Vulkan and CPU.
+[llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b12973) ·
+[Intel NPU driver release](https://github.com/intel/linux-npu-driver/releases/tag/v1.39.1)
+
+The NPU and Vulkan servers used build b12973, one slot, six CPU threads,
+1,024 context tokens, flash attention on, 99 requested offload layers and
+no startup warm-up. OpenVINO used `GGML_OPENVINO_DEVICE=NPU`,
+`GGML_OPENVINO_STATEFUL_EXECUTION=0` and a local plugin cache. Alternating
+Spanish and French requests used Papercut's markup prompt, seed 42 and no
+prompt reuse. Both prompts were 148 tokens. All three runs per language on
+each device produced identical English, including **two hours** and *apples*.
+
+To reproduce the short workload, use `llama-server --list-devices` from each
+build to get its device ID. Start each server separately with
+`--device ID -ngl 99 -fa on -t 6 -np 1 -c 1024 --no-warmup --cache-ram 0`.
+Time readiness with `/health`. Send the following paragraphs as separate
+chat completions with Hy's HTML instruction, temperature 0.7, top-k 20,
+top-p 0.6, repeat penalty 1.05 and a 150-token output limit. Record the
+server's token counts, timings and the NPU counter before and after each
+request. Model load and reader import are separate costs.
+
+```html
+<p>La guía recomienda <strong data-pc="0">dos horas</strong> para recorrer la exposición. El museo abre a las nueve y cierra los lunes.</p>
+<p>Les <em data-pc="0">pommes</em> sont rouges et les oranges sont sucrées. Le marché ouvre à neuf heures et ferme le lundi.</p>
+```
+
+| Measurement | Intel Vulkan | Intel NPU |
+|---|---:|---:|
+| First launch to healthy server | 3.02 s | 92.49 s |
+| Second NPU launch with plugin cache | — | 58.09 s |
+| Warm Spanish request, median | 3.04 s | 2.85 s |
+| Warm French request, median | 2.87 s | 3.04 s |
+| All four warm requests, median | 2.96 s | 2.95 s |
+| Warm prompt processing, median tokens/s | 283.0 | 284.2 |
+| Warm generation, median tokens/s | 14.6 | 14.7 |
+
+Warm figures exclude the first request in each language. During the six
+requests, the kernel's `/sys/class/accel/accel0/device/npu_busy_time_us`
+advanced by 16.00 seconds on NPU and zero on Vulkan. The device counter is
+system-wide. Runs were sequential and the translation trial was the only
+known NPU workload. These short requests establish that Hy runs on the NPU;
+they do not measure whole-chapter throughput, energy use, or a packaged
+desktop job. [OpenVINO build and device documentation](https://github.com/ggml-org/llama.cpp/blob/b12973/docs/backend/OPENVINO.md)
+
+The kernel comparison repeated the earlier 128-token prefill and 32-token
+generation workload with three timed repetitions, six CPU threads and full
+offload. Both b12973 backends used flash attention, which the NPU requires.
+Mean rates are in tokens per second.
+
+| Kernel | Earlier CPU, 6 threads | Earlier Vulkan | Matched Vulkan b12973 | Matched NPU b12973 |
+|---|---:|---:|---:|---:|
+| Prefill 128 | 37.82 | 165.92 | 273.67 | 258.72 |
+| Generate 32 | 9.69 | 11.73 | 16.57 | 16.02 |
+
+The NPU was 5.5% slower on prefill and 3.3% slower on generation against
+the matched Vulkan build. Use that pair to compare devices. The earlier
+columns provide historical context across different builds and settings.
+The results support keeping Vulkan as the desktop default.
+
+### Packaged Vulkan measurements
 
 On this machine a packaged Spanish HTML translation advanced the app process's
 Intel Xe compute counter by 144,705,827 cycles over 201,951,363 elapsed engine
