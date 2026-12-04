@@ -1434,3 +1434,39 @@ baseline for that language. This carries forward the earlier AI meaning
 grades of 2/4 French and 5/5 Spanish body paragraphs. In particular, the two
 French safety-advice errors remain. Coverage is a count of delivered
 passages, not a translation accuracy score.
+
+### Targeted plain-English recovery experiment
+
+The ignored native test `benchmark_refused_group_alignment` compares two
+outcomes after a paragraph has entered sentence-group recovery. Each group
+gets the normal marked translation first. Only a refused group gets another
+generation, this time as plain English. SimAlign projects the source marks
+onto that draft, and Papercut applies the normal restoration checks. The
+trial also assembles a bilingual candidate in memory, marking unresolved
+groups in the source language while keeping accepted groups in English.
+It measures source words retained, elapsed time and the number of extra
+generations. It does not write a reader or alter desktop job behavior.
+
+Supply UTF-8 source HTML on stdin and set `PAPERCUT_TEST_PARAGRAPHS` to
+one-based, comma-separated paragraph numbers after import. Use the local Hy,
+Qwen and SimAlign paths from the alignment trials, the source language, and
+`PAPERCUT_TEST_ALIGNMENT_METHOD=fallback`. Only counts, timings, status codes
+and grades are reported. The even-numbered grade for each paragraph (twice
+its ordinal) evaluates the complete candidate's meaning when English exists
+for every group. Its emphasis grade is inapplicable because its text is plain.
+The next grade covers the groups actually restored in English. A separate
+bilingual check tests continuity across the language switch and withholds
+judgment if the reviewer misses a deliberately reversed claim.
+
+The four fixed-English placement controls still restore exact ranges, including
+a repeated number, a multiword quantity, negation outside emphasis and reordered
+adjacent styles. These controls measure alignment on known English. Use the
+reader's source wording to assess meaning separately. A mixed-language
+candidate still needs evaluation as a partial draft even if every retained
+source word can be accounted for.
+
+Keep this fallback experimental. The local reviewer distinguished the correct
+meaning control from changed quantities and negation, but gave a passing grade
+when italics moved from the quantity to the noun. Withhold its emphasis grades.
+A successful restoration proves that all required markers could be rebuilt;
+it does not establish that each one highlights the right English expression.

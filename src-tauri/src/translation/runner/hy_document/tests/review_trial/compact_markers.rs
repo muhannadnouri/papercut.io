@@ -406,3 +406,137 @@ fn grade_grammar_span_scope() {
 
 mod adjacent;
 mod gold_scope;
+
+/// Keep accepted groups in memory. Spend a second generation only on a refused
+/// group, then measure how much source would remain under group-level retention.
+#[test]
+#[ignore = "requires local Hy, alignment worker, Qwen and source HTML on stdin"]
+fn benchmark_refused_group_alignment() {
+    let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let selected = std::env::var("PAPERCUT_TEST_PARAGRAPHS").unwrap();
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).unwrap();
+    let reader = crate::document_uploads::prepare_html_document(&input);
+    let doc = parse_html_document(reader.view_html);
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let paragraphs: Vec<_> = doc.select("p").unwrap().collect();
+    let (mut worker, mut align) = alignment_worker();
+    let mut pairs = Vec::new();
+    let mut partials = Vec::new();
+    for ordinal in selected.split(',').map(|v| v.parse::<usize>().unwrap()) {
+        let block = paragraphs[ordinal - 1].as_node();
+        let mut groups = 0;
+        let mut fallback = 0;
+        let mut retained_words = 0;
+        let mut english = Vec::new();
+        let mut mixed = Vec::new();
+        let mut accepted_sources = Vec::new();
+        let mut accepted_drafts = Vec::new();
+        let start = Instant::now();
+        let eligible = recovery::inspect_retry_groups(
+            block,
+            &language,
+            &|s| model.prompt_fits(s),
+            |group, plan| {
+                groups += 1;
+                let source = group.to_string();
+                let words = group.text_contents().split_whitespace().count();
+                let normal = model
+                    .generate(&language, plan.model_input(), || Ok(()))?
+                    .map_err(recovery::limit_reason)
+                    .and_then(|d| plan.replace_block(group, &d));
+                if let Err(reason) = normal {
+                    fallback += 1;
+                    let plain = element("p");
+                    plain.append(NodeRef::new_text(group.text_contents()));
+                    let raw = model.generate(&language, &plain.to_string(), || Ok(()))?;
+                    let projected = if let Ok(raw) = raw {
+                        let target = parse_html_document(raw)
+                            .select_first("body")
+                            .unwrap()
+                            .text_contents();
+                        let reply = align(plan.model_input(), &target)?;
+                        println!(
+                            "group={groups} cause={reason} projected={}/{}",
+                            reply["projected"], reply["total"]
+                        );
+                        english.push(target);
+                        reply["draft"]
+                            .as_str()
+                            .is_some_and(|d| plan.replace_block(group, d).is_ok())
+                    } else {
+                        false
+                    };
+                    if !projected {
+                        assert!(source == group.to_string(), "refusal mutated source");
+                        mark_original(group, "Original (untranslated)", &language, reason);
+                        retained_words += words;
+                        mixed.push(group.to_string());
+                        return Ok(());
+                    }
+                } else {
+                    english.push(group.text_contents());
+                }
+                accepted_sources.push(source);
+                accepted_drafts.push(group.to_string());
+                mixed.push(group.to_string());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(eligible);
+        println!("paragraph={ordinal} words={} groups={groups} fallback={fallback} retained_words={retained_words} ms={}",block.text_contents().split_whitespace().count(), start.elapsed().as_millis());
+        if english.len() == groups {
+            // Only meaning is relevant to this all-English, unformatted candidate.
+            // The second pair below grades the source spans actually restored.
+            pairs.push((ordinal * 2, block.to_string(), english.join(" ")));
+        }
+        if !accepted_sources.is_empty() {
+            pairs.push((
+                ordinal * 2 + 1,
+                accepted_sources.join(" "),
+                accepted_drafts.join(" "),
+            ));
+        }
+        if retained_words > 0 {
+            partials.push((ordinal, block.to_string(), mixed.join(" ")));
+        }
+    }
+    drop(align);
+    assert!(worker.wait().unwrap().success());
+    drop(model);
+    grade_pairs(&language, pairs);
+    if partials.is_empty() {
+        return;
+    }
+    // A bilingual draft can preserve source words yet reverse a relationship
+    // across the language switch. Check the judge on that error before grading.
+    let judge = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_TEST_QWEN3_REVIEW_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let control = if language == "es" {
+        "Le dieron dos llaves. Devolvió solo una."
+    } else {
+        "On lui a donné deux clés. Elle en a rendu une seule."
+    };
+    let original = control.split_once(". ").unwrap().0;
+    let criterion = "A bilingual reader sees consecutive English and original-language groups. Ignore review labels. Are the claims complete and faithful and do the subjects, quantities and connections still make sense across the language switch?";
+    let good = format!("{original}. Only one was returned.");
+    let bad = format!("{original}. Both were returned.");
+    let calibrated = grade(&judge, control, &good, criterion) == "pass"
+        && grade(&judge, control, &bad, criterion) == "fail";
+    for (id, source, mixed) in partials {
+        let result = if calibrated {
+            grade(&judge, &source, &mixed, criterion)
+        } else {
+            "uncalibrated"
+        };
+        println!("paragraph={id} mixed_readability_and_meaning={result}");
+    }
+}
