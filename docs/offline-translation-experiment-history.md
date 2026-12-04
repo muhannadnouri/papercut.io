@@ -180,6 +180,56 @@ reported speech and multiple competing verbs, with abstention when the source
 and target phrases cannot be uniquely paired. Measure incorrect edits and
 missed repairs before considering a desktop change.
 
+### Editing just the English directive phrase
+
+The offline [phrase repair trial](../scripts/experiments/directive_phrase_repair.py)
+uses a deliberately narrow rule: find one Spanish *han pedido la evacuación*
+and one English “have ordered the [immediate [and preventive]] evacuation.”
+Abstain on selected negation, attribution, quotation and competing-verb cues,
+or if the English phrase crosses markup. Otherwise substitute only
+“requested” for “ordered.” This is a benchmark candidate, outside the desktop
+pipeline. The rule has no bilingual clause alignment.
+
+On the archived Galeras request, native restoration accepted the edited
+English. The only byte change was “ordered” to “requested”; all four link
+markers, southern Colombia, the count of 9,400 and the governor's report
+survived. The archived advice and order controls received no edit.
+
+We then generated fresh baseline drafts on Intel Vulkan for the
+[18 synthetic Spanish passages](../src-tauri/tests/fixtures/translation/published-reference/spanish-directive-scope.json)
+with the unhinted native test `benchmark_plain_reference_panel`. Rows 1–14
+covered the three directive types, negation, direct quotes, reported requests,
+quantities and competing verbs. Rows 15–18 were subsequent challenge cases
+with alternative wording for orders or attribution. The repair rule was held
+fixed for both batches. To reproduce, pass the fixture on stdin to the native
+test with `PAPERCUT_HY_TEST_MODEL` set and `--ignored --nocapture`; pass the
+same fixture and captured log as positional arguments to the Python trial.
+
+| Fresh drafts (directive-force grade) | Count |
+| --- | ---: |
+| Correct baseline preserved | 15 |
+| Baseline error repaired | 1 |
+| Baseline error missed | 0 |
+| Correct baseline damaged | 2 |
+
+AI comparison found all first 14 baseline directives faithful; none were
+edited. The port example translated “before Friday” as “by Friday,” a separate
+deadline issue left intact. In row 17 Hy said inspectors **ordered** evacuation
+of two floors when they had requested it. The one-word edit fixed their action
+and preserved the court's separate order covering the entire building.
+In rows 15 and 16 Hy already distinguished a request from another actor's
+order. The rule changed the judges' hospital order and the officers' tunnel
+order into requests. The Spanish mandatory verbs were *decretado* and
+*dispuesto*. Row 18 preserved the attribution and denial without an edit.
+
+Across the fresh panel, directive fidelity fell from 17/18 to 16/18. The one
+actual baseline error gives little evidence about the rate of missed repairs.
+The known Galeras case is reported separately. Do not ship this rule or
+expand its verb blacklist from these examples. Before evaluating another
+automatic edit, establish whether it can uniquely pair the source actor,
+action and affected entity with the same English clause. Use the two wrong
+edits as regression controls and evaluate on new cases.
+
 ## Try the local Hy-MT3 7B paragraph preview
 
 The desktop reader can show an English draft beside one Spanish or French paragraph
