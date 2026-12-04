@@ -151,6 +151,26 @@ An isolated translation that matches an English phrase in the same style
 provides a lexical cross-check. Synonyms and context-dependent wording can
 disagree even when both translations are valid.
 
+To test whether a group refused by the word-count preflight actually fits
+Hy, run the ignored native test `grade_intact_group` with one reader
+paragraph on stdin and the same Hy, Qwen and language variables. Set
+`PAPERCUT_TEST_TOKEN_COUNTS=1` and run with `--nocapture`. The first prompt
+and generated counts correspond to the intact group. Later counts come from
+isolated phrase checks. The prompt count includes the chat template, HTML
+instruction and inline markers. The generated count excludes the end token.
+Elapsed time covers one generation with loaded weights, including prompt
+evaluation and decoding, and excludes review and model loading.
+
+The single-passage backend reserves 1,024 of its 8,192 context tokens for
+output, leaving a 7,168-token prompt limit. A fitting prompt can still produce
+a draft with incomplete text or misplaced emphasis. The test grades meaning,
+reports exact same-style phrase matches, and checks a restored note's label,
+destination and terminal position. The semantic verdicts are local model
+assessments. A reviewer that misses a calibration control abstains on that
+dimension. Keep 140 words as the desktop retry default. A candidate exception
+for a group with no safe internal cut needs bilingual evidence for meaning
+and emphasis and an end-to-end retry that validates every group before saving.
+
 The fresh corpus included five original editorial examples per language in
 `passage_markup/fixtures/editorial-{es,fr}.html`. Their emphasis highlights
 distinctions such as permission versus obligation and indefinite versus

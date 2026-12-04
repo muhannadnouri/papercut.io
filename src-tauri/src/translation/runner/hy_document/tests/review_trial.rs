@@ -186,3 +186,106 @@ fn grade_local_recovery() {
         println!("grade={i} meaning={meaning} emphasis={marks}");
     }
 }
+
+/// Grade one intact group, including rejected output. Only aggregate verdicts
+/// leave the process. Measure inference separately from loading and review.
+#[test]
+#[ignore = "requires local Hy and Qwen weights and one reader paragraph on stdin"]
+fn grade_intact_group() {
+    let mut html = String::new();
+    std::io::stdin().read_to_string(&mut html).unwrap();
+    let doc = parse_html_document(&html);
+    let blocks = reader_block_nodes(&doc);
+    let [block] = blocks.as_slice() else {
+        panic!("expected one reader block");
+    };
+    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let plan = plan_block(block, None).unwrap();
+    assert!(plan.keeps_destinations(block));
+    let source = plan.model_input();
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let started = std::time::Instant::now();
+    let result = model.generate(&lang, source, || Ok(())).unwrap();
+    println!(
+        "budget_elapsed={:.3} device={}",
+        started.elapsed().as_secs_f64(),
+        model.device
+    );
+    let Ok(output) = result else {
+        println!("grade=generation-limit {:?}", result.unwrap_err());
+        return;
+    };
+    let structure = plan.replace_block(block, &output);
+    let raw = parse_html_document(&output);
+    let marks = check_marked_phrases(&model, &lang, source, &raw);
+    println!("lexical={}/{} structure={structure:?}", marks.0, marks.1);
+    drop(model);
+    let judge = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_TEST_QWEN3_REVIEW_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let control = if lang == "es" {
+        "Entregó <em>tres</em> cajas."
+    } else {
+        "Elle a livré <em>trois</em> caisses."
+    };
+    let correct = "She delivered <em>three</em> crates.";
+    let marks_grade =
+        |s: &str, t: &str| grade(&judge, &marked_phrases(s), &marked_phrases(t), EMPHASIS);
+    let meaning = if grade(&judge, control, correct, MEANING) == "pass"
+        && grade(&judge, control, "She delivered five pears.", MEANING) == "fail"
+    {
+        grade(&judge, source, &output, MEANING)
+    } else {
+        "uncalibrated"
+    };
+    let emphasis = if marks.1 == 0 {
+        "none"
+    } else if marks_grade(control, correct) == "pass"
+        && marks_grade(control, "She delivered three <em>crates</em>.") == "fail"
+    {
+        marks_grade(source, &output)
+    } else {
+        "uncalibrated"
+    };
+    // Source-owned markup is available on the restored reader only after validation.
+    let src = parse_html_document(&html);
+    let note_shape = |node: &NodeRef| {
+        use kuchikiki::iter::NodeEdge;
+        node.select("a")
+            .unwrap()
+            .filter_map(|a| {
+                let attrs = a.attributes.borrow();
+                if attrs.get("role") != Some("doc-noteref")
+                    && attrs.get("epub:type") != Some("noteref")
+                {
+                    return None;
+                }
+                // Follow the anchor itself: a later occurrence of the same
+                // numeral in prose cannot establish terminal note placement.
+                let trailing: String = node
+                    .traverse()
+                    .skip_while(|edge| !matches!(edge, NodeEdge::End(n) if n == a.as_node()))
+                    .filter_map(|edge| match edge {
+                        NodeEdge::Start(n) => n.as_text().map(|text| text.borrow().to_string()),
+                        _ => None,
+                    })
+                    .collect();
+                let label = a.text_contents();
+                Some((
+                    attrs.get("href").map(str::to_owned),
+                    trailing.trim_end() == ".",
+                    label,
+                ))
+            })
+            .collect::<Vec<_>>()
+    };
+    let notes = note_shape(&src);
+    let restored = structure.is_ok() && note_shape(block) == notes;
+    println!("grade=meaning:{meaning} emphasis:{emphasis} source_notes:{} restored_note_shape:{restored} source_terminal_note:{}",notes.len(),notes.last().is_some_and(|n|n.1));
+}

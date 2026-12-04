@@ -241,6 +241,14 @@ Translate the user-facing text within the following HTML data into English.
         let mut prompts = Vec::with_capacity(N);
         for (index, input) in inputs.iter().enumerate() {
             let tokens = self.tokenize(input)?;
+            #[cfg(test)]
+            if std::env::var_os("PAPERCUT_TEST_TOKEN_COUNTS").is_some() {
+                eprintln!(
+                    "budget_prompt={} context={CONTEXT} output_reserve={}",
+                    tokens.len(),
+                    Self::MAX_OUTPUT
+                );
+            }
             if tokens.is_empty() {
                 outputs[index] = Err(GenerationLimit::InvalidOutput);
             } else if tokens.len() > CONTEXT - Self::MAX_OUTPUT {
@@ -340,6 +348,10 @@ Translate the user-facing text within the following HTML data into English.
                 };
                 let token = seq.sampler.sample(&context, index);
                 if self.model.is_eog_token(token) || token == self.model.token_eos() {
+                    #[cfg(test)]
+                    if std::env::var_os("PAPERCUT_TEST_TOKEN_COUNTS").is_some() {
+                        eprintln!("budget_generated={offset}");
+                    }
                     if count == 2 {
                         eprintln!(
                             "Hy-MT3 pair EOG: source_index={} output_tokens={offset}",
