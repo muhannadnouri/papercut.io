@@ -69,21 +69,31 @@ def main():
     from transformers import BertTokenizer
 
     torch.set_num_threads(3)
-    model = SentenceAligner(model=os.environ["PAPERCUT_TEST_ALIGNMENT_MODEL"], matching_methods="a", device="cpu")
+    # Run the same projector with denser links to grade strict refusals separately.
+    method = os.environ.get("PAPERCUT_TEST_ALIGNMENT_METHOD", "inter")
+    matching = {"inter": "a", "itermax": "i", "fallback": "ai"}[method]
+    model = SentenceAligner(model=os.environ["PAPERCUT_TEST_ALIGNMENT_MODEL"], matching_methods=matching, device="cpu")
     # SimAlign uses the BERT tokenizer for its standard mBERT checkpoint. A
     # local checkpoint path otherwise selects AutoTokenizer in SimAlign 0.4.
     tokenizer = BertTokenizer.from_pretrained(os.environ["PAPERCUT_TEST_ALIGNMENT_MODEL"], local_files_only=True)
     model.embed_loader.tokenizer = tokenizer
 
-    def align(source, target):
-        limit = model.embed_loader.emb_model.config.max_position_embeddings
-        if any(len(tokenizer(words, is_split_into_words=True)["input_ids"]) > limit for words in (source, target)):
-            return set()
-        return model.get_word_aligns(source, target)["inter"]
-
     for line in sys.stdin:
         source, english = json.loads(line)
-        print(json.dumps(project(source, english, align)), flush=True)
+        # Both matchers use the same embeddings. Keep any successful strict placement.
+        links = {}
+        def align(src, tgt):
+            if not links:
+                limit = model.embed_loader.emb_model.config.max_position_embeddings
+                if any(len(tokenizer(words, is_split_into_words=True)["input_ids"]) > limit for words in (src, tgt)):
+                    return set()
+                links.update(model.get_word_aligns(src, tgt))
+            return links["inter" if method == "fallback" else method]
+
+        result = project(source, english, align)
+        if method == "fallback" and result["draft"] is None and links:
+            result = project(source, english, lambda *_: links["itermax"])
+        print(json.dumps(result), flush=True)
 
 
 if __name__ == "__main__":

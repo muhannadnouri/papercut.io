@@ -315,3 +315,45 @@ fn benchmark_plain_alignment_scope() {
     drop(align);
     assert!(worker.wait().unwrap().success());
 }
+
+/// Fixed English isolates alignment mistakes from changes in Hy's wording.
+#[test]
+#[ignore = "requires local SimAlign Python and checkpoint"]
+fn fallback_alignment_keeps_public_control_ranges() {
+    let (mut worker, mut align) = alignment_worker();
+    for (source, english, expected) in [
+        (
+            "<p>Primero dijo dos, luego <em>dos</em> otra vez.</p>",
+            "First she said two, then two again.",
+            "<p>First she said two, then <em>two</em> again.</p>",
+        ),
+        (
+            "<p>Il reste <strong>à peine trois</strong> places.</p>",
+            "There are barely three seats left.",
+            "<p>There are <strong>barely three</strong> seats left.</p>",
+        ),
+        (
+            "<p>No vendió <em>más de cinco</em> libros.</p>",
+            "She did not sell more than five books.",
+            "<p>She did not sell <em>more than five</em> books.</p>",
+        ),
+        (
+            "<p>Le <strong>bateau</strong> <em>bleu</em> avance.</p>",
+            "The blue boat moves forward.",
+            "<p>The <em>blue</em> <strong>boat</strong> moves forward.</p>",
+        ),
+    ] {
+        let doc = parse_html_document(source);
+        let block = doc.select_first("p").unwrap();
+        let plan = plan_block(block.as_node(), None).unwrap();
+        let reply = align(plan.model_input(), english).unwrap();
+        plan.replace_block(
+            block.as_node(),
+            reply["draft"].as_str().expect("unresolved control"),
+        )
+        .unwrap();
+        assert_eq!(block.as_node().to_string(), expected);
+    }
+    drop(align);
+    assert!(worker.wait().unwrap().success());
+}

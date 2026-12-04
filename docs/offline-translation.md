@@ -325,8 +325,40 @@ introduced proper-name capitalization in a delivered draft.
 Keep this route experimental. It improved word order and corrected one known
 emphasis error, but delivered fewer exactly formatted passages overall.
 These authored sentences do not establish the error rate on document prose.
-A useful next control is a local Argos HTML run on these same passages, with
-independent checks for untranslated text, complete meaning and styled ranges.
+#### Alignment refusal replay
+
+On the same English drafts, SimAlign's iterative matcher (IterMax) supplied
+missing links. The experimental fallback keeps a successful intersection
+alignment and consults IterMax only for a refused passage. Both use the same
+embeddings and the original contiguous-range and exclusivity checks. The
+experiment does not interpolate unaligned words.
+
+| Method, 18 public controls | Exact | Misplaced or overextended | Refused |
+| --- | ---: | ---: | ---: |
+| Intersection | 15 | 0 | 3 |
+| IterMax alone | 16 | 1 | 1 |
+| Intersection, then IterMax on refusal | 17 | 0 | 1 |
+
+- Spanish *llave* had no target link under intersection. IterMax linked it to
+  “key” and both styles landed correctly. The draft still said “He saved”
+  for putting away a key, so this is a formatting recovery only.
+- French *à peine cinq* had links for *peine* and *cinq*. IterMax also linked
+  *à* to “barely,” completing **barely five**.
+- Spanish *como máximo cuatro* still lacked a link for *como*. IterMax linked
+  English “of” to the outside noun *visitas*. Filling the gap would override
+  conflicting evidence.
+- IterMax alone widened French *au moins trois* to *for at least three*.
+  Strict-first kept the narrower, correct span.
+
+Four fresh fixed-English controls isolate placement from generation. Strict
+placement passed three and declined “barely three.” Fallback passed all four,
+including the second occurrence of “two,” a negation outside the mark and
+adjacent styles that switch order. Run `benchmark_plain_alignment_scope` and
+`fallback_alignment_keeps_public_control_ranges` with the existing model
+paths and `PAPERCUT_TEST_ALIGNMENT_METHOD=fallback`. Set the method to
+`itermax` for the dense-only comparison on the 18. The native fallback
+replay took 37.02 seconds including model loads. Keep the fallback experimental
+pending a blind test on longer, previously unseen HTML and EPUB passages.
 
 #### Lessons from LibreTranslate
 
@@ -349,6 +381,25 @@ occurrence. A direct comparison should score which occurrence is styled as
 well as whether tags survived. [LibreTranslate API implementation](https://github.com/LibreTranslate/LibreTranslate/blob/main/libretranslate/app.py),
 [HTML adapter](https://github.com/LibreTranslate/argos-translate-files/blob/main/argostranslatefiles/translatehtml.py)
 and [Argos tag placement](https://github.com/argosopentech/argos-translate/blob/master/argostranslate/tags.py).
+
+**Local Argos HTML comparison.** Argos Translate 1.11.0 ran on CPU with four
+CTranslate2 intra-op threads, direct ES→EN and FR→EN packs v1.9 (both packs
+credit OPUS-MT), and the LibreTranslate HTML adapter. The bundled Stanza
+tokenizers were incompatible with the installed Stanza runtime. We selected
+Argos's supported MiniSBD mode and cached both splitters before offline inference.
+
+The first 18 HTML calls in an isolated repeat took 2.85 seconds in total,
+including first use of each translator and excluding Python imports and setup.
+All 22 outputs matched the first run. Across the same 18 controls, inspection found 18 English outputs, 18 exact
+emphasis placements under the case-insensitive rubric, and 0/6 idiomatic
+adjective orders. Both repeated words were marked on the correct occurrence.
+Spanish *No cerraron todas las tiendas* became “They didn't close. all The
+tent,” losing both the stores and the scope of negation. The key draft added
+“his,” and the French bridge draft read “bridge red Stay closed.” In four
+additional controls Argos again preserved the second marked quantity and the
+limiting phrase, but produced “vessel blue Move” for the blue boat. These
+results favor retaining Argos as a CPU comparison only. A matching styled
+range can coexist with a serious meaning error in the same sentence.
 
 #### Sentence and clause recovery trials
 
