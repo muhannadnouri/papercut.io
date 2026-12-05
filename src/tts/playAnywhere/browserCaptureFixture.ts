@@ -37,7 +37,7 @@ if (process.env.CI && !browser) {
 }
 
 export async function runBrowserFixture(directory: string, frame: string, viewport: number | { width: number;
-  mobile: true } = 620, screenshotPath?: string, accessibilityPath?: string, keys?: ('Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowDown')[]) {
+  mobile: true } = 620, screenshotPath?: string, accessibilityPath?: string, keys?: ('Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowDown')[], reducedMotion = false) {
   // A DevTools pipe waits for real asynchronous layout; dump-dom virtual time can stop between RAFs.
   const child = spawn(browser!, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking',
     '--allow-file-access-from-files', '--disable-dev-shm-usage', '--no-first-run', '--remote-debugging-pipe',
@@ -109,6 +109,11 @@ export async function runBrowserFixture(directory: string, frame: string, viewpo
     })
     const sessionId = String(session.sessionId)
     await send('Page.enable', {}, sessionId)
+    if (reducedMotion) {
+      await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+      }, sessionId)
+    }
     await send('Emulation.setDeviceMetricsOverride', {
       width: typeof viewport === 'number' ? viewport : viewport.width,
       height: 600,

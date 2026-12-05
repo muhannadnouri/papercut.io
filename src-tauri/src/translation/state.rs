@@ -4,11 +4,13 @@
 //! reuse the TTS state lock because the two features can install/download
 //! independently and may eventually have different cancellation semantics.
 
-use std::collections::HashSet;
+use super::types::{LiveDraftBlock, LiveDraftPage};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct TranslationModelActivity {
+    live_drafts: HashMap<String, Vec<LiveDraftBlock>>,
     active_jobs: HashSet<String>,
     saving_jobs: HashSet<String>,
     model_operations: HashSet<String>,
@@ -44,15 +46,60 @@ impl TranslationState {
             .cancelled_jobs
             .lock()
             .map_err(|_| "Translation cancellation lock poisoned")?;
-        let activity = self
+        let mut activity = self
             .model_activity
             .lock()
             .map_err(|_| "Translation activity lock poisoned")?;
         if activity.saving_jobs.contains(job_id) {
             return Err("Translation is already being saved; wait for completion".into());
         }
+        activity.live_drafts.remove(job_id);
         cancelled.insert(job_id.into());
         Ok(())
+    }
+
+    pub(super) fn start_live_draft(&self, job_id: &str) -> Result<LiveDraft<'_>, String> {
+        let cancelled = self
+            .cancelled_jobs
+            .lock()
+            .map_err(|_| "Translation cancellation lock poisoned")?;
+        if cancelled.contains(job_id) {
+            return Err("Translation cancelled".into());
+        }
+        let mut activity = self
+            .model_activity
+            .lock()
+            .map_err(|_| "Translation activity lock poisoned")?;
+        if activity.live_drafts.contains_key(job_id) {
+            return Err("Translation job id is already active".into());
+        }
+        activity.live_drafts.insert(job_id.into(), Vec::new());
+        Ok(LiveDraft {
+            state: self,
+            job_id: job_id.into(),
+        })
+    }
+
+    pub(super) fn live_draft_page(
+        &self,
+        job_id: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<LiveDraftPage, String> {
+        let activity = self
+            .model_activity
+            .lock()
+            .map_err(|_| "Translation activity lock poisoned")?;
+        let blocks = activity
+            .live_drafts
+            .get(job_id)
+            .ok_or("Live draft is no longer active")?;
+        let start = offset.min(blocks.len());
+        let end = start.saturating_add(limit.min(32)).min(blocks.len());
+        Ok(LiveDraftPage {
+            total: blocks.len(),
+            blocks: blocks[start..end].to_vec(),
+        })
     }
 
     /// Serialize cancellation with the last check before the atomic document writer.
@@ -166,6 +213,35 @@ impl TranslationState {
             model_activity: Arc::clone(&self.model_activity),
             model_id: model_id.into(),
         })
+    }
+}
+
+pub(super) struct LiveDraft<'a> {
+    state: &'a TranslationState,
+    job_id: String,
+}
+
+impl LiveDraft<'_> {
+    pub(super) fn append(&self, batch: Vec<LiveDraftBlock>) -> Result<usize, String> {
+        let mut activity = self
+            .state
+            .model_activity
+            .lock()
+            .map_err(|_| "Translation activity lock poisoned")?;
+        let blocks = activity
+            .live_drafts
+            .get_mut(&self.job_id)
+            .ok_or("Translation cancelled")?;
+        blocks.extend(batch);
+        Ok(blocks.len())
+    }
+}
+
+impl Drop for LiveDraft<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut activity) = self.state.model_activity.lock() {
+            activity.live_drafts.remove(&self.job_id);
+        }
     }
 }
 

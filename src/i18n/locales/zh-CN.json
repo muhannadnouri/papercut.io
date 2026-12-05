@@ -132,7 +132,13 @@
       "description": "将移除“{{name}}”及 {{size}} 的已下载模型数据。现有翻译文档将保留。"
     },
     "progress": {
-      "latestPassage": "最新段落",
+      "liveDraft": "查看实时草稿",
+      "draftTitle": "实时草稿",
+      "cancelTranslation": "取消翻译",
+      "draftLoadFailed": "无法加载这些段落。",
+      "awaitingPassage": "正在等待第一段完成…",
+      "retryCoverage": "整篇草稿 · 已翻译段落：{{translated, number}} · 保留原文的段落：{{retained, number}}",
+      "extraFragments": "这些段落之外保留的其他原文片段：{{count, number}}",
       "coverage": "已翻译段落：{{translated, number}} · 保留原文的段落：{{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "翻译器无法处理这段原文。",
@@ -148,7 +154,7 @@
       "job": "翻译任务已完成 {{percent, number}}%",
       "downloadSize": "{{downloaded}} / {{total}}",
       "modelDownload": "翻译模型已下载 {{percent, number}}%",
-      "counts": "已完成 {{completedSegments, number}} / {{totalSegments, number}} 个片段",
+      "counts": "已处理 {{completedSegments, number}} / {{totalSegments, number}} 个段落",
       "device": "正在使用 {{device}}",
       "status": {
         "loadingModel": "正在加载模型",

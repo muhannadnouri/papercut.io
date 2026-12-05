@@ -1,0 +1,342 @@
+//! Offline experiment for short inline code in reader prose. The ordinary planner
+//! still refuses these blocks. The experimental path allows one whole-block draft.
+use super::*;
+
+const CONTROLS: [(&str, &str); 4] = [
+    (
+        "es",
+        r##"<p>Si <code>verde</code> falla, no borres <code>verde</code>. Abre <a href="#log">el registro</a>.</p>"##,
+    ),
+    (
+        "fr",
+        r##"<p>Si <code>nord</code> manque, ne copiez pas <code>sud</code> dans <a href="#file">le fichier</a>.</p>"##,
+    ),
+    (
+        "es",
+        r##"<p>No uses <a href="#manual"><code>uno</code></a>: escribe <code>dos</code>.</p>"##,
+    ),
+    (
+        "fr",
+        r##"<p>Le <a href="#journal">journal</a> affiche <code>non</code>, puis <code>non</code>, mais ne ferme pas la fenêtre.</p>"##,
+    ),
+];
+
+fn literal_plan(block: &NodeRef) -> Result<ParagraphPlan, String> {
+    let marks = source_emphasis_with_literals(block, true)?;
+    if !block
+        .as_element()
+        .is_some_and(|e| matches!(e.name.local.as_ref(), "p" | "li"))
+    {
+        return Err(UNSUPPORTED.into());
+    }
+    let codes: Vec<_> = block.select("code").unwrap().collect();
+    if block.text_contents().contains(TOKEN_PREFIX)
+        || codes.is_empty()
+        || codes.iter().any(|code| {
+            let value = code.text_contents();
+            value.is_empty()
+                || value.len() > 80
+                || !value
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "_.:-".contains(c))
+                || code.as_node().children().any(|n| n.as_text().is_none())
+        })
+        || !block
+            .descendants()
+            .filter(|n| n.as_text().is_some())
+            .any(|t| {
+                t.text_contents().chars().any(char::is_alphabetic)
+                    && !t.ancestors().any(|n| {
+                        n.as_element()
+                            .is_some_and(|e| e.name.local.as_ref() == "code")
+                    })
+            })
+    {
+        return Err(UNSUPPORTED.into());
+    }
+    plan_block_with_emphasis(block, None, marks)
+}
+
+// French typography can put a space before punctuation. Preserve the punctuation
+// sequence and whether an adjoining word touches the code.
+#[derive(PartialEq)]
+enum Edge {
+    End,
+    Word { touches: bool },
+    Punctuation(String),
+}
+
+fn edge(chars: impl Iterator<Item = char>) -> Edge {
+    let mut chars = chars.peekable();
+    let touches = !chars.peek().is_some_and(|c| c.is_whitespace());
+    while chars.next_if(|c| c.is_whitespace()).is_some() {}
+    match chars.peek() {
+        None => Edge::End,
+        Some(c) if c.is_alphanumeric() => Edge::Word { touches },
+        _ => Edge::Punctuation(
+            chars
+                .take_while(|c| !c.is_alphanumeric() && !c.is_whitespace())
+                .collect(),
+        ),
+    }
+}
+
+// Compare visible text on either side, even for a literal nested inside a link.
+fn literal_edges(block: &NodeRef) -> Vec<(String, Edge, Edge)> {
+    let mut text = String::new();
+    let mut literals = Vec::new();
+    for n in block.descendants() {
+        if let Some(el) = n.as_element() {
+            if el.name.local.as_ref() == "code" {
+                literals.push((text.len(), n.text_contents()));
+            }
+        } else if let Some(t) = n.as_text() {
+            text.push_str(&t.borrow());
+        }
+    }
+    literals
+        .into_iter()
+        .map(|(offset, value)| {
+            let before = edge(text[..offset].chars().rev());
+            let after = edge(text[offset + value.len()..].chars());
+            (value, before, after)
+        })
+        .collect()
+}
+
+const TOKEN_PREFIX: &str = "PC_LITERAL_";
+
+fn masked_input(plan: &ParagraphPlan) -> String {
+    let mut input = plan.model_input().to_string();
+    for (id, marker) in plan
+        .markers
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.tag == "code")
+    {
+        let tag = format!(r#"<code data-pc="{id}">"#);
+        let value = marker.fixed_label.as_deref().unwrap();
+        input = input.replace(
+            &format!("{tag}{value}</code>"),
+            &format!("{tag}{TOKEN_PREFIX}{id}</code>"),
+        );
+    }
+    input
+}
+
+fn unmask(plan: &ParagraphPlan, draft: &str) -> Result<String, &'static str> {
+    let mut xml = format!("<envelope>{draft}</envelope>");
+    let doc = roxmltree::Document::parse(&xml).map_err(|_| "xml")?;
+    let mut replacements = Vec::new();
+    for n in doc.descendants().filter(|n| n.is_text()) {
+        let parent = n.parent_element().ok_or("literal-identity")?;
+        if parent.has_tag_name("code") {
+            let id = marker_id(parent).ok_or("literal-identity")?;
+            let marker = plan
+                .markers
+                .get(id)
+                .filter(|m| m.tag == "code")
+                .ok_or("literal-identity")?;
+            if n.text() != Some(&format!("{TOKEN_PREFIX}{id}")) || parent.children().count() != 1 {
+                return Err("literal-identity");
+            }
+            replacements.push((n.range(), marker.fixed_label.as_deref().unwrap()));
+        } else if n.text().unwrap_or_default().contains(TOKEN_PREFIX) {
+            return Err("literal-duplication");
+        }
+    }
+    for (range, literal) in replacements.into_iter().rev() {
+        // The source literal alphabet excludes XML metacharacters.
+        xml.replace_range(range, literal);
+    }
+    Ok(xml["<envelope>".len()..xml.len() - "</envelope>".len()].to_owned())
+}
+
+fn restore(plan: &ParagraphPlan, block: &NodeRef, draft: &str) -> Result<NodeRef, &'static str> {
+    let xml = format!("<envelope>{draft}</envelope>");
+    let doc = roxmltree::Document::parse(&xml).map_err(|_| "xml")?;
+    let ids = plan
+        .markers
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.tag == "code")
+        .map(|(id, _)| Some(id));
+    let returned = doc.descendants().filter(|n| n.has_tag_name("code"));
+    if !returned.clone().map(marker_id).eq(ids)
+        || returned.into_iter().any(|n| {
+            let source = &plan.markers[marker_id(n).unwrap()];
+            n.children().count() != 1 || n.text() != source.fixed_label.as_deref()
+        })
+    {
+        return Err("literal-identity");
+    }
+    let copy = parse_html_document(&block.to_string());
+    let target = copy.select_first("body > *").unwrap().as_node().clone();
+    plan.replace_block(&target, draft)?;
+    if literal_edges(block) != literal_edges(&target) {
+        return Err("literal-punctuation");
+    }
+    let source_text = block.text_contents();
+    let target_text = target.text_contents();
+    for marker in plan.markers.iter().filter(|m| m.tag == "code") {
+        let value = marker.fixed_label.as_deref().unwrap();
+        if source_text.matches(value).count() != target_text.matches(value).count() {
+            return Err("literal-duplication");
+        }
+    }
+    // Restore the original text bytes after validating the model's copy.
+    for (el, mark) in target
+        .select("code")
+        .unwrap()
+        .zip(plan.markers.iter().filter(|m| m.tag == "code"))
+    {
+        el.as_node().first_child().unwrap().detach();
+        el.as_node().append(NodeRef::new_text(
+            mark.fixed_label.as_ref().unwrap().clone(),
+        ));
+    }
+    Ok(target)
+}
+
+#[test]
+fn confines_literal_changes_to_single_prose_blocks() {
+    let source = parse_html_document(CONTROLS[2].1);
+    let block = source.select_first("p").unwrap();
+    let plan = literal_plan(block.as_node()).unwrap();
+    assert!(plan_block(block.as_node(), None).is_err());
+    let masked = masked_input(&plan);
+    let expanded = unmask(&plan, &masked).unwrap();
+    assert_eq!(expanded, plan.model_input());
+    assert!(unmask(&plan, &masked.replace("PC_LITERAL_1", "PC_LITERAL_2")).is_err());
+    assert!(unmask(&plan, &masked.replace("</p>", "PC_LITERAL_1</p>")).is_err());
+    let good = r##"<p>Do not use <a data-pc="0"><code data-pc="1">uno</code></a>: type <code data-pc="2">dos</code>.</p>"##;
+    let restored = restore(&plan, block.as_node(), good).unwrap();
+    assert_eq!(
+        restored
+            .select_first("a")
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("href"),
+        Some("#manual")
+    );
+    for bad in [
+        good.replace("uno", "one"),
+        good.replace("uno", " uno"),
+        good.replace("</a>:", "</a>"),
+        good.replace("type ", "type uno "),
+        good.replace("type ", "type"),
+        good.replace("</a>:", "</a>::"),
+        good.replace("pc=\"1\"", "pc=\"2\""),
+    ] {
+        assert!(restore(&plan, block.as_node(), &bad).is_err(), "{bad}");
+    }
+    for html in [
+        "<pre>run <code>cmd</code></pre>",
+        "<p><code>example</code>.</p>",
+        "<p>Run <code>a b</code>.</p>",
+        "<p>Run <code><b>cmd</b></code>.</p>",
+        "<p>Run <code>a</code>, PC_LITERAL_1.</p>",
+    ] {
+        let doc = parse_html_document(html);
+        assert!(literal_plan(doc.select_first("body > *").unwrap().as_node()).is_err());
+    }
+}
+
+#[test]
+fn repeated_literal_ids_identify_their_original_occurrences() {
+    let doc = parse_html_document(CONTROLS[0].1);
+    let block = doc.select_first("p").unwrap();
+    let plan = literal_plan(block.as_node()).unwrap();
+    let reordered = r#"<p>If <code data-pc="1">verde</code> fails, do not delete <code data-pc="0">verde</code>. Open <a data-pc="2">the log</a>.</p>"#;
+    assert_eq!(
+        restore(&plan, block.as_node(), reordered).err(),
+        Some("literal-identity")
+    );
+}
+
+#[test]
+#[ignore = "requires public retained MDN snapshots and local Hy on Intel Vulkan"]
+fn replay_immutable_code_panel() {
+    use crate::translation::hy_mt3::Session;
+    let directory = std::path::PathBuf::from(std::env::var_os("PAPERCUT_TEST_MDN_DIR").unwrap());
+    let mut rows = Vec::new();
+    for (lang, expected) in [("es", 2), ("fr", 7)] {
+        let original =
+            std::fs::read_to_string(directory.join(format!("{lang}-news.html"))).unwrap();
+        let article = parse_html_document(&original);
+        let transcripts: Vec<_> = article.select("pre").unwrap().collect();
+        assert_eq!(transcripts.len(), if lang == "fr" { 2 } else { 0 });
+        for transcript in transcripts {
+            let node = transcript.as_node();
+            let before = node.to_string();
+            assert!(literal_plan(node).is_err());
+            assert_eq!(node.to_string(), before);
+        }
+        let saved = std::fs::read_to_string(directory.join(format!("{lang}-news.saved"))).unwrap();
+        let doc = parse_html_document(&saved);
+        let retained: Vec<_> = doc
+            .select("p, li")
+            .unwrap()
+            .filter(|b| {
+                b.attributes.borrow().get("data-papercut-retention-reason")
+                    == Some("unsupported-source")
+                    && !b
+                        .as_node()
+                        .descendants()
+                        .any(|n| n.as_element().is_some_and(|e| e.name.local.as_ref() == "p"))
+                    && b.as_node().select_first("code").is_ok()
+            })
+            .collect();
+        assert_eq!(retained.len(), expected);
+        for block in retained {
+            let node = block.as_node();
+            node.select_first("span[data-papercut-translation-review=label]")
+                .unwrap()
+                .as_node()
+                .detach();
+            let mut attrs = block.attributes.borrow_mut();
+            attrs.remove("data-papercut-translation-review");
+            attrs.remove("data-papercut-retention-reason");
+            drop(attrs);
+            rows.push((lang.to_string(), node.to_string()));
+        }
+    }
+    rows.extend(
+        CONTROLS
+            .iter()
+            .map(|(lang, html)| (lang.to_string(), html.to_string())),
+    );
+    let path = std::path::PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap());
+    let model = Session::load(&path, true).unwrap();
+    assert!(
+        model.device.contains("Intel") && model.device.contains("Vulkan"),
+        "{}",
+        model.device
+    );
+    eprintln!("device={}", model.device);
+    let masked = std::env::var("PAPERCUT_TEST_LITERAL_ARM").as_deref() == Ok("masked");
+    for (lang, html) in rows {
+        let source = parse_html_document(&html);
+        let block = source.select_first("body > *").unwrap();
+        let plan = literal_plan(block.as_node())
+            .unwrap()
+            .with_source_language(&lang);
+        assert!(plan.keeps_destinations(block.as_node()));
+        let input = if masked {
+            masked_input(&plan)
+        } else {
+            plan.model_input().to_string()
+        };
+        let draft = model.generate(&lang, &input, || Ok(())).unwrap().unwrap();
+        let expanded = if masked {
+            unmask(&plan, &draft)
+        } else {
+            Ok(draft.clone())
+        };
+        let result = expanded
+            .and_then(|raw| restore(&plan, block.as_node(), &raw))
+            .map(|n| n.to_string());
+        println!("row={}", serde_json::json!([lang, input, draft, result]));
+    }
+}

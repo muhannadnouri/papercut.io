@@ -1,5 +1,7 @@
 import { RetryIcon } from '../../components/icons'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
+import type { SearchOpenTarget } from '../../types/search'
+import { LiveDraftDialog } from './LiveDraftDialog'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
@@ -48,6 +50,7 @@ interface TranslationPanelProps {
   modelStatuses: Record<string, TranslationModelStatus>
   selectedDocument: TranslationSeedDocument | null
   startState: {
+    retryingOriginals?: boolean
     terminalStatus?: 'cancelled' | 'failed'
     documentTitle?: string
     cancelling: boolean
@@ -60,7 +63,7 @@ interface TranslationPanelProps {
   translatedDocuments: TranslatedDocumentInfo[]
   onCancelTranslation: () => Promise<void>
   onDeleteTranslatedDocument: (id: string) => Promise<void>
-  onOpenTranslatedDocument: (url: string) => void | Promise<void>
+  onOpenTranslatedDocument: (url: string, target?: SearchOpenTarget) => void | Promise<void>
   onInstallTranslationModel: (modelId: string) => Promise<void>
   onRemoveTranslationModel: (modelId: string) => Promise<void>
   onStartTranslationPreflight: (request: TranslationStartRequest, documentTitle: string) => Promise<void>
@@ -152,11 +155,13 @@ export function TranslationPanel({
     !modelRemoveState.removingModelId &&
     !modelRemoveState.result &&
     Boolean(modelRemoveState.message)
-  const latestPassage = startState.checking && startState.progress?.jobId === startState.jobId
-    ? startState.progress.latestPassage : undefined
   const coverage = startState.result ?? startState.progress
+  const preKept = coverage?.preKeptFragments ?? startState.progress?.preKeptFragments ?? 0
   const coverageMessage = coverage?.translatedPassages !== undefined && coverage.retainedOriginals !== undefined
-    ? t('translation.progress.coverage', { translated: coverage.translatedPassages, retained: coverage.retainedOriginals })
+    ? t(startState.retryingOriginals ? 'translation.progress.retryCoverage' : 'translation.progress.coverage', {
+        translated: coverage.translatedPassages,
+        retained: Math.max(0, coverage.retainedOriginals - preKept),
+      })
     : undefined
   const partial = (startState.result?.retainedOriginals ?? 0) > 0
   const unchanged = startState.result?.status === 'unchanged'
@@ -253,6 +258,7 @@ export function TranslationPanel({
                 <TranslationProgressMeter progress={startState.progress} t={t} />
               )}
               {startState.checking && coverageMessage && <small>{coverageMessage}</small>}
+              {preKept > 0 && <small>{t('translation.progress.extraFragments', { count: preKept })}</small>}
               {startState.checking && (
                 <button
                   type="button"
@@ -266,24 +272,12 @@ export function TranslationPanel({
             </div>
           )}
 
-          {latestPassage && (
-            <details key={startState.jobId} className="translation-latest-passage">
-              <summary>{t('translation.progress.latestPassage')}</summary>
-              {latestPassage.retained && (
-                <p>{t('translation.progress.retainedPassage', {
-                  language: formatLanguageLabel(latestPassage.language, locale, t),
-                })}</p>
-              )}
-              {latestPassage.retained && latestPassage.retentionReason && (
-                <p>{t(`translation.progress.retentionReasons.${latestPassage.retentionReason}`)}</p>
-              )}
-              <p lang={latestPassage.language} dir="auto">
-                {latestPassage.runs.map((run, index) => {
-                  const text = run.italic ? <em>{run.text}</em> : run.text
-                  return run.bold ? <strong key={index}>{text}</strong> : <Fragment key={index}>{text}</Fragment>
-                })}
-              </p>
-            </details>
+          {((startState.checking && !startState.cancelling) || startState.result?.documentUrl) &&
+            startState.jobId && startState.progress?.liveDraftBlocks !== undefined && (
+            <LiveDraftDialog key={startState.jobId} jobId={startState.jobId}
+              total={startState.progress.liveDraftBlocks} active={startState.checking && !startState.cancelling}
+              documentTitle={startState.documentTitle} onCancelTranslation={onCancelTranslation}
+              savedUrl={startState.result?.documentUrl} onOpenSaved={onOpenTranslatedDocument} />
           )}
 
           {!setupOpen && installStatus}
@@ -535,8 +529,8 @@ function TranslationProgressMeter({
   t: TFunction
 }) {
   const statusLabel = formatStatusLabel(progress.status, t)
-  const indeterminate = !['stored', 'completed', 'cancelled', 'failed'].includes(progress.status) &&
-    (!['translating', 'recovering'].includes(progress.status) || progress.totalSegments <= 0)
+  const indeterminate = progress.totalSegments <= 0 &&
+    !['stored', 'ready', 'completed', 'needs-review', 'cancelled', 'failed'].includes(progress.status)
 
   return (
     <div className="translation-job-progress">

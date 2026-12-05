@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { exportTranslationPair, getTranslationCapabilities, getTranslationHardware, HY_MT3_MODEL_ID, resetTranslationCapabilities, startTranslationJob } from './nativeTranslation'
+import { exportTranslationPair, getLiveDraftPage, getTranslationCapabilities, getTranslationHardware, HY_MT3_MODEL_ID, resetTranslationCapabilities, startTranslationJob } from './nativeTranslation'
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
@@ -43,4 +43,13 @@ it('passes the saved variant ID to the native ZIP picker and preserves cancellat
   invoke.mockResolvedValue(false)
   await expect(exportTranslationPair('saved-two')).resolves.toBe(false)
   expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_export_pair', { id: 'saved-two' })
+})
+
+it('addresses a bounded live range within one translation job', async () => {
+  const page = { blocks: [], total: 0 }
+  invoke.mockResolvedValue(page)
+  await expect(getLiveDraftPage('job-id', 32, 16)).resolves.toEqual(page)
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_live_draft_page', {
+    jobId: 'job-id', offset: 32, limit: 16,
+  })
 })

@@ -8,13 +8,14 @@ pub(super) fn render(
     language: &str,
     fits: impl Fn(&str) -> Result<bool, String>,
     mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
-    progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
+    progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     repair(
         source_html,
         &snapshot.html,
         language,
         Coverage {
+            pre_kept_fragments: 0,
             translated: snapshot.translated,
             retained: snapshot.retained,
         },
@@ -31,13 +32,18 @@ fn repair(
     language: &str,
     mut coverage: Coverage,
     mut recover: impl FnMut(&NodeRef, bool) -> Result<Option<Result<(), &'static str>>, String>,
-    mut progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
+    mut progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     let source = parse_html_document(source_html);
     let saved = parse_html_document(saved_html);
-    let original_blocks: HashSet<_> = reader_block_nodes(&source)
+    let blocks = reader_block_nodes(&source);
+    let paths = live_draft::reader_paths(&source, &blocks);
+    coverage.pre_kept_fragments = saved.select("span[data-papercut-translation-review='original'][data-papercut-retention-reason='unsupported-source']")
+        .expect("static selector").count();
+    let original_blocks: std::collections::HashMap<_, _> = blocks
         .iter()
-        .map(|n| std::rc::Rc::as_ptr(&n.0))
+        .enumerate()
+        .map(|(i, n)| (std::rc::Rc::as_ptr(&n.0), i))
         .collect();
     let candidates: HashSet<_> = retryable_originals(&saved)
         .map(|n| std::rc::Rc::as_ptr(&n.0))
@@ -51,7 +57,7 @@ fn repair(
         "fr" => "[Original French (untranslated)] ",
         _ => return Err("Unsupported translation source language.".into()),
     };
-    progress(0, total, coverage, None)?;
+    progress(0, total, coverage, Vec::new())?;
     let mut done = 0;
     let mut pending = vec![(
         source.select_first("body").unwrap().as_node().clone(),
@@ -64,7 +70,7 @@ fn repair(
         if left.name != right.name {
             continue;
         }
-        if original_blocks.contains(&std::rc::Rc::as_ptr(&original.0)) {
+        if let Some(&ordinal) = original_blocks.get(&std::rc::Rc::as_ptr(&original.0)) {
             // A body-only reader stores its review marker on a single wrapper because
             // the sanitizer rebuilds the body. Verify the wrapper contents separately.
             let body = left.name.local.as_ref() == "body";
@@ -108,9 +114,31 @@ fn repair(
                     coverage.translated += 1;
                 }
                 done += 1;
-                let latest = repaired
-                    .then(|| latest_passage(if body { &target } else { &original }, "en", None));
-                progress(done, total, coverage, latest)?;
+                let reason = marked
+                    .as_element()
+                    .unwrap()
+                    .attributes
+                    .borrow()
+                    .get("data-papercut-retention-reason")
+                    .map(str::to_owned);
+                let block = if repaired {
+                    live_draft::finalized(
+                        if body { &target } else { &original },
+                        Some(ordinal),
+                        paths[ordinal].1.clone(),
+                        "en",
+                        None,
+                    )
+                } else {
+                    live_draft::finalized(
+                        &marked,
+                        Some(ordinal),
+                        paths[ordinal].1.clone(),
+                        language,
+                        reason.as_deref(),
+                    )
+                };
+                progress(done, total, coverage, vec![block])?;
             }
             continue;
         }
@@ -123,7 +151,7 @@ fn repair(
         }
     }
     if done != total {
-        progress(total, total, coverage, None)?;
+        progress(total, total, coverage, Vec::new())?;
     }
     Ok((saved.to_string(), coverage))
 }
@@ -253,6 +281,7 @@ mod tests {
                 disk.as_ref().map_or(&before, |d| &d.4.html),
                 &lang,
                 Coverage {
+                    pre_kept_fragments: 0,
                     translated: 0,
                     retained: 1,
                 },
@@ -350,6 +379,7 @@ mod tests {
             &saved,
             "fr",
             Coverage {
+                pre_kept_fragments: 0,
                 translated: 0,
                 retained: 1,
             },
@@ -376,6 +406,7 @@ mod tests {
             &saved,
             "fr",
             Coverage {
+                pre_kept_fragments: 0,
                 translated: 1,
                 retained: 1,
             },
@@ -404,6 +435,7 @@ mod tests {
                 &saved,
                 "fr",
                 Coverage {
+                    pre_kept_fragments: 0,
                     translated: 1,
                     retained: 1,
                 },

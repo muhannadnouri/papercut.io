@@ -89,6 +89,8 @@ export interface TranslationStartRequest {
 }
 
 export interface TranslationStartResult {
+  documentUrl?: string
+  preKeptFragments?: number
   translatedPassages?: number
   retainedOriginals?: number
   jobId: string
@@ -97,15 +99,10 @@ export interface TranslationStartResult {
 }
 
 export interface TranslationJobProgress {
+  liveDraftBlocks?: number
+  preKeptFragments?: number
   translatedPassages?: number
   retainedOriginals?: number
-  latestPassage?: {
-    language: string
-    retained: boolean
-    retentionReason?: 'unsupported-source' | 'protected-destination' | 'input-limit' | 'output-limit'
-      | 'invalid-draft' | 'reference-label' | 'formatting' | 'timed-out'
-    runs: Pick<ParagraphPreviewRun, 'text' | 'bold' | 'italic'>[]
-  }
   device?: string
   jobId: string
   status: string
@@ -115,6 +112,35 @@ export interface TranslationJobProgress {
   completedSegments: number
   totalSegments: number
   percent: number
+}
+
+export interface LiveDraftBlock {
+  sectionOrdinal: number | null
+  headingLevel?: number
+  readerPassagePath: string
+  language: string
+  retained: boolean
+  retentionReason?: 'unsupported-source' | 'protected-destination' | 'input-limit' | 'output-limit'
+    | 'invalid-draft' | 'reference-label' | 'formatting' | 'timed-out'
+  formattingReview: boolean
+  runs: {
+    text: string
+    bold: boolean
+    italic: boolean
+    href?: string
+    small: boolean
+    code?: boolean
+    superscript: boolean
+  }[]
+}
+
+/** The native job owns the full draft until completion or cancellation. */
+export function getLiveDraftPage(jobId: string, offset: number, limit: number) {
+  return invokeTranslation<{ blocks: LiveDraftBlock[]; total: number }>('translation_live_draft_page', {
+    jobId,
+    offset,
+    limit,
+  })
 }
 
 export interface TranslatedDocumentInfo {

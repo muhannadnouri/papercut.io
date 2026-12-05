@@ -132,7 +132,13 @@
       "description": "\"{{name}}\" and {{size}} of downloaded model data will be removed. Existing translated documents will remain."
     },
     "progress": {
-      "latestPassage": "Latest Passage",
+      "liveDraft": "View Live Draft",
+      "draftTitle": "Live Draft",
+      "cancelTranslation": "Cancel Translation",
+      "draftLoadFailed": "Couldn’t load these passages.",
+      "awaitingPassage": "Waiting for the first finished passage…",
+      "retryCoverage": "Full draft · Translated passages: {{translated, number}} · Kept passages: {{retained, number}}",
+      "extraFragments": "Additional source fragments kept outside these passages: {{count, number}}",
       "coverage": "Passages translated: {{translated, number}} · Kept in the original language: {{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "The translator could not process this source content.",
@@ -148,7 +154,7 @@
       "job": "Translation job {{percent, number}}% complete",
       "downloadSize": "{{downloaded}} of {{total}}",
       "modelDownload": "Translation model download {{percent, number}}% complete",
-      "counts": "{{completedSegments, number}} of {{totalSegments, number}} segments",
+      "counts": "{{completedSegments, number}} of {{totalSegments, number}} passages processed",
       "device": "Using {{device}}",
       "status": {
         "loadingModel": "Loading Model",

@@ -81,29 +81,27 @@ describe('translation manager cancellation ownership', () => {
     expect(mock.status).not.toHaveBeenCalled()
   })
 
-  it('keeps only the active job’s latest passage and clears it on terminal progress', async () => {
-    const latestPassage = { language: 'en', retained: false, runs: [{ text: 'Hello', bold: false, italic: false }] }
+  it('keeps only the active job’s draft count and ignores late updates after cancellation', async () => {
     const progress = {
       jobId: 'other', status: 'translating', message: '', modelId: request.modelId,
       elapsedMs: 1, completedSegments: 1, totalSegments: 2, percent: 50,
     }
-    await act(async () => { mock.progress!({ ...progress, latestPassage }) })
-    expect(manager.startState.progress).toBeNull()
     const job = await begin()
-    await act(async () => { mock.progress!({ ...progress, latestPassage }) })
+    await act(async () => { mock.progress!({ ...progress, liveDraftBlocks: 3 }) })
     expect(manager.startState.progress).toBeNull()
     progress.jobId = manager.startState.jobId
     await act(async () => {
-      mock.progress!({ ...progress, latestPassage, translatedPassages: 1, retainedOriginals: 0 })
+      mock.progress!({ ...progress, liveDraftBlocks: 3, preKeptFragments: 2, translatedPassages: 1, retainedOriginals: 2 })
       mock.progress!(progress)
     })
-    expect(manager.startState.progress?.latestPassage).toEqual(latestPassage)
-    expect(manager.startState.progress).toMatchObject({ translatedPassages: 1, retainedOriginals: 0 })
-    await act(async () => { mock.progress!({ ...progress, status: 'cancelled' }); mock.progress!({ ...progress, latestPassage }) })
-    expect(manager.startState.progress?.latestPassage).toBeUndefined()
-    expect(container.querySelector('.translation-latest-passage')).toBeNull()
+    expect(manager.startState.progress).toMatchObject({ liveDraftBlocks: 3, preKeptFragments: 2, translatedPassages: 1, retainedOriginals: 2 })
+    await act(async () => {
+      mock.progress!({ ...progress, status: 'cancelled' })
+      mock.progress!({ ...progress, liveDraftBlocks: 7 })
+    })
+    expect(manager.startState.progress?.liveDraftBlocks).toBe(3)
     await act(async () => { rejectJob(new TranslationError('operation-cancelled', 'Cancelled')); await job.running })
-    expect(manager.startState.progress?.latestPassage).toBeUndefined()
+    expect(manager.startState.terminalStatus).toBe('cancelled')
   })
 
   it('refreshes saved retry eligibility after an unchanged result without invalidating the Library', async () => {
@@ -255,7 +253,7 @@ describe('command rejection finalizes visible progress', () => {
     await workbench()
     const { running } = await begin(nativeModel.id)
     const jobId = manager.startState.jobId
-    const progress = { jobId, status: phase, message: 'Loading', totalSegments: 10, completedSegments: 0, percent: 0, elapsedMs: 10 } as TranslationJobProgress
+    const progress = { jobId, status: phase, message: 'Loading', totalSegments: 0, completedSegments: 0, percent: 0, elapsedMs: 10 } as TranslationJobProgress
     await act(async () => { mock.progress!(progress) })
     expect(container.querySelector('.translation-job-progress .spinner')).not.toBeNull()
     if (code === 'operation-cancelled') await act(async () => { await manager.onCancelTranslation() })

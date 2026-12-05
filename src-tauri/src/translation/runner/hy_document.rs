@@ -7,11 +7,11 @@ use crate::translation::{
     model_store::{TranslationModelManifest, HY_MT3_FILE},
     passage_markup::{plan_block, recovery, ParagraphPlan},
     storage,
-    types::{LatestPassage, PassageRun},
+    types::LiveDraftBlock,
 };
 use kuchikiki::NodeRef;
-use unicode_segmentation::UnicodeSegmentation;
 
+mod live_draft;
 mod saved_retry;
 
 /// Hold the model for the whole document, with cancellation allowed until the save
@@ -29,22 +29,28 @@ pub(super) fn start<R: tauri::Runtime>(
         .filter(|id| !id.is_empty())
         .unwrap_or(&key);
     let job = lifecycle::Job::new(state, &key, id, manifest.directory_name)?;
+    let live = state.start_live_draft(id)?;
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
     let retry = storage::load_retry(app, &request, &source)?;
     let dir = resolve_translation_model_dir(app, manifest)?;
     let started = Instant::now();
+    let live_count = std::cell::Cell::new(0);
     let report = |status: &str,
                   done: usize,
                   total: usize,
                   device: Option<&str>,
                   coverage: Coverage,
-                  latest_passage| {
+                  batch: Vec<LiveDraftBlock>| {
         job.check_cancelled()?;
+        if !batch.is_empty() {
+            live_count.set(live.append(batch)?);
+        }
         emit_translation_progress(
             app,
             TranslationJobProgress {
                 job_id: id.into(),
-                latest_passage,
+                live_draft_blocks: live_count.get(),
+                pre_kept_fragments: coverage.pre_kept_fragments,
                 translated_passages: coverage.translated,
                 retained_originals: coverage.retained,
                 status: status.into(),
@@ -58,7 +64,7 @@ pub(super) fn start<R: tauri::Runtime>(
             },
         )
     };
-    report("loading-model", 0, 0, None, Coverage::default(), None)?;
+    report("loading-model", 0, 0, None, Coverage::default(), Vec::new())?;
     manifest.verify_files(&dir)?;
     job.check_cancelled()?;
     let model = Session::load(&dir.join(HY_MT3_FILE.path), request.hardware_acceleration)?;
@@ -105,7 +111,14 @@ pub(super) fn start<R: tauri::Runtime>(
                     &|s| model.prompt_fits(s),
                     |input| {
                         if !announced {
-                            report("recovering", done, total, Some(&model.device), counts, None)?;
+                            report(
+                                "recovering",
+                                done,
+                                total,
+                                Some(&model.device),
+                                counts,
+                                Vec::new(),
+                            )?;
                             announced = true;
                         }
                         generate(input)
@@ -124,7 +137,7 @@ pub(super) fn start<R: tauri::Runtime>(
         );
     }
     let _save = state.claim_save(id)?;
-    let (status, message) = if let Some(previous) = retry
+    let (status, message, document_url) = if let Some(previous) = retry
         .as_ref()
         .filter(|previous| retained == previous.retained)
     {
@@ -132,6 +145,7 @@ pub(super) fn start<R: tauri::Runtime>(
         (
             "unchanged",
             "No additional passages could be translated.".to_owned(),
+            format!("/uploads/{}.html", request.settings_id(&source.document_id)),
         )
     } else {
         let stored = storage::persist_rendered(
@@ -151,9 +165,12 @@ pub(super) fn start<R: tauri::Runtime>(
                 "Saved “{}”. Passages kept in the original language: {retained}.",
                 stored.title
             ),
+            stored.document_url,
         )
     };
     Ok(TranslationStartResponse {
+        pre_kept_fragments: coverage.pre_kept_fragments,
+        document_url,
         job_id: id.into(),
         status: status.into(),
         message,
@@ -164,6 +181,7 @@ pub(super) fn start<R: tauri::Runtime>(
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Coverage {
+    pre_kept_fragments: usize,
     translated: usize,
     retained: usize,
 }
@@ -183,7 +201,7 @@ fn render(
         usize,
         Coverage,
     ) -> Result<Option<Result<(), &'static str>>, String>,
-    mut progress: impl FnMut(usize, usize, Coverage, Option<LatestPassage>) -> Result<(), String>,
+    mut progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     let planning = parse_html_document(html);
     let saved = parse_html_document(html);
@@ -219,14 +237,42 @@ fn render(
                     .any(|p| covered.contains(&std::rc::Rc::as_ptr(&p.0)))
         })
         .collect();
+    let mut fragment_nodes = Vec::with_capacity(residual.len());
     for node in residual {
         let span = element("span");
         node.insert_before(span.clone());
         span.append(node);
         mark_original(&span, label, language, "unsupported-source");
         counts.retained += 1;
+        fragment_nodes.push(span);
     }
-    progress(0, total, counts, None)?;
+    counts.pre_kept_fragments = counts.retained;
+    let all_nodes: Vec<_> = targets.iter().chain(&fragment_nodes).cloned().collect();
+    let mut paths = live_draft::reader_paths(&saved, &all_nodes);
+    let fragment_paths = paths.split_off(total);
+    let mut fragments = fragment_nodes
+        .into_iter()
+        .zip(fragment_paths)
+        .map(|(node, (order, path))| {
+            let after = paths.partition_point(|(pos, _)| *pos < order);
+            (
+                after,
+                live_draft::finalized(&node, None, path, language, Some("unsupported-source")),
+            )
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .peekable();
+    let mut paths = paths.into_iter().map(|(_, path)| path);
+    // Release residual text only when all earlier numbered blocks are finalized.
+    let mut publish = |done, counts, block: Option<LiveDraftBlock>| {
+        let mut batch: Vec<_> = block.into_iter().collect();
+        while let Some((_, fragment)) = fragments.next_if(|(after, _)| *after == done) {
+            batch.push(fragment);
+        }
+        progress(done, total, counts, batch)
+    };
+    publish(0, counts, None)?;
     let mut passages = blocks
         .into_iter()
         .zip(targets)
@@ -272,13 +318,15 @@ fn render(
                 .insert("lang", "en".into());
             counts.translated += 1;
         }
-        let passage = latest_passage(
+        let passage = live_draft::finalized(
             &target,
+            Some(done),
+            paths.next().expect("one path per block"),
             if reason.is_some() { language } else { "en" },
             reason,
         );
         done += 1;
-        progress(done, total, counts, Some(passage))
+        publish(done, counts, Some(passage))
     };
     while let Some((target, plan)) = passages.next() {
         let plan = match plan {
@@ -331,76 +379,6 @@ fn restore(
     })
 }
 
-/// Extract only reader text and emphasis. Retained passages already carry a separate
-/// status flag, so omit the review label that was added for the saved document.
-fn latest_passage(block: &NodeRef, language: &str, reason: Option<&'static str>) -> LatestPassage {
-    const MAX_RUNS: usize = 64;
-    let mut remaining_bytes = 1024;
-    let mut runs: Vec<PassageRun> = Vec::new();
-    'nodes: for node in block.descendants() {
-        let text = node.as_text().map(|text| text.borrow());
-        let content = match &text {
-            Some(text) => text.as_str(),
-            None if node
-                .as_element()
-                .is_some_and(|el| el.name.local.as_ref() == "br") =>
-            {
-                "\n"
-            }
-            None => continue,
-        };
-        let mut bold = false;
-        let mut italic = false;
-        for ancestor in node.ancestors().filter_map(|node| node.into_element_ref()) {
-            if ancestor
-                .attributes
-                .borrow()
-                .get("data-papercut-translation-review")
-                == Some("label")
-            {
-                continue 'nodes;
-            }
-            match ancestor.name.local.as_ref() {
-                "b" | "strong" => bold = true,
-                "i" | "em" => italic = true,
-                _ => {}
-            }
-        }
-        for grapheme in content.graphemes(true) {
-            let new_style = runs
-                .last()
-                .is_none_or(|run| run.bold != bold || run.italic != italic);
-            if remaining_bytes < grapheme.len() || (new_style && runs.len() == MAX_RUNS) {
-                if let Some(last) = runs.last_mut() {
-                    last.text.push('…');
-                } else {
-                    runs.push(PassageRun {
-                        text: "…".into(),
-                        bold,
-                        italic,
-                    });
-                }
-                break 'nodes;
-            }
-            if new_style {
-                runs.push(PassageRun {
-                    text: String::new(),
-                    bold,
-                    italic,
-                });
-            }
-            runs.last_mut().unwrap().text.push_str(grapheme);
-            remaining_bytes -= grapheme.len();
-        }
-    }
-    LatestPassage {
-        language: language.into(),
-        retained: reason.is_some(),
-        retention_reason: reason,
-        runs,
-    }
-}
-
 fn element(name: &str) -> NodeRef {
     parse_html_document(format!("<{name}></{name}>"))
         .select_first(name)
@@ -449,7 +427,7 @@ mod tests {
         title: &str,
         language: &str,
         mut translate: impl FnMut(&str) -> Result<Option<String>, String>,
-        mut progress: impl FnMut(usize, usize, Option<LatestPassage>) -> Result<(), String>,
+        mut progress: impl FnMut(usize, usize, Option<LiveDraftBlock>) -> Result<(), String>,
     ) -> Result<(String, usize), String> {
         super::render(
             html,
@@ -459,7 +437,13 @@ mod tests {
             |input| Ok(translate(input)?.ok_or(GenerationLimit::InvalidOutput)),
             |_| unreachable!(),
             |_, _, _, _| Ok(None),
-            |done, total, _, passage| progress(done, total, passage),
+            |done, total, _, passage| {
+                progress(
+                    done,
+                    total,
+                    passage.into_iter().find(|p| p.section_ordinal.is_some()),
+                )
+            },
         )
         .map(|(html, counts)| (html, counts.retained))
     }
@@ -487,8 +471,8 @@ mod tests {
             |_| unreachable!(),
             |_, _, _, _| Ok(None),
             |done, total, _, passage| {
-                if let Some(reason) = passage.and_then(|p| p.retention_reason) {
-                    *reasons.entry(reason).or_insert(0_usize) += 1;
+                if let Some(reason) = passage.into_iter().next().and_then(|p| p.retention_reason) {
+                    *reasons.entry(reason.clone()).or_insert(0_usize) += 1;
                     println!("passage {done}/{total}: {reason}");
                 }
                 Ok(())
@@ -798,7 +782,7 @@ mod tests {
             |done, total, counts, passage| {
                 assert_eq!(counts.translated + counts.retained, done);
                 assert_eq!(total, 5);
-                if let Some(passage) = passage {
+                if let Some(passage) = passage.first() {
                     assert_eq!(done, events.len() + 1);
                     events.push((passage.retained, passage.runs[0].text.clone()));
                 }
@@ -838,7 +822,7 @@ mod tests {
             |_| unreachable!(),
             |_, _, _, _| Ok(None),
             |done, _, counts, passage| {
-                if let Some(p) = passage { reasons.push(p.retention_reason.unwrap()); }
+                if let Some(p) = passage.into_iter().next() { reasons.push(p.retention_reason.unwrap()); }
                 assert_eq!(done, counts.retained);
                 Ok(())
             },
@@ -908,7 +892,7 @@ mod tests {
                     Ok(Ok(input.replace("Première phrase", "First sentence").replace("Deuxième phrase", "Second sentence")))
                 })
             },
-            |_, _, _, event| { if let Some(p) = event {latest.push(p.retained);} Ok(()) },
+            |_, _, _, event| { if let Some(p) = event.first() {latest.push(p.retained);} Ok(()) },
         ).unwrap();
         assert_eq!((attempts, counts.translated, counts.retained), (1, 2, 1));
         assert_eq!(latest, [false, false, true]);
@@ -1004,15 +988,85 @@ mod tests {
     }
 
     #[test]
-    fn bounded_preview_keeps_graphemes_whole() {
+    fn live_pages_keep_fragments_and_complete_blocks_in_reader_order_until_job_ends() {
+        let state = TranslationState::default();
+        let live = state.start_live_draft("one").unwrap();
+        let source = "<body>Avant<h2>Titre</h2><table><tr><td><small><a href='#n'><sup><code>Note</code></sup></a></small></td></tr></table><p>Après</p>Fin</body>";
+        let mut sizes = Vec::new();
+        let (_, counts) = super::render(
+            source,
+            "English",
+            "fr",
+            || false,
+            |text| Ok(Ok(text.replace("Titre", "Title").replace("Après", "After"))),
+            |_| unreachable!(),
+            |_, _, _, _| Ok(None),
+            |done, _, counts, batch| {
+                assert_eq!(counts.pre_kept_fragments, 3);
+                assert_eq!(
+                    counts.translated + counts.retained - counts.pre_kept_fragments,
+                    done
+                );
+                sizes.push(live.append(batch)?);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(sizes, [1, 3, 5]);
+        assert_eq!(counts.retained, 3);
+        let page = state.live_draft_page("one", 1, 3).unwrap();
+        assert_eq!(page.total, 5);
+        assert_eq!(
+            page.blocks
+                .iter()
+                .map(|b| b.runs[0].text.as_str())
+                .collect::<Vec<_>>(),
+            ["Title", "Note", "After"]
+        );
+        assert_eq!(page.blocks[0].heading_level, Some(2));
+        assert_eq!(page.blocks[2].section_ordinal, Some(1));
+        let note = &page.blocks[1];
+        assert!(note.retained && note.section_ordinal.is_none());
+        assert_eq!(note.language, "fr");
+        assert_eq!(note.runs[0].href.as_deref(), Some("#n"));
+        assert!(note.runs[0].superscript && note.runs[0].small && note.runs[0].code);
+        assert!(note.reader_passage_path.ends_with("td:nth-of-type(1) > small:nth-of-type(1) > a:nth-of-type(1) > sup:nth-of-type(1) > code:nth-of-type(1) > span:nth-of-type(1)"));
+        assert!(state.live_draft_page("two", 0, 32).is_err());
+        assert!(state
+            .live_draft_page("one", usize::MAX, usize::MAX)
+            .unwrap()
+            .blocks
+            .is_empty());
+        live.append(vec![note.clone(); 50]).unwrap();
+        assert_eq!(
+            state
+                .live_draft_page("one", 0, usize::MAX)
+                .unwrap()
+                .blocks
+                .len(),
+            32
+        );
+        state.cancel("one").unwrap();
+        assert!(live.append(vec![note.clone()]).is_err());
+        assert!(state.live_draft_page("one", 0, 1).is_err());
+        let next = state.start_live_draft("next").unwrap();
+        assert_eq!(state.live_draft_page("next", 0, 5).unwrap().total, 0);
+        drop(next);
+        assert!(state.live_draft_page("next", 0, 5).is_err());
+    }
+
+    #[test]
+    fn live_reader_includes_the_complete_grapheme_and_long_passage() {
         let prefix = "a".repeat(1023);
         let doc = parse_html_document(format!("<p>{prefix}👩‍🚀</p>"));
-        let preview = latest_passage(
+        let block = live_draft::finalized(
             doc.select_first("p").unwrap().as_node(),
+            Some(0),
+            String::new(),
             "fr",
             Some("formatting"),
         );
-        assert_eq!(preview.runs[0].text, format!("{prefix}…"));
+        assert_eq!(block.runs[0].text, format!("{prefix}👩‍🚀"));
     }
 
     #[test]

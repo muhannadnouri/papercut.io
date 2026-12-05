@@ -996,3 +996,49 @@ fn plain_citations_use_validated_italic_markers_and_keep_source_tags() {
     let protected = parse_html_document("<p>Un <cite translate='no'>titre</cite>.</p>");
     assert!(plan_block(protected.select_first("p").unwrap().as_node(), None).is_err());
 }
+
+#[test]
+fn heading_destinations_survive_english_word_reordering_at_both_edges() {
+    let doc = parse_html_document(
+        "<h2> <a id='start'></a> Le train bleu <a id='end' name='end'></a> </h2>",
+    );
+    let h = doc.select_first("h2").unwrap();
+    let plan = plan_block(h.as_node(), None).unwrap();
+    assert!(!plan.model_input().contains("data-pc"));
+    assert!(plan.keeps_destinations(h.as_node()));
+    plan.replace_block(h.as_node(), "The blue train").unwrap();
+    assert_eq!(
+        h.as_node()
+            .first_child()
+            .unwrap()
+            .as_element()
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("id"),
+        Some("start")
+    );
+    assert_eq!(
+        h.as_node()
+            .last_child()
+            .unwrap()
+            .as_element()
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("name"),
+        Some("end")
+    );
+    assert_eq!(h.text_contents(), "The blue train");
+    for markup in [
+        "<h2>Le <a id='here'></a>train</h2>",
+        "<h2><em><a id='here'></a>Le train</em></h2>",
+        "<p><a id='here'></a>Le train</p>",
+    ] {
+        let d = parse_html_document(markup);
+        let block = d.select_first("h2,p").unwrap();
+        assert!(!plan_block(block.as_node(), None)
+            .unwrap()
+            .keeps_destinations(block.as_node()));
+    }
+}

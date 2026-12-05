@@ -203,6 +203,8 @@ impl TranslationStartRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationStartResponse {
+    pub(crate) pre_kept_fragments: usize,
+    pub(crate) document_url: String,
     pub(crate) translated_passages: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) retained_originals: Option<usize>,
@@ -214,10 +216,10 @@ pub(crate) struct TranslationStartResponse {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationJobProgress {
+    pub(crate) live_draft_blocks: usize,
+    pub(crate) pre_kept_fragments: usize,
     pub(crate) translated_passages: usize,
     pub(crate) retained_originals: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) latest_passage: Option<LatestPassage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) device: Option<String>,
     pub(crate) job_id: String,
@@ -232,19 +234,35 @@ pub(crate) struct TranslationJobProgress {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct LatestPassage {
+pub(crate) struct LiveDraftBlock {
+    pub(super) section_ordinal: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) retention_reason: Option<&'static str>,
+    pub(super) heading_level: Option<u8>,
+    pub(super) reader_passage_path: String,
+    pub(super) formatting_review: bool,
     pub(super) language: String,
     pub(super) retained: bool,
-    pub(super) runs: Vec<PassageRun>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) retention_reason: Option<String>,
+    pub(super) runs: Vec<LiveDraftRun>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-pub(super) struct PassageRun {
+#[derive(Debug, Clone, Default, Serialize)]
+pub(super) struct LiveDraftRun {
     pub(super) text: String,
     pub(super) bold: bool,
     pub(super) italic: bool,
+    pub(super) small: bool,
+    pub(super) superscript: bool,
+    pub(super) code: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) href: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct LiveDraftPage {
+    pub(super) blocks: Vec<LiveDraftBlock>,
+    pub(super) total: usize,
 }
 
 #[derive(Debug, Deserialize)]

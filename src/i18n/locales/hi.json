@@ -132,7 +132,13 @@
       "description": "“{{name}}” और डाउनलोड किए गए मॉडल डेटा में से {{size}} हटा दिया जाएगा। मौजूदा अनुवादित दस्तावेज़ बने रहेंगे।"
     },
     "progress": {
-      "latestPassage": "नवीनतम अंश",
+      "liveDraft": "बन रहा मसौदा देखें",
+      "draftTitle": "बन रहा मसौदा",
+      "cancelTranslation": "अनुवाद रद्द करें",
+      "draftLoadFailed": "ये अंश लोड नहीं हो सके।",
+      "awaitingPassage": "पहला अंश पूरा होने की प्रतीक्षा है…",
+      "retryCoverage": "पूरा मसौदा · अनुवादित अंश: {{translated, number}} · मूल रूप में रखे गए अंश: {{retained, number}}",
+      "extraFragments": "इन अंशों के बाहर मूल रूप में रखे गए अतिरिक्त टुकड़े: {{count, number}}",
       "coverage": "अनूदित अंश: {{translated, number}} · मूल भाषा में रखे गए अंश: {{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "अनुवादक इस सामग्री को संसाधित नहीं कर सका।",
@@ -148,7 +154,7 @@
       "job": "अनुवाद कार्य {{percent, number}}% पूरा",
       "downloadSize": "{{total}} में से {{downloaded}}",
       "modelDownload": "अनुवाद मॉडल डाउनलोड {{percent, number}}% पूरा",
-      "counts": "{{totalSegments, number}} में से {{completedSegments, number}} खंड",
+      "counts": "{{totalSegments, number}} में से {{completedSegments, number}} अंश संसाधित",
       "device": "इस्तेमाल हो रहा डिवाइस: {{device}}",
       "status": {
         "loadingModel": "मॉडल लोड हो रहा है",

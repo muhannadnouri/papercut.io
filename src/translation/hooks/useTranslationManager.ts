@@ -25,6 +25,7 @@ import {
 import { translationErrorMessage, translationLibraryRefreshError } from '../utils/errors'
 
 interface TranslationStartState {
+  retryingOriginals?: boolean
   documentTitle?: string
   terminalStatus?: 'cancelled' | 'failed'
   cancelling: boolean
@@ -228,11 +229,10 @@ export function useTranslationManager({
           ...current,
           progress: {
             ...progress,
+            liveDraftBlocks: progress.liveDraftBlocks ?? current.progress?.liveDraftBlocks,
+            preKeptFragments: progress.preKeptFragments ?? current.progress?.preKeptFragments,
             translatedPassages: progress.translatedPassages ?? current.progress?.translatedPassages,
             retainedOriginals: progress.retainedOriginals ?? current.progress?.retainedOriginals,
-            latestPassage: terminal.includes(progress.status)
-              ? undefined
-              : progress.latestPassage ?? current.progress?.latestPassage,
           },
           message: progress.message,
         }
@@ -343,6 +343,7 @@ export function useTranslationManager({
   const onStartTranslationPreflight = useCallback(async (request: TranslationStartRequest, documentTitle: string) => {
     const jobId = createTranslationJobId()
     setStartState({
+      retryingOriginals: Boolean(request.retryVariantId),
       documentTitle,
       cancelling: false,
       checking: true,
@@ -362,7 +363,6 @@ export function useTranslationManager({
         progress: current.jobId === result.jobId && current.progress ? {
           ...current.progress,
           status: result.status,
-          latestPassage: undefined,
           percent: 100,
           completedSegments: current.progress.totalSegments,
         } : null,
@@ -383,7 +383,7 @@ export function useTranslationManager({
         jobId,
         terminalStatus: status,
         // Model-load failures can reject without a final event; keep counts but end the animation.
-        progress: current.jobId === jobId && current.progress ? { ...current.progress, status, latestPassage: undefined } : null,
+        progress: current.jobId === jobId && current.progress ? { ...current.progress, status } : null,
         result: null,
         message: translationErrorMessage(err),
       }))

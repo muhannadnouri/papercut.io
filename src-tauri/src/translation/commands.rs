@@ -159,6 +159,25 @@ pub async fn translation_start<R: tauri::Runtime>(
         .map_err(TranslationCommandError::from)
 }
 
+/// Read finalized passages from the active job's in-memory draft.
+#[tauri::command]
+pub fn translation_live_draft_page<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: tauri::State<'_, TranslationState>,
+    job_id: String,
+    offset: usize,
+    limit: usize,
+) -> Result<super::types::LiveDraftPage, TranslationCommandError> {
+    if window.label() != "main" {
+        return Err(TranslationCommandError::new(
+            "Live drafts require the main reader window.".into(),
+        ));
+    }
+    state
+        .live_draft_page(&job_id, offset, limit)
+        .map_err(TranslationCommandError::from)
+}
+
 /// Request cancellation for a translation job.
 #[tauri::command]
 pub fn translation_cancel(

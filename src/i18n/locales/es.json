@@ -132,7 +132,13 @@
       "description": "Se eliminarán «{{name}}» y {{size}} de datos descargados del modelo. Los documentos traducidos existentes se conservarán."
     },
     "progress": {
-      "latestPassage": "Último pasaje",
+      "liveDraft": "Ver borrador en curso",
+      "draftTitle": "Borrador en curso",
+      "cancelTranslation": "Cancelar traducción",
+      "draftLoadFailed": "No se pudieron cargar estos pasajes.",
+      "awaitingPassage": "Esperando el primer pasaje terminado…",
+      "retryCoverage": "Borrador completo · Pasajes traducidos: {{translated, number}} · Pasajes conservados: {{retained, number}}",
+      "extraFragments": "Fragmentos originales conservados fuera de estos pasajes: {{count, number}}",
       "coverage": "Pasajes traducidos: {{translated, number}} · Conservados en el idioma original: {{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "El traductor no pudo procesar este contenido.",
@@ -148,7 +154,7 @@
       "job": "Tarea de traducción completada al {{percent, number}}%",
       "downloadSize": "{{downloaded}} de {{total}}",
       "modelDownload": "Descarga del modelo de traducción completada al {{percent, number}}%",
-      "counts": "{{completedSegments, number}} de {{totalSegments, number}} segmentos",
+      "counts": "Pasajes procesados: {{completedSegments, number}} de {{totalSegments, number}}",
       "device": "Dispositivo en uso: {{device}}",
       "status": {
         "loadingModel": "Cargando Modelo",

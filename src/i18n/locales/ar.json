@@ -132,7 +132,13 @@
       "description": "ستتم إزالة «{{name}}» و{{size}} من بيانات النموذج المنزلة. ستبقى المستندات المترجمة الحالية محفوظة."
     },
     "progress": {
-      "latestPassage": "آخر مقطع",
+      "liveDraft": "عرض المسودة الجارية",
+      "draftTitle": "المسودة الجارية",
+      "cancelTranslation": "إلغاء الترجمة",
+      "draftLoadFailed": "تعذر تحميل هذه المقاطع.",
+      "awaitingPassage": "بانتظار اكتمال المقطع الأول…",
+      "retryCoverage": "المسودة كاملة · المقاطع المترجمة: {{translated, number}} · المقاطع المحتفظ بها: {{retained, number}}",
+      "extraFragments": "أجزاء إضافية من النص الأصلي حُفظت خارج هذه المقاطع: {{count, number}}",
       "coverage": "المقاطع المترجمة: {{translated, number}} · المقاطع التي بقيت بلغتها الأصلية: {{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "تعذّر على المترجم معالجة هذا المحتوى.",
@@ -148,7 +154,7 @@
       "job": "اكتملت مهمة الترجمة بنسبة {{percent, number}}٪",
       "downloadSize": "{{downloaded}} من {{total}}",
       "modelDownload": "اكتمل تنزيل نموذج الترجمة بنسبة {{percent, number}}٪",
-      "counts": "{{completedSegments, number}} من {{totalSegments, number}} مقطع",
+      "counts": "تمت معالجة {{completedSegments, number}} من أصل {{totalSegments, number}} مقطعًا",
       "device": "الجهاز المستخدم: {{device}}",
       "status": {
         "loadingModel": "جارٍ تحميل النموذج",

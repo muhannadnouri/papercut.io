@@ -308,3 +308,107 @@ transcripts intact. Separately test preserving an empty chapter anchor at
 its original boundary while translating the heading; both chapters exposed
 this case. Neither change addresses the wrong English word or number in an
 otherwise accepted passage.
+
+## Short inline code in the retained MDN blocks
+
+The native experiment replayed the two Spanish paragraphs and seven French
+paragraphs or list items above, then four new controls. The controls covered
+repeated identifiers, identifiers that are also ordinary words, negation and a
+code element inside a link. Each arm used one whole-block generation with the
+desktop prompt and sampler on the Core Ultra 5 325, Hy-MT3 7B Q4_K_M, Intel
+Vulkan, seed 42. Only the representation of the literal changed. The first
+arm showed its source text inside a numbered code element. The second showed
+an opaque token such as `PC_LITERAL_2` inside the same element.
+
+The test accepted only short, single-token code in ordinary prose. It checked
+each marker's identity, order and nesting, copied literal text and element
+attributes from the source, and compared punctuation and word boundaries on
+both sides. It also checked the number of literal occurrences in the complete
+visible text. Both French command transcripts stayed intact without inference.
+The wording and scope grades below come from a bilingual AI review.
+
+| Literal sent to Hy | MDN blocks restored | MDN literals restored in place | Controls restored | Controls’ literals restored in place |
+| --- | ---: | ---: | ---: | ---: |
+| Source text | 7/9 | 9/12 | 1/4 | 2/8 |
+| Opaque token | 8/9 | 10/12 | 4/4 | 8/8 |
+
+**Meaning.** Six of the seven accepted MDN drafts in the visible-text arm
+preserved the claims. The long French passage changed the human problem
+of memorizing addresses into a storage problem. The masked arm preserved
+the claims in all eight accepted MDN passages, including the direction of
+the cache-miss query and the source's printed IPv4 range of 0 to 225.
+Both arms produced the awkward “a IP address public.” The masked arm also
+produced “databases of servers whois.” The intended entities remained
+recognizable. The Spanish *Internet Protocol* and *Protocolo de Internet*
+remained separately emphasized as in the source. All accepted links and
+emphasis spans covered the intended wording.
+
+**Controls.** With visible literals, Hy translated `verde`, `nord`/`sud`
+and `non` inside their code elements. Validation caught all three blocks.
+With masking, the four accepted controls preserved the identifiers, their
+individual occurrences, link destinations and negation. The last French
+control permits two readings of *ne ferme pas la fenêtre*. Hy interpreted
+the log as the subject of both verbs. This example verifies the retained
+negative, but does not resolve an ambiguous instruction.
+
+**Punctuation.** Both arms placed “there” between `whois` and its period in
+the command introduction. This is a plausible rendering of French *y*,
+but the gate retained the source. With visible literals it also declined
+the grammatical English phrase “whois server databases” because “server
+databases” separated the identifier from its original opening parenthesis.
+The masked arm accepted the awkward French word order in that passage. It
+also preserved a French-style space before a colon in another passage.
+A punctuation match still requires an English reading-quality check.
+
+**Release decision.** Keep masking in the native experiment. The four authored
+controls distinguish the two representations, but were reused across arms.
+The next check should freeze the masked rule, test unseen minimal pairs that
+shift the referent while keeping literal order and punctuation, and compare
+code styling and links in the live and reopened readers.
+
+To reproduce, point `PAPERCUT_TEST_MDN_DIR` to the directory containing the
+four public `es-news` and `fr-news` HTML inputs and saved drafts. Set
+`PAPERCUT_HY_TEST_MODEL` to the local GGUF path and run the ignored Rust test
+`replay_immutable_code_panel` with `--features native-translation-llama`.
+Set `PAPERCUT_TEST_LITERAL_ARM=masked` for the opaque-token arm and unset it
+for the visible-text arm. Each run requires Intel Vulkan and prints each
+public input, raw draft and restoration outcome.
+
+## Packaged chapter heading recovery
+
+Papercut now restores an empty destination anchor at the start or end of a
+chapter heading after translating the heading text. The model receives the
+words, while the app retains the exact destination on its original edge.
+An anchor inside the title can mark a particular word. Such anchors still
+require exact placement, as do nested anchors and destinations in ordinary
+paragraphs.
+
+The packaged Intel Vulkan replay of *Candide*, chapter X, increased coverage
+from 5/6 to 6/6 passages. The English heading names all three travelers, their
+distress, their arrival at Cadiz and their embarkation. Its destination
+`ch0-chap10` survived. The other passages and all three italic spans had the
+same text as in the earlier run. The previously documented mistranslations
+of the coins and Cunégonde’s ancestry therefore remain.
+
+For *Don Quixote*, chapter V, coverage increased from 26/27 to 27/27. “Where
+the narrative of our knight's misfortune continues” conveys the Spanish
+heading, and its original destination `ch0-id_1_v` appears once. All other
+passages had the same text as before. The two lines of verse still display
+in plain text because their publisher stylesheet lost its italics on import.
+Both chapter jobs produced one saved English draft each. These counts measure
+coverage; the earlier sentence-level quality findings still apply.
+
+A separate packaged French HTML check opened the live dialog, read a retained
+inline identifier with its code styling, closed the dialog with Escape and
+reopened it during the same job. On completion the saved reader opened with
+the matching passage. A separate Spanish chapter run cancelled after the
+first two live passages and left no saved English document.
+
+In a paired packaged WebKit check with the same French HTML control, frame
+intervals during passage arrival had a 12 ms median and a 13 ms 95th percentile
+with typing enabled and disabled. The longest sampled interval was 82 ms with
+typing and 57 ms without it. The jobs finished in 18.2 and 16.7 seconds,
+respectively. One run in each condition cannot isolate the effect on translation
+throughput. The Chromium regression also checks visual order across line wraps
+in a right-to-left application layout, combining accents, emoji, and immediate
+display when reduced motion is enabled.

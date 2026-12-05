@@ -132,7 +132,13 @@
       "description": "« {{name}} » et {{size}} de données de modèle téléchargées seront supprimés. Les documents traduits existants seront conservés."
     },
     "progress": {
-      "latestPassage": "Dernier passage",
+      "liveDraft": "Voir le brouillon en cours",
+      "draftTitle": "Brouillon en cours",
+      "cancelTranslation": "Annuler la traduction",
+      "draftLoadFailed": "Impossible de charger ces passages.",
+      "awaitingPassage": "En attente du premier passage terminé…",
+      "retryCoverage": "Brouillon complet · Passages traduits : {{translated, number}} · Passages conservés : {{retained, number}}",
+      "extraFragments": "Fragments du texte original conservés en dehors de ces passages : {{count, number}}",
       "coverage": "Passages traduits : {{translated, number}} · Conservés dans la langue d’origine : {{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "Le traducteur n’a pas pu traiter ce contenu.",
@@ -148,7 +154,7 @@
       "job": "Tâche de traduction terminée à {{percent, number}} %",
       "downloadSize": "{{downloaded}} sur {{total}}",
       "modelDownload": "Téléchargement du modèle de traduction terminé à {{percent, number}} %",
-      "counts": "{{completedSegments, number}} segments sur {{totalSegments, number}}",
+      "counts": "Passages traités : {{completedSegments, number}} sur {{totalSegments, number}}",
       "device": "Appareil utilisé : {{device}}",
       "status": {
         "loadingModel": "Chargement Du Modèle",

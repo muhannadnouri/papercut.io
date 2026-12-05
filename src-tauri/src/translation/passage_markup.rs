@@ -57,6 +57,46 @@ const BACKLINK: &str = "a[role='doc-backlink']";
 const REFERENCE_LABEL: &str = "The draft changed a protected reference label.";
 const REFERENCE_MARKERS: &str = "The draft could not preserve the paragraph’s reference markers.";
 
+fn is_empty_destination(node: &NodeRef) -> bool {
+    node.as_element().is_some_and(|el| {
+        let attrs = el.attributes.borrow();
+        el.name.local.as_ref() == "a"
+            && attrs.get("id").is_some_and(|id| !id.is_empty())
+            && attrs.get("href").is_none()
+            && attrs.get("role").is_none()
+            && attrs.get("epub:type").is_none()
+            && node.first_child().is_none()
+    })
+}
+
+/// A destination at a heading boundary has a known position even if English
+/// rearranges every word. Interior destinations still require exact placement.
+fn heading_destinations(node: &NodeRef) -> [Option<NodeRef>; 2] {
+    if !node.as_element().is_some_and(|el| {
+        matches!(
+            el.name.local.as_ref(),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+        )
+    }) {
+        return [None, None];
+    }
+    let visible = |child: &NodeRef| {
+        !child
+            .as_text()
+            .is_some_and(|t| t.borrow().trim().is_empty())
+    };
+    let first = node.children().find(visible).filter(is_empty_destination);
+    let last = node
+        .children()
+        .rev()
+        .find(visible)
+        .filter(is_empty_destination);
+    [
+        first.clone(),
+        last.filter(|node| Some(node) != first.as_ref()),
+    ]
+}
+
 struct EdgeBacklink {
     node: NodeRef,
     leading: bool,
@@ -68,6 +108,7 @@ pub(super) struct ParagraphPlan {
     french_source: bool,
     century: Option<century::Century>,
     backlink: Option<EdgeBacklink>,
+    heading_destinations: [Option<NodeRef>; 2],
     input: String,
     source: Vec<PreviewRun>,
     model_runs: Vec<PreviewRun>,
@@ -199,6 +240,10 @@ fn label_separator(label: &NodeRef) -> Option<NodeRef> {
 }
 
 fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
+    source_emphasis_with_literals(node, false)
+}
+
+fn source_emphasis_with_literals(node: &NodeRef, literals: bool) -> Result<(bool, bool), String> {
     let mut bold = false;
     let mut italic = false;
     let mut protected = None;
@@ -230,21 +275,14 @@ fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
         .enumerate()
     {
         let attrs = el.attributes.borrow();
+        let supported = match el.name.local.as_ref() {
+            "b" | "strong" | "i" | "em" | "cite" | "span" | "a" | "sup" | "small" | "abbr"
+            | "time" | "br" => true,
+            "code" => literals,
+            _ => false,
+        };
         if index >= MAX_MARKERS
-            || !matches!(
-                el.name.local.as_ref(),
-                "b" | "strong"
-                    | "i"
-                    | "em"
-                    | "cite"
-                    | "span"
-                    | "a"
-                    | "sup"
-                    | "small"
-                    | "abbr"
-                    | "time"
-                    | "br"
-            )
+            || !supported
             || (el.name.local.as_ref() == "cite" && !attrs.map.is_empty())
             || attrs.get("data-papercut-translation-review").is_some()
             || attrs.get("role").is_some_and(|v| {
@@ -382,6 +420,7 @@ impl ParagraphPlan {
             french_source: false,
             century: None,
             backlink: None,
+            heading_destinations: heading_destinations(node),
             input: String::from("<p>"),
             source: Vec::new(),
             model_runs: Vec::new(),
@@ -409,17 +448,7 @@ impl ParagraphPlan {
                     "b" | "strong" => "strong",
                     // Cite uses an italic model marker; the saved DOM restores its source tag.
                     "i" | "em" | "cite" => "em",
-                    "a" if {
-                        let attrs = el.attributes.borrow();
-                        attrs.get("id").is_some_and(|id| !id.is_empty())
-                            && attrs.get("href").is_none()
-                            && attrs.get("role").is_none()
-                            && attrs.get("epub:type").is_none()
-                            && child.first_child().is_none()
-                    } =>
-                    {
-                        continue
-                    }
+                    "a" if is_empty_destination(&child) => continue,
                     "a" => "a",
                     "small" if start => {
                         let style = open
@@ -441,6 +470,8 @@ impl ParagraphPlan {
                         ordinal_suffix = start;
                         continue;
                     }
+                    #[cfg(test)]
+                    "code" => "code",
                     "sup" => "sup",
                     "small" => "small",
                     _ => continue,
@@ -524,6 +555,8 @@ impl ParagraphPlan {
             "strong" => style.bold = true,
             "em" => style.italic = true,
             "small" => style.small = true,
+            #[cfg(test)]
+            "code" => fixed_label = node.map(|n| n.text_contents()),
             "sup" => {
                 style.superscript = true;
                 fixed_label = node.map(|n| normalize_text(&n.text_contents()));
@@ -701,7 +734,13 @@ impl ParagraphPlan {
         for n in body.descendants().skip(1) {
             if n.is_element() {
                 let tag = n.tag_name().name();
-                if !matches!(tag, "strong" | "em" | "a" | "sup" | "small")
+                let supported = match tag {
+                    "strong" | "em" | "a" | "sup" | "small" => true,
+                    #[cfg(test)]
+                    "code" => self.markers.iter().any(|m| m.tag == "code"),
+                    _ => false,
+                };
+                if !supported
                     || n.namespaces().len() != 0
                     || n.attributes()
                         .any(|a| a.namespace().is_some() || a.name() != "data-pc")
@@ -775,6 +814,7 @@ impl ParagraphPlan {
             .iter()
             .filter_map(|m| m.element.as_ref())
             .cloned()
+            .chain(self.heading_destinations.iter().flatten().cloned())
             .chain(
                 self.backlink
                     .iter()
@@ -879,6 +919,17 @@ impl ParagraphPlan {
                     fragment.append(NodeRef::new_text(" "));
                 }
                 fragment.append(anchor.as_node().clone());
+            }
+        }
+        for (edge, anchor) in self.heading_destinations.iter().enumerate() {
+            if let Some(el) = anchor.as_ref().and_then(|node| node.as_element()) {
+                let shell =
+                    NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone());
+                if edge == 0 {
+                    fragment.prepend(shell);
+                } else {
+                    fragment.append(shell);
+                }
             }
         }
         for child in target.children() {
@@ -1094,3 +1145,6 @@ mod source_examples;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod literal_trial;

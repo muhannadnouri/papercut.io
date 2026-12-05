@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TranslationPanel } from './TranslationPanel'
 import type { TranslatedDocumentInfo, TranslationModelInfo, TranslationModelStatus } from '../api/nativeTranslation'
 
+const getPage = vi.hoisted(() => vi.fn())
 const exportPair = vi.hoisted(() => vi.fn())
 const probeHardware = vi.hoisted(() => vi.fn())
 vi.mock('../api/nativeTranslation', async original => ({
   ...await original<typeof import('../api/nativeTranslation')>(),
   getTranslationHardware: probeHardware,
+  getLiveDraftPage: getPage,
   exportTranslationPair: exportPair,
 }))
 
@@ -19,6 +21,7 @@ vi.mock('react-i18next', async original => ({
   useTranslation: () => ({
     t: (key: string, options?: { count?: number; language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string; translated?: number; retained?: number }) => {
       if (key === 'translation.documents.partialDraft') return `Partial draft · ${options?.count} in ${options?.language}`
+      if (key === 'translation.progress.extraFragments') return options?.count + ' additional fragments'
       if (key === 'translation.progress.coverage') return `${options?.translated} translated, ${options?.retained} kept`
       if (key === 'translation.hardware.onePassageSummary') return options?.device + ' · 1 passage at a time'
       if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to 2 passages at a time'
@@ -57,6 +60,7 @@ async function click(text: string) { await act(async () => { button(text).click(
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
+  getPage.mockReset()
   exportPair.mockReset()
   probeHardware.mockReset().mockResolvedValue({ gpuName: 'Intel Arc', supportsTwoPassages: true })
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
@@ -179,36 +183,90 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(container.textContent).toContain('Using ' + device)
   })
 
-  it('keeps the latest passage disclosure focused and open as safe, formatted text changes', async () => {
-    const latestPassage = {
-      language: 'en', retained: false,
-      runs: [{ text: '<hello>', bold: true, italic: true }, { text: ' there', bold: false, italic: false }],
+  const runningProgress = {
+    jobId: 'hy', modelId: hy.id, status: 'translating', message: '', percent: 50,
+    elapsedMs: 1, completedSegments: 1, totalSegments: 2, liveDraftBlocks: 1,
+  }
+  function draftBlock(index: number) {
+    return {
+      sectionOrdinal: index, language: index === 1 ? 'fr' : 'en', retained: index === 1,
+      retentionReason: index === 1 ? 'protected-destination' : undefined, formattingReview: index === 0,
+      headingLevel: index === 0 ? 2 : undefined, readerPassagePath: `p:nth-of-type(${index + 1})`,
+      runs: [{ text: 'Full passage ' + index + ' <script>', bold: true, italic: true, small: true,
+        superscript: true, code: true, href: 'javascript:throw 1' }],
     }
-    const progress = {
-      jobId: 'hy', modelId: hy.id, status: 'translating', message: '', percent: 50,
-      elapsedMs: 1, completedSegments: 1, totalSegments: 2, latestPassage,
+  }
+  it('fetches complete pages only when opened, appends in place, and continues at the visible passage', async () => {
+    getPage.mockResolvedValueOnce({ total: 1, blocks: [draftBlock(0)] })
+      .mockResolvedValueOnce({ total: 2, blocks: [draftBlock(1)] })
+    await render({ startState: { ...props.startState, jobId: 'hy', checking: true, progress: runningProgress } })
+    expect(getPage).not.toHaveBeenCalled()
+    const trigger = button('translation.progress.liveDraft')
+    trigger.focus()
+    await act(async () => trigger.click())
+    expect(getPage).toHaveBeenCalledExactlyOnceWith('hy', 0, 32)
+    const reader = container.querySelector<HTMLElement>('.translation-live-reader')!
+    const first = reader.firstElementChild!
+    expect(first.querySelector('h2[lang="en"] sup small strong em code')?.textContent).toBe('Full passage 0 <script>')
+    expect(first.textContent).toContain('translation.documents.formattingNeedsReview')
+    expect(first.querySelector('a, script')).toBeNull()
+    expect(reader.closest('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true')
+    reader.focus()
+    reader.scrollTop = 75
+    await render({ startState: { ...props.startState, progress: { ...runningProgress, liveDraftBlocks: 2 } } })
+    expect(getPage).toHaveBeenLastCalledWith('hy', 1, 31)
+    expect(reader.firstElementChild).toBe(first)
+    expect(reader.scrollTop).toBe(75)
+    expect(document.activeElement).toBe(reader)
+    expect(reader.lastElementChild?.textContent).toContain('Kept in the original language (French)')
+    expect(reader.lastElementChild?.textContent).toContain('translation.progress.retentionReasons.protected-destination')
+    expect(button('common.cancel').disabled).toBe(false)
+    vi.spyOn(reader, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 80 } as DOMRect)
+    vi.spyOn(reader.children[1], 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 60 } as DOMRect)
+    await render({ startState: { ...props.startState, checking: false, message: 'Saved',
+      result: { jobId: 'hy', status: 'stored', message: 'Saved', documentUrl: '/uploads/saved.html' } } })
+    expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith('/uploads/saved.html', { readerPassagePath: 'p:nth-of-type(2)' })
+  })
+
+  it('cancels the job inside the modal and ignores an in-flight page after cancellation', async () => {
+    let finish!: (result: unknown) => void
+    getPage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    await render({ startState: { ...props.startState, jobId: 'hy', checking: true,
+      progress: { ...runningProgress, liveDraftBlocks: 75 } } })
+    await click('translation.progress.liveDraft')
+    await click('translation.progress.cancelTranslation')
+    expect(props.onCancelTranslation).toHaveBeenCalledOnce()
+    await render({ startState: { ...props.startState, checking: false, terminalStatus: 'cancelled', message: 'Cancelled' } })
+    await act(async () => finish({ total: 75, blocks: [draftBlock(0)] }))
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(props.onOpenTranslatedDocument).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('dismisses with Escape and restores trigger focus (reduced motion %s)', async reduced => {
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+    getPage.mockResolvedValue({ total: 1, blocks: [draftBlock(0)] })
+    await render({ startState: { ...props.startState, jobId: 'hy', checking: true, progress: runningProgress } })
+    const trigger = button('translation.progress.liveDraft')
+    await click('translation.progress.liveDraft')
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    if (!reduced) {
+      expect(container.querySelector('.translation-live-closing')).not.toBeNull()
+      await act(async () => new Promise(resolve => setTimeout(resolve, 170)))
     }
-    await render({ startState: { ...props.startState, checking: true, jobId: 'hy', progress } })
-    const details = container.querySelector('details')!
-    const summary = details.querySelector('summary')!
-    expect(details.open).toBe(false)
-    expect(summary.textContent).toBe('translation.progress.latestPassage')
-    expect(details.closest('[role="status"]')).toBeNull()
-    summary.focus()
-    summary.click()
-    expect(details.open).toBe(true)
-    expect(details.querySelector('p[lang="en"]')?.textContent).toBe('<hello> there')
-    expect(details.querySelector('strong em')?.textContent).toBe('<hello>')
-    const retained = { language: 'fr', retained: true, retentionReason: 'protected-destination' as const, runs: [{ text: 'Bonjour', bold: false, italic: true }] }
-    await render({ startState: { ...props.startState, progress: { ...progress, latestPassage: retained } } })
-    expect(document.activeElement).toBe(summary)
-    expect(details.open).toBe(true)
-    expect(details.querySelector('p[lang="fr"] em')?.textContent).toBe('Bonjour')
-    expect(details.textContent).toContain('Kept in the original language (French)')
-    expect(details.textContent).toContain('translation.progress.retentionReasons.protected-destination')
-    expect(details.textContent).not.toContain('<hello>')
-    await render({ startState: { ...props.startState, checking: false } })
-    expect(container.querySelector('details')).toBeNull()
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    await render({ startState: { ...props.startState, checking: false, message: 'Saved',
+      result: { jobId: 'hy', status: 'stored', message: 'Saved', documentUrl: '/uploads/saved.html' } } })
+    expect(props.onOpenTranslatedDocument).not.toHaveBeenCalled()
+  })
+
+  it('accounts separately for retained reader passages and source fragments', async () => {
+    await render({ startState: { ...props.startState, jobId: 'hy', checking: true, progress: {
+      ...runningProgress, completedSegments: 31, totalSegments: 48, translatedPassages: 26,
+      retainedOriginals: 20, preKeptFragments: 15,
+    } } })
+    expect(container.textContent).toContain('26 translated, 5 kept')
+    expect(container.textContent).toContain('15 additional fragments')
   })
 
   it('distinguishes live passage counts from the coverage of the saved copy', async () => {
