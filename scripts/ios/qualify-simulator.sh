@@ -28,6 +28,7 @@ PY
 report="$docs/qualification.jsonl"
 collect() {
   [[ ! -f "$report" ]] || cp "$report" ios-evidence/events.jsonl
+  [[ ! -f "$docs/qualification-native.log" ]] || cp "$docs/qualification-native.log" ios-evidence/native.log
   xcrun simctl io "$udid" screenshot ios-evidence/reader.png >/dev/null 2>&1 || true
 }
 trap collect EXIT
@@ -73,12 +74,12 @@ xcrun simctl terminate "$udid" "$bundle"
 wait "$launch_pid" || true
 launch reader
 wait_stage passed 180
-python3 - "$report" <<'PY'
+python3 - "$report" "$docs/qualification-native.log" <<'PY'
 import json, re, sys
 from pathlib import Path
 rows = [json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines()]
-log = Path('ios-evidence/recovered.log').read_text(errors='replace')
-for stored in (r for r in rows if r['stage'] == 'stored'):
+log = Path(sys.argv[2]).read_text(errors='replace')
+for stored in (r for r in rows if r['stage'] in ('cancelled', 'stored')):
     job = stored['jobId']
     lines = log.splitlines()
     def marker(line, stage):
@@ -90,7 +91,7 @@ for stored in (r for r in rows if r['stage'] == 'stored'):
             return False
         return record.get('stage') == stage and record.get('jobId') == job
     start = next(i for i, line in enumerate(lines) if marker(line, 'begin'))
-    end = next(i for i, line in enumerate(lines[start + 1:], start + 1) if marker(line, 'stored'))
+    end = next(i for i, line in enumerate(lines[start + 1:], start + 1) if marker(line, stored['stage']))
     placement = [line for line in lines[start:end] if re.search(r'offloaded \d+/\d+ layers|model buffer size', line, re.I)]
     print(job, *placement, sep='\n')
     actual_gpu = any(re.search(r'offloaded [1-9]\d*/\d+ layers', line, re.I) for line in placement)

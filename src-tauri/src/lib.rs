@@ -147,9 +147,15 @@ pub fn run() {
         .setup(|app| {
             #[cfg(all(target_os = "ios", target_abi = "sim"))]
             if std::env::var_os("PAPERCUT_IOS_QUALIFICATION").is_some() {
-                use std::io::Write;
+                use std::{io::Write, os::fd::AsRawFd};
                 use tauri::Listener;
-                let output = app.path().document_dir()?.join("qualification.jsonl");
+                let documents = app.path().document_dir()?;
+                let native_log = std::fs::OpenOptions::new().create(true).append(true)
+                    .open(documents.join("qualification-native.log"))?;
+                if unsafe { libc::dup2(native_log.as_raw_fd(), libc::STDERR_FILENO) } < 0 {
+                    return Err(std::io::Error::last_os_error().into());
+                }
+                let output = documents.join("qualification.jsonl");
                 app.listen("ios-qualification", move |event| {
                     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&output) {
                         let _ = writeln!(file, "{}", event.payload());
