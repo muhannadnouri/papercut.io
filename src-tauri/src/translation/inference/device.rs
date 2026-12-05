@@ -13,6 +13,8 @@ use llama_cpp_2::{list_llama_ggml_backend_devices, LlamaBackendDevice, LlamaBack
 #[cfg(all(not(mobile), feature = "native-translation-llama"))]
 pub(super) const GPU_BACKEND: &str = if cfg!(feature = "native-translation-cuda") {
     "CUDA"
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    "Metal"
 } else {
     "Vulkan"
 };
@@ -24,10 +26,16 @@ fn preferred_gpu(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
     if !backend.supports_gpu_offload() {
         return None;
     }
+    // ggml registers the Apple backend as MTL, while the job label uses its public name.
+    let registry_name = if GPU_BACKEND == "Metal" {
+        "MTL"
+    } else {
+        GPU_BACKEND
+    };
     list_llama_ggml_backend_devices()
         .into_iter()
         .filter(|device| {
-            device.backend.eq_ignore_ascii_case(GPU_BACKEND)
+            device.backend.eq_ignore_ascii_case(registry_name)
                 && matches!(
                     device.device_type,
                     LlamaBackendDeviceType::Gpu | LlamaBackendDeviceType::IntegratedGpu

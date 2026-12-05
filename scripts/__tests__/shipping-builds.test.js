@@ -89,6 +89,7 @@ vi.mock("node:fs/promises", () => ({
 }))
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")
+const arch = Object.getOwnPropertyDescriptor(process, "arch")
 const argv = process.argv
 beforeEach(() => {
   vi.stubEnv("SHERPA_ONNX_LIB_DIR", undefined)
@@ -110,6 +111,7 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {})
 })
 afterEach(() => {
+  Object.defineProperty(process, "arch", arch)
   Object.defineProperty(process, "platform", platform)
   process.argv = argv
   vi.restoreAllMocks()
@@ -119,6 +121,7 @@ afterEach(() => {
 // Capture the actual entry scripts' native boundary without a toolchain, downloads or signing.
 async function build(file, target, args = []) {
   Object.defineProperty(process, "platform", { value: target })
+  if (target === "win32" || target === "linux") Object.defineProperty(process, "arch", { value: "x64" })
   process.argv = ["node", file, ...args]
   await import("../" + file)
 }
@@ -136,6 +139,13 @@ it.each(["linux", "win32", "darwin"])("desktop ships the shared provider on %s w
   expect(calls.runSync.mock.calls[0][1]).toEqual(["build", "--features", features, ...bundles])
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_NATIVE_TTS_LINK).toBe("shared")
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_BUILD_REVISION).toBe("cd".repeat(20))
+})
+it("requests Vulkan for the Windows installer trial", async () => {
+  await build("desktop/build-desktop.js", "win32", ["--vulkan"])
+  expect(calls.runSync.mock.calls[0][1]).toEqual(["build", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-vulkan"])
+})
+it("rejects a Windows Vulkan build with translation disabled", async () => {
+  await expect(build("desktop/build-desktop.js", "win32", ["--vulkan", "--no-translation"])).rejects.toThrow("--vulkan")
 })
 it("builds the separate CUDA flavor with all configured Linux formats", async () => {
   vi.stubEnv("CARGO_TARGET_DIR", "build-cache")

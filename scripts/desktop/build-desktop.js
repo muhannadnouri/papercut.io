@@ -17,12 +17,17 @@ const isStatic = process.argv.includes("--static")
 const translationEnabled = !process.argv.includes("--no-translation")
 const platform = currentDesktopPlatform()
 const cuda = process.argv.includes("--cuda")
+// The Windows Vulkan loader must be qualified on clean PCs before changing the default installer.
+const windowsVulkan = process.argv.includes("--vulkan")
+if (windowsVulkan && (platform !== "windows" || process.arch !== "x64" || !translationEnabled || cuda)) {
+  throw new Error("--vulkan requires Windows x64 with translation enabled")
+}
 const bundles = desktopBundles()
 if (cuda && (platform !== "linux" || process.arch !== "x64" || !translationEnabled)) {
   throw new Error("--cuda requires Linux x86_64 with translation enabled")
 }
 const translationFeature = cuda ? "native-translation-cuda"
-  : platform === "linux" ? "native-translation-vulkan" : "native-translation-llama"
+  : platform === "linux" || windowsVulkan ? "native-translation-vulkan" : "native-translation-llama"
 const linkMode = isStatic ? "static" : "shared"
 const ttsFeature = isStatic ? "native-tts-static" : "native-tts-shared"
 const feature = [

@@ -453,7 +453,26 @@ jobs:
         name: Install dependencies
         run: npm ci
 
+      - name: Prepare Vulkan SDK for the Windows installer trial
+        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop'
+        shell: pwsh
+        run: |
+          $version = '1.4.363.1'
+          $installer = "$env:RUNNER_TEMP/vulkan-sdk.exe"
+          $sdk = "$env:RUNNER_TEMP/VulkanSDK"
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne 'c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a') { throw 'Unexpected Vulkan SDK checksum' }
+          $install = Start-Process $installer -ArgumentList "--root `"$sdk`" --accept-licenses --default-answer --confirm-command install copy_only=1" -Wait -PassThru
+          if ($install.ExitCode -ne 0 -or !(Test-Path "$sdk/Bin/glslc.exe")) { throw 'Vulkan SDK setup failed' }
+          "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
+          "$sdk/Bin" >> $env:GITHUB_PATH
+
+      - name: Build Windows Vulkan trial installers
+        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop'
+        run: npm run desktop -- --vulkan
+
       - name: Build Tauri app
+        if: matrix.platform != 'windows' || github.event_name != 'workflow_dispatch' || inputs.validation_scope != 'desktop'
         run: npm run desktop
 
       - name: Test desktop translation without downloading weights
