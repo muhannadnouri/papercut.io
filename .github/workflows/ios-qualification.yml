@@ -1,0 +1,45 @@
+name: iOS simulator translation qualification
+on:
+  push:
+    branches: [task/apple-translation-qualification-a6d42586]
+    paths:
+      - .github/workflows/ios-qualification.yml
+      - scripts/ios/**
+      - src-tauri/src/lib.rs
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ios
+      - run: npm ci
+      - name: Archive the simulator build with translation and the WebView driver
+        env:
+          PAPERCUT_IOS_QUALIFICATION: '1'
+        run: |
+          command -v pod || brew install cocoapods
+          sed -i '' 's|</body>|<script type="module" src="/scripts/ios/qualify-webview.js"></script></body>|' index.html
+          npm run ios:ci -- --native-tts
+      - name: Translate, cancel, cold-launch and open the saved draft
+        run: bash scripts/ios/qualify-simulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-translation-evidence
+          path: ios-evidence/
+          retention-days: 7

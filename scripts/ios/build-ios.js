@@ -76,7 +76,7 @@ if (initProject) {
     features.push("native-tts-ios", "experimental-search-embeddings-linked")
     console.log("[ios-build] native TTS enabled with SHERPA_ONNX_LIB_DIR=" + env.SHERPA_ONNX_LIB_DIR)
   }
-  if (translationTrial) features.push("native-translation-llama")
+  if (translationTrial || (ciCheck && env.PAPERCUT_IOS_QUALIFICATION === "1")) features.push("native-translation-llama")
   const featureArgs = features.length ? ["--features", features.join(",")] : []
 
   // CI needs compilation/linking, not an export that collides on repeated simulator builds.

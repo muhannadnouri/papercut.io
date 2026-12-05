@@ -143,6 +143,18 @@ pub fn run() {
             translation::commands::translation_export_pair,
         ])
         .setup(|app| {
+            #[cfg(all(target_os = "ios", target_abi = "sim"))]
+            if std::env::var_os("PAPERCUT_IOS_QUALIFICATION").is_some() {
+                use std::io::Write;
+                use tauri::Listener;
+                let output = app.path().document_dir()?.join("qualification.jsonl");
+                app.listen("ios-qualification", move |event| {
+                    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&output) {
+                        let _ = writeln!(file, "{}", event.payload());
+                    }
+                    eprintln!("IOS-QUALIFICATION {}", event.payload());
+                });
+            }
             let erased = app_reset::finish_pending_wipe(app.handle());
             library_transfer::initialize_storage(app.handle()).map_err(std::io::Error::other)?;
             document_uploads::schedule_search_index_rebuild(app.handle().clone());
