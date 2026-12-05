@@ -1,0 +1,98 @@
+name: Windows translation qualification
+on:
+  push:
+    branches: [task/apple-translation-qualification-a6d42586]
+    paths: [.github/workflows/windows-qualification.yml, scripts/windows-qualification.ps1, src-tauri/src/translation/tests/commands/windows_qualification.rs]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [vulkan, cuda]
+    runs-on: windows-2022
+    timeout-minutes: 150
+    env:
+      CARGO_TARGET_DIR: D:\t
+      PAPERCUT_TRANSLATION_DEVICE_LOG: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Identify adapters
+        run: |
+          New-Item -Type Directory evidence
+          Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID,DriverVersion | Format-List | Tee-Object evidence/host.txt
+          Get-PSDrive D
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: rustfmt
+      - name: Install Windows Vulkan SDK
+        if: matrix.mode == 'vulkan'
+        run: |
+          $sdk = 'D:\vk'
+          $installer = "$env:TEMP\vulkan-sdk.exe"
+          Invoke-WebRequest 'https://sdk.lunarg.com/sdk/download/1.4.363.1/windows/vulkan_sdk.exe' -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne 'c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a') { throw 'Unexpected Vulkan SDK checksum' }
+          $p = Start-Process $installer -ArgumentList "--root $sdk --accept-licenses --default-answer --confirm-command install copy_only=1" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$sdk/Bin/glslc.exe")) { throw 'Vulkan SDK install failed' }
+          "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
+          "$sdk/Bin" >> $env:GITHUB_PATH
+      - name: Install Windows CUDA compiler and runtime
+        if: matrix.mode == 'cuda'
+        run: |
+          $installer = "$env:TEMP\cuda-network.exe"
+          curl.exe --fail --location --retry 2 -o $installer https://developer.download.nvidia.com/compute/cuda/12.8.1/network_installers/cuda_12.8.1_windows_network.exe
+          if ($LASTEXITCODE -ne 0) { throw 'CUDA download failed' }
+          $sig = Get-AuthenticodeSignature $installer
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'NVIDIA Corporation') { throw 'Invalid NVIDIA signature' }
+          $p = Start-Process $installer -ArgumentList '-s -n nvcc_12.8 cudart_12.8 cublas_12.8 cublas_dev_12.8 visual_studio_integration_12.8' -PassThru -Wait
+          $cuda = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8'
+          if (!(Test-Path "$cuda\bin\nvcc.exe")) { throw "CUDA toolkit install failed: $($p.ExitCode)" }
+          "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
+          "$cuda\bin" >> $env:GITHUB_PATH
+          'CMAKE_CUDA_ARCHITECTURES=86' >> $env:GITHUB_ENV
+      - run: npm ci
+      - name: Build Vulkan MSI and NSIS
+        if: matrix.mode == 'vulkan'
+        run: npm run desktop -- --vulkan
+      - uses: actions/upload-artifact@v7
+        if: matrix.mode == 'vulkan'
+        with:
+          name: qualification-windows-vulkan-installers
+          path: |
+            D:/t/release/bundle/msi/*.msi
+            D:/t/release/bundle/nsis/*.exe
+          if-no-files-found: error
+      - name: Install, launch and uninstall each Vulkan bundle
+        if: matrix.mode == 'vulkan'
+        run: ./scripts/windows-qualification.ps1 -Phase installers
+      - name: Prepare frontend
+        if: matrix.mode == 'cuda'
+        run: npm run build
+      - name: Compile release translation checks
+        run: |
+          Add-Content src-tauri/src/translation/tests/commands/mod.rs "`nmod windows_qualification;"
+          cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib --no-default-features --features native-translation-${{ matrix.mode }} --no-run --message-format=json > build-results.jsonl
+          if ($LASTEXITCODE -ne 0) { throw 'Native test compilation failed' }
+          $bin = Get-Content build-results.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {$_.target.name -eq 'app_lib' -and $_.profile.test -and $_.executable} | Select-Object -Last 1 -ExpandProperty executable
+          if (!(Test-Path $bin)) { throw 'No native test executable' }
+          "PAPERCUT_TEST_EXE=$bin" >> $env:GITHUB_ENV
+      - name: Download and verify the catalog model
+        run: |
+          $file = Join-Path $env:TEMP 'Hy-MT3-7B-Q4_K_M.gguf'
+          curl.exe --fail --location --retry 3 --output $file "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q4_K_M.gguf?download=true&run=$env:GITHUB_RUN_ID"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $file).Hash -ne 'e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9') { throw 'Model verification failed' }
+          "PAPERCUT_HY_MT3_MODEL=$file" >> $env:GITHUB_ENV
+      - name: Translate, save, reopen and cancel
+        run: ./scripts/windows-qualification.ps1 -Phase translation
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-${{ matrix.mode }}-evidence
+          path: evidence
