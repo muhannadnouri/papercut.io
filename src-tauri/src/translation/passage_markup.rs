@@ -449,6 +449,18 @@ impl ParagraphPlan {
                     // Cite uses an italic model marker; the saved DOM restores its source tag.
                     "i" | "em" | "cite" => "em",
                     "a" if is_empty_destination(&child) => continue,
+                    // Import strips unresolved hrefs but may leave rel on the label.
+                    // Keep its children in the surrounding prose. Named targets and
+                    // semantic references still go through the ordinary anchor checks.
+                    "a" if el
+                        .attributes
+                        .borrow()
+                        .map
+                        .keys()
+                        .all(|key| key.local.as_ref() == "rel") =>
+                    {
+                        continue
+                    }
                     "a" => "a",
                     "small" if start => {
                         let style = open

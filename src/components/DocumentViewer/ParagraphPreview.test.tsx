@@ -87,6 +87,20 @@ describe('reader paragraph preview', () => {
     expect(document.querySelector('[role=dialog] code')?.textContent).toBe(link.href)
   })
 
+  it('confirms external links and follows footnotes inside a saved English reader', async () => {
+    const href = 'https://example.org/report?lang=fr#intro'
+    await render('/uploads/abcd.html', 'html', `<html lang="en"><body><p>Read the <a href="${href}">report</a><a href="#note">[1]</a>.</p><details><summary>Notes</summary><p id="note">Source.</p></details></body></html>`)
+    const links = host.querySelectorAll<HTMLAnchorElement>('article a')
+    await act(async () => links[0].click())
+    expect(document.querySelector('[role=dialog] code')?.textContent).toBe(href)
+    await click('Cancel')
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    await act(async () => links[1].click())
+    expect(host.querySelector('article details')?.hasAttribute('open')).toBe(true)
+    expect(scroll).toHaveBeenCalled()
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+  })
+
   it('shows import uncertainty beside the source before asking the model for a draft', async () => {
     await render('/uploads/abcd.html', 'epub', content, true)
     await click('Preview Paragraph')

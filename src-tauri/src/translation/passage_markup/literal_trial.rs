@@ -22,6 +22,14 @@ const CONTROLS: [(&str, &str); 4] = [
 ];
 
 fn literal_plan(block: &NodeRef) -> Result<ParagraphPlan, String> {
+    // Keep the archived code benchmark comparable to its original link policy.
+    if block
+        .select("a:not([href])")
+        .unwrap()
+        .any(|a| !is_empty_destination(a.as_node()))
+    {
+        return Err(UNSUPPORTED.into());
+    }
     let marks = source_emphasis_with_literals(block, true)?;
     if !block
         .as_element()

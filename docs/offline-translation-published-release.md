@@ -718,3 +718,64 @@ local file or measure translation quality.
 With the preceding snapshots and environment variable, run the same Cargo
 command using the filter `publisher_trial` and the test argument
 `--include-ignored` to exercise both article replays and the same-host regression.
+
+### Desktop decision on external links
+
+The publisher-edition proposal above is closed. Desktop translation uses the
+links already present in the imported reader. A destinationless anchor with
+only the sanitizer's optional `rel` attribute contributes ordinary text and
+can still contain emphasis. Named destinations and semantic note references
+retain their existing protections. The English draft never needs to invent a
+URL or create a second edition.
+
+On the Intel Vulkan GPU, Hy-MT3 produced English for 3/3 Spanish and 3/3 French
+blocks in small reader controls with an unresolved label, a linked report and
+a footnote. Separate deterministic tests take HTML through import and draft
+rendering, then check the whole sentence, italic label, original URL including
+query and fragment, and footnote destination. Reader click tests check both
+external confirmation and in-document navigation. This pass measured link
+behavior on ordinary prose. The earlier article coverage and meaning grades
+are still the evidence for whole documents.
+
+### Pre-PR review against main
+
+Reviewed the feature against local main `481ebcd5` for a desktop reader running
+one local document translation. A draft PR is appropriate. The following
+items remain before release.
+
+1. **Linux package startup.** The generated Debian executable lists
+   `libvulkan.so.1` as a required shared library. The package names WebKitGTK
+   and GTK as dependencies and omits the Vulkan loader. On a system without
+   the loader, the process cannot start to offer CPU mode. Declare the loader
+   dependency and test the installed package on a clean CPU-only system.
+2. **Library transfer.** A translated illustrated EPUB is saved as HTML with
+   local assets. Library transfer collects image assets only for EPUB entries.
+   The receiving library also lacks the translation metadata needed to find
+   the original. Test an illustrated draft and source through whole-library
+   transfer and restore, checking images, comparison and export. The reader’s
+   translation ZIP uses a separate writer.
+3. **Translating a draft again.** The reader offers translation for HTML uploads,
+   including generated English drafts. Native admission accepts one with a
+   Spanish or French source-language choice. A draft produced this way cannot
+   export its parent as an exact original. Offer the action on source documents
+   and enforce that rule when admitting a new job. Keep retrying an existing
+   draft against its original.
+4. **Experimental preview ownership.** The environment-enabled single-paragraph
+   preview claims a different resource from document generation. Both can
+   load the 7B model at once. Retire the standalone preview or acquire the
+   document job's exclusive inference reservation before loading it.
+5. **Test and runtime boundaries.** The research-only publisher-edition suite
+   alone occupies 338 lines and injects alternate identity and export readers.
+   With the proposal closed, its historical commit and report can keep the
+   evidence. Keep the everyday external-link, footnote, content-integrity and
+   untranslated-passage tests on the shipped path. Likewise, the HTML
+   emphasis policy's test-only selector and stylesheet models duplicate
+   decisions made by the actual stylesheet parser. Exercise that parser
+   directly before removing the disconnected types.
+
+Start reading the Rust pipeline in `src-tauri/src/translation/mod.rs`. The
+module-level guide follows the actual job from admission to export. Short names
+such as `source` and `storage` are meaningful within the translation module.
+The larger navigation cost is mixing weight-dependent experiments and runtime
+code in the same directory tree. Keep regression cases close to the behavior
+they protect, and put archived experiments outside the runtime reading path.

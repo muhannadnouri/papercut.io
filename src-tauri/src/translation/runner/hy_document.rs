@@ -448,6 +448,58 @@ mod tests {
         .map(|(html, counts)| (html, counts.retained))
     }
 
+    #[test]
+    fn imports_and_renders_link_labels_with_source_owned_destinations() {
+        for (lang, opening, noun, conjunction, report, note) in [
+            ("es", "Consulta el", "mapa", "y el", "informe", "Nota."),
+            ("fr", "Consultez le", "plan", "et le", "rapport", "Note."),
+        ] {
+            let raw = format!(
+                r##"<p>{opening} <a href="../map"><em>{noun}</em></a> {conjunction} <a href="https://example.org/report?lang=fr#intro">{report}</a><sup><a href="#note">[1]</a></sup>.</p><p id="note">{note}</p>"##
+            );
+            let imported = crate::document_uploads::prepare_html_document(&raw);
+            let (html, retained) = render(
+                &imported.view_html,
+                "Guide",
+                lang,
+                |input| {
+                    assert!(!input.contains("href"));
+                    Ok(Some(
+                        input
+                            .replace(opening, "Consult the")
+                            .replace(conjunction, "and the")
+                            .replace(noun, "map")
+                            .replace(report, "report")
+                            .replace(note, "Note."),
+                    ))
+                },
+                |_, _, _| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(retained, 0);
+            let saved = parse_html_document(crate::document_uploads::sanitize_html(&html));
+            let p = saved.select_first("p").unwrap();
+            assert_eq!(p.text_contents(), "Consult the map and the report[1].");
+            assert_eq!(
+                p.as_node().select_first("em").unwrap().text_contents(),
+                "map"
+            );
+            assert_eq!(p.as_node().select("a").unwrap().count(), 2);
+            assert_eq!(
+                p.as_node()
+                    .select_first("a[href='https://example.org/report?lang=fr#intro']")
+                    .unwrap()
+                    .text_contents(),
+                "report"
+            );
+            assert!(p.as_node().select_first("sup > a[href='#note']").is_ok());
+            assert_eq!(
+                saved.select_first("#note").unwrap().text_contents(),
+                "Note."
+            );
+        }
+    }
+
     /// Read a sanitized reader snapshot from stdin. Only counts and reason codes leave
     /// the process, so local coverage checks need no fixture, library import, or saved draft.
     #[cfg(all(not(mobile), feature = "native-translation-llama"))]

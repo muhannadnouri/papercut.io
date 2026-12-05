@@ -63,6 +63,14 @@ passages. Coverage counts accepted English drafts and retained source passages.
 Unindexed visible text is also counted as retained. A model or storage failure
 stops the job.
 
+In the English reader, the words on a web link can change while its destination
+stays the same. Clicking it shows **Open External Link?** with the address.
+Footnote links jump within the reader. If local HTML supplies only a relative
+web address, import can leave a readable label with no destination. Ordinary
+labels like these translate as prose, including any supported emphasis inside
+them. Papercut preserves the imported file for export. When exported HTML is
+opened in a browser, the browser handles link clicks.
+
 For a footnote with a single, clearly marked return arrow at the start or end,
 Papercut translates the prose and reattaches the original return link. The
 model never receives that arrow or its destination. Ambiguous or unsupported
