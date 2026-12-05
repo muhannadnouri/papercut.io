@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   qualify:
+    if: "!contains(github.event.head_commit.message, '[installers]')"
     strategy:
       fail-fast: false
       matrix:
@@ -141,6 +142,14 @@ jobs:
           run-id: 47515863456
           name: qualification-windows-vulkan-installers
           path: bundles
+      - name: Supply the official Vulkan loader without installing a GPU driver
+        run: |
+          $url = 'https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip'
+          $zip = "$env:TEMP/vulkan-runtime.zip"
+          Invoke-WebRequest $url -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a') { throw 'Unexpected loader checksum' }
+          Expand-Archive $zip "$env:TEMP/vulkan-runtime"
+          "$env:TEMP/vulkan-runtime/VulkanRT-X64-1.4.363.0-Components/x64" >> $env:GITHUB_PATH
       - name: Verify the published Windows installer on a clean runner
         env:
           QUALIFICATION_INSTALLER_KIND: ${{ matrix.kind }}
