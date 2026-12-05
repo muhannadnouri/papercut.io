@@ -5,6 +5,11 @@ on:
     branches: [task/apple-translation-qualification-a6d42586]
     paths: [".github/workflows/macos-qualification.yml", "scripts/macos-qualification.sh", "src-tauri/src/translation/tests/commands/macos_qualification.rs", "src-tauri/src/translation/tests/commands/mod.rs"]
   workflow_dispatch:
+    inputs:
+      repeat_virtual_metal:
+        description: Repeat the measured Apple Paravirtual GPU trial
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +34,10 @@ jobs:
           test "$(uname -m)" = arm64
           { git rev-parse HEAD; uname -a; sw_vers; sysctl hw.memsize hw.ncpu; system_profiler SPDisplaysDataType; } | tee evidence/host.log
           swift -e 'import Metal; let ds = MTLCopyAllDevices(); print("device_count=\(ds.count)"); for d in ds {print(d.name)}' | tee evidence/metal.log
+          if grep -Fxq 'Apple Paravirtual device' evidence/metal.log && grep -Fxq 'device_count=1' evidence/metal.log; then
+            echo 'VIRTUAL_METAL=true' >> "$GITHUB_ENV"
+            echo 'Apple Paravirtual Metal: [33/33 layers, Spanish paragraph timeout, CPU passed](https://github.com/muhannadnouri/papercut.io/actions/runs/47514720788).' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -57,17 +66,21 @@ jobs:
           QUALIFICATION_DEVICE: cpu
         run: bash scripts/macos-qualification.sh macos_qualify_saved_reader cpu
       - name: Save and reopen with acceleration requested
-        if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.weights.outcome == 'success' && (env.VIRTUAL_METAL != 'true' || inputs.repeat_virtual_metal) }}
         env:
           QUALIFICATION_DEVICE: accelerated
         run: bash scripts/macos-qualification.sh macos_qualify_saved_reader accelerated
-      - name: Exercise cancellation during generation
+      - name: Exercise CPU cancellation during generation
+        env:
+          GGML_METAL_DEVICES: '0'
         if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
         run: bash scripts/macos-qualification.sh interrupts_a_passage_during_generation cancel
       - name: Interrupt and resume into one saved reader
         if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
         run: bash scripts/macos-qualification.sh foreground_interruption_resumes_into_one_saved_reader resume
-      - name: Check Spanish HTML and French EPUB inline formatting
+      - name: Check Spanish HTML and French EPUB inline formatting on CPU
+        env:
+          GGML_METAL_DEVICES: '0'
         if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
         run: bash scripts/macos-qualification.sh preview_imported_html_and_epub_with_local_model preview
       - uses: actions/upload-artifact@v7
