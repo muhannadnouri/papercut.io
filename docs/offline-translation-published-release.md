@@ -201,3 +201,5 @@ Freeze the rule on this panel, then use unseen continuous prose and charge it
 for missed repairs, unnecessary context and any newly damaged whole passages.
 This benchmark supplied passage boundaries and neighboring text by hand; it
 does not establish that an automatic selector would produce the measured gain.
+
+The [frozen selection rule and held-out results](offline-translation-context-routing.md) evaluate this decision on two continuous chapters and measure input headroom.
