@@ -69,6 +69,22 @@ impl Runtime {
                     backend.void_logs();
                 }
                 let gpu = preferred_gpu(&backend);
+                #[cfg(all(target_os = "android", feature = "native-translation-vulkan"))]
+                let gpu = gpu.filter(|device| {
+                    unsafe extern "C" {
+                        fn papercut_gpu_correct(index: usize) -> bool;
+                    }
+                    // The index belongs to this initialized backend. Check once before
+                    // reporting the GPU in Setup or placing model layers on it.
+                    let passed = unsafe { papercut_gpu_correct(device.index) };
+                    if !passed {
+                        log::warn!(
+                            "GPU arithmetic check failed on {}; using CPU",
+                            gpu_name(device)
+                        );
+                    }
+                    passed
+                });
                 Ok(Runtime { backend, gpu })
             });
         RUNTIME.as_ref().map_err(Clone::clone)
