@@ -84,6 +84,9 @@ jobs:
           file
           libssl-dev
           libxdo-dev
+          xdotool
+          xauth
+          xvfb
           patchelf
           gstreamer1.0-plugins-base
           gstreamer1.0-plugins-good
@@ -127,6 +130,34 @@ jobs:
           npm run verify:appimage-media -- --cuda
           readelf -SW src-tauri/target/cuda/release/bundle/appimage/Papercut-CUDA.AppDir/usr/bin/app | grep -F .nv_fatbin
 
+      - name: Build Tauri app
+        if: matrix.platform != 'linux-cuda'
+        run: npm run desktop
+
+      - name: Verify AppImage media bundle
+        if: matrix.platform == 'linux'
+        run: npm run verify:appimage-media
+
+      - name: Check Linux executable linkage and AppImage startup
+        if: matrix.platform == 'linux' || matrix.platform == 'linux-cuda'
+        env:
+          FLAVOR: ${{ matrix.platform }}
+        run: |
+          profile=src-tauri/target/release
+          if [[ "$FLAVOR" == linux-cuda ]]; then profile=src-tauri/target/cuda/release; fi
+          readelf -d "$profile/app" > "$RUNNER_TEMP/papercut-dynamic.txt"
+          if grep -F 'Shared library: [libbz2.so' "$RUNNER_TEMP/papercut-dynamic.txt"; then
+            echo 'Host bzip2 linkage prevents the same binary from running on Debian and Fedora.'
+            exit 1
+          fi
+          # A newer libc requirement in a bundled library can prevent AppRun from starting.
+          APPIMAGE_EXTRACT_AND_RUN=1 GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a bash -eu -c '
+            "$1" &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            timeout 60s xdotool search --sync --onlyvisible --name "^Papercut$"
+          ' _ "$profile"/bundle/appimage/*.AppImage
+
       - name: Upload CUDA Linux bundles
         if: matrix.platform == 'linux-cuda'
         uses: actions/upload-artifact@v7
@@ -138,14 +169,6 @@ jobs:
             src-tauri/target/cuda/release/bundle/rpm/Papercut-CUDA-*.rpm
           if-no-files-found: error
           retention-days: 14
-
-      - name: Build Tauri app
-        if: matrix.platform != 'linux-cuda'
-        run: npm run desktop
-
-      - name: Verify AppImage media bundle
-        if: matrix.platform == 'linux'
-        run: npm run verify:appimage-media
 
       - name: Upload Linux bundles
         if: matrix.platform == 'linux'

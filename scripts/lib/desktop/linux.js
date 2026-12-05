@@ -26,6 +26,8 @@ export function prepareLinuxDesktopBuild() {
 export function linuxDesktopEnv(baseEnv) {
   return {
     ...baseEnv,
+    // Fedora and Debian use different bzip2 sonames. Link the crate's bundled copy.
+    BZIP2_NO_PKG_CONFIG: "1",
     NO_STRIP: baseEnv.NO_STRIP ?? "1",
     ORT_LIB_LOCATION: baseEnv.ORT_LIB_LOCATION ?? linuxSherpaSourceDir(baseEnv),
   }
