@@ -1,0 +1,75 @@
+name: Android Vulkan test APK
+on:
+  push:
+    branches: [task/apple-translation-qualification-a6d42586]
+    paths: [.github/workflows/android-vulkan-apk.yml]
+permissions:
+  contents: read
+jobs:
+  build-android:
+
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: a702df647a35350da970ac617c773be1b686f826
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          java-version: 17
+          distribution: temurin
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.1
+          cache: npm
+
+      - name: Install Android NDK
+        run: |
+          task_ndk_version=$(node --input-type=module -e 'import { ANDROID_NDK_VERSION } from "./scripts/lib/android/constants.js"; process.stdout.write(ANDROID_NDK_VERSION)')
+          sdkmanager "ndk;$task_ndk_version" "platforms;android-36" "build-tools;35.0.0"
+          echo "ANDROID_NDK_VERSION=$task_ndk_version" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$task_ndk_version" >> "$GITHUB_ENV"
+
+      - name: Setup Rust with Android targets
+        uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          shared-key: android-${{ env.ANDROID_NDK_VERSION }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare Android WASM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool-bin pkg-config
+          node scripts/fdroid/prepare-android-wasm-tools.js
+
+      - name: Build foreground Android translation trial
+        run: |
+          sudo apt-get install -y glslc libvulkan-dev spirv-headers
+          npm run android:apk:native-tts -- --translation-trial
+
+      - name: Upload Android translation trial
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: papercut-android-translation-trial
+          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
