@@ -480,3 +480,42 @@ to the 7B GGUF. Run the ignored native test `replay_masked_code_holdout` with
 `--features native-translation-llama -- --ignored --nocapture`. The replay
 prints the prepared source, raw masked draft and restoration outcome. Its
 fingerprint checks the selected article markup against the evaluated snapshot.
+
+## Translating the three passages with plain spans inside code
+
+**Decision. Keep this experimental.** All three previously ineligible Python
+tutorial passages produced English on Hy-MT3 7B with Intel Vulkan. The existing
+punctuation check declined all three. The projected article coverage therefore
+stays at 2/22. A separate replay of the frozen baseline reproduced all 26 prior
+records exactly, including drafts, restored markup and refusals.
+
+| Passage | Meaning review of Hy’s draft | Reason Papercut kept the original |
+| --- | --- | --- |
+| Spanish pattern matching (`es-3`) | Correctly explains comparing one value against constants or checking its type or attributes. The reference label still means “The match statement.” | Spanish ends the sentence with the identifier in *la sentencia* `match`. English puts “statement” after `match`, moving the period one word away. |
+| French mutable lists (`fr-9`) | The source says the methods **display** no return value and return `None`. Hy says they **do not return** a value, then says they return `None`. The footnote marker survives, but the technical distinction is lost. | English inserts a serial comma after `remove`. The punctuation check caught that edit. It did not detect the change in meaning. |
+| French list comprehensions (`fr-14`) | Preserves the mandatory first `for`, the optional later clauses, their order and the inequality condition. The opening “comprehension list” is awkward terminology. | English uses “a `for` clause, then … `if` clauses.” Prose now separates the literals from punctuation that immediately followed them in French. |
+
+All ten identifier occurrences reached the identity and order checks. The grades
+above are a bilingual AI review of the generated drafts. No new English passage
+qualified for saving or for comparison in the packaged reader.
+
+**Markup controls.** The experiment flattens only attribute-free, text-only
+spans directly inside code in a separate planning DOM. After validation it
+restores the original code element for each occurrence. A positive control
+verified exact restoration of two identical identifiers with different internal
+span boundaries. A duplicated token was rejected. Eight mixed-passage controls
+verified that a second protected span prevents accepting the whole passage,
+including spans with IDs, language, links, bold, italics, classes, inline style
+or nested spans. The source DOM stayed intact in each case.
+
+**Next experiment.** Replay the stored drafts against a candidate check that
+permits a translated noun between an identifier and sentence punctuation.
+Pair good examples with drafts that attach the identifier to a different
+clause, move a note or change a condition. Keep token spelling, occurrence
+order, link ownership and note labels fixed. Score meaning separately, using
+the French return-value error as a known bad draft.
+
+**Reproduction.** Use the same snapshots, GGUF and ignored holdout test as
+above. Set `PAPERCUT_TEST_LITERAL_ARM=transparent-spans` for this trial.
+The replay checks the full article fingerprint and selects only the three
+newly eligible passages. Unset the variable to replay the frozen baseline.

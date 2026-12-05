@@ -57,6 +57,29 @@ fn literal_plan(block: &NodeRef) -> Result<ParagraphPlan, String> {
     plan_block_with_emphasis(block, None, marks)
 }
 
+/// Flatten presentational wrappers only in the planning copy. Any other child
+/// or span attribute stays visible to the ordinary literal gate.
+fn transparent_span_plan(source: &NodeRef) -> Result<ParagraphPlan, String> {
+    let copy = parse_html_document(&source.to_string());
+    let block = copy.select_first("body > *").unwrap();
+    for span in block
+        .as_node()
+        .select("code > span")
+        .unwrap()
+        .collect::<Vec<_>>()
+    {
+        if span.attributes.borrow().map.is_empty()
+            && span.as_node().children().all(|n| n.as_text().is_some())
+        {
+            for text in span.as_node().children() {
+                span.as_node().insert_before(text);
+            }
+            span.as_node().detach();
+        }
+    }
+    literal_plan(block.as_node())
+}
+
 // French typography can put a space before punctuation. Preserve the punctuation
 // sequence and whether an adjoining word touches the code.
 #[derive(PartialEq)]
@@ -172,6 +195,7 @@ fn restore(plan: &ParagraphPlan, block: &NodeRef, draft: &str) -> Result<NodeRef
     }
     let copy = parse_html_document(&block.to_string());
     let target = copy.select_first("body > *").unwrap().as_node().clone();
+    let originals: Vec<_> = target.select("code").unwrap().collect();
     plan.replace_block(&target, draft)?;
     if literal_edges(block) != literal_edges(&target) {
         return Err("literal-punctuation");
@@ -184,18 +208,58 @@ fn restore(plan: &ParagraphPlan, block: &NodeRef, draft: &str) -> Result<NodeRef
             return Err("literal-duplication");
         }
     }
-    // Restore the original text bytes after validating the model's copy.
-    for (el, mark) in target
-        .select("code")
-        .unwrap()
-        .zip(plan.markers.iter().filter(|m| m.tag == "code"))
-    {
-        el.as_node().first_child().unwrap().detach();
-        el.as_node().append(NodeRef::new_text(
-            mark.fixed_label.as_ref().unwrap().clone(),
-        ));
+    // Only validated occurrence order identifies which source subtree belongs here.
+    let replacements: Vec<_> = target.select("code").unwrap().collect();
+    if originals.len() != replacements.len() {
+        return Err("literal-identity");
+    }
+    for (code, original) in replacements.into_iter().zip(originals) {
+        code.as_node().insert_before(original.as_node().clone());
+        code.as_node().detach();
     }
     Ok(target)
+}
+
+#[test]
+fn only_text_wrappers_are_transparent_and_the_original_subtrees_are_restored() {
+    for protected in [
+        "<span id='dest'>uno</span>",
+        "<span lang='es'>uno</span>",
+        "<span><a href='#dest'>uno</a></span>",
+        "<span><strong>uno</strong></span>",
+        "<span><em>uno</em></span>",
+        "<span class='term'>uno</span>",
+        "<span style='font-style:italic'>uno</span>",
+        "<span>u<span>no</span></span>",
+    ] {
+        let doc = parse_html_document(&format!(
+            "<p>Lee <code><span>dos</span></code> y <code>{protected}</code>.</p>"
+        ));
+        let node = doc.select_first("p").unwrap();
+        let before = node.as_node().to_string();
+        assert!(
+            transparent_span_plan(node.as_node()).is_err(),
+            "{protected}"
+        );
+        assert_eq!(before, node.as_node().to_string());
+    }
+    let doc = parse_html_document(
+        "<p>Lee <code><span>u</span>no</code> y <code>u<span>no</span></code>.</p>",
+    );
+    let p = doc.select_first("p").unwrap();
+    let node = p.as_node();
+    let before = node.to_string();
+    let plan = transparent_span_plan(node).unwrap();
+    let masked = masked_input(&plan)
+        .replace("Lee ", "Read ")
+        .replace(" y ", " and ");
+    let restored = restore(&plan, node, &unmask(&plan, &masked).unwrap()).unwrap();
+    assert_eq!(
+        restored.to_string(),
+        before.replace("Lee ", "Read ").replace(" y ", " and ")
+    );
+    assert!(unmask(&plan, &masked.replace("PC_LITERAL_1", "PC_LITERAL_0")).is_err());
+    assert_eq!(node.to_string(), before);
 }
 
 #[test]
@@ -379,6 +443,9 @@ fn replay_masked_code_holdout() {
         panel.push((id.into(), lang, format!("<p>{body}</p>")));
     }
     use sha2::{Digest, Sha256};
+    let spans_only =
+        std::env::var("PAPERCUT_TEST_LITERAL_ARM").as_deref() == Ok("transparent-spans");
+    let mut candidates = Vec::new();
     let mut fingerprint = Sha256::new();
     for (index, (id, lang, markup)) in panel.into_iter().enumerate() {
         let prepared = prepare_html_document(&markup);
@@ -393,27 +460,18 @@ fn replay_masked_code_holdout() {
             fingerprint.update(node.to_string().as_bytes());
             fingerprint.update([0]);
         }
-        // Diagnostic only: count what a transparent publisher span could recover.
-        // Never pass this separate DOM to inference or grade it as an accepted draft.
-        let probe = parse_html_document(&prepared.view_html);
-        let probe_block = probe.select_first("p").unwrap();
-        for span in probe_block
-            .as_node()
-            .select("code > span")
-            .unwrap()
-            .collect::<Vec<_>>()
-        {
-            if span.attributes.borrow().map.is_empty()
-                && span.as_node().children().all(|n| n.as_text().is_some())
-            {
-                for text in span.as_node().children() {
-                    span.as_node().insert_before(text);
-                }
-                span.as_node().detach();
+        let probe = transparent_span_plan(node);
+        let wrapper_probe = probe.is_ok();
+        let plan = if spans_only {
+            if !wrapper_probe || literal_plan(node).is_ok() {
+                continue;
             }
-        }
-        let wrapper_probe = literal_plan(probe_block.as_node()).is_ok();
-        let result = literal_plan(node).and_then(|plan| {
+            candidates.push(id.clone());
+            probe
+        } else {
+            literal_plan(node)
+        };
+        let result = plan.and_then(|plan| {
             let plan = plan.with_source_language(lang);
             if !plan.keeps_destinations(node) {
                 return Err("destination".into());
@@ -431,6 +489,9 @@ fn replay_masked_code_holdout() {
             "holdout={}",
             serde_json::json!([id, lang, node.to_string(), result, wrapper_probe])
         );
+    }
+    if spans_only {
+        assert_eq!(candidates, ["es-3", "fr-9", "fr-14"]);
     }
     assert_eq!(
         format!("{:x}", fingerprint.finalize()),
