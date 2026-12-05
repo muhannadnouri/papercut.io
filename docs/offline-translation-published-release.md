@@ -680,3 +680,41 @@ and run `cargo test --offline --locked --manifest-path src-tauri/Cargo.toml --fe
 The test pins both file hashes and the independent ordered link inventories.
 It exercises the native save and export paths without opening a file chooser,
 generating model text, or checking external sites for reachability.
+
+### Adding a publisher URL after saving a local draft
+
+The follow-up tested creating a separate reader from the local upload's verified
+original bytes when a trusted page URL becomes available. The plain upload keeps
+its existing ID. The trial identifies each linked edition by hashing the file
+checksum and the complete page URL together. Saving a draft with the same
+translation settings then gives each edition its own draft ID.
+
+| Full article | Relative destinations in the earlier local draft | Publisher edition | Mirror edition |
+| --- | ---: | ---: | ---: |
+| Spanish appendix | 0/37 | 37 publisher links | 37 mirror links |
+| French virtual environments | 0/29 | 29 publisher links | 29 mirror links |
+
+Each article used one isolated library. After all three drafts had been saved,
+reimporting each edition returned its original ID. Reopening all six source
+readers and all six drafts preserved their own link labels and destinations.
+Each ZIP preserved its draft's links and contained the byte-identical original.
+A separate regression used two pages on the same host in different directories.
+Their relative links resolved differently and their local fragment stayed intact.
+
+The current exporter expects an upload ID to equal its original file checksum.
+The edition experiment stored the checksum and page URL together, verified that
+both matched the edition ID, then ran the existing exact-file check. Swapping
+the publisher and mirror records or changing the original bytes caused edition
+export to fail. The local draft still exported. The prototype stores a separate
+copy of the original for each edition and uses a test-only metadata file.
+
+**Recommendation.** Keep the local draft available and offer a separate linked
+copy when Papercut has a trusted page URL. The next step is to exercise an
+atomic edition import with persistent provenance, including interrupted
+imports, deletion, and library transfer/restore. A URL supplied to this trial
+was already trusted. The trial does not establish the origin of an arbitrary
+local file or measure translation quality.
+
+With the preceding snapshots and environment variable, run the same Cargo
+command using the filter `publisher_trial` and the test argument
+`--include-ignored` to exercise both article replays and the same-host regression.

@@ -57,6 +57,14 @@ pub(super) fn export<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<
 }
 
 fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String> {
+    load_with_original(app, id, original::read)
+}
+
+fn load_with_original<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    id: &str,
+    read_original: impl FnOnce(&std::path::Path, &str, &str) -> Result<Vec<u8>, String>,
+) -> Result<Pair, String> {
     let db = super::storage::open_translation_db(app)?;
     let (source_id, format, language, model, settings): (
         Option<String>,
@@ -79,7 +87,7 @@ fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String>
     let source_id = source_id.ok_or(original::UNAVAILABLE)?;
     validate_upload_id(&source_id)?;
     let format = format.as_deref().ok_or(original::UNAVAILABLE)?;
-    let original = original::read(&upload_dir(app, &source_id)?, &source_id, format)?;
+    let original = read_original(&upload_dir(app, &source_id)?, &source_id, format)?;
     let original_name = if format == "epub" {
         "original.epub"
     } else {

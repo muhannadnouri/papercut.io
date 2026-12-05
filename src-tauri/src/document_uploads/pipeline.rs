@@ -59,6 +59,7 @@ pub(crate) fn import_html_source<R: Runtime>(
         source,
         original_file_name,
         progress,
+        source_upload_id,
         prepare_html_document,
     )
 }
@@ -68,6 +69,7 @@ pub(crate) fn import_html_with_parser<R: Runtime>(
     source: FilePath,
     original_file_name: Option<String>,
     progress: &mut dyn FnMut(UploadedDocumentImportStage),
+    identify: impl FnOnce(&[u8]) -> String,
     prepare: impl FnOnce(&str) -> ParsedDocument,
 ) -> Result<UploadedDocument, String> {
     progress(UploadedDocumentImportStage::ReadingFile);
@@ -79,7 +81,7 @@ pub(crate) fn import_html_with_parser<R: Runtime>(
         "Failed to open selected HTML document",
         "Failed to read selected HTML document",
     )?;
-    let id = source_upload_id(&bytes);
+    let id = identify(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
         refresh_editorial_labels(app, &existing, || Ok(prepare(&decode_html_bytes(&bytes)?)))?;
         super::original::store(&upload_dir(app, &id)?, &bytes)?;
