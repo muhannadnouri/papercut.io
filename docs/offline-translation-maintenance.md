@@ -1,4 +1,4 @@
-# Maintaining desktop translation
+# Maintaining offline translation
 
 ## Follow one job
 
@@ -55,11 +55,11 @@ For a proposed change to recovery, replay the known refusal and fresh Spanish an
 
 Qualify the packaged reader on each supported OS and architecture. A platform can offer CPU translation once it meets the same reader-facing criteria. Acceleration additionally needs a verified device, model layer placement and usable chapter performance. Record the minimum tested memory, available storage, driver or OS version, elapsed time and peak memory for each supported configuration.
 
-For each platform, install the model in a fresh Library, translate an unseen Spanish and French HTML article and EPUB chapter, cancel a job, restart the app, reopen a saved draft and export it with the original. Grade omissions, meaning, exact emphasis and reference destinations. Report coverage and retained originals. Test a failed or interrupted job against a previously saved draft. On mobile, also background and resume the app during generation and check the user's recovery path. Qualify Windows x64 and Apple Silicon macOS first. Defer the physical Linux NVIDIA comparison until after the Windows and macOS build work. Start foreground mobile work after desktop qualification. Keep weaker-device or smaller-model results visible in the decision about the minimum hardware tier.
+For each platform, install the model in a fresh Library, translate an unseen Spanish and French HTML article and EPUB chapter, cancel a job, restart the app, reopen a saved draft and export it with the original. Grade omissions, meaning, exact emphasis and reference destinations. Report coverage and retained originals. Test a failed or interrupted job against a previously saved draft. On mobile, also background and resume the app during generation and check the user's recovery path. Prepare the Windows, Apple Silicon, Android and iOS trials before dispatching cross-platform CI. Keep the physical Linux NVIDIA comparison deferred until the other platform build work is ready. Keep weaker-device or smaller-model results visible in the decision about the minimum hardware tier.
 
 ## Hardware evaluation plan
 
-These are planning estimates for one engineer with the relevant physical devices available. Prototype and release estimates overlap. The Linux desktop build already supports Vulkan. Mobile currently excludes the native translation engine and model admission.
+These are planning estimates for one engineer with the relevant physical devices available. Prototype and release estimates overlap. The Linux desktop build already supports Vulkan. Standard mobile builds omit the engine. The arm64 foreground trial opts into the same 7B weights and document checks as desktop.
 
 | Target | First experiment | Estimated effort |
 | --- | --- | --- |
@@ -69,6 +69,12 @@ These are planning estimates for one engineer with the relevant physical devices
 | Apple Silicon macOS | Use the existing signed arm64 DMG. In the pinned source Metal defaults on for Apple and embeds its shader library. The backend registers as `MTL`. The arm64 device selector admits that backend and labels an accelerated session as Metal. Build with `npm run desktop` on an Apple Silicon Mac. Test a signed bundle on a physical Mac with GPU logging on and off. Compare CPU and Metal on full ES and FR chapters, measure unified-memory pressure, check cancelled and completed saves, and check protected spans. Limit Metal selection to Apple Silicon. Keep the existing x64 download and CPU translation on Intel Macs. | About 1 day for a prototype and 2–4 days total for an initial qualified arm64 build with hardware and signing access. |
 | Android | Start with one physical Pixel, foreground only and one slot. Build the pinned backend with the NDK and Vulkan shaders, confirm the selected device, then compare CPU against Vulkan. Exercise model download, memory pressure, thermal throttling, cancellation, app backgrounding and restore. Verify native-library alignment and distribution builds. | 2–4 days for a physical-device prototype, roughly 1–3 weeks total for a limited device release. |
 | iOS | Build the pinned backend with Metal for an arm64 device. Use a signed build on an iPhone 16 and compare foreground Metal and CPU. Measure peak memory during model load and sustained translation, thermal behavior, suspension, and safe interruption. | 2–4 days for a physical-device prototype, roughly 1–3 weeks total for a limited device release. |
+
+On a Linux build host, install the project-pinned Android NDK plus glslc, Vulkan C++ headers and SPIR-V headers. Build a Pixel trial with `npm run android:apk:native-tts -- --translation-trial`. On a signing-capable Mac, build for an iPhone with `npm run ios:ipa:native-tts -- --translation-trial --target aarch64 --export-method debugging`. For later cross-platform CI, select `validation_scope=full` and `translation_trials=true`. The iOS CI device build checks unsigned linking; installing on an iPhone requires a signed build.
+
+The local Android arm64 debug build produced a 578 MiB APK before model download. Its APK signature verified, all seven packaged native libraries had 16 KiB load alignment, and the translation library linked the system Vulkan loader. Physical GPU offload, sustained memory use and a signed iOS build still need verification.
+
+The mobile trial runs one passage at a time. The OS visibility callback cancels an unfinished document when the app enters the background. A save already in progress may finish. On returning to the foreground, the user can start a new job. Test the CPU toggle as well as Vulkan on the Pixel and Metal on the iPhone. Confirm layer placement, memory pressure, sustained chapter time and interruption during both generation and save before picking supported devices. Paired ZIP export still requires the desktop file picker.
 
 Metal on macOS can reuse the desktop model download, job lifecycle and reader. Measure the actual working set against the system’s recommended GPU working set. The GGUF file size alone cannot establish a minimum Mac RAM tier. [Upstream build guidance](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md), [Apple Metal working-set guidance](https://developer.apple.com/documentation/metal/mtldevice/recommendedmaxworkingsetsize)
 

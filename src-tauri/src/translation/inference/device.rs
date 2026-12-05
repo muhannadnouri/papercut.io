@@ -1,19 +1,22 @@
 use crate::translation::types::TranslationHardware;
 
-#[cfg(any(mobile, not(feature = "native-translation-llama")))]
+#[cfg(not(feature = "native-translation-llama"))]
 pub(in crate::translation) fn hardware() -> Result<TranslationHardware, String> {
     Ok(TranslationHardware::default())
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 use llama_cpp_2::llama_backend::LlamaBackend;
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 use llama_cpp_2::{list_llama_ggml_backend_devices, LlamaBackendDevice, LlamaBackendDeviceType};
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 pub(super) const GPU_BACKEND: &str = if cfg!(feature = "native-translation-cuda") {
     "CUDA"
-} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+} else if cfg!(all(
+    any(target_os = "macos", target_os = "ios"),
+    target_arch = "aarch64"
+)) {
     "Metal"
 } else {
     "Vulkan"
@@ -21,7 +24,7 @@ pub(super) const GPU_BACKEND: &str = if cfg!(feature = "native-translation-cuda"
 
 /// Prefer the physical GPU with the most reported memory. Software Vulkan
 /// implementations can enumerate successfully while executing entirely on the CPU.
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 fn preferred_gpu(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
     if !backend.supports_gpu_offload() {
         return None;
@@ -44,13 +47,13 @@ fn preferred_gpu(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
         .max_by_key(|device| device.memory_total)
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 pub(super) struct Runtime {
     pub(super) backend: LlamaBackend,
     gpu: Option<LlamaBackendDevice>,
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 impl Runtime {
     // llama.cpp permits a single backend. Probes and model loads share its initialization.
     pub(super) fn get() -> Result<&'static Self, String> {
@@ -76,7 +79,7 @@ impl Runtime {
     }
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 pub(super) fn gpu_name(device: &LlamaBackendDevice) -> &str {
     if device.description.is_empty() {
         &device.name
@@ -85,12 +88,12 @@ pub(super) fn gpu_name(device: &LlamaBackendDevice) -> &str {
     }
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 pub(super) fn supports_two_passages(device: &LlamaBackendDevice) -> bool {
     cfg!(target_os = "linux") && device.device_type == LlamaBackendDeviceType::IntegratedGpu
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 pub(in crate::translation) fn hardware() -> Result<TranslationHardware, String> {
     let gpu = Runtime::get()?.selected_gpu(true);
     Ok(TranslationHardware {

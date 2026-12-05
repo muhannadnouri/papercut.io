@@ -95,7 +95,8 @@ pub(in crate::translation) const HY_MT3_MANIFEST: TranslationModelManifest = Tra
 };
 
 pub(in crate::translation) fn manifest_by_id(id: &str) -> Option<TranslationModelManifest> {
-    (!cfg!(mobile) && id == HY_MT3_MANIFEST.model_id).then_some(HY_MT3_MANIFEST)
+    ((!cfg!(mobile) || crate::translation::inference::COMPILED) && id == HY_MT3_MANIFEST.model_id)
+        .then_some(HY_MT3_MANIFEST)
 }
 
 /// Permanent location for verified translation models.

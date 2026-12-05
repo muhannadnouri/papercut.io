@@ -41,6 +41,8 @@ pub fn run() {
         .plugin(tauri_plugin_library_transfer::init(|app, backgrounded| {
             app.state::<library_transfer::LibraryTransferState>()
                 .set_backgrounded(backgrounded);
+            #[cfg(mobile)]
+            app.state::<translation::TranslationState>().set_backgrounded(backgrounded);
         }))
         .manage(open_documents::OpenDocumentState::default())
         .manage(document_uploads::DocumentUploadState::default())

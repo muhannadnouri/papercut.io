@@ -129,7 +129,7 @@ export function useTranslationManager({
     message: '',
   })
 
-  // Read installed file status for the desktop model alongside the saved document list.
+  // Read installed file status for the available model alongside the saved document list.
   const refresh = useCallback(async () => {
     setLoading(true)
     setError('')

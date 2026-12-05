@@ -90,7 +90,7 @@ pub async fn preview_translation_paragraph<R: tauri::Runtime>(
     .map_err(|error| format!("Paragraph preview task failed: {error}"))?
 }
 
-/// Report whether this build can run Hy-MT3 and expose the desktop model entry.
+/// Report whether this build can run Hy-MT3 and expose the supported model entry.
 #[tauri::command]
 pub fn translation_capabilities() -> TranslationCapabilities {
     translation_capabilities_backend()

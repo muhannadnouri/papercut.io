@@ -72,7 +72,7 @@ export interface TranslationHardware {
 }
 
 export async function getTranslationHardware(): Promise<TranslationHardware> {
-  if (!isNativeTranslationRuntime() || isMobileUserAgent()) throw unavailableError()
+  if (!isNativeTranslationRuntime()) throw unavailableError()
   return invokeTranslation<TranslationHardware>('get_translation_hardware')
 }
 
@@ -240,7 +240,7 @@ export async function getTranslationModelStatus(modelId: string): Promise<Transl
       archiveBytes: 0,
       installedBytes: 0,
       sha256: '',
-      message: 'Offline translation is only available in the desktop app.',
+      message: 'Offline translation is only available in a supported Papercut app.',
     }
   }
   return invokeTranslation<TranslationModelStatus>('translation_model_status', { request: { modelId } })
@@ -317,19 +317,19 @@ export async function deleteTranslatedDocument(id: string): Promise<TranslationD
       id,
       deleted: false,
       bytesFreed: 0,
-      message: 'Offline translation is only available in the desktop app.',
+      message: 'Offline translation is only available in a supported Papercut app.',
     }
   }
   return invokeTranslation<TranslationDeleteResult>('translation_delete_document', { request: { id } })
 }
 
-// Older native catalogs can still list engines this desktop UI no longer offers.
+// Older native catalogs can still list engines this UI no longer offers.
 async function loadTranslationCapabilities(): Promise<TranslationCapabilities> {
   if (!isNativeTranslationRuntime()) {
     return {
       available: false,
       backend: 'translation-unavailable',
-      reason: 'Offline translation is only available in the desktop app.',
+      reason: 'Offline translation is only available in a supported Papercut app.',
       platform: 'browser',
       defaultQualityMode: 'balanced',
       models: [],
@@ -338,8 +338,7 @@ async function loadTranslationCapabilities(): Promise<TranslationCapabilities> {
 
   try {
     const capabilities = await invokeTranslation<TranslationCapabilities>('translation_capabilities')
-    const desktop = ['linux', 'macos', 'windows'].includes(capabilities.platform)
-    const models = desktop ? capabilities.models.filter(model => model.id === HY_MT3_MODEL_ID) : []
+    const models = capabilities.models.filter(model => model.id === HY_MT3_MODEL_ID)
     return { ...capabilities, models, available: capabilities.available && models.some(model => model.available) }
   } catch (err) {
     return {
@@ -376,7 +375,7 @@ async function invokeTranslation<T>(
 function unavailableError(): TranslationError {
   return new TranslationError(
     'translation-unavailable',
-    'Offline translation is only available in the desktop app.',
+    'Offline translation is only available in a supported Papercut app.',
   )
 }
 

@@ -160,6 +160,14 @@ it("keeps the explicit static desktop alternative separate", async () => {
   await build("desktop/build-desktop.js", "linux", ["--static"])
   expect(calls.runSync.mock.calls[0][1].slice(0, 3)).toEqual(["build", "--features", "native-tts-static,native-translation-vulkan"])
 })
+it("builds the opt-in Android Vulkan trial for arm64", async () => {
+  await build("android/build-android.js", "linux", ["--translation-trial"])
+  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-translation-vulkan"])
+})
+it("includes translation in an iOS arm64 trial with the existing native features", async () => {
+  await build("ios/build-ios.js", "darwin", ["--translation-trial", "--native-tts", "--target", "aarch64"])
+  expect(calls.runSync.mock.calls[0][1]).toContain("native-tts-ios,experimental-search-embeddings-linked,native-translation-llama")
+})
 it("Android's shipping native APK includes the provider and its prepared runtime", async () => {
   await build("android/build-android.js", "linux", ["--native-tts"])
   expect(calls.androidLibs).toHaveBeenCalledOnce()

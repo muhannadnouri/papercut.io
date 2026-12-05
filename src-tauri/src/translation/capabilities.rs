@@ -23,7 +23,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
         .into(),
         platform: std::env::consts::OS.into(),
         default_quality_mode: super::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
-        models: if cfg!(mobile) {
+        models: if cfg!(mobile) && !available {
             vec![]
         } else {
             vec![TranslationModelInfo {
@@ -36,7 +36,12 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
                 source_languages: vec!["es".into(), "fr".into()],
                 target_languages: vec!["en".into()],
                 default_quality_mode: super::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
-                recommended_platforms: vec!["desktop".into()],
+                recommended_platforms: vec![if cfg!(mobile) {
+                    std::env::consts::OS
+                } else {
+                    "desktop"
+                }
+                .into()],
                 license_notes: "See Tencent’s model card and license at the pinned revision."
                     .into(),
                 size_notes: "5.15 GB GGUF.".into(),

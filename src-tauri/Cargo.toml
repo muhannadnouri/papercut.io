@@ -43,6 +43,7 @@ experimental-search-embeddings-linked = ["experimental-search-embeddings-core"]
 experimental-search-embeddings-core = ["dep:fastembed", "dep:ort", "dep:reqwest"]
 
 [dependencies]
+llama-cpp-2 = { version = "=0.1.153", optional = true, default-features = false, features = ["common"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -91,9 +92,6 @@ unicode-segmentation = "1.13"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus = "=0.9.12"
-
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-llama-cpp-2 = { version = "=0.1.153", optional = true, default-features = false, features = ["common"] }
 
 [dev-dependencies]
 # Exercise the same pinned downloader used by the build script without adding a runtime dependency.

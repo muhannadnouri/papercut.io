@@ -30,16 +30,28 @@ const buildArgs = runnerIndex < 0 ? rawArgs : rawArgs.slice(0, runnerIndex)
 const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
 const nativeTts = buildArgs.includes("--native-tts")
 const production = buildArgs.includes("--production")
-const extraArgs = [...buildArgs.filter((arg) => arg !== "--native-tts" && arg !== "--production"), ...runnerArgs]
+const translationTrial = buildArgs.includes("--translation-trial")
+const extraArgs = [...buildArgs.filter((arg) => arg !== "--translation-trial" && arg !== "--native-tts" && arg !== "--production"), ...runnerArgs]
+if (translationTrial && (production || extraArgs.length)) throw new Error("--translation-trial uses the fixed arm64 debug APK")
 if (production && (!nativeTts || extraArgs.length > 0)) {
   throw new Error("--production requires --native-tts and uses the fixed arm64 shipping features; use custom arguments without --production")
 }
 
-const args = extraArgs.length > 0
-  ? extraArgs
-  : nativeTts
-    ? ["android", "build", "--apk", ...(production ? [] : ["--debug"]), "--target", SHERPA_DEFAULT_ANDROID_TAURI_TARGET, "--features", "native-tts-shared,experimental-search-embeddings"]
-    : ["android", "build", "--apk", "--debug"]
+const features = nativeTts ? ["native-tts-shared", "experimental-search-embeddings"] : []
+if (translationTrial) features.push("native-translation-vulkan")
+const args = extraArgs.length ? extraArgs : [
+  "android", "build", "--apk",
+  ...(production ? [] : ["--debug"]),
+  ...(features.length ? ["--target", SHERPA_DEFAULT_ANDROID_TAURI_TARGET, "--features", features.join(",")] : []),
+]
+
+// NDK r30 headers require an API-versioned clang target, including during bindgen.
+if (translationTrial) {
+  process.env.ANDROID_PLATFORM = "android-26"
+  process.env.CMAKE_PROJECT_INCLUDE = join(ROOT, "scripts/android/translation-headers.cmake")
+  const key = "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android"
+  process.env[key] = [process.env[key], "--target=aarch64-linux-android26"].filter(Boolean).join(" ")
+}
 
 if (nativeTts) {
   await runNativeTtsAndroidBuild(args)

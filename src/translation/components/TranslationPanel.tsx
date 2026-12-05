@@ -101,9 +101,9 @@ export function TranslationPanel({
   const selectedModel = capabilities?.available ? modelOptions.find(model => model.available) : undefined
   const activeModelId = selectedModel?.id ?? ''
   const desktop = ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? '')
-  const desktopHardware = Boolean(selectedModel && desktop)
-  const hardware = useTranslationHardware(desktopHardware)
-  const hardwareSummary = desktopHardware && (
+  const hasHardwareSettings = Boolean(selectedModel?.available)
+  const hardware = useTranslationHardware(hasHardwareSettings)
+  const hardwareSummary = hasHardwareSettings && (
     <div className="translation-hardware-summary" role="status">
       {hardware.loading
         ? t('translation.hardware.checking')
@@ -366,7 +366,7 @@ export function TranslationPanel({
               disabled={
                 Boolean(modelInstallState.installingModelId) ||
                 Boolean(modelRemoveState.removingModelId) ||
-                (desktopHardware && hardware.loading) ||
+                (hasHardwareSettings && hardware.loading) ||
                 !activeModelId ||
                 !supportedDocument ||
                 !modelStatuses[activeModelId]?.installed
@@ -436,7 +436,7 @@ export function TranslationPanel({
               )
             })}
           </div>
-          {desktopHardware && <>
+          {hasHardwareSettings && <>
             {hardwareSummary}
             <details className="translation-hardware-options">
               <summary>{t('translation.hardware.advanced')}</summary>
@@ -467,7 +467,7 @@ export function TranslationPanel({
         modelNameById={modelNameById}
         retryDisabled={doc => loading || startState.checking || !doc.qualityMode || doc.modelId !== activeModelId ||
           !modelStatuses[doc.modelId]?.installed || Boolean(modelRemoveState.removingModelId || modelInstallState.installingModelId) ||
-          (desktopHardware && hardware.loading)}
+          (hasHardwareSettings && hardware.loading)}
         onRetry={doc => {
           if (!doc.qualityMode) { return }
           void onStartTranslationPreflight({
@@ -577,7 +577,7 @@ interface TranslationModelInstallButtonProps {
   t: TFunction
 }
 
-// Keep removal available for partial downloads of the desktop model.
+// Keep removal available for partial model downloads.
 function TranslationModelInstallButton({
   disabled,
   model,

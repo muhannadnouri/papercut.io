@@ -12,6 +12,12 @@ fn main() {
     verify_bundled_preprocessor();
     generate_model_downloads();
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    // ggml builds a static Vulkan backend. The Android system loader supplies its symbols.
+    if target_os == "android"
+        && std::env::var_os("CARGO_FEATURE_NATIVE_TRANSLATION_VULKAN").is_some()
+    {
+        println!("cargo:rustc-link-lib=vulkan");
+    }
     let native_tts_shared = std::env::var_os("CARGO_FEATURE_NATIVE_TTS_SHARED").is_some();
 
     if target_os == "linux" && native_tts_shared {

@@ -19,6 +19,10 @@ on:
           - mobile
           - silma-runtime
           - cheap
+      translation_trials:
+        description: "Include foreground arm64 translation trials and the Windows Vulkan installer"
+        type: boolean
+        default: false
       provider_inference:
         description: "Run provider inference checks (downloads pinned test models)"
         type: boolean
@@ -454,7 +458,7 @@ jobs:
         run: npm ci
 
       - name: Prepare Vulkan SDK for the Windows installer trial
-        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop'
+        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
         shell: pwsh
         run: |
           $version = '1.4.363.1'
@@ -468,11 +472,11 @@ jobs:
           "$sdk/Bin" >> $env:GITHUB_PATH
 
       - name: Build Windows Vulkan trial installers
-        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop'
+        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
         run: npm run desktop -- --vulkan
 
       - name: Build Tauri app
-        if: matrix.platform != 'windows' || github.event_name != 'workflow_dispatch' || inputs.validation_scope != 'desktop'
+        if: matrix.platform != 'windows' || github.event_name != 'workflow_dispatch' || (inputs.validation_scope != 'desktop' && !inputs.translation_trials)
         run: npm run desktop
 
       - name: Test desktop translation without downloading weights
@@ -729,6 +733,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Build foreground Android translation trial
+        if: github.event_name == 'workflow_dispatch' && inputs.translation_trials
+        run: |
+          sudo apt-get install -y glslc libvulkan-dev spirv-headers
+          npm run android:apk:native-tts -- --translation-trial
+
+      - name: Upload Android translation trial
+        if: github.event_name == 'workflow_dispatch' && inputs.translation_trials
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: papercut-android-translation-trial
+          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Download verified mobile inference assets
         if: github.event_name == 'workflow_dispatch' && inputs.provider_inference
         uses: actions/download-artifact@v8
@@ -854,7 +873,7 @@ jobs:
         run: npm run ios:ci -- --native-tts
 
       - name: Build unsigned iOS device app with native TTS
-        run: npm run ios:ci:device
+        run: npm run ios:ci:device -- ${{ inputs.translation_trials && '--features native-translation-llama' || '' }}
 
       - name: Download verified mobile inference assets
         if: github.event_name == 'workflow_dispatch' && inputs.provider_inference

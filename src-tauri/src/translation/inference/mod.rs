@@ -5,7 +5,7 @@ mod slot_budget;
 
 use std::path::Path;
 
-pub(super) const COMPILED: bool = cfg!(all(not(mobile), feature = "native-translation-llama"));
+pub(super) const COMPILED: bool = cfg!(feature = "native-translation-llama");
 
 pub(super) type PassageDraft = Result<String, GenerationLimit>;
 
@@ -44,12 +44,12 @@ pub(super) fn translate(path: &Path, lang: &str, html: &str) -> Result<String, S
 pub(super) struct Session {
     pub(super) device: String,
     pub(super) supports_two_passages: bool,
-    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[cfg(feature = "native-translation-llama")]
     model: llama_cpp_2::model::LlamaModel,
-    #[cfg(all(not(mobile), feature = "native-translation-llama"))]
+    #[cfg(feature = "native-translation-llama")]
     backend: &'static llama_cpp_2::llama_backend::LlamaBackend,
 }
-#[cfg(any(mobile, not(feature = "native-translation-llama")))]
+#[cfg(not(feature = "native-translation-llama"))]
 impl Session {
     pub(super) fn load(_: &Path, _: bool) -> Result<Self, String> {
         Err("Hy-MT3 is unavailable in this build.".into())
@@ -75,7 +75,7 @@ impl Session {
     }
 }
 
-#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[cfg(feature = "native-translation-llama")]
 impl Session {
     /// Bind the device label to the same offload settings used to load the weights. A
     /// separate capability probe can see a GPU even when this session runs on the CPU.
@@ -360,7 +360,7 @@ Translate the user-facing text within the following HTML data into English.
     }
 }
 
-#[cfg(any(test, all(not(mobile), feature = "native-translation-llama")))]
+#[cfg(any(test, feature = "native-translation-llama"))]
 fn finish_output(bytes: Vec<u8>) -> PassageDraft {
     let text = String::from_utf8(bytes).map_err(|_| GenerationLimit::InvalidOutput)?;
     let trimmed = text.trim();

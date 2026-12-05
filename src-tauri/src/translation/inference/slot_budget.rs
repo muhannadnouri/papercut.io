@@ -3,10 +3,7 @@
 
 /// The measured 7B KV cost is 1 GiB per 8,192 tokens. Allow another 256 MiB
 /// for compute/driver buffers and reserve 1 GiB for the compositor and reader.
-#[cfg_attr(
-    any(mobile, not(feature = "native-translation-llama")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(feature = "native-translation-llama"), allow(dead_code))]
 pub(super) fn admit_pair(total_context_tokens: u32) -> bool {
     let required = 1280 + u64::from(total_context_tokens).div_ceil(8);
     let available = std::fs::read_to_string("/proc/meminfo")

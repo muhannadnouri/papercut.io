@@ -1,6 +1,6 @@
 //! Offline document translation.
 //!
-//! Desktop commands admit work through `runtime`, which reads a sanitized
+//! Document commands admit work through `runtime`, which reads a sanitized
 //! document from `source` and opens one Hy-MT3 `inference::Session` per job.
 //! `runtime/document.rs` drives the passage loop. `passage_markup` plans and
 //! checks translated markup against the original; `passage_markup/recovery.rs`

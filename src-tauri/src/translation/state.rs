@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct TranslationModelActivity {
+    backgrounded: bool,
     live_drafts: HashMap<String, Vec<LiveDraftBlock>>,
     active_jobs: HashSet<String>,
     saving_jobs: HashSet<String>,
@@ -25,7 +26,10 @@ pub struct TranslationState {
 impl Default for TranslationState {
     fn default() -> Self {
         Self {
-            model_activity: Arc::new(Mutex::new(TranslationModelActivity::default())),
+            model_activity: Arc::new(Mutex::new(TranslationModelActivity {
+                backgrounded: cfg!(mobile),
+                ..Default::default()
+            })),
             cancelled_jobs: Arc::new(Mutex::new(HashSet::new())),
         }
     }
@@ -58,6 +62,30 @@ impl TranslationState {
         Ok(())
     }
 
+    /// The native visibility callback also covers time when WebView timers are suspended.
+    /// A job already past the atomic save boundary is allowed to finish committing.
+    #[cfg(any(mobile, test))]
+    pub(crate) fn set_backgrounded(&self, backgrounded: bool) {
+        let mut cancelled = self
+            .cancelled_jobs
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut activity = self
+            .model_activity
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        activity.backgrounded = backgrounded;
+        if backgrounded {
+            cancelled.extend(
+                activity
+                    .live_drafts
+                    .keys()
+                    .filter(|id| !activity.saving_jobs.contains(*id))
+                    .cloned(),
+            );
+        }
+    }
+
     pub(super) fn start_live_draft(&self, job_id: &str) -> Result<LiveDraft<'_>, String> {
         let cancelled = self
             .cancelled_jobs
@@ -70,6 +98,9 @@ impl TranslationState {
             .model_activity
             .lock()
             .map_err(|_| "Translation activity lock poisoned")?;
+        if activity.backgrounded {
+            return Err("Translation cancelled".into());
+        }
         if activity.live_drafts.contains_key(job_id) {
             return Err("Translation job id is already active".into());
         }
@@ -286,6 +317,22 @@ impl Drop for TranslationModelOperation {
 #[cfg(test)]
 mod tests {
     use super::TranslationState;
+
+    #[test]
+    fn backgrounding_cancels_active_passages_and_respects_the_save_boundary() {
+        let state = TranslationState::default();
+        state.set_backgrounded(false);
+        let _active = state.start_live_draft("active").unwrap();
+        let _finished = state.start_live_draft("finished").unwrap();
+        let _save = state.claim_save("finished").unwrap();
+        state.set_backgrounded(true);
+        assert!(state.claim_save("active").is_err());
+        assert!(!state.cancelled_jobs.lock().unwrap().contains("finished"));
+        assert!(state.start_live_draft("hidden").is_err());
+        state.set_backgrounded(false);
+        assert!(state.claim_save("active").is_err());
+        assert!(state.start_live_draft("fresh").is_ok());
+    }
 
     #[test]
     fn cancellation_and_save_have_one_atomic_cutoff() {

@@ -1,4 +1,4 @@
-//! Admit desktop document jobs before reading files or acquiring the model.
+//! Admit document jobs before reading files or acquiring the model.
 use super::models::catalog::{manifest_by_id, resolve_translation_model_dir};
 use super::state::TranslationState;
 use super::types::{
