@@ -1,3 +1,4 @@
+import { RetryIcon } from '../../components/icons'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
@@ -91,6 +92,7 @@ export function TranslatedDocumentsPanel({
                   {(doc.retryableOriginals ?? 0) > 0 && (
                     <button type="button" className="translation-document-view-btn"
                       disabled={retryDisabled(doc)} onClick={() => onRetry(doc)}>
+                      <RetryIcon className="translation-action-icon" />
                       {t('translation.documents.retryOriginals', { count: doc.retryableOriginals ?? 0 })}
                     </button>
                   )}

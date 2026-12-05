@@ -118,6 +118,7 @@ export interface TranslationJobProgress {
 }
 
 export interface TranslatedDocumentInfo {
+  translatedPassages?: number | null
   qualityMode?: string
   retainedOriginals?: number
   retryableOriginals?: number | null

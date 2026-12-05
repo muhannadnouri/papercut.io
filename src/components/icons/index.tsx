@@ -31,6 +31,14 @@ export function OutlineIcon({ className }: IconProps) {
   )
 }
 
+export function RetryIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />
+    </svg>
+  )
+}
+
 export function BookIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">

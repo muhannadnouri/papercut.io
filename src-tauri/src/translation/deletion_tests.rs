@@ -694,6 +694,7 @@ fn seed_partial_translation(
     )
     .unwrap();
     assert_eq!(info.retryable_originals, Some(0));
+    assert_eq!(info.translated_passages, Some(1));
     // Recreate the metadata of a partial translation saved before automatic recovery.
     open_document_uploads_db(app).unwrap().execute(
         "UPDATE translated_documents SET settings_json=json_set(settings_json, '$.retryableOriginals', 1) WHERE id=?1",
@@ -701,6 +702,30 @@ fn seed_partial_translation(
     ).unwrap();
     request.retry_variant_id = Some(info.id);
     (source, request)
+}
+
+#[test]
+fn saved_reader_coverage_uses_recorded_counts_on_reopen() {
+    use crate::translation::storage::list_translated_documents;
+    let (_dir, app, _) = fixture();
+    let app = app.handle();
+    let (_, request) = seed_partial_translation(app);
+    let read = || list_translated_documents(app).unwrap().pop().unwrap();
+    let draft = read();
+    assert_eq!(
+        (draft.translated_passages, draft.retained_originals),
+        (Some(1), 1)
+    );
+    // Older saves with only a retained count cannot supply the denominator.
+    open_document_uploads_db(app).unwrap().execute(
+        "UPDATE translated_documents SET settings_json=json_remove(settings_json, '$.translatedPassages') WHERE id=?1",
+        [request.retry_variant_id.unwrap()],
+    ).unwrap();
+    let older = read();
+    assert_eq!(
+        (older.translated_passages, older.retained_originals),
+        (None, 1)
+    );
 }
 
 #[test]

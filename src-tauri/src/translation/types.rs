@@ -260,6 +260,7 @@ pub(crate) struct TranslatedDocumentInfo {
     pub(crate) document_url: String,
     pub(crate) source_document_url: String,
     pub(crate) quality_mode: String,
+    pub(crate) translated_passages: Option<usize>,
     pub(crate) retained_originals: usize,
     pub(crate) retryable_originals: Option<usize>,
     pub(crate) title: String,

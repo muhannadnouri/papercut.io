@@ -30,6 +30,9 @@ pub(super) fn list_translated_documents<R: Runtime>(
                 serde_json::from_str(&row.get::<_, String>(11)?).unwrap_or_default();
             Ok(TranslatedDocumentInfo {
                 quality_mode: row.get(10)?,
+                translated_passages: settings["translatedPassages"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok()),
                 retained_originals: settings["retainedOriginals"].as_u64().unwrap_or(0) as usize,
                 retryable_originals: row
                     .get::<_, Option<String>>(12)?
@@ -275,6 +278,7 @@ pub(super) fn persist_rendered<R: Runtime>(
     Ok(TranslatedDocumentInfo {
         id,
         quality_mode: request.quality_mode.clone(),
+        translated_passages: Some(translated),
         retained_originals: retained,
         retryable_originals: Some(0),
         document_url,

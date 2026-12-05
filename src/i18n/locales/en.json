@@ -10,7 +10,7 @@
     "audiobooks": "Audiobooks"
   },
   "translation": {
-    "ariaLabel": "Offline translation",
+    "ariaLabel": "Offline Translation",
     "title": "Offline Translation",
     "retry": "Retry",
     "status": {
@@ -19,11 +19,11 @@
       "unavailable": "Unavailable in this build",
       "unavailableReason": "Offline translation is unavailable in this build.",
       "translatedCount": "Translated: {{count, number}}",
-      "translationComplete": "English draft saved",
+      "translationComplete": "English Draft Saved",
       "translationInProgress": "Translation in Progress",
       "translationFailed": "Translation Failed",
       "savedWithOriginals": "Passages kept in the original language: {{count, number}}.",
-      "partialTranslationSaved": "Partial English draft saved",
+      "partialTranslationSaved": "Partial English Draft Saved",
       "translationCompleteMessage": "The English draft is ready for review.",
       "saved": "Saved",
       "dismissTranslation": "Dismiss translation status",
@@ -63,7 +63,7 @@
     "workbench": {
       "selectedDocument": "Selected Document",
       "documentCopy": "{{format}} translation runs as a separate generated document copy.",
-      "readinessOptions": "Translation options",
+      "readinessOptions": "Translation Options",
       "source": "Source",
       "target": "Target",
       "runTitle": "Translate the selected document",
@@ -76,8 +76,8 @@
     },
     "hardware": {
       "advanced": "Advanced",
-      "acceleration": "Hardware acceleration",
-      "twoPassages": "Translate two passages at once",
+      "acceleration": "Hardware Acceleration",
+      "twoPassages": "Translate Two Passages at Once",
       "memoryFallback": "When available memory is low, Papercut translates one passage at a time.",
       "parallelRequiresGpu": "Requires a supported GPU with hardware acceleration enabled.",
       "checking": "Checking translation hardware…",
@@ -88,7 +88,7 @@
     },
     "models": {
       "setup": "Translation Setup",
-      "ariaLabel": "Translation models",
+      "ariaLabel": "Translation Models",
       "title": "Translation Models",
       "installed": "Installed",
       "install": "Install",
@@ -98,17 +98,18 @@
       "filesStored": "Files stored — incomplete or invalid"
     },
     "documents": {
-      "englishDraft": "English draft",
-      "partialDraft": "Partial English draft · Passages kept in {{language}}: {{count, number}}",
+      "englishDraft": "English Draft",
+      "partialDraft": "Partial English Draft · Passages kept in {{language}}: {{count, number}}",
       "originalPassageHint": "Open the original at the selected or first visible passage",
-      "returnToDraft": "Return to English draft",
-      "meaningNotice": "Machine translation can change who did what.",
-      "comparePassage": "Use “{{action}}” to check a passage.",
-      "viewOriginal": "View original",
-      "retryOriginals": "Retry originals ({{count, number}})",
+      "returnToDraft": "Return to English Draft",
+      "passageCoverage": "{{translated, number}} of {{total, number}} passages translated",
+      "meaningNotice": "This is a machine translation. It can mix up who did something or change what a sentence means.",
+      "comparePassage": "If something seems unclear, choose “{{action}}” to compare this passage with the original text.",
+      "viewOriginal": "View Original",
+      "retryOriginals": "Retry Originals ({{count, number}})",
       "retryUnavailable": "Selective retry needs a saved source snapshot. This copy or its source is unavailable for retry.",
       "unchanged": "Retry finished. No additional passages were translated.",
-      "ariaLabel": "Translated documents",
+      "ariaLabel": "Translated Documents",
       "title": "Translated Documents",
       "savedCount": "Saved: {{count, number}}",
       "viewLabel": "View {{title}}",
@@ -125,7 +126,7 @@
       "description": "\"{{name}}\" and {{size}} of downloaded model data will be removed. Existing translated documents will remain."
     },
     "progress": {
-      "latestPassage": "Latest passage",
+      "latestPassage": "Latest Passage",
       "coverage": "Passages translated: {{translated, number}} · Kept in the original language: {{retained, number}}",
       "retentionReasons": {
         "unsupported-source": "The translator could not process this source content.",
@@ -158,17 +159,17 @@
       "autoDetect": "Auto Detect"
     },
     "paragraphPreview": {
-      "open": "Preview paragraph",
-      "title": "HY-MT3 paragraph preview",
-      "generate": "Generate English draft",
-      "chooseLanguage": "Choose language",
-      "draft": "English draft",
+      "open": "Preview Paragraph",
+      "title": "Hy-MT3 Paragraph Preview",
+      "generate": "Generate English Draft",
+      "chooseLanguage": "Choose Language",
+      "draft": "English Draft",
       "ready": "English draft ready.",
       "plain": "English draft ready in plain text. The model could not preserve the original emphasis.",
       "empty": "This document has no paragraphs to preview.",
-      "previous": "Previous paragraph",
+      "previous": "Previous Paragraph",
       "paragraph": "Paragraph {{index}} of {{total}}",
-      "next": "Next paragraph",
+      "next": "Next Paragraph",
       "link": "A link still needs a safe English location."
     }
   },

@@ -601,6 +601,12 @@ function App() {
             readerNotice={draft && (
               <div className="translation-reader-notice">
                 <span>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</span>
+                {draft.retainedOriginals != null && draft.retainedOriginals > 0 && draft.translatedPassages != null && (
+                  <span>{t('translation.documents.passageCoverage', {
+                    translated: draft.translatedPassages,
+                    total: draft.translatedPassages + draft.retainedOriginals,
+                  })}</span>
+                )}
                 <span>
                   {t('translation.documents.meaningNotice')}
                   {original && !documentOpening && <> {t('translation.documents.comparePassage', { action: t('translation.documents.viewOriginal') })}</>}

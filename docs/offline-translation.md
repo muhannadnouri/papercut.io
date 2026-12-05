@@ -9,12 +9,12 @@ In **Translation → Translation Setup**, install **Hy-MT3 7B Q4_K_M** (5.15 GB)
 Open a Spanish or French HTML article or EPUB in the Library. Choose **Translate
 document** in the reader toolbar, choose the source language, then
 start translation. Open the saved English draft under **Translated Documents**
-or in the Library. The reader identifies the draft and offers **View original**
+or in the Library. The reader identifies the draft and offers **View Original**
 when the source is still in your Library. To compare a passage, click its paragraph
-or select its text, then choose **View original** in the floating reader controls.
+or select its text, then choose **View Original** in the floating reader controls.
 With no visible selection or clicked paragraph, the reader uses the first visible
 passage. If it cannot locate the corresponding block, it opens the source at the
-beginning. Choose **Return to English draft** to resume at the paragraph you
+beginning. Choose **Return to English Draft** to resume at the paragraph you
 left, even if you scrolled elsewhere in the original. The return button appears
 when you open the original from its draft. This also works with previously saved drafts. A partial draft shows how many
 passages remain in the source language, including after reopening the app
@@ -71,12 +71,15 @@ limits or timeouts, unusable output, and reference or formatting failures.
 ### What a complete draft tells you
 
 The English draft reader includes a short reminder that machine translation can
-change who did what. **View original** opens the corresponding source passage
+change who did what. **View Original** opens the corresponding source passage
 when it is available. This notice belongs to the reader so reopening an older
 draft gets the same guidance and search, reading aloud and exported document
 text keep their existing content. Individual pronouns have no verified error
-signal. The count of passages kept in the original still reports a measured
-outcome.
+signal. Partial drafts show the number of passages delivered out of the total when
+both counts were saved. Older copies with only the retained count still show
+that count. Each passage counts once regardless of length. The
+[narrative recovery trial](offline-translation-narrative-recovery.md) grades
+what happened when the research pipeline relaxed emphasis after a refusal.
 
 A count of zero retained passages means every counted passage was saved in
 English. For example, all seven blocks of the published Spanish evacuation
@@ -138,7 +141,7 @@ without comparable counts and a fingerprint follows the usual save path.
 Passage counts measure coverage only; they cannot rank two English wordings.
 
 Older partial translations with recorded retry candidates still offer
-**Retry originals**. The saved retry verifies the source fingerprint and
+**Retry Originals**. The saved retry verifies the source fingerprint and
 retained markup, then updates the same English copy. Cancellation, errors
 or an exhausted retry preserve that copy. New jobs already attempt this
 strategy and do not offer it again. For a retry-eligible older save, an
@@ -1526,3 +1529,16 @@ meaning control from changed quantities and negation, but gave a passing grade
 when italics moved from the quantity to the noun. Withhold its emphasis grades.
 A successful restoration proves that all required markers could be rebuilt;
 it does not establish that each one highlights the right English expression.
+
+### Portable review drafts (export requirement)
+
+A translated-document export should offer the complete original alongside
+the English draft. Package the two together so a recipient can compare them
+outside Papercut. Preserve the original import bytes when available, including
+the EPUB container and its assets. Use relative links inside the package.
+Keep the draft notice, any passage that still needs formatting review, and
+the count of passages left in the source language visible in the English
+document. Include the original even if all passages have English text.
+For HTML imports with external resources, distinguish the original HTML
+file from an offline archive of the page and its dependencies. The desktop
+translation panel does not yet offer this paired export.

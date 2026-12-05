@@ -137,18 +137,27 @@ it.each([
     viewingDraft: true,
     sourceAvailable: true,
     retainedOriginals: 0,
+    translatedPassages: 3,
   },
   {
     viewingDraft: true,
     sourceAvailable: false,
     retainedOriginals: 2,
+    translatedPassages: 3,
+  },
+  {
+    viewingDraft: true,
+    sourceAvailable: true,
+    retainedOriginals: 2,
+    translatedPassages: null,
   },
   {
     viewingDraft: false,
     sourceAvailable: true,
     retainedOriginals: 0,
+    translatedPassages: 3,
   },
-])('explains machine translation in the saved reader with %o', async ({ viewingDraft, sourceAvailable, retainedOriginals }) => {
+])('explains machine translation in the saved reader with %o', async ({ viewingDraft, sourceAvailable, retainedOriginals, translatedPassages }) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   scene.realLibrary = sourceAvailable
@@ -160,6 +169,7 @@ it.each([
     documentUrl,
     sourceDocumentUrl: book.url,
     retainedOriginals,
+    translatedPassages,
     title: 'Draft',
     sourceLanguage: 'es',
     targetLanguage: 'en',
@@ -175,8 +185,9 @@ it.each([
     const notice = host.querySelector('.translation-reader-notice')
     expect(Boolean(notice)).toBe(viewingDraft)
     if (viewingDraft) {
-      expect(notice?.textContent).toContain('Machine translation can change who did what.')
-      expect(notice?.textContent?.includes('View original')).toBe(sourceAvailable)
+      expect(notice?.textContent).toContain('This is a machine translation. It can mix up who did something or change what a sentence means.')
+      expect(notice?.textContent?.includes('View Original')).toBe(sourceAvailable)
+      expect(notice?.textContent?.includes('3 of 5 passages translated')).toBe(retainedOriginals > 0 && translatedPassages != null)
       if (retainedOriginals) {
         expect(notice?.textContent).toContain('2')
       }

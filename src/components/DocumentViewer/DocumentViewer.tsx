@@ -1,4 +1,4 @@
-import { SearchIcon } from '../icons'
+import { BookIcon, DocumentIcon, SearchIcon } from '../icons'
 import {
   useState,
   useRef,
@@ -772,6 +772,7 @@ export function DocumentViewer({
       {(hasComparisonAction || canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
           {onReturnToDraft && <button type="button" className="translation-document-view-btn" onClick={onReturnToDraft}>
+            <DocumentIcon className="translation-action-icon" />
             {t('translation.documents.returnToDraft')}
           </button>}
           {onViewOriginal && <button type="button" className="translation-document-view-btn"
@@ -781,6 +782,7 @@ export function DocumentViewer({
               const selection = window.getSelection()
               onViewOriginal(reader ? readerPassagePath(reader, selection?.isCollapsed ? null : selection?.anchorNode ?? null, clickedPassage.current) : undefined)
             }}>
+            <BookIcon className="translation-action-icon" />
             {t('translation.documents.viewOriginal')}
           </button>}
           {canPreviewParagraph && (

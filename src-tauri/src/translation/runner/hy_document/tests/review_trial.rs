@@ -324,7 +324,7 @@ mod compact_markers;
 /// Measure the cost and benefit of changing only the first refused group's input.
 /// The diagnostic runs on disposable groups and never publishes a partial paragraph.
 #[test]
-#[ignore = "requires local Hy weights and generated bulletin controls on stdin"]
+#[ignore = "requires local Hy weights and reader HTML controls on stdin"]
 fn compare_one_recovery_cut() {
     let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
     let model = Session::load(
@@ -335,7 +335,9 @@ fn compare_one_recovery_cut() {
     let mut html = String::new();
     std::io::stdin().read_to_string(&mut html).unwrap();
     let doc = parse_html_document(html);
+    let first_group_control = std::env::var_os("PAPERCUT_TEST_CUT_FIRST_GROUP").is_some();
     for (paragraph, block) in reader_block_nodes(&doc).iter().enumerate() {
+        let original = block.to_string();
         let mut index = 0;
         let mut tried_cut = false;
         let visited = recovery::inspect_retry_groups(
@@ -344,11 +346,20 @@ fn compare_one_recovery_cut() {
             &|s| model.prompt_fits(s),
             |group, plan| {
                 index += 1;
+                if first_group_control && index > 1 {
+                    return Ok(());
+                }
                 let start = Instant::now();
-                let result = model
-                    .generate(&lang, plan.model_input(), || Ok(()))?
-                    .map_err(recovery::limit_reason)
-                    .and_then(|draft| plan.replace_block(group, &draft));
+                // Probe the same split even on a baseline success. The unmodified
+                // baseline is measured separately and this probe is never a recovery hit.
+                let result = if first_group_control {
+                    Err("control")
+                } else {
+                    model
+                        .generate(&lang, plan.model_input(), || Ok(()))?
+                        .map_err(recovery::limit_reason)
+                        .and_then(|draft| plan.replace_block(group, &draft))
+                };
                 println!(
                     "paragraph={paragraph} group={index} baseline={result:?} ms={}",
                     start.elapsed().as_millis()
@@ -377,6 +388,106 @@ fn compare_one_recovery_cut() {
             },
         )
         .unwrap();
-        assert!(visited && index > 0);
+        assert_eq!(visited, index > 0);
+        assert_eq!(
+            original,
+            block.to_string(),
+            "diagnostics must preserve the source"
+        );
+        if !visited {
+            println!("paragraph={paragraph} grouping=unavailable calls={index}");
+        }
+    }
+}
+
+/// Test the explicitly lower-fidelity alternative on a disposable reader. Remove
+/// only plain emphasis wrappers. Attributes, note markers and links remain under
+/// the normal planner and all groups must validate before English is reportable.
+#[test]
+#[ignore = "requires local Hy weights and reader HTML on stdin"]
+fn compare_formatting_review_fallback() {
+    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input).unwrap();
+    let doc = parse_html_document(input);
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let selected = std::env::var("PAPERCUT_TEST_PARAGRAPHS").ok();
+    let blocks = if let Some(ordinals) = selected {
+        let paragraphs: Vec<_> = doc.select("p").unwrap().collect();
+        ordinals
+            .split(',')
+            .map(|s| {
+                paragraphs[s.parse::<usize>().unwrap() - 1]
+                    .as_node()
+                    .clone()
+            })
+            .collect()
+    } else {
+        reader_block_nodes(&doc)
+    };
+    for (i, block) in blocks.iter().enumerate() {
+        let destinations = |n: &NodeRef| {
+            n.select("a[href]")
+                .unwrap()
+                .map(|a| {
+                    let label = a.text_contents();
+                    let fixed = label
+                        .trim()
+                        .chars()
+                        .all(|c| c.is_ascii_digit())
+                        .then_some(label);
+                    (a.attributes.borrow().get("href").unwrap().to_owned(), fixed)
+                })
+                .collect::<Vec<_>>()
+        };
+        let links = destinations(block);
+        let before = block.text_contents();
+        let marks: Vec<_> = block
+            .select("em,strong,i,b")
+            .unwrap()
+            .filter(|el| el.attributes.borrow().map.is_empty())
+            .collect();
+        if marks.is_empty() {
+            continue;
+        }
+        for mark in marks {
+            let node = mark.as_node();
+            for child in node.children() {
+                node.insert_before(child);
+            }
+            node.detach();
+        }
+        assert_eq!(before, block.text_contents());
+        let source = block.to_string();
+        let mut calls = 0;
+        let started = Instant::now();
+        let outcome = recovery::retry_paragraph(block, &lang, &|s| model.prompt_fits(s), |s| {
+            calls += 1;
+            model.generate(&lang, s, || Ok(()))
+        })
+        .unwrap();
+        println!(
+            "paragraph={i} projected={outcome:?} calls={calls} ms={}",
+            started.elapsed().as_millis()
+        );
+        if outcome != Some(Ok(())) {
+            assert_eq!(source, block.to_string());
+        } else {
+            assert!(
+                links == destinations(block),
+                "link order, target or numeric label changed"
+            );
+        }
+        if outcome == Some(Ok(())) && std::env::var_os("PAPERCUT_TEST_EMIT_REVIEW_HTML").is_some() {
+            // JSON framing keeps multiline paragraph HTML in one record for a local review copy.
+            println!(
+                "review_candidate={}",
+                serde_json::to_string(&block.to_string()).unwrap()
+            );
+        }
     }
 }
