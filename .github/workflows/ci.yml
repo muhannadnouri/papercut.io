@@ -15,12 +15,13 @@ on:
         options:
           - full
           - desktop
+          - windows-cuda
           - desktop-smoke
           - mobile
           - silma-runtime
           - cheap
       translation_trials:
-        description: "Include foreground arm64 translation trials and the Windows Vulkan installer"
+        description: "Include foreground arm64 translation trials and Windows GPU installers"
         type: boolean
         default: false
       provider_inference:
@@ -100,7 +101,7 @@ jobs:
               silma-runtime)
                 silma_runtime=true
                 ;;
-              cheap)
+              cheap|windows-cuda)
                 ;;
               *)
                 echo "Unsupported validation_scope: $VALIDATION_SCOPE" >&2
@@ -460,7 +461,7 @@ jobs:
       - name: Prepare the MSVC environment for native Ninja builds
         if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
         shell: pwsh
-        run: |
+        run: &windows-msvc |
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $vars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
           $lines = & cmd.exe /s /c "call `"$vars`" >nul && set"
@@ -1005,3 +1006,62 @@ jobs:
             sidecars/silma/runtime/${{ matrix.target }}/archive/*.manifest.json
           if-no-files-found: error
           retention-days: 7
+
+  windows-cuda:
+    if: github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'windows-cuda' || (inputs.validation_scope == 'full' && inputs.translation_trials))
+    runs-on: windows-2022
+    timeout-minutes: 240
+    env:
+      CARGO_TARGET_DIR: D:/t
+      CUDAARCHS: '75-virtual;86;120-real'
+    steps:
+      - *desktop-checkout
+      - *desktop-node
+      - *desktop-rust
+      - *desktop-npm
+      - name: Prepare the MSVC environment for CUDA
+        run: *windows-msvc
+      - name: Install Windows CUDA compiler and runtime
+        run: |
+          $installer = "$env:TEMP\cuda-network.exe"
+          curl.exe --fail --location --retry 2 -o $installer https://developer.download.nvidia.com/compute/cuda/12.8.1/network_installers/cuda_12.8.1_windows_network.exe
+          if ($LASTEXITCODE -ne 0) { throw 'CUDA download failed' }
+          $sig = Get-AuthenticodeSignature $installer
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'NVIDIA Corporation') { throw 'Invalid NVIDIA signature' }
+          $p = Start-Process $installer -ArgumentList '-s -n nvcc_12.8 cudart_12.8 cublas_12.8 cublas_dev_12.8 visual_studio_integration_12.8' -PassThru -Wait
+          $cuda = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8'
+          if (!(Test-Path "$cuda\bin\nvcc.exe")) { throw "CUDA toolkit install failed: $($p.ExitCode)" }
+          "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
+          "CUDA_PATH_V12_8=$cuda" >> $env:GITHUB_ENV
+          "CudaToolkitDir=$cuda" >> $env:GITHUB_ENV
+          "CUDAToolkit_ROOT=$cuda" >> $env:GITHUB_ENV
+          "CUDACXX=$cuda\bin\nvcc.exe" >> $env:GITHUB_ENV
+          "$cuda\bin" >> $env:GITHUB_PATH
+      - run: npm run desktop:cuda -- --bundles msi,nsis
+      - uses: actions/upload-artifact@v7
+        with:
+          name: papercut-windows-cuda-nsis
+          path: D:/t/cuda/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: papercut-windows-cuda-msi
+          path: D:/t/cuda/release/bundle/msi/*.msi
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-cuda-install:
+    needs: windows-cuda
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [msi, nsis]
+    steps:
+      - *desktop-checkout
+      - uses: actions/download-artifact@v8
+        with:
+          name: papercut-windows-cuda-${{ matrix.kind }}
+          path: bundles
+      - run: ./scripts/desktop/test-windows-cuda-install.ps1 ${{ matrix.kind }}

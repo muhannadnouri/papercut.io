@@ -247,6 +247,8 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
 
-## NVIDIA CUDA Toolkit 13.5
+## NVIDIA CUDA Toolkit
+
+Windows CUDA installers include the CUDA 12.8 runtime and cuBLAS with the [NVIDIA license](src-tauri/licensing-cuda/CUDA-12.8.txt).
 
 The Linux CUDA AppImage includes CUDA runtime and cuBLAS components. Its bundled notices include the [NVIDIA software license and CUDA supplement](src-tauri/licensing-cuda/CUDA-13.5.txt).

@@ -23,8 +23,8 @@ if (windowsVulkan && (platform !== "windows" || process.arch !== "x64" || !trans
   throw new Error("--vulkan requires Windows x64 with translation enabled")
 }
 const bundles = desktopBundles()
-if (cuda && (platform !== "linux" || process.arch !== "x64" || !translationEnabled)) {
-  throw new Error("--cuda requires Linux x86_64 with translation enabled")
+if (cuda && (!["linux", "windows"].includes(platform) || process.arch !== "x64" || !translationEnabled)) {
+  throw new Error("--cuda requires Linux or Windows x64 with translation enabled")
 }
 const translationFeature = cuda ? "native-translation-cuda"
   : platform === "linux" || windowsVulkan ? "native-translation-vulkan" : "native-translation-llama"
@@ -61,16 +61,23 @@ function runTauriBuild(env, bundles) {
   if (bundles) {
     tauriArgs.push("--bundles", bundles)
   }
-  if (platform === "windows" && !isStatic) {
+  if (platform === "windows" && (!isStatic || cuda)) {
     // Rust stages these verified DLLs before Tauri reads its resources. WiX also
     // scans siblings of app.exe, while NSIS needs each dependency declared.
     const dllDir = resolve(env.CARGO_TARGET_DIR || resolve(SRC_TAURI_DIR, "target"), "release", "deps")
-    const names = ["onnxruntime.dll", "onnxruntime_providers_shared.dll", "piper_phonemize_core.dll",
+    const names = isStatic ? [] : ["onnxruntime.dll", "onnxruntime_providers_shared.dll", "piper_phonemize_core.dll",
       "sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll"]
     const resources = Object.fromEntries(names.map(name => [resolve(dllDir, name), name]))
+    if (cuda) {
+      if (!env.CUDA_PATH) throw new Error("Set CUDA_PATH to the Windows CUDA 12.8 toolkit")
+      for (const name of ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]) {
+        resources[resolve(env.CUDA_PATH, "bin", name)] = name
+      }
+      resources[resolve(SRC_TAURI_DIR, "licensing-cuda/CUDA-12.8.txt")] = "licensing-cuda/CUDA-12.8.txt"
+    }
     tauriArgs.push("--config", JSON.stringify({ bundle: { resources } }))
   }
-  if (cuda) tauriArgs.push("--config", "src-tauri/tauri.cuda.conf.json")
+  if (cuda && platform === "linux") tauriArgs.push("--config", "src-tauri/tauri.cuda.conf.json")
   const { command, args } = tauriCommand(tauriArgs)
   const result = runSync(command, args, { env })
   exitFromResult(result, "[desktop-build] Failed to start Tauri build: ")
