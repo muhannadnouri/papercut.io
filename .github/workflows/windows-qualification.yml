@@ -4,7 +4,7 @@ on:
     branches: [task/apple-translation-qualification-a6d42586]
     paths: [.github/workflows/windows-qualification.yml, scripts/windows-qualification.ps1, scripts/windows-qualification-readme.md, src-tauri/src/translation/tests/commands/windows_qualification.rs]
 concurrency:
-  group: disposable-windows-qualification
+  group: disposable-windows-qualification-recovery
   cancel-in-progress: true
 permissions:
   contents: read
@@ -35,6 +35,20 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.1
         with:
           components: rustfmt
+      - name: Use Ninja to order the Vulkan shader generator
+        if: matrix.mode == 'vulkan'
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $lines = & cmd.exe /s /c "call `"$vars`" >nul && set"
+          foreach ($line in $lines) {
+            if ($line -match '^(INCLUDE|LIB|LIBPATH|VCToolsInstallDir|WindowsSdkDir|WindowsSDKVersion|VCINSTALLDIR|VSCMD_ARG_TGT_ARCH)=(.*)$') { "$($Matches[1])=$($Matches[2])" >> $env:GITHUB_ENV }
+            if ($line -match '^Path=(.*)$') {
+              ($Matches[1] -split ';') | Where-Object { $_ -and $_ -notin ($env:Path -split ';') } | ForEach-Object { $_ >> $env:GITHUB_PATH }
+            }
+          }
+          'CMAKE_GENERATOR=Ninja' >> $env:GITHUB_ENV
+          ninja --version
       - name: Install Windows Vulkan SDK
         if: matrix.mode == 'vulkan'
         run: |
@@ -81,6 +95,12 @@ jobs:
       - name: Compile release translation checks
         run: |
           Add-Content src-tauri/src/translation/tests/commands/mod.rs "`nmod windows_qualification;"
+          $testFile = 'src-tauri/src/translation/tests/commands/paragraph_preview.rs'
+          $testSource = Get-Content -Raw $testFile
+          $anchor = 'let batch = invoke('
+          $offset = $testSource.IndexOf($anchor, $testSource.IndexOf('fn preview_imported_html_and_epub_with_local_model()'))
+          if ($offset -lt 0) { throw 'Cannot redirect the field fixture' }
+          $testSource.Insert($offset, 'let epub = std::env::var_os("PAPERCUT_TEST_EPUB").map(std::path::PathBuf::from).unwrap_or(epub);' + [Environment]::NewLine) | Set-Content -Encoding utf8 $testFile
           cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib --no-default-features --features native-translation-${{ matrix.mode }} --no-run --message-format=json > build-results.jsonl
           if ($LASTEXITCODE -ne 0) { throw 'Native test compilation failed' }
           $bin = Get-Content build-results.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {$_.target.name -eq 'app_lib' -and $_.profile.test -and $_.executable} | Select-Object -Last 1 -ExpandProperty executable
@@ -93,6 +113,7 @@ jobs:
           Copy-Item $env:PAPERCUT_TEST_EXE probe/windows-translation-probe.exe
           Copy-Item scripts/windows-qualification.ps1,LICENSE.md,THIRD_PARTY_NOTICES.md probe
           Copy-Item scripts/windows-qualification-readme.md probe/README.md
+          Copy-Item scripts/fixtures/epub/paragraph-preview-fr.epub probe
           # NVIDIA's toolkit supplies the DLLs on the test machine.
           Get-FileHash probe/windows-translation-probe.exe | Format-List | Out-File evidence/probe-sha256.txt
       - uses: actions/upload-artifact@v7

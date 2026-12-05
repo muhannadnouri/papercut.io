@@ -42,9 +42,10 @@ function Run-Control($filter, $label) {
     }
 }
 $failed = @()
-foreach ($mode in @('cpu','accelerated','cancel','formatting')) {
+foreach ($mode in @('cpu','accelerated','cancel','formatting','interruption')) {
     try {
         $env:QUALIFICATION_DEVICE = $mode
+        if ($mode -eq 'interruption') { Run-Control foreground_interruption_resumes_into_one_saved_reader interruption; continue }
         if ($mode -eq 'cancel') { Run-Control interrupts_a_passage_during_generation cancel; continue }
         if ($mode -eq 'formatting') { Run-Control preview_imported_html_and_epub_with_local_model formatting; continue }
         Run-Control windows_qualify_saved_reader $mode
