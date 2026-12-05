@@ -320,3 +320,63 @@ fn grade_intact_group() {
 }
 
 mod compact_markers;
+
+/// Measure the cost and benefit of changing only the first refused group's input.
+/// The diagnostic runs on disposable groups and never publishes a partial paragraph.
+#[test]
+#[ignore = "requires local Hy weights and generated bulletin controls on stdin"]
+fn compare_one_recovery_cut() {
+    let lang = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let model = Session::load(
+        &PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let mut html = String::new();
+    std::io::stdin().read_to_string(&mut html).unwrap();
+    let doc = parse_html_document(html);
+    for (paragraph, block) in reader_block_nodes(&doc).iter().enumerate() {
+        let mut index = 0;
+        let mut tried_cut = false;
+        let visited = recovery::inspect_retry_groups(
+            block,
+            &lang,
+            &|s| model.prompt_fits(s),
+            |group, plan| {
+                index += 1;
+                let start = Instant::now();
+                let result = model
+                    .generate(&lang, plan.model_input(), || Ok(()))?
+                    .map_err(recovery::limit_reason)
+                    .and_then(|draft| plan.replace_block(group, &draft));
+                println!(
+                    "paragraph={paragraph} group={index} baseline={result:?} ms={}",
+                    start.elapsed().as_millis()
+                );
+                let mut accepted = result.is_ok();
+                if !accepted && !tried_cut {
+                    tried_cut = true;
+                    let mut calls = 0;
+                    let start = Instant::now();
+                    let retry = recovery::retry_sentences(group, &lang, |s| {
+                        calls += 1;
+                        model.generate(&lang, s, || Ok(()))
+                    })?;
+                    // A normal group fits 140 words, so re-grouping can add only one cut.
+                    assert!(calls <= 2);
+                    println!(
+                        "changed_group={index} calls={calls} retry={retry:?} ms={}",
+                        start.elapsed().as_millis()
+                    );
+                    accepted = retry == Some(Ok(()));
+                }
+                if accepted && std::env::var_os("PAPERCUT_PUBLIC_EXAMPLE_OUTPUT").is_some() {
+                    println!("accepted_group={}", group.to_string());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(visited && index > 0);
+    }
+}

@@ -102,6 +102,8 @@
       "partialDraft": "Rascunho parcial em inglês · Trechos em {{language}}: {{count, number}}",
       "originalPassageHint": "Abrir o original no trecho selecionado ou no primeiro visível",
       "returnToDraft": "Voltar ao rascunho em inglês",
+      "meaningNotice": "A tradução automática pode atribuir uma ação à pessoa errada.",
+      "comparePassage": "Use “{{action}}” para conferir um trecho.",
       "viewOriginal": "Ver original",
       "retryOriginals": "Tentar novamente os originais ({{count, number}})",
       "retryUnavailable": "A nova tentativa exige uma cópia verificável do texto original. Esta tradução ou sua fonte está indisponível para nova tentativa.",

@@ -15,6 +15,7 @@ import {
 } from 'vitest'
 import i18n from './i18n'
 import App from './App'
+import * as translationApi from './translation/api/nativeTranslation'
 
 const scene = vi.hoisted(() => ({
   selectedDoc: null as string | null,
@@ -87,7 +88,7 @@ vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
 })
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
-vi.mock('./components/DocumentViewer/DocumentViewer', () => ({ DocumentViewer: () => <div>Reader surface</div> }))
+vi.mock('./components/DocumentViewer/DocumentViewer', () => ({ DocumentViewer: ({ readerNotice }: { readerNotice?: React.ReactNode }) => <div>Reader surface{readerNotice}</div> }))
 vi.mock('./tts/components/AudioControls', () => ({ AudioControls: () => null }))
 
 afterEach(() => {
@@ -131,6 +132,60 @@ const book = {
   sourceKind: 'html',
   sections: [],
 }
+it.each([
+  {
+    viewingDraft: true,
+    sourceAvailable: true,
+    retainedOriginals: 0,
+  },
+  {
+    viewingDraft: true,
+    sourceAvailable: false,
+    retainedOriginals: 2,
+  },
+  {
+    viewingDraft: false,
+    sourceAvailable: true,
+    retainedOriginals: 0,
+  },
+])('explains machine translation in the saved reader with %o', async ({ viewingDraft, sourceAvailable, retainedOriginals }) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  scene.realLibrary = sourceAvailable
+  scene.drain.mockResolvedValue([])
+  const documentUrl = '/uploads/draft.html'
+  scene.selectedDoc = viewingDraft ? documentUrl : book.url
+  vi.spyOn(translationApi, 'listTranslatedDocuments').mockResolvedValue([{
+    id: 'draft',
+    documentUrl,
+    sourceDocumentUrl: book.url,
+    retainedOriginals,
+    title: 'Draft',
+    sourceLanguage: 'es',
+    targetLanguage: 'en',
+    modelId: 'hy-mt3',
+    status: 'complete',
+    createdAtMs: 1,
+    updatedAtMs: 1,
+  }])
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<App />))
+    const notice = host.querySelector('.translation-reader-notice')
+    expect(Boolean(notice)).toBe(viewingDraft)
+    if (viewingDraft) {
+      expect(notice?.textContent).toContain('Machine translation can change who did what.')
+      expect(notice?.textContent?.includes('View original')).toBe(sourceAvailable)
+      if (retainedOriginals) {
+        expect(notice?.textContent).toContain('2')
+      }
+    }
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
 const shelf = {
   folders: [{
     id: 'shelf',

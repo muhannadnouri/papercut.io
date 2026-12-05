@@ -25,6 +25,11 @@ def bulletin(language: str, marked: bool) -> str:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("language", choices=["es", "fr"])
+    parser.add_argument("--weekday-control", action="store_true",
+                        help="Include the intermediate density with only weekdays emphasized.")
     args = parser.parse_args()
     print(bulletin(args.language, False))
-    print(bulletin(args.language, True))
+    marked = bulletin(args.language, True)
+    if args.weekday_control:
+        print(marked.replace("<strong>", "").replace("</strong>", ""))
+    print(marked)

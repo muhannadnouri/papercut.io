@@ -70,6 +70,14 @@ limits or timeouts, unusable output, and reference or formatting failures.
 
 ### What a complete draft tells you
 
+The English draft reader includes a short reminder that machine translation can
+change who did what. **View original** opens the corresponding source passage
+when it is available. This notice belongs to the reader so reopening an older
+draft gets the same guidance and search, reading aloud and exported document
+text keep their existing content. Individual pronouns have no verified error
+signal. The count of passages kept in the original still reports a measured
+outcome.
+
 A count of zero retained passages means every counted passage was saved in
 English. For example, all seven blocks of the published Spanish evacuation
 article were delivered. The italic volcano quotation preserved both the alert

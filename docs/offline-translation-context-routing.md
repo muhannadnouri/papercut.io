@@ -161,3 +161,61 @@ paragraphs with progressively more inline marks. Record the first failing
 group and validator reason, then vary a single safe split while holding the
 wording constant. Grade exact scope and whole-paragraph meaning as well as
 the number of source words recovered.
+
+## One extra cut in a refused group
+
+The diagnostic `compare_one_recovery_cut` uses the desktop recovery planner and
+Hy-MT3 7B Q4_K_M on one Intel Vulkan slot. Each language has a forty-sentence
+bulletin in three versions. Wording is identical. The versions mark neither
+phrase, italicize the weekday, or italicize the weekday and bold the item.
+The Spanish paragraph has 400 words and the French has 520.
+
+Generate inputs with `python scripts/experiments/early_split_bulletins.py es
+--weekday-control` (or `fr`). Pipe one language at a time into the native
+test with `--ignored --nocapture`, setting `PAPERCUT_HY_TEST_MODEL` and
+`PAPERCUT_HY_TEST_LANGUAGE`. Set `PAPERCUT_PUBLIC_EXAMPLE_OUTPUT=1` for
+these generated controls to inspect restored English. The diagnostic reports
+baseline group times and the first refusal. It applies one extra safe
+sentence boundary to that group, then checks the remaining baseline groups
+to identify any later refusal. A paragraph counts as recovered only if every
+group passes. Timing covers generation and restoration; model startup, whole
+paragraph generation and document saving are outside the measurement.
+
+For meaning, check forty transactions in source order, quantities 1 through
+40, weekdays cycling Monday through Friday, and the correct item changing
+every eight transactions. The Spanish transactions are deliveries at the
+reading room. The French library receives items for the reading room.
+Check that each italic span covers just its weekday and each bold span just
+its item. Grammar and fluency are assessed separately from these events.
+
+| Language and marks | Baseline groups accepted | First refusal and extra cut | All 40 transactions delivered after trial | Baseline group time + extra time |
+| --- | ---: | --- | --- | --- |
+| Spanish, none | 4/4 | No refusal | Yes | 53.3 s |
+| Spanish, weekday | 4/4 | No refusal | Yes | 77.7 s |
+| Spanish, weekday and item | 4/4 | No refusal | Yes | 119.5 s |
+| French, none | 5/5 | No refusal | Yes | 53.5 s |
+| French, weekday | 4/5 | Group 3 missing marker; both halves passed | Yes | 70.8 + 16.3 s |
+| French, weekday and item | 4/5 | Group 3 missing marker; first half still missing a marker | No | 109.3 + 9.2 s |
+
+Both French failures cover transactions 17–24 (104 source words). With
+weekday italics alone, the extra cut restored all eight weekdays around
+the correct English words. Because the other four groups passed, this made
+a 520-word paragraph structurally deliverable. With the additional bold
+items, the paragraph still failed. The 32 transactions in passing groups
+cannot count as a complete paragraph. The diagnostic times include later
+baseline groups even after an earlier refusal.
+
+In the five complete drafts, quantities, weekdays, item sequence and the
+reading-room transaction survived. Spanish included awkward “book(s)” inside
+the correct bold range. In French, both the plain draft and the repaired
+weekday-only draft narrowed *plans* to “floor plans” for all eight entries.
+The wording supplies no such restriction. A fully restored French paragraph
+therefore still fails a strict meaning grade. All delivered weekday/item spans
+covered the intended words, including in the four passing groups of the
+densest French paragraph.
+
+One of two refused variants became deliverable, both failures in the same
+French wording. Keep the extra cut experimental. Next test fresh narrative
+groups with nested and cross-sentence emphasis, a link and an uncuttable
+control, then grade the complete paragraph against its source. If that
+generalizes, measure cancellation and atomic saving through the desktop path.

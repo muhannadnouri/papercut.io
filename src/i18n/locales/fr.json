@@ -102,6 +102,8 @@
       "partialDraft": "Brouillon partiel en anglais · Passages conservés en {{language}} : {{count, number}}",
       "originalPassageHint": "Ouvrir l’original au passage sélectionné ou au premier passage visible",
       "returnToDraft": "Revenir au brouillon en anglais",
+      "meaningNotice": "La traduction automatique peut attribuer une action à la mauvaise personne.",
+      "comparePassage": "Utilisez « {{action}} » pour vérifier un passage.",
       "viewOriginal": "Voir l’original",
       "retryOriginals": "Réessayer les passages d’origine ({{count, number}})",
       "retryUnavailable": "La reprise nécessite un instantané du texte source. Cette copie ou sa source ne permet pas la reprise.",
