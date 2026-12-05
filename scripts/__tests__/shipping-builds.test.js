@@ -136,13 +136,24 @@ it.each(["linux", "win32", "darwin"])("desktop ships the shared provider on %s w
     darwin: "macos",
   })[target])
   expect(calls.resources.mock.calls[0][1].feature).toBe(features)
-  expect(calls.runSync.mock.calls[0][1]).toEqual(["build", "--features", features, ...bundles])
+  const args = calls.runSync.mock.calls[0][1]
+  if (target === "win32") {
+    expect(args.slice(0, -1)).toEqual(["build", "--features", features, "--config"])
+    expect(Object.values(JSON.parse(args.at(-1)).bundle.resources)).toEqual([
+      "onnxruntime.dll", "onnxruntime_providers_shared.dll", "piper_phonemize_core.dll",
+      "sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll",
+    ])
+  } else {
+    expect(args).toEqual(["build", "--features", features, ...bundles])
+  }
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_NATIVE_TTS_LINK).toBe("shared")
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_BUILD_REVISION).toBe("cd".repeat(20))
 })
 it("requests Vulkan for the Windows installer trial", async () => {
   await build("desktop/build-desktop.js", "win32", ["--vulkan"])
-  expect(calls.runSync.mock.calls[0][1]).toEqual(["build", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-vulkan"])
+  const args = calls.runSync.mock.calls[0][1]
+  expect(args.slice(0, -1)).toEqual(["build", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-vulkan", "--config"])
+  expect(Object.values(JSON.parse(args.at(-1)).bundle.resources)).toContain("piper_phonemize_core.dll")
 })
 it("rejects a Windows Vulkan build with translation disabled", async () => {
   await expect(build("desktop/build-desktop.js", "win32", ["--vulkan", "--no-translation"])).rejects.toThrow("--vulkan")
