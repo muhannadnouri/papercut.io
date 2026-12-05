@@ -1,0 +1,41 @@
+name: Intel Mac manual package
+on:
+  push:
+    branches: [task/apple-translation-qualification-a6d42586]
+    paths: [.github/workflows/intel-manual.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: a702df647a35350da970ac617c773be1b686f826
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: desktop-x64
+      - run: npm ci
+      - name: Package and verify the Intel application
+        run: |
+          npm run desktop -- --bundles app
+          app=src-tauri/target/release/bundle/macos/Papercut.app
+          node scripts/desktop/verify-macos-bundle-libs.js "$app"
+          mkdir -p manual
+          ditto "$app" manual/Papercut.app
+          ln -s /Applications manual/Applications
+          hdiutil create -volname Papercut -srcfolder manual -format UDZO Papercut-x64.dmg
+          hdiutil verify Papercut-x64.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: papercut-macos-x64-dmg
+          path: Papercut-x64.dmg
+          if-no-files-found: error
+          retention-days: 14
