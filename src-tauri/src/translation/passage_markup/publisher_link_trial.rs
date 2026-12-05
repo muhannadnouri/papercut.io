@@ -6,26 +6,7 @@ use tauri::Url;
 // Only the link attribute is changed, ahead of the ordinary import boundary.
 // Fragments belong to the local reader. The experiment has no resource loader.
 fn prepare(markup: &str, publisher: Option<&Url>) -> NodeRef {
-    let source = parse_html_document(markup);
-    if let Some(base) = publisher {
-        for link in source.select("a[href]").unwrap() {
-            let mut attrs = link.attributes.borrow_mut();
-            let href = attrs.get("href").unwrap();
-            if href.is_empty()
-                || href.starts_with(['#', '\\'])
-                || href.starts_with("//")
-                || href.trim() != href
-                || Url::parse(href).is_ok()
-            {
-                continue;
-            }
-            if let Ok(url) = base.join(href) {
-                if url.origin() == base.origin() {
-                    attrs.insert("href", url.to_string());
-                }
-            }
-        }
-    }
+    let source = crate::translation::html::publisher_markup(markup, publisher);
     parse_html_document(&prepare_html_document(&source.to_string()).view_html)
 }
 

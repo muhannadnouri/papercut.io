@@ -629,3 +629,54 @@ choosing how to store page provenance.
 To reproduce, use the same four snapshots and environment variables as the
 independent holdout. Run
 `cargo test --offline --locked --manifest-path src-tauri/Cargo.toml --features native-translation-llama --lib replay_publisher_links -- --ignored --nocapture`.
+
+## Complete HTML imports from different page URLs
+
+Two previously unused Python 3.13 tutorial pages exercised the native HTML
+importer, on-disk readers, translation save, and portable ZIP writer. Each file
+was tested first as a plain file, first with its recorded publisher URL, and first
+with a loopback mirror URL. The mirror served the exact downloaded bytes. Only
+the experiment supplied a URL to the parser. Desktop file import uses the
+plain-file path. A draft containing the source text isolated link persistence
+from translation quality.
+
+| Full page, including navigation | Anchors | Path-relative links (in article body) | Correct relative destinations, plain file | Correct relative destinations, publisher URL |
+| --- | ---: | ---: | ---: | ---: |
+| [Spanish appendix](https://docs.python.org/es/3.13/tutorial/appendix.html) | 68 | 37 (14) | 0/37 | 37/37 |
+| [French virtual environments](https://docs.python.org/fr/3.13/tutorial/venv.html) | 54 | 29 (6) | 0/29 | 29/29 |
+
+All 122 labels survived in source order. For example, the Spanish **REPL** and
+French **environnement virtuel** labels remained readable in the plain-file
+reader, but neither had a destination. The publisher URL restored the glossary
+page and the language-specific fragment for each. Each page also contained two
+empty hrefs, which remained labels without destinations. All 28 nonempty local
+fragment references had matching targets in the exported draft.
+
+**Reopen and export.** In all six runs, reopening the source, reopening the
+saved draft, and reading the draft from the ZIP preserved each label and href.
+An independent inventory used lxml to read the downloads and Python's
+urllib.parse.urljoin to calculate the expected destinations. The ZIP added a
+working relative path to the included original HTML, whose bytes matched the
+download in every run. That original still contains the publisher's relative
+paths. Opening it from the extracted ZIP does not supply the neighboring
+publisher pages those paths refer to.
+
+**Duplicate imports.** Each run reimported the bytes with the mirror URL,
+publisher URL, and no URL. All 18 reimports returned the original upload ID
+and kept its first reader. Importing locally first lost 66 destinations that
+supplying the URL later did not recover. Importing the mirror first kept all
+66 pointing to the mirror even after importing the publisher copy. Importing
+the publisher first kept its destinations on subsequent imports.
+
+**Decision.** A trustworthy page URL is enough to resolve these links at
+first import. Before enabling this in desktop, test how a user can add a
+verified origin to a local-only import and keep distinct editions from two
+known URLs, without silently redirecting existing saved drafts or their
+exports. Ordinary file imports cannot infer that origin from a filename.
+
+To replay offline, put the two pinned downloads in an ignored directory as
+`es.html` and `fr.html`, set `PAPERCUT_ARTICLE_LINK_DIR` to its absolute path,
+and run `cargo test --offline --locked --manifest-path src-tauri/Cargo.toml --features native-translation-llama --lib article_publisher_import_reopen_export -- --ignored`.
+The test pins both file hashes and the independent ordered link inventories.
+It exercises the native save and export paths without opening a file chooser,
+generating model text, or checking external sites for reachability.

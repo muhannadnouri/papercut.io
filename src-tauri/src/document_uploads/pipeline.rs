@@ -54,6 +54,22 @@ pub(crate) fn import_html_source<R: Runtime>(
     original_file_name: Option<String>,
     progress: &mut dyn FnMut(UploadedDocumentImportStage),
 ) -> Result<UploadedDocument, String> {
+    import_html_with_parser(
+        app,
+        source,
+        original_file_name,
+        progress,
+        prepare_html_document,
+    )
+}
+
+pub(crate) fn import_html_with_parser<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    source: FilePath,
+    original_file_name: Option<String>,
+    progress: &mut dyn FnMut(UploadedDocumentImportStage),
+    prepare: impl FnOnce(&str) -> ParsedDocument,
+) -> Result<UploadedDocument, String> {
     progress(UploadedDocumentImportStage::ReadingFile);
     let bytes = read_source_bytes(
         app,
@@ -65,16 +81,14 @@ pub(crate) fn import_html_source<R: Runtime>(
     )?;
     let id = source_upload_id(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
-        refresh_editorial_labels(app, &existing, || {
-            Ok(prepare_html_document(&decode_html_bytes(&bytes)?))
-        })?;
+        refresh_editorial_labels(app, &existing, || Ok(prepare(&decode_html_bytes(&bytes)?)))?;
         super::original::store(&upload_dir(app, &id)?, &bytes)?;
         return Ok(existing);
     }
     let html = decode_html_bytes(&bytes)?;
 
     progress(UploadedDocumentImportStage::PreparingDocument);
-    let parsed = prepare_html_document(&html);
+    let parsed = prepare(&html);
     if parsed.sections.is_empty() {
         return Err("HTML document did not contain readable text".into());
     }
