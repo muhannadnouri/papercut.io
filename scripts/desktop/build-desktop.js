@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { ROOT, SRC_TAURI_DIR } from "../lib/paths.js"
 import {
@@ -70,8 +71,14 @@ function runTauriBuild(env, bundles) {
     const resources = Object.fromEntries(names.map(name => [resolve(dllDir, name), name]))
     if (cuda) {
       if (!env.CUDA_PATH) throw new Error("Set CUDA_PATH to the Windows CUDA 12.8 toolkit")
+      // Tauri normalizes resource paths against its working drive. The toolkit
+      // can live on a different drive, so stage its redistributables first.
+      const cudaDir = resolve(SRC_TAURI_DIR, "target", "windows-cuda-runtime")
+      mkdirSync(cudaDir, { recursive: true })
       for (const name of ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]) {
-        resources[resolve(env.CUDA_PATH, "bin", name)] = name
+        const staged = resolve(cudaDir, name)
+        copyFileSync(resolve(env.CUDA_PATH, "bin", name), staged)
+        resources[staged] = name
       }
       resources[resolve(SRC_TAURI_DIR, "licensing-cuda/CUDA-12.8.txt")] = "licensing-cuda/CUDA-12.8.txt"
     }
