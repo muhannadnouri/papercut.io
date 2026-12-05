@@ -2,7 +2,10 @@ name: Windows translation qualification
 on:
   push:
     branches: [task/apple-translation-qualification-a6d42586]
-    paths: [.github/workflows/windows-qualification.yml, scripts/windows-qualification.ps1, src-tauri/src/translation/tests/commands/windows_qualification.rs]
+    paths: [.github/workflows/windows-qualification.yml, scripts/windows-qualification.ps1, scripts/windows-qualification-readme.md, src-tauri/src/translation/tests/commands/windows_qualification.rs]
+concurrency:
+  group: disposable-windows-qualification
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -83,6 +86,21 @@ jobs:
           $bin = Get-Content build-results.jsonl | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {$_.target.name -eq 'app_lib' -and $_.profile.test -and $_.executable} | Select-Object -Last 1 -ExpandProperty executable
           if (!(Test-Path $bin)) { throw 'No native test executable' }
           "PAPERCUT_TEST_EXE=$bin" >> $env:GITHUB_ENV
+      - name: Prepare Windows NVIDIA field probe
+        if: matrix.mode == 'cuda'
+        run: |
+          New-Item -ItemType Directory -Path probe
+          Copy-Item $env:PAPERCUT_TEST_EXE probe/windows-translation-probe.exe
+          Copy-Item scripts/windows-qualification.ps1,LICENSE.md,THIRD_PARTY_NOTICES.md probe
+          Copy-Item scripts/windows-qualification-readme.md probe/README.md
+          # NVIDIA's toolkit supplies the DLLs on the test machine.
+          Get-FileHash probe/windows-translation-probe.exe | Format-List | Out-File evidence/probe-sha256.txt
+      - uses: actions/upload-artifact@v7
+        if: matrix.mode == 'cuda'
+        with:
+          name: windows-cuda-native-field-probe
+          path: probe
+          if-no-files-found: error
       - name: Download and verify the catalog model
         run: |
           $file = Join-Path $env:TEMP 'Hy-MT3-7B-Q4_K_M.gguf'
