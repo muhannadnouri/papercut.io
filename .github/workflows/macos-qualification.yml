@@ -98,7 +98,7 @@ jobs:
           node scripts/desktop/verify-macos-bundle-libs.js "$app" | tee evidence/libraries.log
           exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
           file "$exe" | tee evidence/architecture.log
-          lipo -verify_arch arm64 "$exe"
+          test "$(lipo -archs "$exe")" = arm64
           "$exe" > evidence/launch.log 2>&1 &
           pid=$!
           sleep 10
