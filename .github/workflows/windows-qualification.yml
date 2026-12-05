@@ -3,9 +3,6 @@ on:
   push:
     branches: [task/apple-translation-qualification-a6d42586]
     paths: [.github/workflows/windows-qualification.yml, scripts/windows-qualification.ps1, scripts/windows-qualification-readme.md, src-tauri/src/translation/tests/commands/windows_qualification.rs]
-concurrency:
-  group: disposable-windows-qualification-recovery
-  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -13,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [vulkan, cuda]
+        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[cuda]') && '["cuda"]' || contains(github.event.head_commit.message, '[vulkan]') && '["vulkan"]' || '["vulkan","cuda"]') }}
     runs-on: windows-2022
     timeout-minutes: 150
     env:
@@ -35,8 +32,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.1
         with:
           components: rustfmt
-      - name: Use Ninja to order the Vulkan shader generator
-        if: matrix.mode == 'vulkan'
+      - name: Prepare the MSVC environment for native Ninja builds
         run: |
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $vars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
@@ -72,6 +68,10 @@ jobs:
           $cuda = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8'
           if (!(Test-Path "$cuda\bin\nvcc.exe")) { throw "CUDA toolkit install failed: $($p.ExitCode)" }
           "CUDA_PATH=$cuda" >> $env:GITHUB_ENV
+          "CUDA_PATH_V12_8=$cuda" >> $env:GITHUB_ENV
+          "CudaToolkitDir=$cuda" >> $env:GITHUB_ENV
+          "CUDAToolkit_ROOT=$cuda" >> $env:GITHUB_ENV
+          "CUDACXX=$cuda\bin\nvcc.exe" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
           'CMAKE_CUDA_ARCHITECTURES=86' >> $env:GITHUB_ENV
       - run: npm ci
