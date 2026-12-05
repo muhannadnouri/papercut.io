@@ -3,6 +3,7 @@ use super::*;
 use crate::translation::storage::{retryable_originals, RetrySnapshot};
 
 pub(super) fn render(
+    checkpoint: Option<&Checkpoint>,
     source_html: &str,
     snapshot: &RetrySnapshot,
     language: &str,
@@ -11,6 +12,7 @@ pub(super) fn render(
     progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     repair(
+        checkpoint,
         source_html,
         &snapshot.html,
         language,
@@ -27,6 +29,7 @@ pub(super) fn render(
 }
 
 fn repair(
+    checkpoint: Option<&Checkpoint>,
     source_html: &str,
     saved_html: &str,
     language: &str,
@@ -97,7 +100,27 @@ fn repair(
                     .borrow()
                     .get("data-papercut-retention-reason")
                     == Some("invalid-draft");
-                let repaired = matches!(recover(&original, invalid_draft)?, Some(Ok(())));
+                let cached = checkpoint.map(|c| c.get(done)).transpose()?.flatten();
+                let replay = cached.is_some();
+                let repaired = if let Some(record) = cached {
+                    if record.reason.is_none() {
+                        restore_checkpoint_block(&original, &record.html)?;
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    matches!(recover(&original, invalid_draft)?, Some(Ok(())))
+                };
+                if !replay {
+                    if let Some(checkpoint) = checkpoint {
+                        if repaired {
+                            checkpoint.put(done, &original.to_string(), None, total)?;
+                        } else {
+                            checkpoint.put(done, "", Some("original"), total)?;
+                        }
+                    }
+                }
                 if repaired {
                     if body {
                         marked.detach();

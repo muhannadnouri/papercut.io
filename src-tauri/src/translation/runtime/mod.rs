@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::Emitter;
 
+pub(in crate::translation) mod checkpoint;
 mod document;
 mod lifecycle;
 

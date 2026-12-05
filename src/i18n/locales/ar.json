@@ -51,7 +51,7 @@
       "modelNotInstalled": "ثبّت نموذج الترجمة المحدد قبل بدء الترجمة.",
       "unsupportedOption": "نموذج الترجمة أو الخيار المحدد غير مدعوم.",
       "operationInProgress": "عملية الترجمة هذه قيد التنفيذ بالفعل.",
-      "operationCancelled": "تم إلغاء الترجمة.",
+      "operationCancelled": "توقفت الترجمة.",
       "sourceNotFound": "تعذر العثور على المستند المصدر.",
       "lowerCoverage": "تُرجم عدد أقل من المقاطع في هذه المحاولة. احتُفظ بالمسودة الإنجليزية السابقة.",
       "noAcceptedPassages": "تعذّرت ترجمة جميع المقاطع. لا يزال بإمكانك فتح المستند الأصلي من مكتبتك.",
@@ -59,6 +59,11 @@
       "qualityCheckFailed": "لم يجتز المستند المترجم فحوص الجودة، ولذلك لم يتم حفظه.",
       "documentNotFound": "تعذر العثور على المستند المترجم.",
       "libraryRefresh": "تغيّرت الترجمة، لكن تعذر تحديث مكتبة المستندات: {{detail}}"
+    },
+    "recovery": {
+      "resume": "استئناف الترجمة",
+      "discard": "تجاهل",
+      "progress": "التقدّم المحفوظ · {{completed, number}} من {{total, number}} مقطعًا"
     },
     "workbench": {
       "selectedDocument": "المستند المحدد",
@@ -168,7 +173,7 @@
         "validating": "جارٍ التحقق",
         "storing": "جارٍ الحفظ",
         "completed": "مكتملة",
-        "cancelled": "ملغاة"
+        "cancelled": "متوقفة"
       }
     },
     "languages": {

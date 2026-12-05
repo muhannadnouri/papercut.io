@@ -159,6 +159,27 @@ pub async fn translation_start<R: tauri::Runtime>(
         .map_err(TranslationCommandError::from)
 }
 
+/// Completed passages remain private until the ordinary document writer publishes the draft.
+#[tauri::command]
+pub fn list_translation_checkpoints<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<super::runtime::checkpoint::Summary>, String> {
+    super::runtime::checkpoint::list(&app)
+}
+
+#[tauri::command]
+pub fn discard_translation_checkpoint<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: tauri::State<'_, TranslationState>,
+    request: TranslationStartRequest,
+) -> Result<(), String> {
+    let _claim = state.claim_job(
+        &request.settings_id(&request.document_url),
+        &request.model_id,
+    )?;
+    super::runtime::checkpoint::discard(&app, &request)
+}
+
 /// Read finalized passages from the active job's in-memory draft.
 #[tauri::command]
 pub fn translation_live_draft_page<R: tauri::Runtime>(
@@ -180,11 +201,14 @@ pub fn translation_live_draft_page<R: tauri::Runtime>(
 
 /// Request cancellation for a translation job.
 #[tauri::command]
-pub fn translation_cancel(
+pub fn translation_cancel<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     state: tauri::State<'_, TranslationState>,
     request: TranslationCancelRequest,
 ) -> Result<(), TranslationCommandError> {
-    cancel_translation_backend(state.inner(), request).map_err(TranslationCommandError::from)
+    let id = request.job_id.clone();
+    cancel_translation_backend(state.inner(), request).map_err(TranslationCommandError::from)?;
+    super::runtime::checkpoint::discard_active(&app, &id).map_err(TranslationCommandError::from)
 }
 
 /// List durable translated document variants.

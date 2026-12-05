@@ -21,6 +21,7 @@ struct TranslationModelActivity {
     live_drafts: HashMap<String, Vec<LiveDraftBlock>>,
     active_jobs: HashSet<String>,
     saving_jobs: HashSet<String>,
+    explicit_cancellations: HashSet<String>,
     model_operations: HashMap<String, ModelOperation>,
 }
 
@@ -64,9 +65,18 @@ impl TranslationState {
         if activity.saving_jobs.contains(job_id) {
             return Err("Translation is already being saved; wait for completion".into());
         }
+        activity.explicit_cancellations.insert(job_id.into());
         activity.live_drafts.remove(job_id);
         cancelled.insert(job_id.into());
         Ok(())
+    }
+
+    pub(super) fn take_explicit_cancel(&self, id: &str) -> bool {
+        self.model_activity
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .explicit_cancellations
+            .remove(id)
     }
 
     /// The native visibility callback also covers time when WebView timers are suspended.
@@ -345,6 +355,7 @@ mod tests {
         let _finished = state.start_live_draft("finished").unwrap();
         let _save = state.claim_save("finished").unwrap();
         state.set_backgrounded(true);
+        assert!(!state.take_explicit_cancel("active"));
         assert!(state.claim_save("active").is_err());
         assert!(!state.cancelled_jobs.lock().unwrap().contains("finished"));
         assert!(state.start_live_draft("hidden").is_err());
@@ -357,6 +368,7 @@ mod tests {
     fn cancellation_and_save_have_one_atomic_cutoff() {
         let state = TranslationState::default();
         state.cancel("cancel-first").unwrap();
+        assert!(state.take_explicit_cancel("cancel-first"));
         assert!(state.claim_save("cancel-first").is_err());
         let saving = state.claim_save("save-first").unwrap();
         assert!(state

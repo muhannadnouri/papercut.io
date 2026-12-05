@@ -94,6 +94,7 @@ fn replay_one_intact_save() {
         let mut calls = 0;
         let mut result = None;
         let (html, counts) = repair(
+            None,
             disk.as_ref().map_or(&source, |d| &d.2.view_html),
             disk.as_ref().map_or(&before, |d| &d.4.html),
             &lang,

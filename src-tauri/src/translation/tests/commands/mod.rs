@@ -5,6 +5,8 @@ use tauri::{test::MockRuntime, Manager};
 
 mod admission;
 mod deletion;
+#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+mod interruption;
 mod paragraph_preview;
 
 pub(in crate::translation) struct Fixture(std::path::PathBuf);
@@ -36,6 +38,8 @@ pub(in crate::translation) fn fixture() -> (
             crate::document_uploads::commands::document_uploads_import_paths,
             translation_capabilities,
             get_translation_hardware,
+            list_translation_checkpoints,
+            discard_translation_checkpoint,
             translation_start,
             translation_install_model,
             translation_model_status,

@@ -66,7 +66,7 @@ beforeEach(async () => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   props = {
     capabilities: { available: true, backend: 'test', reason: '', platform: 'linux', defaultQualityMode: 'balanced', models: [hy] },
-    deleteState: null, error: '', loading: false, modelInstallState: { installingModelId: '', progress: null, result: null, message: '' },
+    checkpoints: [], onDiscardCheckpoint: vi.fn(), deleteState: null, error: '', loading: false, modelInstallState: { installingModelId: '', progress: null, result: null, message: '' },
     modelRemoveState: { removingModelId: '', result: null, message: '' }, modelStatuses: {},
     selectedDocument: { title: 'Book', url: '/uploads/book.html', format: 'html' },
     startState: { checking: false, cancelling: false, jobId: '', progress: null, result: null, message: '' }, translatedDocuments: [],

@@ -51,7 +51,7 @@
       "modelNotInstalled": "अनुवाद करने से पहले चयनित अनुवाद मॉडल इंस्टॉल करें।",
       "unsupportedOption": "चयनित अनुवाद मॉडल या विकल्प समर्थित नहीं है।",
       "operationInProgress": "यह अनुवाद प्रक्रिया पहले से चल रही है।",
-      "operationCancelled": "अनुवाद रद्द कर दिया गया।",
+      "operationCancelled": "अनुवाद रुक गया।",
       "sourceNotFound": "स्रोत दस्तावेज़ नहीं मिला।",
       "lowerCoverage": "इस बार कम अंशों का अनुवाद हुआ। पिछला अंग्रेज़ी मसौदा सुरक्षित है।",
       "noAcceptedPassages": "किसी भी अंश का अनुवाद नहीं हो सका। आप अपनी लाइब्रेरी में मूल दस्तावेज़ खोल सकते हैं।",
@@ -59,6 +59,11 @@
       "qualityCheckFailed": "अनुवादित दस्तावेज़ गुणवत्ता जाँच में विफल रहा और सहेजा नहीं गया।",
       "documentNotFound": "अनुवादित दस्तावेज़ नहीं मिला।",
       "libraryRefresh": "अनुवाद बदल गया, लेकिन दस्तावेज़ लाइब्रेरी रीफ़्रेश नहीं हो सकी: {{detail}}"
+    },
+    "recovery": {
+      "resume": "अनुवाद फिर से शुरू करें",
+      "discard": "प्रगति हटाएँ",
+      "progress": "सहेजी गई प्रगति · {{total, number}} में से {{completed, number}} अंश"
     },
     "workbench": {
       "selectedDocument": "चयनित दस्तावेज़",
@@ -168,7 +173,7 @@
         "validating": "सत्यापन हो रहा है",
         "storing": "सहेजा जा रहा है",
         "completed": "पूरा हुआ",
-        "cancelled": "रद्द हुआ"
+        "cancelled": "रुका हुआ"
       }
     },
     "languages": {

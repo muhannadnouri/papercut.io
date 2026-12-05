@@ -55,6 +55,7 @@ struct CancellationCleanup<'a> {
 impl Drop for CancellationCleanup<'_> {
     fn drop(&mut self) {
         // Clear before releasing the settings key, so retry cancellation cannot be erased by this job.
+        self.state.take_explicit_cancel(&self.job_id);
         let _ = clear_cancelled(&self.state.cancelled_jobs, &self.job_id);
     }
 }

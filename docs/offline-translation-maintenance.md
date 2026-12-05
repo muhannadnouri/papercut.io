@@ -82,7 +82,7 @@ For the longer Spanish 1.8B passage, CPU / half GPU / full GPU took 15.3 / 124.4
 
 A four-minute generation timeout retains the affected passage. Cancellation ends the document job before its final save. For foreground trials, check the app’s job status and Android’s activity stop events to distinguish these outcomes.
 
-The mobile trial runs one passage at a time. The OS visibility callback cancels an unfinished document when the app enters the background. A save already in progress may finish. On returning to the foreground, the user can start a new job. Test the CPU toggle as well as Vulkan on the Pixel and Metal on the iPhone. Confirm layer placement, memory pressure, sustained chapter time and interruption during both generation and save before picking supported devices. Paired ZIP export still requires the desktop file picker.
+The mobile trial runs one passage at a time. The OS visibility callback stops generation when the app enters the background. A save already in progress may finish. On returning to the foreground, Resume Translation can reuse completed passages. Test the CPU toggle as well as Vulkan on the Pixel and Metal on the iPhone. Confirm layer placement, memory pressure, sustained chapter time and interruption during both generation and save before picking supported devices. Paired ZIP export still requires the desktop file picker.
 
 Metal on macOS can reuse the desktop model download, job lifecycle and reader. Measure the actual working set against the system’s recommended GPU working set. The GGUF file size alone cannot establish a minimum Mac RAM tier. [Upstream build guidance](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md), [Apple Metal working-set guidance](https://developer.apple.com/documentation/metal/mtldevice/recommendedmaxworkingsetsize)
 
@@ -345,3 +345,9 @@ for size in 1.8B 7B; do
     --lib replay_archive_ferry_clocks -- --ignored --nocapture || exit 1
 done
 ```
+
+### Resuming an interrupted translation
+
+Papercut checkpoints each finalized passage in the local Library database before reporting it as processed. After reopening the Translation tab, **Resume Translation** reuses those passages and processes the remaining ones. A passage interrupted during generation starts again. **Cancel** discards that job’s progress. Backgrounding a mobile app preserves completed passages for a foreground resume.
+
+The checkpoint belongs to the original reader contents, model and settings. A retry also depends on the saved draft it was repairing. A changed input requires a fresh job. Restoring a checkpoint preserves accepted markup and retained originals. Completion publishes one Library copy and removes the private checkpoint in the same transaction.
