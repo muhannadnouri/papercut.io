@@ -50,6 +50,14 @@
   min-height: 0;
 }
 
+.translation-live-activity {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+  flex: none;
+}
+
 .translation-live-reader {
   flex: 1;
   overflow-y: auto;

@@ -276,6 +276,7 @@ export function TranslationPanel({
             startState.jobId && startState.progress?.liveDraftBlocks !== undefined && (
             <LiveDraftDialog key={startState.jobId} jobId={startState.jobId}
               total={startState.progress.liveDraftBlocks} active={startState.checking && !startState.cancelling}
+              activityLabel={isTerminalProgress(startState.progress.status) ? undefined : formatStatusLabel(startState.progress.status, t)}
               documentTitle={startState.documentTitle} onCancelTranslation={onCancelTranslation}
               savedUrl={startState.result?.documentUrl} onOpenSaved={onOpenTranslatedDocument} />
           )}
@@ -520,6 +521,10 @@ export function TranslationPanel({
   )
 }
 
+function isTerminalProgress(status: string) {
+  return ['stored', 'ready', 'completed', 'needs-review', 'cancelled', 'failed'].includes(status)
+}
+
 // Expose indeterminate progress during startup and a settled meter for terminal states.
 function TranslationProgressMeter({
   progress,
@@ -530,7 +535,7 @@ function TranslationProgressMeter({
 }) {
   const statusLabel = formatStatusLabel(progress.status, t)
   const indeterminate = progress.totalSegments <= 0 &&
-    !['stored', 'ready', 'completed', 'needs-review', 'cancelled', 'failed'].includes(progress.status)
+    !isTerminalProgress(progress.status)
 
   return (
     <div className="translation-job-progress">

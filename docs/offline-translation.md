@@ -44,7 +44,8 @@ generation discards the unfinished draft. The source stays available for a retry
 
 Open **View Live Draft** to start reading while translation continues. Completed
 passages appear in document order in a scrollable reader. You can read at your
-own pace. New paragraphs appear below without moving your place. Passages kept
+own pace. A spinner and the current job status stay visible above the text
+while you scroll. New paragraphs appear below without moving your place. Passages kept
 in the original language have a visible label.
 The progress bar counts processed blocks. The job separately reports source
 fragments that were kept outside those blocks.

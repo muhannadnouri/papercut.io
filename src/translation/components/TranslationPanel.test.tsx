@@ -206,6 +206,10 @@ describe('Hy-MT3 desktop workbench', () => {
     await act(async () => trigger.click())
     expect(getPage).toHaveBeenCalledExactlyOnceWith('hy', 0, 32)
     const reader = container.querySelector<HTMLElement>('.translation-live-reader')!
+    const activity = container.querySelector('.translation-live-activity')!
+    expect(activity.textContent).toBe('translation.progress.status.translating')
+    expect(activity.querySelector('.spinner')?.getAttribute('aria-hidden')).toBe('true')
+    expect(reader.contains(activity)).toBe(false)
     const first = reader.firstElementChild!
     expect(first.querySelector('h2[lang="en"] sup small strong em code')?.textContent).toBe('Full passage 0 <script>')
     expect(first.textContent).toContain('translation.documents.formattingNeedsReview')
@@ -221,10 +225,14 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(reader.lastElementChild?.textContent).toContain('Kept in the original language (French)')
     expect(reader.lastElementChild?.textContent).toContain('translation.progress.retentionReasons.protected-destination')
     expect(button('common.cancel').disabled).toBe(false)
+    await render({ startState: { ...props.startState, progress: { ...runningProgress, status: 'storing', liveDraftBlocks: 2 } } })
+    expect(activity.textContent).toBe('translation.progress.status.storing')
+    expect(reader.scrollTop).toBe(75)
     vi.spyOn(reader, 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 80 } as DOMRect)
     vi.spyOn(reader.children[1], 'getBoundingClientRect').mockReturnValue({ top: 0, bottom: 60 } as DOMRect)
     await render({ startState: { ...props.startState, checking: false, message: 'Saved',
       result: { jobId: 'hy', status: 'stored', message: 'Saved', documentUrl: '/uploads/saved.html' } } })
+    expect(container.querySelector('.translation-live-activity')).toBeNull()
     expect(props.onOpenTranslatedDocument).toHaveBeenCalledExactlyOnceWith('/uploads/saved.html', { readerPassagePath: 'p:nth-of-type(2)' })
   })
 

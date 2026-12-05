@@ -22,6 +22,7 @@ interface Props {
   jobId: string
   total: number
   active: boolean
+  activityLabel?: string
   documentTitle?: string
   onCancelTranslation: () => Promise<void>
   savedUrl?: string
@@ -105,7 +106,7 @@ const DraftPassage = memo(function DraftPassage({ block, reveal }: { block: Live
 
 /** Fetch complete passages in bounded ranges. Extend the reading pane at the
  * end without replacing the selected text or moving the scroll position. */
-export function LiveDraftDialog({ jobId, total, active, documentTitle, savedUrl, onCancelTranslation, onOpenSaved }: Props) {
+export function LiveDraftDialog({ jobId, total, active, activityLabel, documentTitle, savedUrl, onCancelTranslation, onOpenSaved }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -245,6 +246,9 @@ export function LiveDraftDialog({ jobId, total, active, documentTitle, savedUrl,
       }}>
         {t('translation.progress.cancelTranslation')}
       </button>}>
+      {active && activityLabel && <small className="translation-live-activity" role="status">
+        <span className="spinner" aria-hidden="true" />{activityLabel}
+      </small>}
       {failed && <div className="translation-live-controls" role="status">
         {t('translation.progress.draftLoadFailed')}
         <button type="button" onClick={() => setFailed(false)}>{t('common.retry')}</button>
