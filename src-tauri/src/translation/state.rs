@@ -8,13 +8,20 @@ use super::types::{LiveDraftBlock, LiveDraftPage};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModelOperation {
+    Install,
+    Read,
+    Remove,
+}
+
 #[derive(Default)]
 struct TranslationModelActivity {
     backgrounded: bool,
     live_drafts: HashMap<String, Vec<LiveDraftBlock>>,
     active_jobs: HashSet<String>,
     saving_jobs: HashSet<String>,
-    model_operations: HashSet<String>,
+    model_operations: HashMap<String, ModelOperation>,
 }
 
 #[derive(Clone)]
@@ -169,7 +176,7 @@ impl TranslationState {
             .model_activity
             .lock()
             .map_err(|_| "Translation active-job lock poisoned".to_string())?;
-        if activity.model_operations.contains(model_id) {
+        if activity.model_operations.contains_key(model_id) {
             return Err(format!(
                 "An operation on translation model {model_id:?} is already in progress"
             ));
@@ -190,7 +197,7 @@ impl TranslationState {
         &self,
         model_id: &str,
     ) -> Result<TranslationModelOperation, String> {
-        self.claim_model_operation(model_id, false)
+        self.claim_model_operation(model_id, ModelOperation::Install)
     }
 
     /// Hold the exclusive model lease during document or paragraph inference.
@@ -198,7 +205,7 @@ impl TranslationState {
         &self,
         model_id: &str,
     ) -> Result<TranslationModelOperation, String> {
-        self.claim_model_operation(model_id, false)
+        self.claim_model_operation(model_id, ModelOperation::Read)
     }
 
     /// Prevent model deletion while any translation job may still use its files.
@@ -210,13 +217,13 @@ impl TranslationState {
         &self,
         model_id: &str,
     ) -> Result<TranslationModelOperation, String> {
-        self.claim_model_operation(model_id, true)
+        self.claim_model_operation(model_id, ModelOperation::Remove)
     }
 
     pub(crate) fn model_operation_active(&self, model_id: &str) -> bool {
         self.model_activity
             .lock()
-            .map(|activity| activity.model_operations.contains(model_id))
+            .map(|activity| activity.model_operations.contains_key(model_id))
             .unwrap_or(false)
     }
 
@@ -224,22 +231,32 @@ impl TranslationState {
     fn claim_model_operation(
         &self,
         model_id: &str,
-        require_idle: bool,
+        operation: ModelOperation,
     ) -> Result<TranslationModelOperation, String> {
         let mut activity = self
             .model_activity
             .lock()
             .map_err(|_| "Translation model-operation lock poisoned".to_string())?;
-        if require_idle && !activity.active_jobs.is_empty() {
+        if operation == ModelOperation::Remove && !activity.active_jobs.is_empty() {
             return Err(
                 "A translation operation is already in progress; models cannot be removed".into(),
             );
         }
-        if !activity.model_operations.insert(model_id.into()) {
+        // A second reader could load both weight sets into the same phone at once.
+        if operation == ModelOperation::Read
+            && activity
+                .model_operations
+                .values()
+                .any(|op| *op == ModelOperation::Read)
+        {
+            return Err("A translation model read is already in progress".into());
+        }
+        if activity.model_operations.contains_key(model_id) {
             return Err(format!(
                 "An operation on translation model {model_id:?} is already in progress"
             ));
         }
+        activity.model_operations.insert(model_id.into(), operation);
         Ok(TranslationModelOperation {
             model_activity: Arc::clone(&self.model_activity),
             model_id: model_id.into(),
@@ -379,6 +396,16 @@ mod tests {
 
         drop(guard);
         assert!(state.claim_job("same-cache-key", "model").is_ok());
+    }
+
+    #[test]
+    fn only_one_model_is_loaded_across_sizes() {
+        let state = TranslationState::default();
+        let small = state.claim_model_read("small").unwrap();
+        assert!(state.claim_model_read("large").is_err());
+        assert!(state.claim_model_install("large").is_ok());
+        drop(small);
+        assert!(state.claim_model_read("large").is_ok());
     }
 
     #[test]

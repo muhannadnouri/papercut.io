@@ -94,9 +94,29 @@ pub(in crate::translation) const HY_MT3_MANIFEST: TranslationModelManifest = Tra
     files: &[HY_MT3_FILE],
 };
 
+pub(in crate::translation) const SMALL_ID: &str = "hy-mt3-1.8b-q4-k-m";
+pub(in crate::translation) const SMALL_NAME: &str = "Hy-MT3 1.8B Q4_K_M";
+pub(in crate::translation) const SMALL_MANIFEST: TranslationModelManifest = TranslationModelManifest {
+    model_id: SMALL_ID,
+    directory_name: SMALL_ID,
+    source_label: "tencent/Hy-MT3-1.8B-GGUF",
+    source_url: "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/tree/02969629feae5b30a9c084179517a5de188f8862",
+    revision: "02969629feae5b30a9c084179517a5de188f8862",
+    files: &[TranslationModelFile {
+        path: "Hy-MT3-1.8B-Q4_K_M.gguf",
+        download_url: None,
+        bytes: 1_348_432_160,
+        sha256: "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942",
+    }],
+};
+
 pub(in crate::translation) fn manifest_by_id(id: &str) -> Option<TranslationModelManifest> {
-    ((!cfg!(mobile) || crate::translation::inference::COMPILED) && id == HY_MT3_MANIFEST.model_id)
-        .then_some(HY_MT3_MANIFEST)
+    if cfg!(mobile) && !crate::translation::inference::COMPILED {
+        return None;
+    }
+    [HY_MT3_MANIFEST, SMALL_MANIFEST]
+        .into_iter()
+        .find(|m| m.model_id == id)
 }
 
 /// Permanent location for verified translation models.

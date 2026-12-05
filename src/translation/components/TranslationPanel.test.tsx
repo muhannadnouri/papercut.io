@@ -78,6 +78,20 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() })
 
 describe('Hy-MT3 desktop workbench', () => {
+  it('uses the sole installed size and dispatches the chosen model when both are installed', async () => {
+    const small = { ...hy, id: 'hy-mt3-1.8b-q4-k-m', name: 'Hy-MT3 1.8B', tier: 'experimental' }
+    const statuses = { [small.id]: { ...installed, modelId: small.id } }
+    await render({ capabilities: { ...props.capabilities!, models: [hy, small] }, modelStatuses: statuses })
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: small.id }), 'Book')
+    await render({ modelStatuses: { ...statuses, [hy.id]: installed } })
+    const picker = container.querySelector<HTMLSelectElement>('select:has(option[value="hy-mt3-1.8b-q4-k-m"])')!
+    expect(picker.value).toBe(hy.id)
+    await act(async () => { picker.value = small.id; picker.dispatchEvent(new Event('change', { bubbles: true })) })
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: small.id }), 'Book')
+  })
+
   it('shows the effective device and limit and remembers advanced settings across remounts', async () => {
     expect(container.textContent).toContain('Intel Arc (GPU) · 1 passage at a time')
     await click('translation.models.setup')
@@ -442,9 +456,11 @@ describe('saved-document presentation lifecycle', () => {
   })
 
   it('retries only the chosen partial variant using its saved source and settings', async () => {
-    const doc = savedDocument({ qualityMode: 'balanced', retryableOriginals: 1, retainedOriginals: 2 })
+    const small = { ...hy, id: 'hy-mt3-1.8b-q4-k-m', name: 'Hy-MT3 1.8B' }
+    const doc = savedDocument({ modelId: small.id, qualityMode: 'balanced', retryableOriginals: 1, retainedOriginals: 2 })
     await render({ selectedDocument: { title: doc.title, url: doc.documentUrl, format: 'html' },
-      translatedDocuments: [doc], modelStatuses: { [hy.id]: installed } })
+      capabilities: { ...props.capabilities!, models: [hy, small] },
+      translatedDocuments: [doc], modelStatuses: { [hy.id]: installed, [small.id]: { ...installed, modelId: small.id } } })
     expect(container.textContent).not.toContain('translation.workbench.run')
     await click('translation.documents.retryOriginals')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({

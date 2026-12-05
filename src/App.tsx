@@ -34,7 +34,7 @@ import {
   TranslationPanel,
   type TranslationSeedDocument,
 } from './translation/components/TranslationPanel'
-import { HY_MT3_MODEL_ID } from './translation/api/nativeTranslation'
+import { translationModelName } from './translation/api/nativeTranslation'
 import { savedDraftLabel } from './translation/utils/presentation'
 import { useTranslationManager } from './translation/hooks/useTranslationManager'
 import { useAppConfirmation } from './components/AppDialog/useAppConfirmation'
@@ -606,7 +606,7 @@ function App() {
                 <span>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</span>
                 {draft.modelId && <span>{t('translation.documents.translatedWith', {
                   model: translation.capabilities?.models.find(model => model.id === draft.modelId)?.name ??
-                    (draft.modelId === HY_MT3_MODEL_ID ? 'Hy-MT3 7B Q4_K_M' : draft.modelId),
+                    translationModelName(draft.modelId),
                 })}</span>}
                 {draft.retainedOriginals != null && draft.retainedOriginals > 0 && draft.translatedPassages != null && (
                   <span>{t('translation.documents.passageCoverage', {

@@ -42,6 +42,7 @@ pub(super) fn translate(path: &Path, lang: &str, html: &str) -> Result<String, S
 }
 
 pub(super) struct Session {
+    pub(super) small_prompt: bool,
     pub(super) device: String,
     pub(super) supports_two_passages: bool,
     #[cfg(feature = "native-translation-llama")]
@@ -83,7 +84,7 @@ impl Session {
         use device::{gpu_name, supports_two_passages, Runtime, GPU_BACKEND};
         use llama_cpp_2::model::{params::LlamaModelParams, LlamaModel};
         if !model_path.is_file() {
-            return Err("The local Hy-MT3 7B weights are missing.".into());
+            return Err("The local Hy-MT3 weights are missing.".into());
         }
         let runtime = Runtime::get()?;
         let backend = &runtime.backend;
@@ -115,9 +116,10 @@ impl Session {
             )
         };
         let model = LlamaModel::load_from_file(backend, model_path, &params)
-            .map_err(|e| format!("Could not load the Hy-MT3 7B model: {e}"))?;
+            .map_err(|e| format!("Could not load the Hy-MT3 model: {e}"))?;
         log::info!("Hy-MT3 using {device}");
         Ok(Self {
+            small_prompt: false,
             model,
             backend,
             device,
@@ -163,6 +165,13 @@ Translate the user-facing text within the following HTML data into English.
 ";
 
         let model = &self.model;
+        // The generic matcher misplaces the user marker for the 1.8B GGUF. Render its signed-off single-turn template.
+        if self.small_prompt {
+            let prompt = format!("<｜hy_begin▁of▁sentence｜><｜hy_User｜>{INSTRUCTION}{paragraph_html}<｜hy_Assistant｜>");
+            return model
+                .str_to_token(&prompt, AddBos::Never)
+                .map_err(|e| format!("Could not tokenize the Hy-MT3 paragraph: {e}"));
+        }
         let message =
             LlamaChatMessage::new("user".into(), format!("{INSTRUCTION}{paragraph_html}"))
                 .map_err(|e| format!("Invalid paragraph text: {e}"))?;

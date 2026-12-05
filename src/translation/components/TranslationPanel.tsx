@@ -98,7 +98,13 @@ export function TranslationPanel({
       ? t('translation.status.available')
       : t('translation.status.unavailable')
   const modelOptions = capabilities?.models ?? []
-  const selectedModel = capabilities?.available ? modelOptions.find(model => model.available) : undefined
+  const [preferredModel, setPreferredModel] = useState(() => {
+    try { return localStorage.getItem('papercut.translationModel') } catch { return null }
+  })
+  const installedModels = modelOptions.filter(model => model.available && modelStatuses[model.id]?.installed)
+  const selectedModel = capabilities?.available
+    ? installedModels.find(model => model.id === preferredModel) ?? installedModels[0] ?? modelOptions.find(model => model.available)
+    : undefined
   const activeModelId = selectedModel?.id ?? ''
   const desktop = ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? '')
   const hasHardwareSettings = Boolean(selectedModel?.available)
@@ -326,6 +332,18 @@ export function TranslationPanel({
             className="translation-preflight-controls"
             aria-label={t('translation.workbench.readinessOptions')}
           >
+            {installedModels.length > 1 && (
+              <label>
+                <span>{t('translation.models.model')}</span>
+                <select value={activeModelId} onChange={event => {
+                  const id = event.target.value
+                  setPreferredModel(id)
+                  try { localStorage.setItem('papercut.translationModel', id) } catch { /* Session choice still applies. */ }
+                }}>
+                  {installedModels.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+                </select>
+              </label>
+            )}
             <label>
               <span>{t('translation.workbench.source')}</span>
               <select
@@ -417,6 +435,7 @@ export function TranslationPanel({
                 <div key={model.id} className="translation-model-item">
                   <div>
                     <strong title={model.notes}>{model.name}</strong>
+                    {model.tier === 'experimental' && <span>{t('translation.models.experimentalDescription')}</span>}
                     <span>{formatModelLanguagePair(model, locale, t)}{size ? ' · ' + size : ''}</span>
                   </div>
                   <TranslationModelInstallButton
@@ -465,7 +484,7 @@ export function TranslationPanel({
         canExport={desktop}
         translatedDocuments={translatedDocuments}
         modelNameById={modelNameById}
-        retryDisabled={doc => loading || startState.checking || !doc.qualityMode || doc.modelId !== activeModelId ||
+        retryDisabled={doc => loading || startState.checking || !doc.qualityMode || !installedModels.some(model => model.id === doc.modelId) ||
           !modelStatuses[doc.modelId]?.installed || Boolean(modelRemoveState.removingModelId || modelInstallState.installingModelId) ||
           (hasHardwareSettings && hardware.loading)}
         onRetry={doc => {

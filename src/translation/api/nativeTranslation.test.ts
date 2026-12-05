@@ -14,8 +14,9 @@ afterEach(() => vi.unstubAllGlobals())
 
 it('offers only Hy-MT3 from desktop catalogs, including older native catalogs', async () => {
   const hy = { id: HY_MT3_MODEL_ID, available: true }
-  invoke.mockResolvedValue({ platform: 'linux', available: true, models: [{ id: 'old-model', available: true }, hy] })
-  await expect(getTranslationCapabilities()).resolves.toMatchObject({ available: true, models: [hy] })
+  const small = { id: 'hy-mt3-1.8b-q4-k-m', available: true }
+  invoke.mockResolvedValue({ platform: 'linux', available: true, models: [{ id: 'old-model', available: true }, hy, small] })
+  await expect(getTranslationCapabilities()).resolves.toMatchObject({ available: true, models: [hy, small] })
   await getTranslationCapabilities()
   expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_capabilities', undefined)
 })

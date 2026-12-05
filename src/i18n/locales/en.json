@@ -87,6 +87,8 @@
       "probeFailed": "Couldn’t check GPU availability. CPU selected."
     },
     "models": {
+      "model": "Model",
+      "experimentalDescription": "Experimental. Smaller download and faster on tested Pixel hardware. Check important details against the original.",
       "setup": "Translation Setup",
       "ariaLabel": "Translation Models",
       "title": "Translation Models",

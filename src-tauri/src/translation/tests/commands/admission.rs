@@ -20,13 +20,18 @@ fn unknown_models_cannot_install_run_or_remove_files() {
 }
 
 #[test]
-fn desktop_catalog_only_exposes_the_passage_model() {
+fn catalog_exposes_both_verified_sizes_on_supported_builds() {
     let capabilities = translation_capabilities();
-    if cfg!(mobile) {
+    if cfg!(mobile) && !crate::translation::inference::COMPILED {
         assert!(capabilities.models.is_empty());
         assert!(!capabilities.available);
     } else {
-        assert_eq!(capabilities.models.len(), 1);
+        assert_eq!(capabilities.models.len(), 2);
+        let small = &capabilities.models[1];
+        let manifest = crate::translation::models::catalog::manifest_by_id(&small.id).unwrap();
+        assert_eq!(manifest.total_bytes(), 1_348_432_160);
+        assert_eq!(small.tier, "experimental");
+        assert!(small.recommended_platforms.is_empty());
         assert_eq!(
             capabilities.models[0].id,
             crate::translation::models::catalog::HY_MT3_ID
@@ -64,4 +69,64 @@ fn hardware_probe_uses_the_wire_contract_without_weights() {
     } else {
         assert!(!info["gpuName"].as_str().unwrap().is_empty());
     }
+}
+
+/// Exercise admission, verified weights, published prompt, provenance and removal against the real store.
+#[test]
+#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+#[ignore = "downloads 1.35 GB of pinned weights and runs CPU inference"]
+fn install_save_and_remove_optional_small_model() {
+    use crate::translation::models::catalog::SMALL_MANIFEST;
+    let (dir, app, window) = fixture();
+    let installed = invoke(
+        &window,
+        "translation_install_model",
+        json!({"modelId": SMALL_MANIFEST.model_id}),
+    )
+    .unwrap();
+    assert_eq!(installed["bytes"], SMALL_MANIFEST.total_bytes());
+    let path = dir.0.join("note.html");
+    std::fs::write(
+        &path,
+        "<html lang='es'><title>Nota</title><p>La puerta está <strong>cerrada</strong>.</p></html>",
+    )
+    .unwrap();
+    let imported = invoke(
+        &window,
+        "document_uploads_import_paths",
+        json!({"request":{"paths":[path]}}),
+    )
+    .unwrap();
+    let url = imported["imported"][0]["url"].as_str().unwrap();
+    let result = invoke(
+        &window,
+        "translation_start",
+        json!({"request": {
+            "documentUrl": url, "sourceLanguage": "es", "targetLanguage": "en",
+            "modelId": SMALL_MANIFEST.model_id, "qualityMode": "balanced", "hardwareAcceleration": false
+        }}),
+    ).unwrap();
+    assert_eq!(result["status"], "stored");
+    assert_eq!(result["retainedOriginals"], 0);
+    let removed = invoke(
+        &window,
+        "translation_remove_model",
+        json!({"modelId": SMALL_MANIFEST.model_id}),
+    )
+    .unwrap();
+    assert_eq!(removed["removed"], true);
+    let docs = invoke(&window, "translation_list_documents", json!({})).unwrap();
+    assert_eq!(docs[0]["modelId"], SMALL_MANIFEST.model_id);
+    let (saved, _) = crate::document_uploads::read_uploaded_document_source(
+        app.handle(),
+        result["documentUrl"].as_str().unwrap(),
+    )
+    .unwrap();
+    let dom = crate::translation::html::parse_html_document(&saved);
+    assert!(dom
+        .select_first("strong")
+        .unwrap()
+        .text_contents()
+        .to_lowercase()
+        .contains("closed"));
 }

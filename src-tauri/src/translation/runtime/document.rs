@@ -4,7 +4,7 @@ use crate::document_uploads::reader_block_nodes;
 use crate::translation::{
     html::parse_html_document,
     inference::{PassageDraft, Session},
-    models::catalog::{TranslationModelManifest, HY_MT3_FILE},
+    models::catalog::{TranslationModelManifest, SMALL_ID},
     passage_markup::{plan_block, recovery, ParagraphPlan},
     storage,
     types::LiveDraftBlock,
@@ -68,7 +68,11 @@ pub(super) fn start<R: tauri::Runtime>(
     report("loading-model", 0, 0, None, Coverage::default(), Vec::new())?;
     manifest.verify_files(&dir)?;
     job.check_cancelled()?;
-    let model = Session::load(&dir.join(HY_MT3_FILE.path), request.hardware_acceleration)?;
+    let mut model = Session::load(
+        &dir.join(manifest.files[0].path),
+        request.hardware_acceleration,
+    )?;
+    model.small_prompt = manifest.model_id == SMALL_ID;
     let title = format!("{} (English draft)", source.title);
     let generate = |input: &str| {
         job.check_cancelled()?;

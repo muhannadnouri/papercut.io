@@ -87,6 +87,8 @@
       "probeFailed": "无法检测 GPU 是否可用。已选择 CPU。"
     },
     "models": {
+      "model": "模型",
+      "experimentalDescription": "实验性模型。下载体积较小，在测试的 Pixel 手机上翻译更快。请对照原文核实重要细节。",
       "setup": "翻译设置",
       "ariaLabel": "翻译模型",
       "title": "翻译模型",

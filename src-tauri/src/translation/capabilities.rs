@@ -1,4 +1,7 @@
-use super::models::catalog::{manifest_by_id, resolve_translation_model_dir};
+use super::models::catalog::{
+    manifest_by_id, resolve_translation_model_dir, HY_MT3_MANIFEST, HY_MT3_NAME, SMALL_MANIFEST,
+    SMALL_NAME,
+};
 use super::state::TranslationState;
 use super::types::{
     TranslationCapabilities, TranslationModelInfo, TranslationModelStatus,
@@ -26,27 +29,32 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
         models: if cfg!(mobile) && !available {
             vec![]
         } else {
-            vec![TranslationModelInfo {
-                id: super::models::catalog::HY_MT3_ID.into(),
+            [
+                (HY_MT3_MANIFEST, HY_MT3_NAME, "quality"),
+                (SMALL_MANIFEST, SMALL_NAME, "experimental"),
+            ]
+            .into_iter()
+            .map(|(manifest, name, tier)| TranslationModelInfo {
+                id: manifest.model_id.into(),
                 available,
-                name: super::models::catalog::HY_MT3_NAME.into(),
+                name: name.into(),
                 engine: "llama.cpp".into(),
-                tier: "quality".into(),
+                tier: tier.into(),
                 manifest_state: "pinned-file-manifest".into(),
                 source_languages: vec!["es".into(), "fr".into()],
                 target_languages: vec!["en".into()],
                 default_quality_mode: super::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
-                recommended_platforms: vec![if cfg!(mobile) {
-                    std::env::consts::OS
+                recommended_platforms: if !cfg!(mobile) && tier == "quality" {
+                    vec!["desktop".into()]
                 } else {
-                    "desktop"
-                }
-                .into()],
+                    vec![]
+                },
                 license_notes: "See Tencent’s model card and license at the pinned revision."
                     .into(),
-                size_notes: "5.15 GB GGUF.".into(),
+                size_notes: format!("{:.2} GB GGUF.", manifest.total_bytes() as f64 / 1e9),
                 notes: "Paragraph-based Spanish and French to English translation.".into(),
-            }]
+            })
+            .collect()
         },
     }
 }

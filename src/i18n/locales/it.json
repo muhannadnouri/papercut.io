@@ -87,6 +87,8 @@
       "probeFailed": "Impossibile verificare la disponibilità della GPU. È stata selezionata la CPU."
     },
     "models": {
+      "model": "Modello",
+      "experimentalDescription": "Sperimentale. Download più piccolo e traduzione più veloce sul Pixel testato. Verifica i dettagli importanti nel testo originale.",
       "setup": "Impostazioni di traduzione",
       "ariaLabel": "Modelli di traduzione",
       "title": "Modelli Di Traduzione",

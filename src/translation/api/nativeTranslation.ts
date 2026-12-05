@@ -1,6 +1,15 @@
 import { isMobileUserAgent } from '../../utils/platform'
 
 export const HY_MT3_MODEL_ID = 'hy-mt3-7b-q4-k-m'
+const modelNames = new Map<string, string>([
+  [HY_MT3_MODEL_ID, 'Hy-MT3 7B Q4_K_M'],
+  ['hy-mt3-1.8b-q4-k-m', 'Hy-MT3 1.8B Q4_K_M'],
+])
+
+// Drafts can open before the native catalog loads, including after the weights are removed.
+export function translationModelName(id: string): string {
+  return modelNames.get(id) ?? id
+}
 
 export interface TranslationCapabilities {
   available: boolean
@@ -338,7 +347,7 @@ async function loadTranslationCapabilities(): Promise<TranslationCapabilities> {
 
   try {
     const capabilities = await invokeTranslation<TranslationCapabilities>('translation_capabilities')
-    const models = capabilities.models.filter(model => model.id === HY_MT3_MODEL_ID)
+    const models = capabilities.models.filter(model => modelNames.has(model.id))
     return { ...capabilities, models, available: capabilities.available && models.some(model => model.available) }
   } catch (err) {
     return {
