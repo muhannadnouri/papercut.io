@@ -111,6 +111,9 @@ export function TranslationPanel({
   const selectedModel = capabilities?.available
     ? installedModels.find(model => model.id === preferredModel) ?? installedModels[0] ?? modelOptions.find(model => model.available)
     : undefined
+  const setupSummary = installedModels.length > 0 && selectedModel
+    ? selectedModel.name
+    : capabilities?.available ? t('translation.errors.modelNotInstalled') : statusLabel
   const activeModelId = selectedModel?.id ?? ''
   const desktop = ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? '')
   const hasHardwareSettings = Boolean(selectedModel?.available)
@@ -214,15 +217,25 @@ export function TranslationPanel({
   return (
     <Panel
       className="translation-panel"
-      ariaLabel={t('translation.ariaLabel')}
-      title={t('translation.title')}
+      ariaLabel={t('translation.documents.ariaLabel')}
+      title={t('translation.documents.title')}
       meta={[
         !startState.checking && statusLabel,
-        translatedDocuments.length > 0 && t('translation.status.translatedCount', { count: translatedDocuments.length }),
+        t('translation.documents.savedCount', { count: translatedDocuments.length }),
       ].filter(Boolean).join(' · ') || undefined}
       defaultOpen
     >
       <div className="translation-body">
+      {modelOptions.length > 0 && !startState.checking && (
+        <button type="button" className="audiobooks-setup-button" aria-haspopup="dialog"
+          onClick={() => setSetupOpen(true)}>
+          <span className="audiobooks-setup-button-icon"><SettingsIcon /></span>
+          <span className="audiobooks-setup-button-main">
+            <strong className="audiobooks-setup-button-title">{t('translation.models.setup')}</strong>
+            <small className="audiobooks-setup-button-summary" dir="auto">{setupSummary}</small>
+          </span>
+        </button>
+      )}
       {(error || backendUnavailable || showJobStatus || (!setupOpen && showInstallStatus) || showRemoveStatus) && (
         <div className="translation-status-stack">
           {error && (
@@ -432,82 +445,76 @@ export function TranslationPanel({
         </div>
       )}
 
-      {modelOptions.length > 0 && !startState.checking && (
-        <button type="button" className="translation-setup-button" aria-haspopup="dialog"
-          onClick={() => setSetupOpen(true)}>
-          <SettingsIcon />
-          <span>
-            <strong>{t('translation.models.setup')}</strong>
-            {installedModels.length > 0 && selectedModel && <small>{selectedModel.name}</small>}
-          </span>
-        </button>
-      )}
-
       {setupOpen && modelOptions.length > 0 && !confirmingModel && (
-        <AppDialog title={t('translation.models.setup')} className="translation-setup-dialog"
+        <AppDialog title={t('translation.models.setup')} description={setupSummary} className="audiobooks-setup-dialog"
           showCloseButton onCancel={() => setSetupOpen(false)}>
-          {installStatus}
-          {capabilities?.available && installedModels.length > 0 && (
-            <label className="translation-setup-model">
-              <span>{t('translation.models.model')}</span>
-              <select disabled={installedModels.length === 1} value={activeModelId} onChange={event => {
-                const id = event.target.value
-                setPreferredModel(id)
-                try { localStorage.setItem('papercut.translationModel', id) } catch { /* Session choice still applies. */ }
-              }}>
-                {installedModels.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
-              </select>
-            </label>
-          )}
-          <div className="translation-model-list">
-            {modelOptions.map((model) => {
-              const size = formatModelSize(modelStatuses[model.id], locale)
-              return (
-                <div key={model.id} className="translation-model-item">
-                  <div>
-                    <strong title={model.notes}>{model.name}</strong>
-                    {model.tier === 'compact' && <span>{t('translation.models.smallModelDescription')}</span>}
-                    <span>{formatModelLanguagePair(model, locale, t)}{size ? ' · ' + size : ''}</span>
-                  </div>
-                  <TranslationModelInstallButton
-                    model={model}
-                    progress={modelInstallState.progress?.modelId === model.id ? modelInstallState.progress : null}
-                    status={modelStatuses[model.id]}
-                    disabled={Boolean(
-                      modelInstallState.installingModelId ||
-                      modelRemoveState.removingModelId ||
-                      startState.checking || (!model.available && !modelStatuses[model.id]?.installed && !modelStatuses[model.id]?.hasStoredFiles)
-                    )}
-                    onInstall={onInstallTranslationModel}
-                    onRequestRemove={setConfirmingModelId}
-                    t={t}
-                  />
-                </div>
-              )
-            })}
+          <div className="audio-setup-panel">
+            {installStatus}
+            <section className="audio-setup-group">
+              <h4 className="audio-setup-group-title">{t('translation.models.title')}</h4>
+              {capabilities?.available && installedModels.length > 0 && (
+                <label className="translation-setup-model">
+                  <span>{t('translation.models.model')}</span>
+                  <select disabled={installedModels.length === 1} value={activeModelId} onChange={event => {
+                    const id = event.target.value
+                    setPreferredModel(id)
+                    try { localStorage.setItem('papercut.translationModel', id) } catch { /* Session choice still applies. */ }
+                  }}>
+                    {installedModels.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+                  </select>
+                </label>
+              )}
+              <div className="translation-model-list">
+                {modelOptions.map((model) => {
+                  const size = formatModelSize(modelStatuses[model.id], locale)
+                  return (
+                    <div key={model.id} className="translation-model-item">
+                      <div>
+                        <strong title={model.notes}>{model.name}</strong>
+                        {model.tier === 'compact' && <span>{t('translation.models.smallModelDescription')}</span>}
+                        <span>{formatModelLanguagePair(model, locale, t)}{size ? ' · ' + size : ''}</span>
+                      </div>
+                      <TranslationModelInstallButton
+                        model={model}
+                        progress={modelInstallState.progress?.modelId === model.id ? modelInstallState.progress : null}
+                        status={modelStatuses[model.id]}
+                        disabled={Boolean(
+                          modelInstallState.installingModelId ||
+                          modelRemoveState.removingModelId ||
+                          startState.checking || (!model.available && !modelStatuses[model.id]?.installed && !modelStatuses[model.id]?.hasStoredFiles)
+                        )}
+                        onInstall={onInstallTranslationModel}
+                        onRequestRemove={setConfirmingModelId}
+                        t={t}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+            {hasHardwareSettings && <>
+              {hardwareSummary}
+              <details className="audio-setup-group audio-setup-advanced translation-hardware-options">
+                <summary className="setup-advanced-summary"><span className="audio-setup-group-title">{t('translation.hardware.advanced')}</span></summary>
+                <label>
+                  <input type="checkbox" checked={!hardware.noGpu && hardware.preferences.hardwareAcceleration}
+                    disabled={hardware.noGpu} aria-describedby={hardware.noGpu ? 'translation-no-gpu' : undefined}
+                    onChange={event => hardware.changePreference('hardwareAcceleration', event.target.checked)} />
+                  {t('translation.hardware.acceleration')}
+                </label>
+                {hardware.noGpu && <small id="translation-no-gpu">{t('translation.hardware.noGpu')}</small>}
+                <label>
+                  <input type="checkbox" checked={hardware.twoPassages} disabled={!hardware.parallelAvailable}
+                    aria-describedby="translation-parallel-help"
+                    onChange={event => hardware.changePreference('twoPassages', event.target.checked)} />
+                  {t('translation.hardware.twoPassages')}
+                </label>
+                <small id="translation-parallel-help">
+                  {t(hardware.parallelAvailable ? 'translation.hardware.memoryFallback' : 'translation.hardware.parallelRequiresGpu')}
+                </small>
+              </details>
+            </>}
           </div>
-          {hasHardwareSettings && <>
-            {hardwareSummary}
-            <details className="translation-hardware-options">
-              <summary className="setup-advanced-summary">{t('translation.hardware.advanced')}</summary>
-              <label>
-                <input type="checkbox" checked={!hardware.noGpu && hardware.preferences.hardwareAcceleration}
-                  disabled={hardware.noGpu} aria-describedby={hardware.noGpu ? 'translation-no-gpu' : undefined}
-                  onChange={event => hardware.changePreference('hardwareAcceleration', event.target.checked)} />
-                {t('translation.hardware.acceleration')}
-              </label>
-              {hardware.noGpu && <small id="translation-no-gpu">{t('translation.hardware.noGpu')}</small>}
-              <label>
-                <input type="checkbox" checked={hardware.twoPassages} disabled={!hardware.parallelAvailable}
-                  aria-describedby="translation-parallel-help"
-                  onChange={event => hardware.changePreference('twoPassages', event.target.checked)} />
-                {t('translation.hardware.twoPassages')}
-              </label>
-              <small id="translation-parallel-help">
-                {t(hardware.parallelAvailable ? 'translation.hardware.memoryFallback' : 'translation.hardware.parallelRequiresGpu')}
-              </small>
-            </details>
-          </>}
         </AppDialog>
       )}
 

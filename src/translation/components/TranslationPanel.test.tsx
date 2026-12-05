@@ -90,9 +90,11 @@ describe('Hy-MT3 desktop workbench', () => {
     await click('translation.models.setup')
     const picker = container.querySelector<HTMLSelectElement>('[role="dialog"] select:has(option[value="hy-mt3-1.8b-q4-k-m"])')!
     expect(picker.value).toBe(hy.id)
+    expect(container.querySelector('.app-dialog-header p')?.textContent).toBe(hy.name)
     await act(async () => { picker.value = small.id; picker.dispatchEvent(new Event('change', { bubbles: true })) })
     await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
     expect(localStorage.getItem('papercut.translationModel')).toBe(small.id)
+    expect(button('translation.models.setup').textContent).toContain(small.name)
     await render({ selectedDocument: { title: 'Book', url: '/uploads/book.html', format: 'html' } })
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: small.id }), 'Book')
@@ -568,6 +570,7 @@ describe('saved-document presentation lifecycle', () => {
 
   it('keeps collapse state across parent updates and exposes the refreshed list on reopen', async () => {
     await render({ translatedDocuments: [savedDocument()] })
+    expect(container.querySelectorAll('.panel-toggle')).toHaveLength(1)
     await click('translation.documents.title')
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="translation.documents.ariaLabel"] .panel-toggle')!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
@@ -588,7 +591,7 @@ describe('saved-document presentation lifecycle', () => {
     await click('common.delete')
     await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-danger')!.click())
     await render({ deleteState: { id: doc.id, deleted: false, bytesFreed: 0, message: 'Storage is busy' } })
-    expect(container.querySelector('[aria-label="translation.documents.ariaLabel"] [role="status"]')?.textContent).toContain('Storage is busy')
+    expect(container.querySelector('[role="status"]:has([aria-label="translation.status.dismissDelete"])')?.textContent).toContain('Storage is busy')
     expect(container.querySelector('.translation-document-item')).not.toBeNull()
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="translation.status.dismissDelete"]')!.click())
     await click('common.delete')
@@ -597,7 +600,7 @@ describe('saved-document presentation lifecycle', () => {
     expect(props.onDeleteTranslatedDocument).toHaveBeenLastCalledWith(doc.id)
     await render({ translatedDocuments: [], deleteState: { id: doc.id, deleted: true, bytesFreed: 10, message: 'Removed' } })
     expect(container.querySelector('.translation-document-item')).toBeNull()
-    expect(container.querySelector('[aria-label="translation.documents.ariaLabel"] [role="status"]')?.textContent).toContain('translation.status.documentDeleted')
+    expect(container.querySelector('[role="status"]:has([aria-label="translation.status.dismissDelete"])')?.textContent).toContain('translation.status.documentDeleted')
   })
 
   it.each(['job', 'delete'])('dismissing %s status does not hide the other operation or new outcomes', async dismissed => {

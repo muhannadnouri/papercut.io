@@ -8,16 +8,6 @@
   padding: 0.85rem 1.1rem 1.1rem;
 }
 
-.translation-subpanel {
-  margin-bottom: 0;
-}
-
-.translation-subpanel .panel-body {
-  display: grid;
-  gap: 0.65rem;
-  padding: 0.75rem;
-}
-
 .translation-status-stack {
   display: grid;
   gap: 0.5rem;
@@ -266,52 +256,16 @@
   transition: width 0.2s linear;
 }
 
-.translation-panel,
-.translation-subpanel {
+.translation-panel {
   border-color: transparent;
 }
 
-.translation-panel > .panel-toggle,
-.translation-subpanel > .panel-toggle {
+.translation-panel > .panel-toggle {
   background: var(--control-surface);
 }
 
-.translation-panel .panel-toggle:hover,
-.translation-setup-button:hover {
+.translation-panel > .panel-toggle:hover {
   background: var(--surface-accent);
-}
-
-.translation-setup-button {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.7rem 0.85rem;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
-  color: var(--accent-text);
-  text-align: start;
-  cursor: pointer;
-}
-
-.translation-setup-button > span {
-  display: grid;
-  gap: 0.1rem;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.translation-setup-button small {
-  color: var(--text-muted);
-}
-
-.translation-setup-button:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
-}
-
-.translation-setup-dialog {
-  width: min(100%, 38rem);
 }
 
 .translation-alert .spinner {
@@ -676,18 +630,6 @@
   color: var(--text-muted);
   font-size: 0.85rem;
   overflow-wrap: anywhere;
-}
-
-.translation-hardware-options {
-  padding: 0.4rem;
-  border-radius: var(--radius-surface);
-  background: var(--control-surface);
-}
-
-.translation-hardware-options summary {
-  color: var(--text-heading);
-  font-size: 0.85rem;
-  font-weight: 700;
 }
 
 .translation-hardware-options small {
