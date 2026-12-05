@@ -277,3 +277,27 @@ For the standard 12B Mistral NeMo, the multilingual Instruct checkpoint would be
 Xiaomi correctly translated the note in the title, both workshop times, the garden denial and the key's changed significance on both devices. It kept “only one person” fully bold. It called the workshop a restaurant and translated the destination as the market after correctly identifying the same ferry in the preceding paragraph. On desktop all six inline spans survived, although two outer paragraph wrappers were missing. On the Pixel five spans were exact: the model opened a second italic tag after “not” in place of closing the first one. The draft therefore fails exact emphasis on that passage.
 
 On this pair, prioritize Xiaomi and Bolt for a held-out save/reopen comparison against Hy, including retries, warnings and fidelity to the actor and destination. This pilot does not justify shipping either candidate. Defer Pixel acceleration until a candidate passes that comparison. Drop TranslateGemma and Riva from this mobile evaluation round.
+
+### Pixel held-out HTML and EPUB save test
+
+The unseen Spanish article concerns an evening visit to an archive. The French EPUB chapter follows Lucie and a ferryman’s notebook. There are eight body paragraphs and three headings across the pair. The EPUB importer exposes both the book title and the chapter heading. Each document contains four emphasis spans. Both sources were written for this test.
+
+All four models used the same Pixel CPU with six inference threads, greedy decoding, one slot and a fresh model load per document. An isolated Android trial app ran Papercut’s import, recovery, save and Library reopen paths with a local inference adapter. The adapter used each model’s prompt and a simplified input-length check for these short passages. The times below cover model loading through save. Import and reopen were timed separately. Each timing is a single observation on the phone.
+
+Bilingual AI review graded the reopened English against the source. An emphasis span passes if it covers the corresponding words, including a restriction such as “only.” A wrong time can have correctly positioned italics and still fail meaning.
+
+- Xiaomi preserved the refund conditions, the porter opening the door and the meeting point under the bridge. It changed 20:15 to 8:45 and generated an incoherent ferry departure time for 18:45. Lucie’s destination and the cabin key both became a shed. The French restriction lost “only” from the bold span. The denial survived in meaning, but bold moved from the negation to “sell.”
+- Bolt kept the Spanish clock’s numbers but called the neighborhood archive a “file.” In French, the ferry became a bus, then the destination remained “bac,” and the instruction to wait *there* lost its location. The cabin and shed keys stayed distinct. Like Xiaomi, Bolt put bold on “two people” and “sell” instead of “only two people” and the negation.
+- Hy 1.8B preserved the scope of all eight emphasis spans, including “only two people” and the denial “didn’t.” Its Spanish opening time became “fourteen hours,” the French ferry left at 19:45 instead of 18:45, and the guard became a goalkeeper. The destination remained “bac” in the second mention. The EPUB needed a fresh run after Android recorded a self-exit of the trial app. The reported French time covers the successful run.
+- Hy 7B correctly identified the ferryman, the guard and both keys. It changed the archive opening to 20:30 and omitted “the ferry leaves” from the father's note, leaving only a quoted time. The second mention of the ferry again remained “bac.” It preserved all eight emphasis spans.
+
+| Model | Spanish job (seconds) | French job (seconds) | Blocks saved / reopened | Exact emphasis |
+| --- | ---: | ---: | ---: | ---: |
+| Xiaomi MiLMMT 4B | 71.9 | 85.6 | 11/11 | 6/8 |
+| NVIDIA Bolt E2B | 95.3 | 103.2 | 11/11 | 6/8 |
+| Hy-MT3 1.8B | 72.4 | 69.5 | 11/11 | 8/8 |
+| Hy-MT3 7B | 225.7 | 269.1 | 11/11 | 8/8 |
+
+The reopened source matched byte-for-byte across models for each document. All eight successful jobs accepted each block on its first generation. None retained an original or invoked automatic passage recovery. Two independent renderer regression tests passed for triggering recovery and cancelling during it. The drafts demonstrate that an intact tag and a successful save can coexist with a wrong fact or a missing event.
+
+Neither challenger earns a Pixel acceleration test on this evidence. Hy 1.8B remains an optional install. The next quality experiment should measure event-and-time checks on saved drafts, including negative controls with several different valid times in one paragraph. Record missed errors, false alarms and whether a retry actually improves the complete sentence before enabling one.
