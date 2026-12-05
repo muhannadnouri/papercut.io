@@ -88,7 +88,7 @@
     },
     "models": {
       "model": "Modèle",
-      "experimentalDescription": "Expérimental. Téléchargement plus léger et traduction plus rapide sur le Pixel testé. Vérifiez les détails importants dans l’original.",
+      "smallModelDescription": "Téléchargement plus léger et traduction plus rapide sur le Pixel testé. Vérifiez les détails importants dans l’original.",
       "setup": "Réglages de traduction",
       "ariaLabel": "Modèles de traduction",
       "title": "Modèles De Traduction",

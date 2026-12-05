@@ -30,7 +30,7 @@ fn catalog_exposes_both_verified_sizes_on_supported_builds() {
         let small = &capabilities.models[1];
         let manifest = crate::translation::models::catalog::manifest_by_id(&small.id).unwrap();
         assert_eq!(manifest.total_bytes(), 1_348_432_160);
-        assert_eq!(small.tier, "experimental");
+        assert_eq!(small.tier, "compact");
         assert!(small.recommended_platforms.is_empty());
         assert_eq!(
             capabilities.models[0].id,

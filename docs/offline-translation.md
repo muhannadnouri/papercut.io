@@ -1,6 +1,6 @@
 # Offline translation
 
-Papercut can save an English reading copy of a Spanish or French HTML article or EPUB on desktop. The original stays in your Library. Translation runs on your machine after you download the model.
+Papercut can save an English reading copy of a Spanish or French HTML article or EPUB on desktop and arm64 Android. On Android, keep Papercut open while it translates on the CPU. The original stays in your Library. Translation runs on your machine after you download the model.
 
 ## Choose a Linux download
 
@@ -10,7 +10,7 @@ Both builds use the same Library and downloaded Hy-MT3 model. Install one packag
 
 ## Translate a document
 
-1. Open **Translation Setup** and install **Hy-MT3 7B** (5.15 GB) or **Hy-MT3 1.8B** (1.35 GB, experimental). The smaller model translated faster on the tested Pixel CPU and can change important details such as times. You can close Setup while it downloads.
+1. Open **Translation Setup** and install **Hy-MT3 7B** (5.15 GB) or **Hy-MT3 1.8B** (1.35 GB). The smaller model translated faster on the tested Pixel CPU and can change important details such as times. You can close Setup while it downloads.
 2. Open the original in your Library and choose **Translate Document**. Confirm the source language. If both models are installed, choose which one to use for this draft. The job summary shows the selected device and number of passages processed at once. In **Translation Setup → Advanced**, you can choose CPU or allow hardware acceleration. One passage at a time is the default. Supported Linux integrated GPUs can process two when there is enough memory.
 3. Start translation. **View Live Draft** shows completed passages in reading order. The reader follows incoming passages while you are at the bottom. Scroll up to read at your own pace. Use the down arrow to return to the latest passage. The Translation tab shows a spinner while the job runs. You can close this view and return later. Cancelling before the final save discards the unfinished job.
 4. Open the saved English copy in **Translated Documents** or the Library. If you are still in the live reader when the job finishes, Papercut opens the saved draft at your reading position. Removing the downloaded model later frees space and leaves saved copies readable.

@@ -79,7 +79,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 
 describe('Hy-MT3 desktop workbench', () => {
   it('uses the sole installed size and dispatches the chosen model when both are installed', async () => {
-    const small = { ...hy, id: 'hy-mt3-1.8b-q4-k-m', name: 'Hy-MT3 1.8B', tier: 'experimental' }
+    const small = { ...hy, id: 'hy-mt3-1.8b-q4-k-m', name: 'Hy-MT3 1.8B', tier: 'compact' }
     const statuses = { [small.id]: { ...installed, modelId: small.id } }
     await render({ capabilities: { ...props.capabilities!, models: [hy, small] }, modelStatuses: statuses })
     await click('translation.workbench.run')

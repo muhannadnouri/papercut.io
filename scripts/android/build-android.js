@@ -38,7 +38,8 @@ if (production && (!nativeTts || extraArgs.length > 0)) {
 }
 
 const features = nativeTts ? ["native-tts-shared", "experimental-search-embeddings"] : []
-if (translationTrial) features.push("native-translation-vulkan")
+// CPU is the qualified mobile backend. Keep Vulkan in the separately selectable device trial.
+features.push(translationTrial ? "native-translation-vulkan" : "native-translation-llama")
 const args = extraArgs.length ? extraArgs : [
   "android", "build", "--apk",
   ...(production ? [] : ["--debug"]),
@@ -46,9 +47,9 @@ const args = extraArgs.length ? extraArgs : [
 ]
 
 // NDK r30 headers require an API-versioned clang target, including during bindgen.
-if (translationTrial) {
+if (!extraArgs.length) {
   process.env.ANDROID_PLATFORM = "android-26"
-  process.env.CMAKE_PROJECT_INCLUDE = join(ROOT, "scripts/android/translation-headers.cmake")
+  if (translationTrial) process.env.CMAKE_PROJECT_INCLUDE = join(ROOT, "scripts/android/translation-headers.cmake")
   const key = "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android"
   process.env[key] = [process.env[key], "--target=aarch64-linux-android26"].filter(Boolean).join(" ")
 }

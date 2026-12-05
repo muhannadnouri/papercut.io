@@ -59,7 +59,7 @@ For each platform, install the model in a fresh Library, translate an unseen Spa
 
 ## Hardware evaluation plan
 
-These are planning estimates for one engineer with the relevant physical devices available. Prototype and release estimates overlap. The Linux desktop build already supports Vulkan. Standard mobile builds omit the engine. The arm64 foreground trial opts into the same 7B weights and document checks as desktop.
+These are planning estimates for one engineer with the relevant physical devices available. Prototype and release estimates overlap. The Linux desktop build already supports Vulkan. Regular arm64 Android builds include CPU translation with downloadable 1.8B and 7B models. Vulkan remains a separate Android trial. iOS translation still requires an opt-in build.
 
 | Target | First experiment | Estimated effort |
 | --- | --- | --- |
@@ -145,6 +145,16 @@ Bilingual AI review found no missing paragraph. The Spanish source opens at 10:3
 
 On these two documents, 7B is the better French reading draft, while 1.8B is the faster option. Neither earns a mobile-wide Recommended badge. Reproduce the fixture pair on the isolated Android trial branch with an empty app-private `pixel-save-request` for 1.8B or the string `7b` for 7B before launch. Compare persisted reader HTML; success counts alone miss the factual errors.
 
+#### Regular Android release APK
+
+The arm64 release APK built with `npm run android:apk:release` passed manifest, ABI and 16 KiB alignment verification. The Pixel 10 Pro received an in-place update using its existing local test signer. Android reported a non-debuggable install. This exercises the normal release payload; public signing and upgrade from the published version still need a separate distribution check.
+
+In Translation Setup, the existing 7B pack remained installed. Installing the 1.35 GB Hy 1.8B pack through its own Install button completed and exposed the Remove action. A fresh Spanish HTML file was imported through Android’s file picker. The operator explicitly selected 1.8B and ran translation on CPU. After force-stopping Papercut and cold-launching it, the original and English draft both appeared in the Library. The reopened reader identified Hy-MT3 1.8B Q4_K_M and displayed the heading and both paragraphs in English. The museum’s opening remained **09:15** and its closing remained *18:45*, with the intended emphasis. Free admission and the digits 12:15 survived, but “el marcador final” became “the final marker” instead of “the final score.” Count this as complete coverage with a meaning error.
+
+A second Pixel smoke imported a short French EPUB with an explicit French language declaration. Preflight initially selected Spanish, so the tester selected French. With the regular release payload and 1.8B on CPU, tapping Cancel after one passage showed Cancelled and left the five saved drafts intact. In a separate run, pressing Home after one passage and returning showed Cancelled and the same five drafts. Starting again completed all five blocks, retained zero originals and added exactly one draft. After a cold launch the Library listed both the source and the new draft. The English reader preserved the two times, negation, quantities and all three emphasis spans. It used the ambiguous “window” for the ticket counter. The two visible headings had the same title.
+
+Android GA still needs a higher-version distribution-signed candidate tested over the public install with Library content present. If the public baseline cannot install translation packs, test model retention separately between two distribution-signed, model-capable builds. The Pixel has the local test signature. Keep its Library intact. Also run a sustained chapter, cancellation and process loss under memory pressure on a lower-memory arm64 phone. Consider initializing the source language from supported EPUB metadata; retain a manual override. Broader device and bilingual evidence is needed for any Recommended badge or Android GPU claim.
+
 ### Comparing the smaller translation model
 
 With the pinned weights available, set `PAPERCUT_HY_TEST_MODEL` to a candidate GGUF and run the native test filter `compare_public_reader_drafts -- --ignored --nocapture`. The test uses the current single-slot document renderer and automatic recovery on the checked-in Spanish and French editorial and news passages. Its printed drafts are limited to these built-in fixtures. Read them against the source; the test checks coverage accounting and link destinations mechanically.
@@ -159,12 +169,111 @@ On December 4, the Core Ultra 5 325 ran each Q4_K_M candidate separately on its 
 
 The pinned binding's template matcher rendered the 1.8B input with the user marker **after** the message. A test-only comparison used the GGUF's own ordering, `<｜hy_begin▁of▁sentence｜><｜hy_User｜>` followed by the same instruction and passage, then `<｜hy_Assistant｜>`. The optional verified 1.8B pack now uses this single-user template for document jobs; 7B keeps its existing prompt. [Tencent 1.8B GGUF](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)
 
-Bilingual AI review found meaning errors in accepted passages. With the current prompt handling, 1.8B replaced the French contrast between “here” and “there” with “he placed them side by side,” losing the two words under discussion. With its published prompt it translated *elle ne veut pas quitter la maison* as “she doesn't want not to leave the house.” In Spanish it weakened *debe* from “must” to “should.” The 7B preserved the obligation and the first French negation, but rendered *elle ne veut que reprendre les lettres* as “she does not want only to pick up the letters.” The original says she **only wants** to pick them up. Link destinations survived all three runs. These examples are grounds to keep 1.8B experimental under the agreed Fast Draft quality bar.
+Bilingual AI review found meaning errors in accepted passages. With the current prompt handling, 1.8B replaced the French contrast between “here” and “there” with “he placed them side by side,” losing the two words under discussion. With its published prompt it translated *elle ne veut pas quitter la maison* as “she doesn't want not to leave the house.” In Spanish it weakened *debe* from “must” to “should.” The 7B preserved the obligation and the first French negation, but rendered *elle ne veut que reprendre les lettres* as “she does not want only to pick up the letters.” The original says she **only wants** to pick them up. Link destinations survived all three runs. These examples inform the quality warning for the optional smaller pack.
 
-Of the eight existing checks, the stock 1.8B passed five, including cancellation, CPU selection and saved retry. Two assertions failed. One pins the 7B prompt, and one expects “hello” in the short paired translation. The traces show both sequences finished, so the latter result alone cannot establish a scheduling error. The eighth check reached the preview's verified-7B admission guard and stopped before translating the HTML or EPUB. A mobile pilot should measure real device memory and sustained chapter time. The smaller pack is now an optional experimental install. A Recommended label still needs a larger held-out bilingual panel covering negation, obligations, omissions, quantities, emphasis and protected references.
+Of the eight existing checks, the stock 1.8B passed five, including cancellation, CPU selection and saved retry. Two assertions failed. One pins the 7B prompt, and one expects “hello” in the short paired translation. The traces show both sequences finished, so the latter result alone cannot establish a scheduling error. The eighth check reached the preview's verified-7B admission guard and stopped before translating the HTML or EPUB. A mobile pilot should measure real device memory and sustained chapter time. The smaller pack is a regular optional install. A Recommended label still needs a larger held-out bilingual panel covering negation, obligations, omissions, quantities, emphasis and protected references.
 
-### Next mobile model trials
+### Gemma 4 E2B on the Pixel 10 Pro
 
-Gemma 4 E2B with LiteRT-LM is the first acceleration candidate for the Tensor G5. The LiteRT team describes Pixel 10 TPU support for this model. A device-specific binary and dispatch runtime are required. Check actual offload, the exact saved English and latency against CPU before integrating a backend. See the [maintainer’s Pixel support thread](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/discussions/32) and [Google’s model card](https://huggingface.co/google/gemma-4-E2B-it).
+An isolated Android LiteRT-LM v0.20.1 runner used the same eight source blocks per document as the Hy Library trial above. Each block used Papercut’s HTML instruction and numbered emphasis markers in a fresh greedy conversation on one loaded engine. The CPU bundle was 2.59 GB and the Tensor G5 bundle was 3.21 GB (decimal). Both came from revision `2e12bfd869b2962984f97a1f2a26807316d534cc`. The trial used the Google Tensor dispatch library from Maven version 2.4.1. The driver created an Edge TPU context and delegated the compiled prefill and decode subgraphs. CPU helper graphs also ran. [Model bundles](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/tree/2e12bfd869b2962984f97a1f2a26807316d534cc) · [Google’s NPU runtime guide](https://developers.google.com/edge/litert/next/litert_lm_npu)
 
-TranslateGemma 4B is a second, translation-specific candidate for the same documents. The team's earlier measured candidate was 12B. Grade inline formatting before investing in packaging: the larger candidate frequently lost markup. Google targets the 4B size at mobile and edge devices, but this project's Pixel offload and document quality remain unmeasured. [Google’s TranslateGemma release](https://blog.google/innovation-and-ai/technology/developers-tools/translategemma/)
+Run order was TPU, CPU, CPU, TPU. Each run started a fresh process. Passage times include conversation setup and generation. Model initialization is measured separately. Median time to first token comes from the runtime, and decode rate is weighted by decode time. The two runs on each backend produced identical text.
+
+| Backend and pass | Model init | Spanish, 8 blocks | French, 8 blocks | Median first token | Decode tokens/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TPU 1 | 1.58 s | 24.95 s | 25.96 s | 0.13 s | 17.77 |
+| CPU 1 | 2.62 s | 22.78 s | 24.23 s | 0.70 s | 23.77 |
+| CPU 2 | 0.84 s | 27.55 s | 32.92 s | 0.88 s | 18.17 |
+| TPU 2 | 1.80 s | 25.20 s | 26.20 s | 0.13 s | 17.55 |
+
+The TPU consistently shortened the wait for the first token. The faster backend for the complete panel changed between passes. Papercut displays a passage after validation, so passage completion is the relevant reader-facing measure. The Hy timings above include additional verification, recovery and persistence work.
+
+Both Gemma backends correctly italicized 10:30 and kept the 11:00 deadline. Both changed claiming a reserved turn into picking up a table. Each translated the out-of-service ferry correctly in one paragraph and left the destination as “the bac” in the next. Both wrote “its brother” and rendered the instruction to come back as “Returns.” Both preserved the negative statements about the boat and the garden. Five of six emphasis spans covered the intended English phrase. The bold restriction lost “only” from its scope on both backends. The CPU also turned the second note into a bill. These are bilingual AI grades on two documents.
+
+Both backends returned text for all 16 blocks. Two per backend included Markdown fences, which Papercut’s passage validator rejects on the first attempt. The trial did not invoke recovery, cancellation or Library save.
+
+#### Save and reopen on the Pixel
+
+An isolated Android trial APK ran the production importer, document renderer, automatic recovery and Library writer. An on-device LiteRT-LM worker verified the appropriate bundle by SHA-256 and loaded it once per document. The trial used one short passage at a time. Each backend started with an empty trial Library. All four saved drafts were read back by their returned Library URLs and graded against the reopened sources. The first two source snapshots matched the prior Hy trial byte for byte.
+
+| Document | Blocks including headings | CPU through reopen | TPU through reopen | Passages automatically recovered, CPU / TPU |
+| --- | ---: | ---: | ---: | ---: |
+| Spanish umbrella workshop HTML | 8 | 38.66 s | 38.63 s | 2 / 1 |
+| French folded-note EPUB | 8 | 29.84 s | 37.02 s | 0 / 1 |
+| New Spanish library notice HTML | 5 | 23.03 s | 17.79 s | 1 / 0 |
+| New French station EPUB | 6 | 21.78 s | 18.48 s | 0 / 0 |
+
+Time starts after import at job dispatch and ends when the saved HTML is read back. One run per document/backend, CPU panel first. Each TPU job created an Edge TPU context and delegated prefill and decode. All 27 blocks per backend reopened in English with zero retained originals or formatting warnings. Recovery made two generation calls for each recovered block. All 11 emphasis tags and the Spanish publisher-link destination survived on each backend. Ten spans covered the intended scope. The folded-note chapter still emphasized “one person” with “only” outside the bold span.
+
+Bilingual AI review found no missing block. The new Spanish draft kept the separate staff and public opening times, the Sunday exception, quantities, negation and link. Both new French drafts distinguished the train ticket from the note, kept Monday evening, the denial and “only once,” but mistranslated the luggage counter as “the instruction.” Its 18:45 closing time became “twenty-five past” on CPU and “nine-fifteen” on TPU, despite the next sentence saying five minutes remained at 18:40. The earlier chapter still left “bac” untranslated and attributed a brother to the ferry. These errors passed validation. Keep Gemma experimental. It materially shortened the two earlier Hy jobs, but these results do not establish a consistent TPU advantage or adequate factual accuracy to ship a second mobile runtime.
+
+#### Clock consistency and one guided retry
+
+Twenty newly authored passages (ten Spanish, ten French) produced 60 drafts. Both Q4_K_M Hy models ran on workstation CPU with their respective paragraph prompts. Gemma E2B used the Pixel CPU. Six previously saved outputs covered the workshop opening and station closing times, including Gemma TPU. This was an inference and detector trial. It did not change the app or benchmark device speed.
+
+The experimental check compares normalized readings in source and draft, allowing equivalent 12/24-hour forms and sentence reordering. It abstains when it cannot pair the readings. Bilingual AI grading scored the clock value and its association with the event. Durations, vehicle names and general translation quality were graded separately from clock errors. An abstention on an erroneous draft counts as a miss.
+
+| Fresh drafts (20 per model) | Clock errors | Flagged | Missed | False alarms / clock-correct drafts |
+| --- | ---: | ---: | ---: | ---: |
+| Hy-MT3 1.8B | 5 | 4 | 1 | 0/15 |
+| Hy-MT3 7B | 1 | 0 | 1 | 0/19 |
+| Gemma E2B | 5 | 5 | 0 | 0/15 |
+
+The check caught three of four known errors, including both changed workshop openings, and correctly left both accurate Gemma workshop drafts alone. It abstained on the Gemma CPU station closing rendered as “twenty-five past.” In the fresh set it missed a lost ten minutes next to a UTC reference and 7B’s “five minutes to five” for 16:45. The small French duration error (3 h 15 became 3 h 45 with Hy 1.8B) is outside the clock metric.
+
+A separate authored set exposed failure modes that the fresh model drafts missed: seven of 14 erroneous clock alternatives were flagged. Three accepted alternatives swapped times between events. Four more were missed through abstention. One of 23 clock-correct controls triggered a false alarm when a score of 12:15 appeared beside an actual clock time. A further changed-duration control did not trigger.
+
+All twelve flagged model drafts received one greedy retry with source-derived numerical clock hints. Four corrected the clock (Hy 1.8B 1/5, Hy 7B 1/1, Gemma 2/6). The other eight still had wrong or incomplete times. Two became unparseable to the checker on retry. In four cases the retry explicitly passed the clock comparison, and all four had the right time, although Gemma still called a bus a car. The TPU station retry ran on the Pixel TPU; Hy retries, including the known workshop cases, ran on the workstation. These are clock repairs, not release or save-path acceptance numbers.
+
+Keep the checker diagnostic. Before enabling retries, test a rule that associates a time with a specific event, excludes scores and references, and accepts a second draft only on a positive match with existing meaning and markup checks. Challenge it with unseen event swaps, omitted readings, AM/PM and valid rewordings.
+
+#### Retrying times tied to specific events
+
+Five Spanish and five French passages each ran through three models with their usual paragraph prompt and two greedy retries. Hy ran on workstation CPU, Gemma E2B on Pixel CPU. One retry appended an event/time hint. The other changed the source spelling inside the original emphasis span to an equivalent 24-hour reading before translating. Bilingual AI grading required the right event and time, the intended emphasis and preservation of the surrounding claims, including scores and negation.
+
+| Model | First drafts flagged | Good hinted repairs among flagged | Good normalized repairs among flagged | Good normalized drafts across all ten |
+| --- | ---: | ---: | ---: | ---: |
+| Hy 1.8B | 1 | 0/1 | 1/1 | 6/10 |
+| Hy 7B | 2 | 1/2 | 2/2 | 10/10 |
+| Gemma E2B | 4 | 3/4 | 4/4 | 9/10 |
+
+All seven flags identified actual errors. The detector also abstained on two wrong 1.8B readings, including a quarter to midnight for 22:45. Hints led 1.8B to echo instructions in all ten cases. A 7B hinted repair spelled out the correct 18:15 and preserved bold but the strict numerical acceptance check abstained. With normalized source times, every flagged passage passed both the check and whole-passage review.
+
+Across the other passages, the normalized 1.8B draft got the marked 22:45 right and changed “does not leave at midnight” to “does not leave until midnight.” The check accepted it. Other 1.8B failures turned a score into a marker, a ferry into a bus, and a closing event into a statement that the counter is closed. Gemma called the ferry a shuttle. These examples include retries run for comparison even when the initial draft did not trigger one.
+
+Fifteen constructed controls tested the decision separately. The detector caught both event swaps and left all five clean controls alone. It abstained on a changed score and a score exchanged with a clock. The strict replacement check also abstained on misplaced and overly wide emphasis, but accepted a reversed ticket restriction, a changed secondary time and an omitted admission sentence. Keep automatic clock replacement disabled. If revisited, test a localized edit to an unambiguously paired clock span, with every other word and marker preserved, on held-out sources.
+
+### TranslateGemma 4B on the Pixel CPU
+
+The Pixel 10 Pro translated the same eight blocks from the umbrella workshop HTML and eight from the folded-note EPUB used for the Hy save tests. Each block used the original numbered HTML markers. A standalone arm64 runner used the regular Android build's llama.cpp CPU libraries, six threads, a fresh model context per document, cleared passage history and greedy decoding. TranslateGemma used its translation prompt with the marked source as input. Both Hy models used Papercut's respective prompts. The 4B Q4_K_M file was 2,489,909,760 bytes, SHA-256 `81200d03e843d2ec1ece6eeafe7d13cb6e5211e1fcd336ade55790b683a08330`. [Pinned quantization](https://huggingface.co/mradermacher/translategemma-4b-it-GGUF/tree/d37868f759d2f817a43d28dd80cf9f982ffa62fd)
+
+TranslateGemma produced English for all 16 blocks. Four Spanish blocks and zero French blocks returned the complete input tag structure and marker IDs. Two of the six emphasis spans survived with the intended scope: free registration and the Spanish photo instruction. The French garden denial survived in meaning; the word “not” appeared between literal Markdown asterisks. The output lost emphasis on high tide and on “only one person.”
+
+Bilingual AI review found errors independent of markup. The workshop became a restaurant, 10:30 became 12:30 PM and the 11:00 reservation deadline became 1:00 PM. The €4 price of a box of spare parts became a price per part. TranslateGemma kept the repair counts and the waiting-list order. In French it translated the ferry as a pier, then as the market, and ended with Madeleine seeing the key as unnecessary. The source says it had ceased to seem useless. The boy's distinction between passing by and taking the boat survived.
+
+The matched CPU runner measured model load plus the sum of passage inference times. It ran once per model/document, in order (TranslateGemma, Hy 1.8B, Hy 7B), without controlling device temperature. It excludes import, recovery and Library save. Times in seconds for Spanish/French were 151.4/157.8 for TranslateGemma, 119.5/184.4 for Hy 1.8B, and 380.7/415.7 for Hy 7B. On the desktop Intel Vulkan GPU the same TranslateGemma files took 21.9/19.9 seconds. Offload shortened inference and reproduced the two wrong Spanish times and French destination error.
+
+Both Hy sizes preserved all six numbered tags in the raw Pixel outputs. Both misplaced the Spanish opening time numerically, even though the italics covered its correct location. For French, 1.8B left “only” outside the bold span and italicized the untranslated word “pas”; 7B emphasized “only one person” and the English “not.” Keep the previous saved-document grades separate because the save pipeline can retry individual passages.
+
+### Xiaomi, NVIDIA Riva and NVIDIA Bolt on the same passages
+
+Each model received all 16 numbered HTML blocks on both the Intel integrated GPU (Vulkan) and the Pixel CPU. The desktop log reported all model layers offloaded. Models ran sequentially per device with greedy decoding, one passage at a time and a fresh load for each document. Riva used its language-pair system tag, Xiaomi used its source/target language-name prompt and Bolt used Papercut’s markup instruction with thinking disabled. Results below concern raw model output. They do not predict how many passages Papercut would recover and save.
+
+- [Xiaomi MiLMMT-46-4B-v1.0](https://huggingface.co/xiaomi-research/MiLMMT-46-4B-v1.0) used this [2.49 GB quantization](https://huggingface.co/mradermacher/MiLMMT-46-4B-v1.0-GGUF/tree/3d05b58ace3d89a89af0574cdc49c84567f33969).
+- [NVIDIA Riva-Translate-4B-Instruct-v2](https://huggingface.co/nvidia/Riva-Translate-4B-Instruct-v2) used this [2.76 GB quantization](https://huggingface.co/bankiel-nv/Riva-Translate-4B-Instruct-v2-GGUF/tree/b42c70abc85c1a0b7311db267b2b27b01ceb4d5d). NVIDIA lists Mistral NeMo 12B Base in its model metadata.
+- [NVIDIA Nemotron 3.5 Bolt E2B](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB) used the [official 4.09 GB Q4_K_M file](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB/tree/2d9e14bfc11f514814d65fd3c1f7126ded6cc524). It is a general-purpose post-trained Gemma 4 E2B derivative.
+
+Bolt kept the venue, both Spanish times, waiting-list order, repair counts and all three Spanish spans on both devices. It kept the garden denial and the sense of the ending in French. It also translated the ferry as a barge, left “bac” untranslated in the destination and placed “only” outside the bold span. Riva produced 11:15 for 10:30, sent Madeleine to “the prom” and changed seeing only one person into seeing nobody. Its desktop version preserved a bold noun phrase even as it reversed the sentence; its Pixel version lost the bold tag as well.
+
+For the standard 12B Mistral NeMo, the multilingual Instruct checkpoint would be the relevant desktop comparison. Mistral lists French and Spanish among its strengths, but its published general benchmarks do not establish passage fidelity. The compact Riva derivative already provides a directly relevant evaluation of this family. A 12B mobile trial has lower priority than resolving the smaller candidates’ observed errors. [Mistral NeMo release](https://mistral.ai/news/mistral-nemo/) · [Mistral model status](https://docs.mistral.ai/models/mistral-nemo-12b-24-07)
+
+| Model | Intel Vulkan ES / FR, seconds | Pixel CPU ES / FR, seconds | Blocks with exact tag structure and IDs, Intel / Pixel (of 16) |
+| --- | --- | --- | --- |
+| TranslateGemma 4B | 21.9 / 19.9 | 151.4 / 157.8 | 4 / 4 |
+| Riva 4B v2 | 22.9 / 21.4 | 153.3 / 166.6 | 11 / 11 |
+| Bolt E2B | 18.0 / 15.6 | 150.9 / 166.1 | 16 / 16 |
+| Xiaomi MiLMMT 4B | 20.2 / 20.4 | 147.8 / 169.6 | 14 / 15 |
+
+Xiaomi correctly translated the note in the title, both workshop times, the garden denial and the key's changed significance on both devices. It kept “only one person” fully bold. It called the workshop a restaurant and translated the destination as the market after correctly identifying the same ferry in the preceding paragraph. On desktop all six inline spans survived, although two outer paragraph wrappers were missing. On the Pixel five spans were exact: the model opened a second italic tag after “not” in place of closing the first one. The draft therefore fails exact emphasis on that passage.
+
+On this pair, prioritize Xiaomi and Bolt for a held-out save/reopen comparison against Hy, including retries, warnings and fidelity to the actor and destination. This pilot does not justify shipping either candidate. Defer Pixel acceleration until a candidate passes that comparison. Drop TranslateGemma and Riva from this mobile evaluation round.

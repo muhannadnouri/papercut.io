@@ -31,7 +31,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
         } else {
             [
                 (HY_MT3_MANIFEST, HY_MT3_NAME, "quality"),
-                (SMALL_MANIFEST, SMALL_NAME, "experimental"),
+                (SMALL_MANIFEST, SMALL_NAME, "compact"),
             ]
             .into_iter()
             .map(|(manifest, name, tier)| TranslationModelInfo {

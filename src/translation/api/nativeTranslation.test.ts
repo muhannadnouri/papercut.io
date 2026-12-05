@@ -21,12 +21,13 @@ it('offers only Hy-MT3 from desktop catalogs, including older native catalogs', 
   expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_capabilities', undefined)
 })
 
-it.each(['ios', 'android'])('accepts the native trial catalog on %s', async platform => {
-  invoke.mockResolvedValue({ platform, available: true, models: [{ id: HY_MT3_MODEL_ID, available: true }] })
-  await expect(getTranslationCapabilities()).resolves.toMatchObject({ available: true, models: [{ id: HY_MT3_MODEL_ID, available: true }] })
+it.each(['ios', 'android'])('accepts both models when translation is compiled on %s', async platform => {
+  const models = [HY_MT3_MODEL_ID, 'hy-mt3-1.8b-q4-k-m'].map(id => ({ id, available: true }))
+  invoke.mockResolvedValue({ platform, available: true, models })
+  await expect(getTranslationCapabilities()).resolves.toMatchObject({ available: true, models })
 })
 
-it.each(['ios', 'android'])('keeps ordinary %s builds unavailable', async platform => {
+it.each(['ios', 'android'])('reports the unavailable backend on %s builds compiled without translation', async platform => {
   invoke.mockResolvedValue({ platform, available: false, models: [] })
   await expect(getTranslationCapabilities()).resolves.toMatchObject({ available: false, models: [] })
 })

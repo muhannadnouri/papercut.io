@@ -173,16 +173,16 @@ it("Android's shipping native APK includes the provider and its prepared runtime
   expect(calls.androidLibs).toHaveBeenCalledOnce()
   expect(process.env.SHERPA_REQUIRE_SOURCE).toBe("1")
   expect(process.env.SHERPA_ONNX_LIB_DIR).toBe(join(ROOT, ".cache/android-production/source-arm64"))
-  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings"], {
+  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-llama"], {
     SHERPA_ONNX_LIB_DIR: "/prepared/android",
     ORT_LIB_LOCATION: "/prepared/android",
   })
 })
-it("keeps the explicit no-native Android build and custom native arguments", async () => {
+it("keeps translation in the Android build without native TTS and custom native arguments", async () => {
   await build("android/build-android.js", "linux")
   expect(calls.clearAndroidLibs).toHaveBeenCalledOnce()
   expect(calls.androidLibs).not.toHaveBeenCalled()
-  expect(calls.android).toHaveBeenLastCalledWith(["android", "build", "--apk", "--debug"])
+  expect(calls.android).toHaveBeenLastCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-translation-llama"])
   vi.resetModules()
   const args = ["android", "build", "--apk", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings"]
   await build("android/build-android.js", "linux", ["--native-tts", ...args])
@@ -192,7 +192,7 @@ it("production Android builds retain native TTS/search and require source PDF/OC
   vi.stubEnv("PAPERCUT_PDF_OCR_FROM_SOURCE", "0")
   vi.stubEnv("PAGEFIND_EXTENDED_BINARY_PATH", "/prebuilt/pagefind")
   await build("android/build-android.js", "linux", ["--native-tts", "--production"])
-  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings"], {
+  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-llama"], {
     RUSTUP_TOOLCHAIN: "1.98.1",
     PAPERCUT_BUILD_REVISION: "cd".repeat(20),
     CARGO_ENCODED_RUSTFLAGS: "production remaps",

@@ -105,6 +105,14 @@ function rel(path) {
 // licenses (MIT, Apache-2.0, BSD) render once with merged attribution.
 const COMPONENTS = [
   {
+    title: "Offline translation runtime",
+    required: true,
+    entries: [{
+      file: join(ROOT, "src-tauri/licensing/llama-cpp.txt"),
+      attribution: "llama.cpp 9e3b928fd8c9d14dbf15a8768b9fdd7e5c721d66, bundled by llama-cpp-sys-2 0.1.153",
+    }],
+  },
+  {
     title: "Native Misaki frontend and embedded language data",
     required: true,
     entries: [{
@@ -427,7 +435,7 @@ async function packageGraphs() {
   const cargo = JSON.parse(execFileSync("cargo", [
     "metadata", "--manifest-path", join(ROOT, "src-tauri/Cargo.toml"), "--locked",
     "--offline", "--filter-platform", "aarch64-linux-android",
-    "--features", "native-tts-shared,experimental-search-embeddings",
+    "--features", "native-tts-shared,experimental-search-embeddings,native-translation-llama",
     "--format-version", "1",
   ], {
     cwd: ROOT,

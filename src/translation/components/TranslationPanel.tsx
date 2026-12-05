@@ -435,7 +435,7 @@ export function TranslationPanel({
                 <div key={model.id} className="translation-model-item">
                   <div>
                     <strong title={model.notes}>{model.name}</strong>
-                    {model.tier === 'experimental' && <span>{t('translation.models.experimentalDescription')}</span>}
+                    {model.tier === 'compact' && <span>{t('translation.models.smallModelDescription')}</span>}
                     <span>{formatModelLanguagePair(model, locale, t)}{size ? ' · ' + size : ''}</span>
                   </div>
                   <TranslationModelInstallButton

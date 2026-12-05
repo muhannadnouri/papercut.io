@@ -59,7 +59,7 @@ async function mplCrates() {
   const cargo = JSON.parse(output("cargo", [
     "metadata", "--manifest-path", join(ROOT, "src-tauri/Cargo.toml"), "--locked",
     "--offline", "--filter-platform", "aarch64-linux-android",
-    "--features", "native-tts-shared,experimental-search-embeddings",
+    "--features", "native-tts-shared,experimental-search-embeddings,native-translation-llama",
     "--format-version", "1",
   ]))
   const seen = new Set()

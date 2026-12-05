@@ -88,7 +88,7 @@
     },
     "models": {
       "model": "Modelo",
-      "experimentalDescription": "Experimental. Descarga más pequeña y traducción más rápida en el Pixel probado. Comprueba los detalles importantes en el original.",
+      "smallModelDescription": "Descarga más pequeña y traducción más rápida en el Pixel probado. Comprueba los detalles importantes en el original.",
       "setup": "Configuración de traducción",
       "ariaLabel": "Modelos de traducción",
       "title": "Modelos De Traducción",
