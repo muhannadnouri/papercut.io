@@ -5,7 +5,7 @@ import {
 import { NODE_VERSION } from "../constants.js"
 import {
   SHERPA_LINUX_SHARED_OUT_DIR,
-  SHERPA_LINUX_SHARED_SOURCE_DIR,
+  linuxSherpaSourceDir,
 } from "../linux/constants.js"
 import {
   runSync,
@@ -27,7 +27,7 @@ export function linuxDesktopEnv(baseEnv) {
   return {
     ...baseEnv,
     NO_STRIP: baseEnv.NO_STRIP ?? "1",
-    ORT_LIB_LOCATION: baseEnv.ORT_LIB_LOCATION ?? SHERPA_LINUX_SHARED_SOURCE_DIR,
+    ORT_LIB_LOCATION: baseEnv.ORT_LIB_LOCATION ?? linuxSherpaSourceDir(baseEnv),
   }
 }
 

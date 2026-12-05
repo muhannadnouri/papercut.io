@@ -5,7 +5,12 @@
   "bundle": {
     "linux": {
       "deb": {
-        "depends": ["libvulkan1"]
+        "depends": ["libvulkan1"],
+        "conflicts": ["papercut-cuda"]
+      },
+      "rpm": {
+        "depends": ["libvulkan.so.1()(64bit)"],
+        "conflicts": ["papercut-cuda"]
       },
       "appimage": {
         "bundleMediaFramework": true

@@ -2,6 +2,12 @@
 
 Papercut can save an English reading copy of a Spanish or French HTML article or EPUB on desktop. The original stays in your Library. Translation runs on your machine after you download the model.
 
+## Choose a Linux download
+
+Choose **Papercut** for the standard Vulkan build. It supports compatible Intel, AMD and NVIDIA GPUs. **Papercut-CUDA** offers CUDA translation on recent NVIDIA GPUs (Turing or newer) with a compatible driver. Both come as a Debian package, RPM and AppImage. Pick the format you normally use on Linux. On CachyOS, the AppImage is the simplest way to try both.
+
+Both builds use the same Library and downloaded Hy-MT3 model. Install one package flavor at a time, or keep both AppImages and close one before launching the other. Either can use CPU translation. Integrated graphics share system memory, so try a short passage before starting a book. If a detected GPU runs out of memory loading the model, turn off hardware acceleration in **Translation Setup → Advanced** and start the job again. See [how to verify GPU offload and compare builds](offline-translation-maintenance.md#compare-cuda-and-vulkan-on-nvidia-linux).
+
 ## Translate a document
 
 1. Open **Translation Setup** on the Translation tab and install **Hy-MT3 7B Q4_K_M**. The download is about 5.15 GB. You can close Setup while it downloads.

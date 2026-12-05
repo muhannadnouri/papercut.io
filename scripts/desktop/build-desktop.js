@@ -1,3 +1,5 @@
+import { resolve } from "node:path"
+import { ROOT } from "../lib/paths.js"
 import {
   currentDesktopPlatform,
   desktopBuildEnv,
@@ -13,19 +15,31 @@ import { productionBuildRevision } from "../lib/build-revision.js"
 
 const isStatic = process.argv.includes("--static")
 const translationEnabled = !process.argv.includes("--no-translation")
+const platform = currentDesktopPlatform()
+const cuda = process.argv.includes("--cuda")
 const bundles = desktopBundles()
+if (cuda && (platform !== "linux" || process.arch !== "x64" || !translationEnabled)) {
+  throw new Error("--cuda requires Linux x86_64 with translation enabled")
+}
+const translationFeature = cuda ? "native-translation-cuda"
+  : platform === "linux" ? "native-translation-vulkan" : "native-translation-llama"
 const linkMode = isStatic ? "static" : "shared"
 const ttsFeature = isStatic ? "native-tts-static" : "native-tts-shared"
 const feature = [
   ttsFeature,
   ...(!isStatic ? ["experimental-search-embeddings"] : []),
-  ...(translationEnabled ? ["native-translation-llama"] : []),
+  ...(translationEnabled ? [translationFeature] : []),
 ].join(",")
-const platform = currentDesktopPlatform()
 
 prepareDesktopBuild(platform, { isStatic })
 const env = desktopBuildEnv(platform, {
   ...process.env,
+  // Cargo also links app_lib as a cdylib. nvcc needs PIC even for a static ggml archive.
+  ...(cuda ? {
+    CMAKE_POSITION_INDEPENDENT_CODE: "ON",
+    // Tauri cleans its AppImage output before bundling, including other flavors.
+    CARGO_TARGET_DIR: resolve(ROOT, process.env.CARGO_TARGET_DIR || "src-tauri/target", "cuda"),
+  } : {}),
   PAPERCUT_BUILD_REVISION: productionBuildRevision(),
   PAPERCUT_NATIVE_TTS_LINK: linkMode,
 })
@@ -42,6 +56,7 @@ function runTauriBuild(env, bundles) {
   if (bundles) {
     tauriArgs.push("--bundles", bundles)
   }
+  if (cuda) tauriArgs.push("--config", "src-tauri/tauri.cuda.conf.json")
   const { command, args } = tauriCommand(tauriArgs)
   const result = runSync(command, args, { env })
   exitFromResult(result, "[desktop-build] Failed to start Tauri build: ")

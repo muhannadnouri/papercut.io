@@ -246,3 +246,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## NVIDIA CUDA Toolkit 13.5
+
+The Linux CUDA AppImage includes CUDA runtime and cuBLAS components. Its bundled notices include the [NVIDIA software license and CUDA supplement](src-tauri/licensing-cuda/CUDA-13.5.txt).

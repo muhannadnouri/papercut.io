@@ -19,7 +19,12 @@ fn main() {
         // writes away from profile-root libraries already mapped by running Cargo tests.
         // Debian and RPM use this path. linuxdeploy collects AppImage dependencies
         // in usr/lib and rewrites the packaged executable's search path.
-        println!("cargo:rustc-link-arg-bin=app=-Wl,-rpath,$ORIGIN/../lib/Papercut/native");
+        let product = if std::env::var_os("CARGO_FEATURE_NATIVE_TRANSLATION_CUDA").is_some() {
+            "Papercut-CUDA"
+        } else {
+            "Papercut"
+        };
+        println!("cargo:rustc-link-arg-bin=app=-Wl,-rpath,$ORIGIN/../lib/{product}/native");
     }
 
     if target_os == "macos" && native_tts_shared {

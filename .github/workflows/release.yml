@@ -48,6 +48,9 @@ jobs:
           - os: ubuntu-24.04
             platform: linux
             cache_suffix: ""
+          - os: ubuntu-24.04
+            platform: linux-cuda
+            cache_suffix: "-cuda"
           - os: windows-2022
             platform: windows
             cache_suffix: ""
@@ -61,7 +64,7 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Install system dependencies (Linux)
-        if: matrix.platform == 'linux'
+        if: startsWith(matrix.platform, 'linux')
         run: |
           sudo apt-get update
           xargs sudo apt-get install -y <<'APT'
@@ -86,6 +89,16 @@ jobs:
           gstreamer1.0-plugins-good
           APT
 
+      - name: Install CUDA build tools
+        if: matrix.platform == 'linux-cuda'
+        run: |
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          echo 'd2a6b11c096396d868758b86dab1823b25e14d70333f1dfa74da5ddaf6a06dba  cuda-keyring_1.1-1_all.deb' | sha256sum -c -
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cuda-minimal-build-13-5 libcublas-dev-13-5
+          echo /usr/local/cuda-13.5/bin >> "$GITHUB_PATH"
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
@@ -99,12 +112,35 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-          shared-key: desktop
+          shared-key: desktop${{ matrix.cache_suffix }}
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Build CUDA Linux bundles
+        if: matrix.platform == 'linux-cuda'
+        run: npm run desktop:cuda
+
+      - name: Verify CUDA kernels and AppImage media
+        if: matrix.platform == 'linux-cuda'
+        run: |
+          npm run verify:appimage-media -- --cuda
+          readelf -SW src-tauri/target/cuda/release/bundle/appimage/Papercut-CUDA.AppDir/usr/bin/app | grep -F .nv_fatbin
+
+      - name: Upload CUDA Linux bundles
+        if: matrix.platform == 'linux-cuda'
+        uses: actions/upload-artifact@v7
+        with:
+          name: papercut-linux-cuda-bundle
+          path: |
+            src-tauri/target/cuda/release/bundle/appimage/Papercut-CUDA_*.AppImage
+            src-tauri/target/cuda/release/bundle/deb/Papercut-CUDA_*.deb
+            src-tauri/target/cuda/release/bundle/rpm/Papercut-CUDA-*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Build Tauri app
+        if: matrix.platform != 'linux-cuda'
         run: npm run desktop
 
       - name: Verify AppImage media bundle

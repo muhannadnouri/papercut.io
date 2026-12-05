@@ -25,7 +25,7 @@ Run these from the repository root. Model-backed acceptance uses separate tests 
 
 ```sh
 npm test -- --maxWorkers=2
-cargo test --locked --manifest-path src-tauri/Cargo.toml --features native-translation-llama --lib
+cargo test --locked --manifest-path src-tauri/Cargo.toml --features native-translation-vulkan --lib
 npm run desktop -- --bundles deb
 ```
 
@@ -33,13 +33,15 @@ For one real Spanish or French reader, set the model path, language and HTML inp
 
 ```sh
 PAPERCUT_HY_TEST_MODEL=/path/to/Hy-MT3-7B-Q4_K_M.gguf PAPERCUT_HY_TEST_LANGUAGE=fr \
-  cargo test --locked --manifest-path src-tauri/Cargo.toml --features native-translation-llama \
+  cargo test --locked --manifest-path src-tauri/Cargo.toml --features native-translation-vulkan \
   --lib replay_reader_coverage -- --ignored --nocapture < reader.html
 ```
 
+`PAPERCUT_HY_MT3_MODEL` supplies local GGUF weights for the optional single-paragraph preview and its model-backed checks. The development launcher also uses its presence to compile native translation. Packaged full-document jobs resolve the model installed through Translation Setup. `PAPERCUT_TRANSLATION_DEVICE_LOG=1` independently enables native placement diagnostics.
+
 The [acceptance suites](../src-tauri/src/translation/tests/acceptance) cover real weights, device selection, tokenization, cancellation, passage order, reader coverage and saved retries. Ordinary regressions cover refused passages, split emphasis, links, notes and saving. The illustrated EPUB regression transfers the source and English copy into a fresh Library, reopens them, and checks image bytes, markup and paired export. Other cases cover draft-only transfer, older reader-only imports and conflicting local content. Desktop command tests guard against using an English draft as a new source and loading the opt-in paragraph preview alongside a document job.
 
-The Linux executable requires the Vulkan loader at startup even for CPU inference. Check the Debian package control metadata for `libvulkan1` and launch the installed package on a clean CPU-only system. A successful launch and a real model translation are separate checks.
+The standard Linux Vulkan executable requires the Vulkan loader at startup even for CPU inference. Check the Debian package control metadata for `libvulkan1` and launch the installed package on a clean CPU-only system. A successful launch and a real model translation are separate checks.
 
 ## What the evidence supports
 
@@ -49,19 +51,57 @@ Keep one passage as the default. In the Intel integrated GPU chapter trial, peak
 
 For a proposed change to recovery, replay the known refusal and fresh Spanish and French controls through the saved-document path. Grade the whole sentence, omissions, emphasis scope, link and note destinations, and passages kept in the source language. The earlier context, alternate-model, seed, verifier and publisher-link comparisons are available together with their original scripts and fixtures. [Historical evaluation checkout](https://github.com/muhannadnouri/papercut.io/tree/202a70339d4cc9eaf0f6818b728a2be09e32c606/docs)
 
+## General availability across platforms
+
+Qualify the packaged reader on each supported OS and architecture. A platform can offer CPU translation once it meets the same reader-facing criteria. Acceleration additionally needs a verified device, model layer placement and usable chapter performance. Record the minimum tested memory, available storage, driver or OS version, elapsed time and peak memory for each supported configuration.
+
+For each platform, install the model in a fresh Library, translate an unseen Spanish and French HTML article and EPUB chapter, cancel a job, restart the app, reopen a saved draft and export it with the original. Grade omissions, meaning, exact emphasis and reference destinations. Report coverage and retained originals. Test a failed or interrupted job against a previously saved draft. On mobile, also background and resume the app during generation and check the user's recovery path. Release desktop and foreground mobile support as each platform qualifies. Keep weaker-device or smaller-model results visible in the decision about the minimum hardware tier.
+
 ## Hardware evaluation plan
 
 These are planning estimates for one engineer with the relevant physical devices available. Prototype and release estimates overlap. The Linux desktop build already supports Vulkan. Mobile currently excludes the native translation engine and model admission.
 
 | Target | First experiment | Estimated effort |
 | --- | --- | --- |
-| NVIDIA on Linux | Start on the designated CachyOS RTX 3060 with separately labeled Linux AppImages. Record installed driver, VRAM, and artifact hashes. Run the existing Vulkan build first. Compare CPU, Vulkan and a CUDA build on that same card, driver, weights and chapters. Confirm model offload, peak VRAM, cold startup, elapsed document time, cancellation and CPU-only startup. | 1–2 days for the comparison, 3–5 days total for a first separately downloadable CUDA build. Keep the Vulkan download available. A single optional-backend distribution adds packaging work. |
+| NVIDIA on Linux | The CUDA and default Vulkan packages are built. Compare CPU, Vulkan and CUDA on the same physical NVIDIA machine, driver, weights and chapters. Confirm model offload, peak VRAM, cold startup, elapsed time, cancellation and saved results. | Allow 1–2 days for physical-device and distribution qualification. |
+| Windows x64 Vulkan | Enable the pinned Vulkan backend with the Windows SDK on the existing MSI and NSIS job. Check the loader on a clean installation, including CPU startup when no compatible GPU is present. Confirm physical GPU layer placement on Intel hardware and run the same chapter, cancellation and save checks. | About 2–4 days for an initial qualified build with hardware access. |
+| Windows x64 CUDA | Produce separate MSI and NSIS downloads. The pinned binding links cudart, cuBLAS and cuBLASLt dynamically on Windows. Stage the matching redistributable DLLs beside the executable, keep the NVIDIA driver host-supplied and qualify both installers and uninstall behavior on a clean driver-only PC. | About 3–6 additional days for packaging and qualification. |
+| Apple Silicon macOS | Use the existing signed arm64 DMG. In the pinned source Metal defaults on for Apple and embeds its shader library. The backend registers as `MTL`. Teach the device selector to admit that backend, label the selected Apple GPU as Metal and preserve CPU-only execution. Test a signed bundle on a physical Mac with GPU logging on and off. Compare CPU and Metal on full ES and FR chapters, measure unified-memory pressure, check cancelled and completed saves, and check protected spans. Limit Metal selection to Apple Silicon. Keep the existing x64 download and CPU translation on Intel Macs. | About 1 day for a prototype and 2–4 days total for an initial qualified arm64 build with hardware and signing access. |
 | Android | Start with one physical Pixel, foreground only and one slot. Build the pinned backend with the NDK and Vulkan shaders, confirm the selected device, then compare CPU against Vulkan. Exercise model download, memory pressure, thermal throttling, cancellation, app backgrounding and restore. Verify native-library alignment and distribution builds. | 2–4 days for a physical-device prototype, roughly 1–3 weeks total for a limited device release. |
 | iOS | Build the pinned backend with Metal for an arm64 device. Use a signed build on an iPhone 16 and compare foreground Metal and CPU. Measure peak memory during model load and sustained translation, thermal behavior, suspension, and safe interruption. | 2–4 days for a physical-device prototype, roughly 1–3 weeks total for a limited device release. |
 
+Metal on macOS can reuse the desktop model download, job lifecycle and reader. Measure the actual working set against the system’s recommended GPU working set. The GGUF file size alone cannot establish a minimum Mac RAM tier. [Upstream build guidance](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md), [Apple Metal working-set guidance](https://developer.apple.com/documentation/metal/mtldevice/recommendedmaxworkingsetsize)
+
 Keep the engine, markup validation, recovery, and save path shared. Mobile needs its own build and model admission, memory and lifecycle checks. An artifact size describes storage only. Device recommendation should depend on completed chapters under realistic app load. Compare fresh Spanish and French drafts for omissions, factual meaning, and emphasis even when both backends accept all passages. Publish supported-device results before offering acceleration by default. A possible Fast Draft mode can accept awkward phrasing, but must retain the same document safeguards. Material changes in facts, negation, quantities and protected references count as failures.
 
-Build references include the [pinned Rust binding's native build](https://github.com/utilityai/llama-cpp-rs/blob/b48ce80b4f2c6c0f76227be27f8cba8624f4c0dc/llama-cpp-sys-2/build.rs), [NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html), [Android Vulkan setup](https://developer.android.com/ndk/guides/graphics/getting-started), and [Metal memory guidance](https://developer.apple.com/documentation/metal/reducing-the-memory-footprint-of-metal-apps).
+Windows build references are the [Vulkan SDK](https://vulkan.lunarg.com/doc/sdk/latest/windows/getting_started.html) and [NVIDIA Windows toolkit guide](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/index.html). Other build references include the [pinned Rust binding's native build](https://github.com/utilityai/llama-cpp-rs/blob/b48ce80b4f2c6c0f76227be27f8cba8624f4c0dc/llama-cpp-sys-2/build.rs), [NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html), [Android Vulkan setup](https://developer.android.com/ndk/guides/graphics/getting-started), and [Metal memory guidance](https://developer.apple.com/documentation/metal/reducing-the-memory-footprint-of-metal-apps).
+
+### Compare CUDA and Vulkan on NVIDIA Linux
+
+For Linux x86_64, `npm run desktop` builds the standard Vulkan Debian package, RPM and AppImage. `npm run desktop:cuda` builds all three CUDA packages under `src-tauri/target/cuda/release/bundle/`. The standard packages stay under `src-tauri/target/release/bundle/`. Separate output directories prevent Tauri from removing the other AppImage during a rebuild. Use `-- --bundles appimage` on either command for a portable build only. Use the normal Papercut Linux build dependencies. The CUDA builder additionally needs the CUDA 13.5 compiler on PATH, CCCL headers, the static CUDA runtime, cuBLAS, cuBLASLt and cuLIBOS. The release workflow installs these on a separate Ubuntu 24.04 runner. Locally built CachyOS binaries inherit that host’s system ABI. Qualify the Ubuntu-built release artifacts on supported distributions before publishing compatibility claims. The pinned backend uses its portable CUDA architecture set on release builds, starting at compute capability 7.5. It embeds native kernels and PTX for driver compilation. First use of PTX can add startup time. The user's machine supplies the NVIDIA driver. The two build flavors share the application ID, weights, translation checks and saved Library.
+
+1. On CachyOS, close Papercut. Run `nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv`, record the output, and confirm that `vulkaninfo --summary` also lists the NVIDIA GPU. NVIDIA lists driver branch 580 as the CUDA 13.x minor-compatibility floor. GPU architectures served by PTX also need a driver that understands the toolkit’s PTX version; use a current compatible driver when testing. Run `sha256sum Papercut*.AppImage` from the artifact directory to identify the exact builds. [NVIDIA compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
+2. Copy both AppImages into one test directory for the commands below. Run them **one at a time**, closing the first app completely before the second. If FUSE mounting is unavailable, set `APPIMAGE_EXTRACT_AND_RUN=1` for both launches. In **Translation Setup → Advanced**, enable hardware acceleration and use one passage at a time. Start each translation from its Spanish or French original. The running job should name the same physical NVIDIA GPU and the expected backend.
+3. Check the native log for a **positive layer count** and the matching device's model buffer (`CUDA0` or a Vulkan buffer on the same GPU). Save the exact count. Device discovery alone only proves the driver can enumerate the card. In a second terminal, record utilization and allocated memory during the job with the sampling command below. Stop sampling with Ctrl+C. Device-wide counters also include other applications. [NVIDIA monitoring guide](https://docs.nvidia.com/deploy/nvidia-smi/index.html)
+4. Use the same 7B weights, the same Spanish and French chapters and identical settings. For each backend record the first run separately, then compare the median of three reruns per chapter, alternating launch order. Measure from **Run Translation** to the completed save, record peak sampled VRAM, English coverage, retained originals and formatting-review counts. Compare the English, emphasis and links at matching paragraphs. For independent quality comparisons, export each draft before a rerun or use separate test Libraries, since the save path can retain a previous higher-coverage result.
+5. Cancel a separate run during generation and reopen the last completed draft. Check it survived. For a CPU control, disable acceleration, restart a translation, and check the CPU label and absence of GPU layer placement. A CUDA initialization or load failure, zero offloaded layers or an unexpected GPU should be recorded separately from a successful timing.
+
+```sh
+chmod +x Papercut*.AppImage
+PAPERCUT_TRANSLATION_DEVICE_LOG=1 ./Papercut-CUDA_1.11.3_amd64.AppImage 2>&1 | tee cuda.log
+PAPERCUT_TRANSLATION_DEVICE_LOG=1 ./Papercut_1.11.3_amd64.AppImage 2>&1 | tee vulkan.log
+grep -Ei 'offloaded [0-9]+/[0-9]+ layers|model buffer size' cuda.log vulkan.log
+```
+
+```sh
+nvidia-smi --query-gpu=timestamp,name,utilization.gpu,memory.used --format=csv -l 1
+```
+
+### Linux package verification
+
+On the CachyOS Intel build host, the default Vulkan and separate CUDA 13.5 builds each produced a DEB, RPM and AppImage. The CUDA AppImage measured 727 MiB and the standard one 235 MiB. Inspected package metadata declares the installed flavors mutually exclusive. The standard DEB and RPM require the Vulkan loader. The CUDA executable includes NVIDIA device code and statically linked runtime components. The driver stays on the host. Both AppImage media checks passed.
+
+A fresh Library in each AppImage translated the Spanish control into “The **cat** is sleeping in the house,” saved it, and retained the bold word. The standard build reported 33 of 33 layers offloaded and a 4,900 MiB Vulkan model buffer on Intel. The CUDA build ran the same control on CPU when no NVIDIA device initialized. In a separate French Vulkan smoke the English sentence retained the French word *chat* in bold. Formatting and device placement passed while that word failed the meaning grade. These runs qualify local packaging and fallback. NVIDIA execution, speed, and clean-distribution install and upgrade tests remain open.
 
 ### December 4 desktop verification
 

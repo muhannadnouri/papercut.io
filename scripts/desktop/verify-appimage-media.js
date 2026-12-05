@@ -2,17 +2,16 @@ import {
   existsSync,
   readdirSync,
 } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { ROOT } from "../lib/paths.js"
 
 const appDir = join(
-  ROOT,
-  "src-tauri",
-  "target",
+  resolve(ROOT, process.env.CARGO_TARGET_DIR || "src-tauri/target"),
+  ...(process.argv.includes("--cuda") ? ["cuda"] : []),
   "release",
   "bundle",
   "appimage",
-  "Papercut.AppDir",
+  process.argv.includes("--cuda") ? "Papercut-CUDA.AppDir" : "Papercut.AppDir",
 )
 
 if (!existsSync(appDir)) {

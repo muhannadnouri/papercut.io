@@ -10,17 +10,24 @@ use llama_cpp_2::llama_backend::LlamaBackend;
 #[cfg(all(not(mobile), feature = "native-translation-llama"))]
 use llama_cpp_2::{list_llama_ggml_backend_devices, LlamaBackendDevice, LlamaBackendDeviceType};
 
-/// Prefer the physical Vulkan GPU with the most reported memory. Software Vulkan
+#[cfg(all(not(mobile), feature = "native-translation-llama"))]
+pub(super) const GPU_BACKEND: &str = if cfg!(feature = "native-translation-cuda") {
+    "CUDA"
+} else {
+    "Vulkan"
+};
+
+/// Prefer the physical GPU with the most reported memory. Software Vulkan
 /// implementations can enumerate successfully while executing entirely on the CPU.
 #[cfg(all(not(mobile), feature = "native-translation-llama"))]
-fn preferred_vulkan_device(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
+fn preferred_gpu(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
     if !backend.supports_gpu_offload() {
         return None;
     }
     list_llama_ggml_backend_devices()
         .into_iter()
         .filter(|device| {
-            device.backend.eq_ignore_ascii_case("vulkan")
+            device.backend.eq_ignore_ascii_case(GPU_BACKEND)
                 && matches!(
                     device.device_type,
                     LlamaBackendDeviceType::Gpu | LlamaBackendDeviceType::IntegratedGpu
@@ -44,8 +51,13 @@ impl Runtime {
                 let mut backend = LlamaBackend::init().map_err(|err| {
                     format!("Could not initialize the local llama.cpp runtime: {err}")
                 })?;
-                backend.void_logs();
-                let gpu = preferred_vulkan_device(&backend);
+                // Keep layer placement visible on demand for packaged hardware qualification.
+                if std::env::var_os("PAPERCUT_TRANSLATION_DEVICE_LOG").as_deref()
+                    != Some(std::ffi::OsStr::new("1"))
+                {
+                    backend.void_logs();
+                }
+                let gpu = preferred_gpu(&backend);
                 Ok(Runtime { backend, gpu })
             });
         RUNTIME.as_ref().map_err(Clone::clone)

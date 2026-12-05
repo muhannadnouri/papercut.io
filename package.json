@@ -21,6 +21,7 @@
     "lint:strict": "eslint --max-warnings=0",
     "test:lint-policy": "node --test scripts/checks/__tests__/check-lint-policy-selftest.mjs",
     "desktop": "node scripts/desktop/build-desktop.js",
+    "desktop:cuda": "node scripts/desktop/build-desktop.js --cuda",
     "desktop:no-translation": "node scripts/desktop/build-desktop.js --no-translation",
     "desktop:static": "node scripts/desktop/build-desktop.js --static",
     "prepare:silma-sidecar": "node scripts/silma/prepare-silma-sidecar.js",

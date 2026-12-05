@@ -12,7 +12,7 @@ if (currentDesktopPlatform() === "linux") {
 
 const features = ["native-tts-shared"]
 if (process.env.PAPERCUT_HY_MT3_MODEL) {
-  features.push("native-translation-llama")
+  features.push(currentDesktopPlatform() === "linux" ? "native-translation-vulkan" : "native-translation-llama")
 }
 const { command, args } = tauriCommand(["dev", "--features", features.join(",")])
 await run(command, args, {

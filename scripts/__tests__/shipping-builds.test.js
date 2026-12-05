@@ -126,7 +126,7 @@ async function build(file, target, args = []) {
 it.each(["linux", "win32", "darwin"])("desktop ships the shared provider on %s without a new build path", async target => {
   const bundles = target === "linux" ? ["--bundles", "deb"] : []
   await build("desktop/build-desktop.js", target, bundles)
-  const features = "native-tts-shared,experimental-search-embeddings,native-translation-llama"
+  const features = "native-tts-shared,experimental-search-embeddings," + (target === "linux" ? "native-translation-vulkan" : "native-translation-llama")
   expect(calls.resources.mock.calls[0][0]).toBe(({
     linux: "linux",
     win32: "windows",
@@ -137,9 +137,18 @@ it.each(["linux", "win32", "darwin"])("desktop ships the shared provider on %s w
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_NATIVE_TTS_LINK).toBe("shared")
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_BUILD_REVISION).toBe("cd".repeat(20))
 })
+it("builds the separate CUDA flavor with all configured Linux formats", async () => {
+  vi.stubEnv("CARGO_TARGET_DIR", "build-cache")
+  await build("desktop/build-desktop.js", "linux", ["--cuda"])
+  const [, args, { env }] = calls.runSync.mock.calls[0]
+  expect(env.CMAKE_POSITION_INDEPENDENT_CODE).toBe("ON")
+  expect(env.CARGO_TARGET_DIR).toBe(join(ROOT, "build-cache", "cuda"))
+  expect(args).toEqual(["build", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-cuda",
+    "--config", "src-tauri/tauri.cuda.conf.json"])
+})
 it("keeps the explicit static desktop alternative separate", async () => {
   await build("desktop/build-desktop.js", "linux", ["--static"])
-  expect(calls.runSync.mock.calls[0][1].slice(0, 3)).toEqual(["build", "--features", "native-tts-static,native-translation-llama"])
+  expect(calls.runSync.mock.calls[0][1].slice(0, 3)).toEqual(["build", "--features", "native-tts-static,native-translation-vulkan"])
 })
 it("Android's shipping native APK includes the provider and its prepared runtime", async () => {
   await build("android/build-android.js", "linux", ["--native-tts"])

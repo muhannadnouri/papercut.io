@@ -80,39 +80,40 @@ impl Session {
     /// Bind the device label to the same offload settings used to load the weights. A
     /// separate capability probe can see a GPU even when this session runs on the CPU.
     pub(super) fn load(model_path: &Path, acceleration: bool) -> Result<Self, String> {
-        use device::{gpu_name, supports_two_passages, Runtime};
+        use device::{gpu_name, supports_two_passages, Runtime, GPU_BACKEND};
         use llama_cpp_2::model::{params::LlamaModelParams, LlamaModel};
         if !model_path.is_file() {
             return Err("The local Hy-MT3 7B weights are missing.".into());
         }
         let runtime = Runtime::get()?;
         let backend = &runtime.backend;
-        let (params, device, supports_two_passages) =
-            if let Some(device) = runtime.selected_gpu(acceleration) {
-                let name = gpu_name(device);
-                (
-                    LlamaModelParams::default()
-                        .with_devices(&[device.index])
-                        .map_err(|e| format!("Could not select the local Vulkan device: {e}"))?
-                        .with_n_gpu_layers(99),
-                    format!("{name} (Vulkan GPU)"),
-                    supports_two_passages(device),
-                )
-            } else {
-                let cpu = llama_cpp_2::list_llama_ggml_backend_devices()
-                    .into_iter()
-                    .find(|d| d.backend.eq_ignore_ascii_case("CPU") && !d.description.is_empty())
-                    .map(|d| format!("{} (CPU)", d.description))
-                    .unwrap_or_else(|| "CPU".into());
-                (
-                    LlamaModelParams::default()
-                        .with_devices(&[])
-                        .map_err(|e| format!("Could not select CPU translation: {e}"))?
-                        .with_n_gpu_layers(0),
-                    cpu,
-                    false,
-                )
-            };
+        let (params, device, supports_two_passages) = if let Some(device) =
+            runtime.selected_gpu(acceleration)
+        {
+            let name = gpu_name(device);
+            (
+                LlamaModelParams::default()
+                    .with_devices(&[device.index])
+                    .map_err(|e| format!("Could not select the local {GPU_BACKEND} device: {e}"))?
+                    .with_n_gpu_layers(99),
+                format!("{name} ({GPU_BACKEND} GPU)"),
+                supports_two_passages(device),
+            )
+        } else {
+            let cpu = llama_cpp_2::list_llama_ggml_backend_devices()
+                .into_iter()
+                .find(|d| d.backend.eq_ignore_ascii_case("CPU") && !d.description.is_empty())
+                .map(|d| format!("{} (CPU)", d.description))
+                .unwrap_or_else(|| "CPU".into());
+            (
+                LlamaModelParams::default()
+                    .with_devices(&[])
+                    .map_err(|e| format!("Could not select CPU translation: {e}"))?
+                    .with_n_gpu_layers(0),
+                cpu,
+                false,
+            )
+        };
         let model = LlamaModel::load_from_file(backend, model_path, &params)
             .map_err(|e| format!("Could not load the Hy-MT3 7B model: {e}"))?;
         log::info!("Hy-MT3 using {device}");

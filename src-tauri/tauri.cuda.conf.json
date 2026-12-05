@@ -1,0 +1,12 @@
+{
+  "productName": "Papercut-CUDA",
+  "bundle": {
+    "linux": {
+      "deb": { "depends": [], "conflicts": ["papercut"] },
+      "rpm": { "depends": [], "conflicts": ["papercut"] }
+    },
+    "resources": {
+      "licensing-cuda/CUDA-13.5.txt": "licenses/CUDA-13.5.txt"
+    }
+  }
+}

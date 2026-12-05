@@ -458,7 +458,8 @@ jobs:
 
       - name: Test desktop translation without downloading weights
         if: matrix.platform == 'linux'
-        run: cargo test --release --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features --features native-translation-llama translation::
+        run: |
+          cargo test --release --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features --features native-translation-vulkan translation::
 
       - name: Test native transfer discovery adapters
         if: matrix.platform != 'linux'
