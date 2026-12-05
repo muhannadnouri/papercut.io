@@ -50,7 +50,7 @@ mod types;
 pub(crate) use batch::import_scanner_source;
 pub(crate) use derived::{
     delete_derived_document, open_document_uploads_db, persist_derived_document,
-    read_uploaded_document_source,
+    read_uploaded_document_source, restore_derived_document,
 };
 pub(crate) use epub::{
     read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
@@ -75,7 +75,7 @@ pub(crate) use reader_assets::snapshot_assets;
 pub(crate) use storage::release_source_access;
 pub(crate) use storage::{
     now_ms, upload_dir, upload_id_from_url, upload_source_path, validate_upload_id,
-    StoredSourceKind, MAX_PDF_UPLOAD_BYTES,
+    StoredSourceKind, MAX_EPUB_UPLOAD_BYTES, MAX_PDF_UPLOAD_BYTES, MAX_UPLOAD_BYTES,
 };
 pub(crate) use store::list_uploads;
 #[cfg(test)]
@@ -87,13 +87,7 @@ pub(crate) use types::{
 };
 
 #[cfg(test)]
-pub(crate) use epub::parse_epub_document;
-#[cfg(test)]
 pub(crate) use html::prepare_html_document;
-#[cfg(test)]
-pub(crate) use pipeline::import_html_with_parser;
-#[cfg(test)]
-pub(crate) use storage::source_upload_id;
 pub(crate) use html::{
     is_line_label_text, is_reader_href, normalize_text, reader_block_nodes, sanitize_html,
 };

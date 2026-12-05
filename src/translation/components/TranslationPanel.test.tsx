@@ -443,7 +443,9 @@ describe('saved-document presentation lifecycle', () => {
 
   it('retries only the chosen partial variant using its saved source and settings', async () => {
     const doc = savedDocument({ qualityMode: 'balanced', retryableOriginals: 1, retainedOriginals: 2 })
-    await render({ translatedDocuments: [doc], modelStatuses: { [hy.id]: installed } })
+    await render({ selectedDocument: { title: doc.title, url: doc.documentUrl, format: 'html' },
+      translatedDocuments: [doc], modelStatuses: { [hy.id]: installed } })
+    expect(container.textContent).not.toContain('translation.workbench.run')
     await click('translation.documents.retryOriginals')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       documentUrl: doc.sourceDocumentUrl, retryVariantId: doc.id, sourceLanguage: doc.sourceLanguage,

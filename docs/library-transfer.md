@@ -140,7 +140,8 @@ existing component modules.
 The package carries selected canonical user data:
 
 - sanitized, normalized `source.html` for each generic HTML, EPUB, TXT, or Markdown upload;
-- content-hashed reader-image assets referenced by transferred EPUB reading HTML;
+- content-hashed reader-image assets belonging to transferred EPUBs and saved translation drafts;
+- the translation record for each selected draft, and the available exact original HTML or EPUB when the source and draft are both selected;
 - publisher-provided EPUB outlines, when present beside the reading copy;
 - stable document ids, display titles, optional original filenames, and import metadata;
 - uploaded-library folders and document placement metadata;
@@ -479,7 +480,17 @@ outline payload fails its new document before storage, and valid sibling documen
 can still import. Existing document IDs keep their local files, including when
 the local outline is absent.
 
-All versions are limited to 500 documents. Versions 2 through 5 are also limited to 500
+Version 6 carries saved translation drafts. Each draft includes its language,
+model, coverage, settings, source reference and owned reader images. Selecting
+the draft alone leaves the source document on the sending device. When both
+are selected and exact import bytes are available, the package also includes
+`documents/<source-id>/original`. The receiver checks the bytes against the
+source document’s SHA-256 before storing them. This enables **Export Review ZIP**
+on the receiving device. The sender must have the original for this to work.
+Receivers that only understand versions 1–5 reject version 6. Transfers without
+drafts continue to use the earlier format appropriate to their contents.
+
+All versions are limited to 500 documents. Versions 2 through 6 are also limited to 500
 completed audiobooks and 100,000 audiobook files, with an 8 GiB expanded package
 limit. EPUB reader images retain the import limits of 5 MB per image and 100 MB
 per document. Before the library-package ZIP reader allocates entry metadata,

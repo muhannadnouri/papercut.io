@@ -19,6 +19,9 @@ use super::store::{
 };
 use super::types::UploadedDocumentSourceRequest;
 
+mod transfer;
+pub(crate) use transfer::restore_derived_document;
+
 const DERIVED_GENERATION_FILE: &str = ".generation";
 
 /// Open the shared upload database without exposing the store module.
@@ -114,6 +117,28 @@ fn persist_derived_document_at<F>(
 where
     F: FnOnce(&Transaction<'_>) -> Result<(), String>,
 {
+    recover_interrupted_replacement(db, id, dir, &dir.with_file_name(format!(".{id}.replacing")))?;
+    let tx = db
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(db_err)?;
+    publish_derived_document(dir, tx, id, url, parsed, imported_at_ms, persist_metadata)
+}
+
+/// Both a local save and a fresh Library restore arrive here with the writer lock
+/// and a SQLite transaction. The generation marker lets startup reconcile a file
+/// swap interrupted between renaming the directory and committing its database row.
+fn publish_derived_document<F>(
+    dir: &Path,
+    tx: Transaction<'_>,
+    id: &str,
+    url: &str,
+    parsed: ParsedDocument,
+    imported_at_ms: u128,
+    persist_metadata: F,
+) -> Result<bool, String>
+where
+    F: FnOnce(&Transaction<'_>) -> Result<(), String>,
+{
     let bytes = parsed.view_html.len() as u64
         + parsed
             .assets
@@ -122,10 +147,6 @@ where
             .sum::<u64>();
     let staging_dir = dir.with_file_name(format!(".{id}.staging"));
     let backup_dir = dir.with_file_name(format!(".{id}.replacing"));
-    recover_interrupted_replacement(db, id, dir, &backup_dir)?;
-    let tx = db
-        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-        .map_err(db_err)?;
     if staging_dir.exists() {
         fs::remove_dir_all(&staging_dir).map_err(|err| {
             format!(

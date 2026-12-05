@@ -88,8 +88,14 @@ vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
 })
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
-vi.mock('./components/DocumentViewer/DocumentViewer', () => ({ DocumentViewer: ({ readerNotice }: { readerNotice?: React.ReactNode }) => <div>Reader surface{readerNotice}</div> }))
-vi.mock('./tts/components/AudioControls', () => ({ AudioControls: () => null }))
+vi.mock('./components/DocumentViewer/DocumentViewer', () => ({
+  DocumentViewer: ({ readerNotice, headerControls }: { readerNotice?: React.ReactNode; headerControls?: React.ReactNode }) =>
+    <div>Reader surface{readerNotice}{headerControls}</div>,
+}))
+vi.mock('./tts/components/AudioControls', () => ({
+  AudioControls: ({ onRequestTranslation }: { onRequestTranslation?: () => void }) =>
+    onRequestTranslation && <button>Translate reader</button>,
+}))
 
 afterEach(() => {
   scene.realLibrary = false
@@ -132,6 +138,37 @@ const book = {
   sourceKind: 'html',
   sections: [],
 }
+it.each([true, false])('offers translation after checking whether the uploaded reader is a draft (%s)', async isDraft => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  scene.realLibrary = true
+  scene.selectedDoc = book.url
+  scene.drain.mockResolvedValue([])
+  let finish!: (docs: translationApi.TranslatedDocumentInfo[]) => void
+  vi.spyOn(translationApi, 'listTranslatedDocuments').mockReturnValue(new Promise(resolve => { finish = resolve }))
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<App />))
+    expect(host.textContent).not.toContain('Translate reader')
+    await act(async () => finish(isDraft ? [{
+      id: book.id,
+      title: book.title,
+      documentUrl: book.url,
+      sourceDocumentUrl: '/uploads/missing.html',
+      sourceLanguage: 'fr',
+      targetLanguage: 'en',
+      modelId: 'legacy',
+      status: 'ready',
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    }] : []))
+    expect(host.textContent?.includes('Translate reader')).toBe(!isDraft)
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
 it.each([
   {
     viewingDraft: true,

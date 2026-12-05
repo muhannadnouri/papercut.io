@@ -56,15 +56,10 @@ pub(super) fn export<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<
     Ok(true)
 }
 
+/// Resolve a separately restored original by its saved URL when the foreign key is empty.
+/// Review passages additionally require the exact reader generation used for translation.
+/// The caller holds the reference lock while both readers and their assets are collected.
 fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String> {
-    load_with_original(app, id, original::read)
-}
-
-fn load_with_original<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    id: &str,
-    read_original: impl FnOnce(&std::path::Path, &str, &str) -> Result<Vec<u8>, String>,
-) -> Result<Pair, String> {
     let db = super::storage::open_translation_db(app)?;
     let (source_id, format, language, model, settings): (
         Option<String>,
@@ -87,7 +82,7 @@ fn load_with_original<R: Runtime>(
     let source_id = source_id.ok_or(original::UNAVAILABLE)?;
     validate_upload_id(&source_id)?;
     let format = format.as_deref().ok_or(original::UNAVAILABLE)?;
-    let original = read_original(&upload_dir(app, &source_id)?, &source_id, format)?;
+    let original = original::read(&upload_dir(app, &source_id)?, &source_id, format)?;
     let original_name = if format == "epub" {
         "original.epub"
     } else {
@@ -167,8 +162,8 @@ fn add_export_note(
         <body><aside class="translation-note" aria-label="Translation note" lang="en"><p></p><a>Open Complete Original</a></aside>"#,
     );
     let note = first(&template, "aside");
-    let model = if model == super::model_store::HY_MT3_ID {
-        super::model_store::HY_MT3_NAME
+    let model = if model == super::models::catalog::HY_MT3_ID {
+        super::models::catalog::HY_MT3_NAME
     } else {
         model
     };
@@ -405,36 +400,123 @@ mod tests {
         assert_eq!(load(app.handle(), &saved.id).err().unwrap(), MISMATCH);
     }
 
-    #[test]
-    fn epub_pair_keeps_the_publisher_archive_and_resolves_portable_images() {
-        let (_fixture, app, window) = fixture();
+    fn save_illustrated_draft(
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+        window: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+    ) -> (
+        std::path::PathBuf,
+        crate::translation::source::TranslationSourceDocument,
+        crate::translation::types::TranslatedDocumentInfo,
+    ) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../scripts/fixtures/epub/image-diagnostics.epub");
         let result = invoke(
-            &window,
+            window,
             "document_uploads_import_paths",
             json!({"request":{"paths":[path]}}),
         )
         .unwrap();
         let url = result["imported"][0]["url"].as_str().unwrap();
-        let source = load_reader_snapshot(app.handle(), url).unwrap();
+        let source = load_reader_snapshot(app, url).unwrap();
         let request = serde_json::from_value(json!({
             "documentUrl":url, "sourceLanguage":"fr", "targetLanguage":"en", "qualityMode":"balanced",
-            "modelId":super::super::model_store::HY_MT3_ID
+            "modelId":super::super::models::catalog::HY_MT3_ID
         })).unwrap();
+        let draft = parse_html_document(&source.view_html);
+        let passage = draft
+            .select("p")
+            .unwrap()
+            .find(|p| p.text_contents().contains("Search sentinel:"))
+            .unwrap();
+        passage
+            .attributes
+            .borrow_mut()
+            .insert("data-papercut-formatting-review", "true".into());
+        let draft = draft
+            .to_string()
+            .replace("Search sentinel:", "English draft wording:");
         let saved = persist_rendered(
-            app.handle(),
+            app,
             &request,
             &source,
             "test",
             "English".into(),
-            source.view_html.clone(),
+            draft,
             1,
             0,
             None,
         )
         .unwrap();
-        let pair = load(app.handle(), &saved.id).unwrap();
+        (path, source, saved)
+    }
+
+    #[test]
+    fn matching_legacy_draft_repairs_missing_images_and_preserves_local_conflicts() {
+        let (_sender_dir, sender, window) = fixture();
+        let (_, _, saved) = save_illustrated_draft(sender.handle(), &window);
+        let (_recipient_dir, recipient, _) = fixture();
+        crate::library_transfer::test_support::verify_draft_conflicts(
+            sender.handle(),
+            recipient.handle(),
+            &saved.id,
+        );
+    }
+
+    #[test]
+    fn draft_only_transfer_keeps_reader_images_and_provenance_without_source() {
+        let (_sender_dir, sender, window) = fixture();
+        let (_, source, mut saved) = save_illustrated_draft(sender.handle(), &window);
+        let (_recipient_dir, recipient, recipient_window) = fixture();
+        crate::library_transfer::test_support::transfer_documents(
+            sender.handle(),
+            recipient.handle(),
+            &[&saved.id],
+        );
+        let uploads = crate::document_uploads::list_uploads(recipient.handle()).unwrap();
+        assert_eq!(uploads.len(), 1);
+        assert_eq!(uploads[0].id, saved.id);
+        assert!(!upload_dir(recipient.handle(), &source.document_id)
+            .unwrap()
+            .exists());
+        let reopened = load_reader_snapshot(recipient.handle(), &saved.document_url).unwrap();
+        assert!(reopened.view_html.contains("English draft wording:"));
+        assert_eq!(reopened.assets.len(), 3);
+        assert_eq!(reopened.assets, source.assets);
+        // The source URL remains available as provenance, while the absent source cannot be retried.
+        saved.retryable_originals = None;
+        assert_eq!(
+            invoke(&recipient_window, "translation_list_documents", json!({})).unwrap(),
+            json!([saved])
+        );
+        assert_eq!(
+            load(recipient.handle(), &saved.id).err().unwrap(),
+            original::UNAVAILABLE
+        );
+    }
+
+    #[test]
+    fn illustrated_epub_and_draft_reopen_and_export_after_library_transfer() {
+        let (_sender_dir, app, window) = fixture();
+        let (path, source, saved) = save_illustrated_draft(app.handle(), &window);
+        let (_recipient_dir, recipient, recipient_window) = fixture();
+        crate::library_transfer::test_support::transfer_documents(
+            app.handle(),
+            recipient.handle(),
+            &[&source.document_id, &saved.id],
+        );
+        assert_eq!(
+            invoke(&recipient_window, "translation_list_documents", json!({})).unwrap(),
+            json!([saved]),
+        );
+        assert_eq!(source.assets.len(), 3);
+        let reopened_source =
+            load_reader_snapshot(recipient.handle(), &source.document_url).unwrap();
+        assert_eq!(reopened_source.view_html, source.view_html);
+        assert_eq!(reopened_source.assets, source.assets);
+        let reopened_draft = load_reader_snapshot(recipient.handle(), &saved.document_url).unwrap();
+        assert!(reopened_draft.view_html.contains("English draft wording:"));
+        assert_eq!(reopened_draft.assets, source.assets);
+        let pair = load(recipient.handle(), &saved.id).unwrap();
         let mut output = Cursor::new(Vec::new());
         write_zip(&mut output, &pair).unwrap();
         let mut zip = zip::ZipArchive::new(output).unwrap();
@@ -444,12 +526,24 @@ mod tests {
             .read_to_end(&mut bytes)
             .unwrap();
         assert_eq!(bytes, fs::read(path).unwrap());
-        let doc = parse_html_document(&pair.english);
+        let mut html = String::new();
+        zip.by_name("english.html")
+            .unwrap()
+            .read_to_string(&mut html)
+            .unwrap();
+        let doc = parse_html_document(html);
+        let review = first(&doc, ".formatting-review");
+        assert!(first(&review, "p")
+            .text_contents()
+            .contains("English draft wording:"));
+        assert!(first(&review, "details p")
+            .text_contents()
+            .contains("Search sentinel:"));
         assert!(doc.select_first("aside a[href='original.epub']").is_ok());
         assert!(first(&doc, "aside")
             .text_contents()
             .contains("Hy-MT3 7B Q4_K_M"));
-        assert!(!pair.assets.is_empty());
+        assert_eq!(pair.assets.as_slice(), source.assets.as_slice());
         for img in doc.select("img[data-papercut-asset]").unwrap() {
             let attrs = img.attributes.borrow();
             let name = attrs.get("src").unwrap();
@@ -475,6 +569,3 @@ mod tests {
         );
     }
 }
-
-#[cfg(test)]
-mod publisher_trial;

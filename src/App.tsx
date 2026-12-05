@@ -398,7 +398,8 @@ function App() {
   const selectedTitle = selectedDocument?.title
   const selectedFormat = selectedDocument?.format
   const canTranslateSelectedDocument =
-    selectedDocument?.source === 'upload' && (selectedFormat === 'html' || selectedFormat === 'epub')
+    translation.readerIsOriginal && selectedDocument?.source === 'upload' &&
+    (selectedFormat === 'html' || selectedFormat === 'epub')
 
   const handleRequestDocumentTranslation = useCallback(() => {
     if (!selectedDoc || !canTranslateSelectedDocument) return

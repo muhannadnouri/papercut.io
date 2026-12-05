@@ -436,12 +436,9 @@ impl Normalizer {
                                         state.raised |= matches!(tag, "span" | "a")
                                             && declaration.value == policy::SpecifiedValue::On;
                                     }
-                                    _ => unreachable!("Only longhands are admitted"),
                                 }
                             }
-                            if policy::semantic_reset(state.authored, state.effective)
-                                != policy::Coverage::Complete
-                            {
+                            if policy::semantic_reset(state.authored, state.effective) {
                                 return Err("semantic-reset");
                             }
                         }

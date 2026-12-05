@@ -6,8 +6,6 @@
 
 mod decode;
 pub(super) mod emphasis;
-// Pure policy also documents conservative rejection states beyond the active subset.
-#[allow(dead_code)]
 mod emphasis_policy;
 mod emphasis_sheets;
 mod parser;

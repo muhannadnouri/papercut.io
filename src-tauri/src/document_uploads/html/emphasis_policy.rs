@@ -1,4 +1,4 @@
-//! Pure admission policy shared by import-time normalization and future local-sheet support.
+//! Declaration values and resource limits for import-time emphasis normalization.
 //! Parsing, DOM changes and importer calls live outside this policy module.
 
 pub(crate) const POLICY: &str = "source-emphasis-v1";
@@ -15,8 +15,6 @@ pub(super) enum Property {
     Weight,
     Style,
     VerticalAlign,
-    FontShorthand,
-    AllShorthand,
 }
 
 /// Tokens come from a real CSS parser, never string splitting here.
@@ -30,10 +28,6 @@ pub(super) enum ParsedValue {
     Inherit,
     Initial,
     Unset,
-    RelativeWeight,
-    AngledOblique,
-    Variable,
-    Revert,
     Other,
 }
 
@@ -68,12 +62,9 @@ pub(super) fn declaration(
     property: Property,
     value: ParsedValue,
     important: bool,
-) -> Result<Declaration, Unsupported> {
+) -> Option<Declaration> {
     use ParsedValue as V;
     let specified = match (property, value) {
-        (Property::FontShorthand | Property::AllShorthand, _) => {
-            return Err(Unsupported::Shorthand)
-        }
         (_, V::Normal | V::Initial) => SpecifiedValue::Off,
         (_, V::Inherit | V::Unset) => SpecifiedValue::Inherit,
         (Property::Weight, V::Bold) | (Property::Style, V::Italic | V::Oblique) => {
@@ -88,103 +79,13 @@ pub(super) fn declaration(
                 SpecifiedValue::Off
             }
         }
-        _ => return Err(Unsupported::Value),
+        _ => return None,
     };
-    Ok(Declaration {
+    Some(Declaration {
         property,
         value: specified,
         important,
     })
-}
-
-/// Identifier spelling/escapes belong to the CSS parser; this admits only token kinds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum SelectorToken {
-    Type,
-    Class,
-    Id,
-    Combinator,
-    Pseudo,
-    Attribute,
-    Universal,
-    Namespace,
-}
-
-/// A selector list contains nonempty compounds: optional leading type, then classes/IDs.
-pub(super) fn selectors(list: &[&[SelectorToken]]) -> Result<(), Unsupported> {
-    if list.is_empty()
-        || list.iter().any(|compound| {
-            compound.is_empty()
-                || compound.iter().enumerate().any(|(index, token)| {
-                    !matches!(token, SelectorToken::Class | SelectorToken::Id)
-                        && !(index == 0 && *token == SelectorToken::Type)
-                })
-        })
-    {
-        return Err(Unsupported::Selector);
-    }
-    Ok(())
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Mode {
-    InlineOnly,
-    LocalSheets,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Activation {
-    Unconditional,
-    ConditionalMedia,
-    Disabled,
-    Alternate,
-    Unknown,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Availability {
-    Interpreted,
-    Unread,
-    Missing,
-    Disallowed,
-    OverBudget,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Unsupported {
-    Value,
-    Shorthand,
-    Selector,
-    SheetActivation,
-    UninterpretedSheet,
-    SemanticReset,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Coverage {
-    Complete,
-    Unsupported(Unsupported),
-}
-
-impl Coverage {
-    /// Inline-only mode cannot know whether an unread author rule overrides inline styles.
-    pub(super) fn sheet(mode: Mode, activation: Activation, availability: Availability) -> Self {
-        if activation != Activation::Unconditional {
-            Self::Unsupported(Unsupported::SheetActivation)
-        } else if mode == Mode::InlineOnly || availability != Availability::Interpreted {
-            Self::Unsupported(Unsupported::UninterpretedSheet)
-        } else {
-            Self::Complete
-        }
-    }
-
-    /// Keep the first blocker; later successes cannot recertify incomplete source coverage.
-    pub(super) fn merge(self, next: Self) -> Self {
-        match self {
-            Self::Complete => next,
-            Self::Unsupported(_) => self,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -194,12 +95,8 @@ pub(super) struct FontState {
 }
 
 /// V1 keeps authored semantic emphasis instead of stripping it to emulate a CSS reset.
-pub(super) fn semantic_reset(authored: FontState, effective: FontState) -> Coverage {
-    if (authored.bold && !effective.bold) || (authored.italic && !effective.italic) {
-        Coverage::Unsupported(Unsupported::SemanticReset)
-    } else {
-        Coverage::Complete
-    }
+pub(super) fn semantic_reset(authored: FontState, effective: FontState) -> bool {
+    (authored.bold && !effective.bold) || (authored.italic && !effective.italic)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

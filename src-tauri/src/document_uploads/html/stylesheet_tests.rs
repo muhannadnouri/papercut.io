@@ -141,6 +141,10 @@ fn empty_and_unconditional_embedded_styles_accept_real_css_identifier_escapes() 
 fn unsupported_rules_values_or_activation_fall_back_atomically_to_the_existing_import() {
     for (head, warning) in [
         (
+            "<link rel=stylesheet href=unknown.css><style>p{font-weight:bold}</style>",
+            "unread-stylesheet",
+        ),
+        (
             "<style>p > span{font-weight:bold}</style>",
             "unsupported-selector",
         ),

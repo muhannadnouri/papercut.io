@@ -13,6 +13,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::document_uploads::is_reader_asset_file_name;
 
 pub(super) const PACKAGE_KIND: &str = "papercut-library";
+pub(super) const DRAFT_PACKAGE_VERSION: u32 = 6;
 pub(super) const OUTLINE_PACKAGE_VERSION: u32 = 5;
 pub(super) const IMAGE_PACKAGE_VERSION: u32 = 4;
 const DOCUMENTS_ONLY_PACKAGE_VERSION: u32 = 1;
@@ -73,6 +74,10 @@ pub(super) struct TransferDocument {
     pub(super) assets: Vec<TransferDocumentAsset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) outline: Option<TransferOutline>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) original_size: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) translation: Option<crate::translation::library_transfer::DraftRecord>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -151,6 +156,11 @@ pub(super) fn document_asset_path(id: &str, file_name: &str) -> String {
     format!("documents/{id}/assets/{file_name}")
 }
 
+/// Raw originals use the content-derived upload ID as their checksum.
+pub(super) fn document_original_path(id: &str) -> String {
+    format!("documents/{id}/original")
+}
+
 /// The manifest supplies the document ID; outline payload paths are always derived locally.
 pub(super) fn document_outline_path(id: &str) -> String {
     format!(
@@ -221,6 +231,16 @@ where
             &document.source_sha256,
             &mut open_payload,
         )?;
+        if let Some(bytes) = document.original_size {
+            write_payload(
+                &mut archive,
+                options,
+                &document_original_path(&document.id),
+                bytes,
+                &document.id,
+                &mut open_payload,
+            )?;
+        }
         if let Some(outline) = &document.outline {
             write_payload(
                 &mut archive,
@@ -610,6 +630,7 @@ fn validate_manifest(manifest: &TransferManifest) -> Result<(), String> {
                 | AUDIOBOOK_PACKAGE_VERSION
                 | PDF_PACKAGE_VERSION
                 | IMAGE_PACKAGE_VERSION
+                | DRAFT_PACKAGE_VERSION
                 | OUTLINE_PACKAGE_VERSION
         )
     {
@@ -689,6 +710,31 @@ fn validate_manifest(manifest: &TransferManifest) -> Result<(), String> {
         total_source_bytes = total_source_bytes
             .checked_add(document.source_bytes)
             .ok_or_else(|| "Library-transfer package is too large".to_string())?;
+        if manifest.schema_version < DRAFT_PACKAGE_VERSION
+            && (document.translation.is_some() || document.original_size.is_some())
+        {
+            return Err("Translation payloads require library package version 6".into());
+        }
+        if let Some(draft) = &document.translation {
+            draft.validate(&document.id)?;
+            if document.format != "html" || document.original_size.is_some() {
+                return Err("Invalid translated reader declaration".into());
+            }
+        }
+        if let Some(bytes) = document.original_size {
+            let limit = match document.format.as_str() {
+                "epub" => crate::document_uploads::MAX_EPUB_UPLOAD_BYTES,
+                "html" => crate::document_uploads::MAX_UPLOAD_BYTES,
+                _ => return Err("Unsupported original file format".into()),
+            };
+            validate_sha256(&document.id)?;
+            if bytes == 0 || bytes > limit || bytes != document.original_bytes {
+                return Err("Invalid original file size".into());
+            }
+            total_source_bytes = total_source_bytes
+                .checked_add(bytes)
+                .ok_or("Library-transfer package is too large")?;
+        }
         if let Some(outline) = &document.outline {
             if manifest.schema_version < OUTLINE_PACKAGE_VERSION
                 || document.format != "epub"
@@ -705,8 +751,13 @@ fn validate_manifest(manifest: &TransferManifest) -> Result<(), String> {
         if total_source_bytes > MAX_PACKAGE_BYTES {
             return Err("Library-transfer package expands beyond the supported size".into());
         }
-        if !document.assets.is_empty() && document.format != "epub" {
-            return Err("Only transferred EPUB documents can contain reader images".into());
+        if !document.assets.is_empty()
+            && document.format != "epub"
+            && document.translation.is_none()
+        {
+            return Err(
+                "Only transferred EPUBs and translation drafts can contain reader images".into(),
+            );
         }
         if document.assets.len() > MAX_DOCUMENT_ASSETS {
             return Err(format!(
@@ -943,6 +994,13 @@ fn validate_archive_entries<R: Read + Seek>(
             .iter()
             .flat_map(|audiobook| audiobook.files.iter().map(|file| file.path.as_str())),
     );
+    let original_paths: Vec<_> = manifest
+        .documents
+        .iter()
+        .filter(|d| d.original_size.is_some())
+        .map(|d| document_original_path(&d.id))
+        .collect();
+    expected.extend(original_paths.iter().map(String::as_str));
     expected.extend(outline_paths.iter().map(String::as_str));
     expected.insert(MANIFEST_PATH);
     let mut seen = HashSet::new();
@@ -1148,6 +1206,87 @@ mod tests {
             .expect("read source");
 
         assert_eq!(restored, source);
+    }
+
+    #[test]
+    fn v5_rejects_original_and_translation_fields_independently() {
+        let mut manifest = test_manifest(b"<p>Reader</p>");
+        manifest.schema_version = OUTLINE_PACKAGE_VERSION;
+        manifest.documents[0].original_size = Some(manifest.documents[0].original_bytes);
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("version 6"));
+        manifest.documents[0].original_size = None;
+        manifest.documents[0].id = "f8e92353e937f4d4".into();
+        manifest.documents[0].source_path = document_source_path(&manifest.documents[0].id, "html");
+        manifest.documents[0].translation = Some(
+            serde_json::from_value(serde_json::json!({
+                "sourceUrl":"/uploads/abcd.html", "title":"English", "sourceLanguage":"fr",
+                "targetLanguage":"en", "modelId":"model", "engineId":"engine",
+                "qualityMode":"balanced", "settings":"{}", "createdAtMs":1, "updatedAtMs":1
+            }))
+            .unwrap(),
+        );
+        assert!(validate_manifest(&manifest)
+            .unwrap_err()
+            .contains("version 6"));
+        manifest.schema_version = DRAFT_PACKAGE_VERSION;
+        validate_manifest(&manifest).unwrap();
+    }
+
+    #[test]
+    fn damaged_original_fails_before_install_or_backfill() {
+        use super::super::{list_uploads, restore_document, test_support::library, upload_dir};
+        let root = tempfile::tempdir().unwrap();
+        let recipient = library(root.path());
+        let source = b"<p>Good reader</p>";
+        let mut manifest = test_manifest(source);
+        manifest.schema_version = DRAFT_PACKAGE_VERSION;
+        let document = &mut manifest.documents[0];
+        document.id = format!("{:x}", Sha256::digest(source));
+        document.source_path = document_source_path(&document.id, "html");
+        document.original_size = Some(source.len() as u64);
+        let original_path = document_original_path(&document.id);
+        // A normal ZIP with correct sizes and CRCs, but different original bytes.
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let options = SimpleFileOptions::default();
+        for (name, bytes) in [
+            (MANIFEST_PATH, serde_json::to_vec(&manifest).unwrap()),
+            (manifest.documents[0].source_path.as_str(), source.to_vec()),
+            (&original_path, b"<p>Fake reader</p>".to_vec()),
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(&bytes).unwrap();
+        }
+        let mut archive = open_archive(zip.finish().unwrap()).unwrap();
+        let incoming = read_manifest(&mut archive).unwrap();
+        let document = &incoming.documents[0];
+        let dir = upload_dir(recipient.handle(), &document.id).unwrap();
+        let missing = HashSet::new();
+        let fresh_error =
+            restore_document(recipient.handle(), &mut archive, document, &missing).unwrap_err();
+        assert!(fresh_error.contains("checksum") && fresh_error.contains(&original_path));
+        assert!(list_uploads(recipient.handle()).unwrap().is_empty());
+        assert!(!dir.exists());
+
+        // The same recipient now has a reader-only import eligible for backfill.
+        manifest.documents[0].original_size = None;
+        assert!(restore_document(
+            recipient.handle(),
+            &mut archive,
+            &manifest.documents[0],
+            &missing
+        )
+        .unwrap());
+        let reader = std::fs::read(dir.join("source.html")).unwrap();
+        let present = HashSet::from([document.id.clone()]);
+        assert_eq!(
+            restore_document(recipient.handle(), &mut archive, document, &present).unwrap_err(),
+            fresh_error
+        );
+        assert!(!dir.join(crate::document_uploads::original::FILE).exists());
+        assert_eq!(std::fs::read(dir.join("source.html")).unwrap(), reader);
+        assert_eq!(list_uploads(recipient.handle()).unwrap().len(), 1);
     }
 
     #[test]
@@ -1633,6 +1772,8 @@ mod tests {
                 source_sha256: format!("{:x}", Sha256::digest(source)),
                 assets: Vec::new(),
                 outline: None,
+                original_size: None,
+                translation: None,
             }],
             organization: TransferOrganization::default(),
             audiobooks: Vec::new(),

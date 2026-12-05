@@ -13,6 +13,25 @@ use tauri::Runtime;
 
 const TRANSLATION_SCHEMA_VERSION: &str = "4";
 
+pub(super) fn require_original_document<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    document_url: &str,
+) -> Result<(), String> {
+    let db = open_translation_db(app)?;
+    let is_draft: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM translated_documents t
+             JOIN uploaded_documents u ON u.id = t.id WHERE u.url = ?1)",
+            [document_url],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if is_draft {
+        return Err("Translation does not support using a saved translation draft as its source. Choose the original document.".into());
+    }
+    Ok(())
+}
+
 pub(super) fn list_translated_documents<R: Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<Vec<TranslatedDocumentInfo>, String> {

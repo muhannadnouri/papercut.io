@@ -1,0 +1,202 @@
+//! Recover only labeled originals whose position and markup match the verified source.
+use super::*;
+use crate::translation::storage::{retryable_originals, RetrySnapshot};
+
+pub(super) fn render(
+    source_html: &str,
+    snapshot: &RetrySnapshot,
+    language: &str,
+    fits: impl Fn(&str) -> Result<bool, String>,
+    mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
+    progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
+) -> Result<(String, Coverage), String> {
+    repair(
+        source_html,
+        &snapshot.html,
+        language,
+        Coverage {
+            pre_kept_fragments: 0,
+            translated: snapshot.translated,
+            retained: snapshot.retained,
+        },
+        |source, invalid_draft| {
+            recovery::recover_paragraph(source, language, invalid_draft, &fits, &mut translate)
+        },
+        progress,
+    )
+}
+
+fn repair(
+    source_html: &str,
+    saved_html: &str,
+    language: &str,
+    mut coverage: Coverage,
+    mut recover: impl FnMut(&NodeRef, bool) -> Result<Option<Result<(), &'static str>>, String>,
+    mut progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
+) -> Result<(String, Coverage), String> {
+    let source = parse_html_document(source_html);
+    let saved = parse_html_document(saved_html);
+    let blocks = reader_block_nodes(&source);
+    let paths = live_draft::reader_paths(&source, &blocks);
+    coverage.pre_kept_fragments = saved.select("span[data-papercut-translation-review='original'][data-papercut-retention-reason='unsupported-source']")
+        .expect("static selector").count();
+    let original_blocks: std::collections::HashMap<_, _> = blocks
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (std::rc::Rc::as_ptr(&n.0), i))
+        .collect();
+    let candidates: HashSet<_> = retryable_originals(&saved)
+        .map(|n| std::rc::Rc::as_ptr(&n.0))
+        .collect();
+    let total = candidates.len();
+    if total > coverage.retained {
+        return Err("Saved original count does not match the translation.".into());
+    }
+    let label = match language {
+        "es" => "[Original Spanish (untranslated)] ",
+        "fr" => "[Original French (untranslated)] ",
+        _ => return Err("Unsupported translation source language.".into()),
+    };
+    progress(0, total, coverage, Vec::new())?;
+    let mut done = 0;
+    let mut pending = vec![(
+        source.select_first("body").unwrap().as_node().clone(),
+        saved.select_first("body").unwrap().as_node().clone(),
+    )];
+    while let Some((original, target)) = pending.pop() {
+        let (Some(left), Some(right)) = (original.as_element(), target.as_element()) else {
+            continue;
+        };
+        if left.name != right.name {
+            continue;
+        }
+        if let Some(&ordinal) = original_blocks.get(&std::rc::Rc::as_ptr(&original.0)) {
+            // A body-only reader stores its review marker on a single wrapper because
+            // the sanitizer rebuilds the body. Verify the wrapper contents separately.
+            let body = left.name.local.as_ref() == "body";
+            let marked = if body {
+                target.first_child().filter(|node| {
+                    node.next_sibling().is_none()
+                        && node
+                            .as_element()
+                            .is_some_and(|el| el.name.local.as_ref() == "div")
+                })
+            } else {
+                Some(target.clone())
+            };
+            let Some(marked) = marked else { continue };
+            if candidates.contains(&std::rc::Rc::as_ptr(&marked.0))
+                && same_original(&original, &marked, label, body)
+            {
+                // The source DOM is disposable and still has its real ancestors for protection checks.
+                // The saved DOM is touched only after complete, validated recovery.
+                let invalid_draft = marked
+                    .as_element()
+                    .unwrap()
+                    .attributes
+                    .borrow()
+                    .get("data-papercut-retention-reason")
+                    == Some("invalid-draft");
+                let repaired = matches!(recover(&original, invalid_draft)?, Some(Ok(())));
+                if repaired {
+                    if body {
+                        marked.detach();
+                        for child in original.children() {
+                            target.append(child);
+                        }
+                        right.attributes.borrow_mut().insert("lang", "en".into());
+                    } else {
+                        left.attributes.borrow_mut().insert("lang", "en".into());
+                        target.insert_before(original.clone());
+                        target.detach();
+                    }
+                    coverage.retained -= 1;
+                    coverage.translated += 1;
+                }
+                done += 1;
+                let reason = marked
+                    .as_element()
+                    .unwrap()
+                    .attributes
+                    .borrow()
+                    .get("data-papercut-retention-reason")
+                    .map(str::to_owned);
+                let block = if repaired {
+                    live_draft::finalized(
+                        if body { &target } else { &original },
+                        Some(ordinal),
+                        paths[ordinal].1.clone(),
+                        "en",
+                        None,
+                    )
+                } else {
+                    live_draft::finalized(
+                        &marked,
+                        Some(ordinal),
+                        paths[ordinal].1.clone(),
+                        language,
+                        reason.as_deref(),
+                    )
+                };
+                progress(done, total, coverage, vec![block])?;
+            }
+            continue;
+        }
+        // Refuse this branch if the sanitized reader changed its sibling structure.
+        // Children of accepted blocks may be entirely different and are never traversed.
+        let left: Vec<_> = original.children().collect();
+        let right: Vec<_> = target.children().collect();
+        if left.len() == right.len() {
+            pending.extend(left.into_iter().zip(right).rev());
+        }
+    }
+    if done != total {
+        progress(total, total, coverage, Vec::new())?;
+    }
+    Ok((saved.to_string(), coverage))
+}
+
+fn same_original(source: &NodeRef, saved: &NodeRef, label: &str, body: bool) -> bool {
+    let Some(marker) = saved.first_child() else {
+        return false;
+    };
+    if !marker.as_element().is_some_and(|el| {
+        el.name.local.as_ref() == "span"
+            && el
+                .attributes
+                .borrow()
+                .get("data-papercut-translation-review")
+                == Some("label")
+    }) || marker.text_contents() != label
+    {
+        return false;
+    }
+    let attributes = |node: &NodeRef| {
+        let mut attrs = node.as_element().unwrap().attributes.borrow().clone();
+        for name in [
+            "lang",
+            "data-papercut-translation-review",
+            "data-papercut-retention-reason",
+            "data-papercut-section",
+        ] {
+            attrs.remove(name);
+        }
+        attrs.map
+    };
+    (if body {
+        attributes(saved).is_empty()
+    } else {
+        attributes(source) == attributes(saved)
+    }) && source
+        .children()
+        .map(|n| n.to_string())
+        .eq(saved.children().skip(1).map(|n| n.to_string()))
+}
+
+#[cfg(test)]
+#[path = "../../tests/saved_retry.rs"]
+mod tests;
+
+#[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+#[path = "../../tests/acceptance/saved_retry.rs"]
+mod saved_retry_acceptance;

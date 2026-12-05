@@ -9,6 +9,8 @@ pub(crate) mod network;
 #[cfg(test)]
 mod outline_tests;
 mod package;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use network::LibraryTransferState;
 
@@ -469,14 +471,12 @@ fn prepare_manifest(
     let selected_document_ids =
         resolve_document_selection(documents, document_ids, &required_document_ids)?;
 
-    let mut transfer_documents = Vec::with_capacity(selected_document_ids.len());
     let mut payloads = HashMap::new();
-    for document in documents
-        .iter()
-        .filter(|document| selected_document_ids.contains(&document.id))
-    {
-        transfer_documents.push(prepare_document(app, document, &mut payloads)?);
-    }
+    // A retry can replace both metadata and reader files. Capture their hashes
+    // under the writer lock; write_package checks them again as it streams.
+    let transfer_documents = crate::native_tts::with_audiobook_reference_lock(|| {
+        prepare_documents(app, documents, &selected_document_ids, &mut payloads)
+    })?;
 
     let mut transfer_audiobooks = Vec::with_capacity(selected_audiobooks.len());
     if !selected_audiobooks.is_empty() {
@@ -518,9 +518,41 @@ fn prepare_manifest(
     Ok(PreparedPackage { manifest, payloads })
 }
 
-/// Only outline-bearing exports need v5. Preserve the previous v1/v4 selection otherwise.
+/// Include the exact import only when the sender selected both it and a derived
+/// draft. A draft-only transfer never silently sends the source document.
+fn prepare_documents<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    documents: &[UploadedDocument],
+    selected: &HashSet<String>,
+    payloads: &mut HashMap<String, PathBuf>,
+) -> Result<Vec<TransferDocument>, String> {
+    let mut drafts = crate::translation::library_transfer::selected_drafts(app, selected)?;
+    let sources = drafts
+        .values()
+        .map(|d| d.source_id())
+        .collect::<Result<HashSet<_>, _>>()?;
+    let mut result = Vec::new();
+    for document in documents.iter().filter(|d| selected.contains(&d.id)) {
+        result.push(prepare_document(
+            app,
+            document,
+            payloads,
+            drafts.remove(&document.id),
+            sources.contains(&document.id),
+        )?);
+    }
+    result.sort_by_key(|d| d.translation.is_some());
+    Ok(result)
+}
+
+/// Select the oldest format that represents every selected payload.
 fn export_version(documents: &[TransferDocument], no_audiobooks: bool) -> u32 {
-    if documents.iter().any(|d| d.outline.is_some()) {
+    if documents
+        .iter()
+        .any(|d| d.translation.is_some() || d.original_size.is_some())
+    {
+        package::DRAFT_PACKAGE_VERSION
+    } else if documents.iter().any(|d| d.outline.is_some()) {
         OUTLINE_PACKAGE_VERSION
     } else if no_audiobooks
         && documents
@@ -538,9 +570,18 @@ fn prepare_document<R: Runtime>(
     app: &tauri::AppHandle<R>,
     document: &UploadedDocument,
     payloads: &mut HashMap<String, PathBuf>,
+    translation: Option<crate::translation::library_transfer::DraftRecord>,
+    include_original: bool,
 ) -> Result<TransferDocument, String> {
     let source_kind = StoredSourceKind::from_str(&document.source_kind)?;
-    let path = upload_source_path(app, &document.id, source_kind)?;
+    let dir = upload_dir(app, &document.id)?;
+    // Readers upgraded in place can have a newer snapshot than source.html.
+    let reader_path = dir.join("reader.html");
+    let path = if include_original && reader_path.is_file() {
+        reader_path
+    } else {
+        upload_source_path(app, &document.id, source_kind)?
+    };
     let mut reader =
         BufReader::new(File::open(&path).map_err(|err| {
             format!("Failed to open uploaded document {}: {err}", path.display())
@@ -550,7 +591,6 @@ fn prepare_document<R: Runtime>(
     let mut assets = Vec::new();
     let mut outline = None;
     if document.format == "epub" {
-        let dir = upload_dir(app, &document.id)?;
         // Only outline-bearing books need a destination check. Hash the exact sidecar bytes we validate.
         let invalid_outline =
             |error: String| format!("Cannot export outline for {}: {error}", document.title);
@@ -585,6 +625,8 @@ fn prepare_document<R: Runtime>(
                 dir.join(crate::document_uploads::OUTLINE_FILE_NAME),
             );
         }
+    }
+    if document.format == "epub" || translation.is_some() {
         let mut stored_assets: Vec<_> = stored_reader_asset_paths(&dir)?.into_iter().collect();
         stored_assets.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         for (file_name, stored_path) in stored_assets {
@@ -606,6 +648,18 @@ fn prepare_document<R: Runtime>(
             });
         }
     }
+    let mut original_size = None;
+    if include_original {
+        let original = dir.join(crate::document_uploads::original::FILE);
+        match fs::symlink_metadata(&original) {
+            Ok(meta) if meta.is_file() => {
+                original_size = Some(meta.len());
+                payloads.insert(package::document_original_path(&document.id), original);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {} // Legacy imports can have only the reader.
+            _ => return Err("Cannot transfer the exact original file".into()),
+        }
+    }
     payloads.insert(source_path.clone(), path);
     Ok(TransferDocument {
         id: document.id.clone(),
@@ -621,6 +675,8 @@ fn prepare_document<R: Runtime>(
         source_sha256,
         assets,
         outline,
+        translation,
+        original_size,
     })
 }
 
@@ -724,14 +780,44 @@ fn validate_audiobook_selection(audiobook_ids: &[String]) -> Result<HashSet<&str
     Ok(selected)
 }
 
-/// Skip existing IDs before reading any payload so duplicates keep local reader state.
+/// Existing readers keep their local state. A verified original can complete a prior reader-only import.
 fn restore_document<R: Runtime, T: Read + Seek>(
     app: &tauri::AppHandle<R>,
     archive: &mut ZipArchive<T>,
     document: &TransferDocument,
     existing_ids: &HashSet<String>,
 ) -> Result<bool, String> {
-    if existing_ids.contains(&document.id) {
+    let original = document
+        .original_size
+        .map(|size| {
+            read_payload(
+                archive,
+                &package::document_original_path(&document.id),
+                size,
+                &document.id,
+            )
+        })
+        .transpose()?;
+    if document.translation.is_none() && existing_ids.contains(&document.id) {
+        if let Some(bytes) = original {
+            // A previous reader-only transfer can lack the exact original.
+            // The payload just verified against the existing content-derived ID.
+            crate::native_tts::with_audiobook_reference_lock(|| {
+                let dir = upload_dir(app, &document.id)?;
+                let path = dir.join(crate::document_uploads::original::FILE);
+                if fs::symlink_metadata(&path)
+                    .is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
+                {
+                    let file = File::open(&path).map_err(|e| e.to_string())?;
+                    if sha256_reader(&mut BufReader::new(file).take(bytes.len() as u64 + 1))?.0
+                        == document.id
+                    {
+                        return Ok(());
+                    }
+                }
+                crate::document_uploads::original::store(&dir, &bytes)
+            })?;
+        }
         return Ok(false);
     }
     let source = read_document_source(archive, document)?;
@@ -753,6 +839,16 @@ fn restore_document<R: Runtime, T: Read + Seek>(
                     document.source_path
                 )
             })?;
+            if let Some(draft) = &document.translation {
+                return draft.restore(
+                    app,
+                    &document.id,
+                    &document.title,
+                    source_html,
+                    &assets,
+                    document.imported_at_ms,
+                );
+            }
             restore_transferred_document(
                 app,
                 document.id.clone(),
@@ -775,6 +871,7 @@ fn restore_document<R: Runtime, T: Read + Seek>(
                         )
                     })
                     .transpose()?,
+                original.as_deref(),
             )
         }
         StoredSourceKind::Pdf => restore_transferred_pdf(
@@ -820,7 +917,11 @@ fn restore_manifest<T: Read + std::io::Seek>(
             forwarder,
         );
     }
-    for (index, document) in manifest.documents.iter().enumerate() {
+    // Packages may list a draft before its source. Restore sources first so
+    // the foreign key is populated even on a recipient with an empty Library.
+    let mut documents: Vec<_> = manifest.documents.iter().collect();
+    documents.sort_by_key(|d| d.translation.is_some());
+    for (index, document) in documents.into_iter().enumerate() {
         report_transfer_progress(
             app,
             operation,
@@ -1371,6 +1472,7 @@ fn document_storage_bytes(document: &TransferDocument, source_copies: u64) -> Re
         .iter()
         .map(|a| a.bytes)
         .chain(document.outline.iter().map(|o| o.bytes))
+        .chain(document.original_size)
     {
         total = total.checked_add(size).ok_or_else(overflow)?;
     }
@@ -1404,10 +1506,17 @@ fn ensure_restore_space(
 ) -> LibraryTransferResult<()> {
     let mut required = 0u64;
     for document in &manifest.documents {
-        if existing_document_ids.contains(&document.id) {
-            continue;
-        }
-        let document_bytes = document_storage_bytes(document, DOCUMENT_STORAGE_MULTIPLIER)?;
+        let document_bytes = if existing_document_ids.contains(&document.id) {
+            // Duplicate sources may need an original; a legacy draft can be
+            // missing its image files. Existing reader text needs no new space.
+            if document.translation.is_some() {
+                document_storage_bytes(document, 0)?
+            } else {
+                document.original_size.unwrap_or(0)
+            }
+        } else {
+            document_storage_bytes(document, DOCUMENT_STORAGE_MULTIPLIER)?
+        };
         required = required
             .checked_add(document_bytes)
             .ok_or_else(|| "Library transfer storage estimate is too large".to_string())?;

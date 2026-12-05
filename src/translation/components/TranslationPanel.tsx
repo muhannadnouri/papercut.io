@@ -79,7 +79,7 @@ export function TranslationPanel({
   modelInstallState,
   modelRemoveState,
   modelStatuses,
-  selectedDocument,
+  selectedDocument: seedDocument,
   startState,
   translatedDocuments,
   onCancelTranslation,
@@ -128,6 +128,7 @@ export function TranslationPanel({
   const activeQualityMode = selectedModel?.defaultQualityMode
     ?? capabilities?.defaultQualityMode
     ?? 'balanced'
+  const selectedDocument = translatedDocuments.some(doc => doc.documentUrl === seedDocument?.url) ? null : seedDocument
   const supportedDocument = Boolean(selectedDocument && ['html', 'epub'].includes(selectedDocument.format ?? ''))
   const modelNameById = new Map(modelOptions.map(model => [model.id, model.name]))
   const jobStatusKey = 'job:' + startState.jobId + ':' + startState.message

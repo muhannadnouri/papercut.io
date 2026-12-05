@@ -8,7 +8,12 @@ impl StableHasher {
     }
 
     pub(crate) fn write_str(&mut self, value: &str) {
-        for byte in value.len().to_le_bytes().into_iter().chain(value.bytes()) {
+        self.write_with_length(value, std::mem::size_of::<usize>());
+    }
+
+    pub(super) fn write_with_length(&mut self, value: &str, width: usize) {
+        let length = (value.len() as u64).to_le_bytes();
+        for byte in length[..width].iter().copied().chain(value.bytes()) {
             self.0 ^= u64::from(byte);
             self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
         }

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn policy_and_work_limits_are_frozen_before_parser_integration() {
+fn import_policy_and_work_limits_are_stable() {
     assert_eq!(POLICY, "source-emphasis-v1");
     assert_eq!(MAX_SHEET_BYTES, 65_536);
     assert_eq!(MAX_CSS_BYTES, 262_144);
@@ -25,7 +25,7 @@ fn numeric_weights_have_finite_inclusive_bounds_and_a_frozen_bold_threshold() {
     for weight in [99.999, 900.001, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert_eq!(
             declaration(Property::Weight, ParsedValue::Number(weight), false),
-            Err(Unsupported::Value)
+            None
         );
     }
 }
@@ -58,7 +58,7 @@ fn property_specific_values_do_not_leak_between_bold_and_italic() {
         (Property::Style, ParsedValue::Bold),
         (Property::Style, ParsedValue::Number(700.0)),
     ] {
-        assert_eq!(declaration(property, value, false), Err(Unsupported::Value));
+        assert_eq!(declaration(property, value, false), None);
     }
 }
 
@@ -90,154 +90,6 @@ fn child_normal_is_not_overridden_by_inherited_parent_importance() {
     assert!(parent.important);
     assert!(!child.important);
     assert!(!child.value.resolve(parent.value.resolve(false)));
-}
-
-#[test]
-fn unsupported_affecting_values_and_shorthands_never_certify_a_font_value() {
-    for property in [Property::Weight, Property::Style] {
-        for value in [
-            ParsedValue::RelativeWeight,
-            ParsedValue::AngledOblique,
-            ParsedValue::Variable,
-            ParsedValue::Revert,
-            ParsedValue::Other,
-        ] {
-            assert_eq!(declaration(property, value, true), Err(Unsupported::Value));
-        }
-    }
-    for property in [Property::FontShorthand, Property::AllShorthand] {
-        assert_eq!(
-            declaration(property, ParsedValue::Normal, true),
-            Err(Unsupported::Shorthand)
-        );
-    }
-}
-
-#[test]
-fn selector_lists_admit_only_nonempty_type_class_id_compounds() {
-    use SelectorToken as S;
-    assert_eq!(selectors(&[&[S::Type], &[S::Class], &[S::Id]]), Ok(()));
-    assert_eq!(selectors(&[&[S::Type, S::Class, S::Class, S::Id]]), Ok(()));
-    for list in [
-        vec![],
-        vec![vec![]],
-        vec![vec![S::Type, S::Type]],
-        vec![vec![S::Class, S::Type]],
-    ] {
-        let refs: Vec<_> = list.iter().map(Vec::as_slice).collect();
-        assert_eq!(selectors(&refs), Err(Unsupported::Selector));
-    }
-    for token in [
-        S::Combinator,
-        S::Pseudo,
-        S::Attribute,
-        S::Universal,
-        S::Namespace,
-    ] {
-        assert_eq!(selectors(&[&[S::Class, token]]), Err(Unsupported::Selector));
-    }
-}
-
-#[test]
-fn unread_important_sheet_keeps_inline_bold_unresolved() {
-    // A future parser may encounter `.x {font-weight:normal!important}` in this unread sheet.
-    let inline = declaration(Property::Weight, ParsedValue::Bold, false).unwrap();
-    assert!(inline.value.resolve(false));
-    assert_eq!(
-        Coverage::sheet(
-            Mode::InlineOnly,
-            Activation::Unconditional,
-            Availability::Unread
-        ),
-        Coverage::Unsupported(Unsupported::UninterpretedSheet)
-    );
-    assert_eq!(
-        Coverage::sheet(
-            Mode::InlineOnly,
-            Activation::Unconditional,
-            Availability::Interpreted
-        ),
-        Coverage::Unsupported(Unsupported::UninterpretedSheet)
-    );
-}
-
-#[test]
-fn sheet_activation_and_availability_must_both_be_known() {
-    for activation in [
-        Activation::ConditionalMedia,
-        Activation::Disabled,
-        Activation::Alternate,
-        Activation::Unknown,
-    ] {
-        assert_eq!(
-            Coverage::sheet(Mode::LocalSheets, activation, Availability::Interpreted),
-            Coverage::Unsupported(Unsupported::SheetActivation)
-        );
-    }
-    for availability in [
-        Availability::Unread,
-        Availability::Missing,
-        Availability::Disallowed,
-        Availability::OverBudget,
-    ] {
-        assert_eq!(
-            Coverage::sheet(Mode::LocalSheets, Activation::Unconditional, availability),
-            Coverage::Unsupported(Unsupported::UninterpretedSheet)
-        );
-    }
-    assert_eq!(
-        Coverage::sheet(
-            Mode::LocalSheets,
-            Activation::Unconditional,
-            Availability::Interpreted
-        ),
-        Coverage::Complete
-    );
-}
-
-#[test]
-fn later_success_cannot_recertify_unsupported_coverage() {
-    let missing = Coverage::Unsupported(Unsupported::UninterpretedSheet);
-    assert_eq!(Coverage::Complete.merge(missing), missing);
-    assert_eq!(missing.merge(Coverage::Complete), missing);
-    assert_eq!(
-        missing.merge(Coverage::Unsupported(Unsupported::Selector)),
-        missing
-    );
-}
-
-#[test]
-fn authored_semantic_resets_require_review_instead_of_stripping_authored_tags() {
-    for authored in [
-        FontState {
-            bold: true,
-            italic: false,
-        },
-        FontState {
-            bold: false,
-            italic: true,
-        },
-    ] {
-        assert_eq!(
-            semantic_reset(authored, FontState::default()),
-            Coverage::Unsupported(Unsupported::SemanticReset)
-        );
-        assert_eq!(semantic_reset(authored, authored), Coverage::Complete);
-    }
-    assert_eq!(
-        semantic_reset(FontState::default(), FontState::default()),
-        Coverage::Complete
-    );
-    assert_eq!(
-        semantic_reset(
-            FontState::default(),
-            FontState {
-                bold: true,
-                italic: true
-            }
-        ),
-        Coverage::Complete
-    );
 }
 
 #[test]

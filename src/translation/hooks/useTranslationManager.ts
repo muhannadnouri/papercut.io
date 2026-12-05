@@ -60,6 +60,7 @@ interface TranslationManagerState {
   dismissModelInstalledNotice: () => void
   modelStatuses: Record<string, TranslationModelStatus>
   startState: TranslationStartState
+  readerIsOriginal: boolean
   translatedDocuments: TranslatedDocumentInfo[]
   onDeleteTranslatedDocument: (id: string) => Promise<void>
   onInstallTranslationModel: (modelId: string) => Promise<void>
@@ -103,6 +104,7 @@ export function useTranslationManager({
 
   const [capabilities, setCapabilities] = useState<TranslationCapabilities | null>(null)
   const [translatedDocuments, setTranslatedDocuments] = useState<TranslatedDocumentInfo[]>([])
+  const [originalReaderUrl, setOriginalReaderUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deleteState, setDeleteState] = useState<TranslationDeleteResult | null>(null)
@@ -151,13 +153,17 @@ export function useTranslationManager({
 
   // A draft can open directly from Library or search before Translation Setup ever loads.
   useEffect(() => {
-    if (enabled || !readerUrl?.startsWith('/uploads/')) return
+    setOriginalReaderUrl(null)
+    if (!readerUrl?.startsWith('/uploads/')) return
     let current = true
     void listTranslatedDocuments().then(docs => {
-      if (current) setTranslatedDocuments(docs)
+      if (current) {
+        setTranslatedDocuments(docs)
+        setOriginalReaderUrl(docs.some(doc => doc.documentUrl === readerUrl) ? null : readerUrl)
+      }
     }).catch(err => { if (current) setError(translationErrorMessage(err)) })
     return () => { current = false }
-  }, [enabled, readerUrl])
+  }, [readerUrl])
 
   // Refresh both document lists while reporting a Library refresh failure separately.
   const refreshGeneratedDocuments = useCallback(async (changedDocumentUrl?: string) => {
@@ -421,6 +427,7 @@ export function useTranslationManager({
     showModelInstalledNotice,
     dismissModelInstalledNotice,
     startState,
+    readerIsOriginal: Boolean(readerUrl && readerUrl === originalReaderUrl),
     translatedDocuments,
     onDeleteTranslatedDocument,
     onInstallTranslationModel,

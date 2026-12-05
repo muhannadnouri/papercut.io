@@ -8,11 +8,11 @@ use super::capabilities::{
     translation_capabilities as translation_capabilities_backend,
     translation_model_status as translation_model_status_backend,
 };
-use super::model_install::{
+use super::models::install::{
     install_translation_model as install_translation_model_backend,
     remove_translation_model as remove_translation_model_backend,
 };
-use super::runner::{
+use super::runtime::{
     cancel_translation as cancel_translation_backend,
     start_translation as start_translation_backend,
 };
@@ -29,11 +29,11 @@ use super::types::{
 };
 
 const PREVIEW_MODEL_ENV: &str = "PAPERCUT_HY_MT3_MODEL";
-const PREVIEW_MODEL_BYTES: u64 = super::model_store::HY_MT3_FILE.bytes;
-const PREVIEW_MODEL_SHA256: &str = super::model_store::HY_MT3_FILE.sha256;
+const PREVIEW_MODEL_BYTES: u64 = super::models::catalog::HY_MT3_FILE.bytes;
+const PREVIEW_MODEL_SHA256: &str = super::models::catalog::HY_MT3_FILE.sha256;
 
 fn preview_model_path() -> Option<std::path::PathBuf> {
-    if cfg!(mobile) || !super::hy_mt3::COMPILED {
+    if cfg!(mobile) || !super::inference::COMPILED {
         return None;
     }
     std::env::var_os(PREVIEW_MODEL_ENV)
@@ -69,13 +69,13 @@ pub async fn preview_translation_paragraph<R: tauri::Runtime>(
     if paragraph_text.trim().is_empty() || paragraph_text.len() > 32 * 1024 {
         return Err("Choose one nonempty paragraph of up to 32 KiB.".into());
     }
-    let claim = state.claim_job("hy-mt3-paragraph-preview", "hy-mt3-paragraph-preview")?;
+    let claim = state.claim_model_read(super::models::catalog::HY_MT3_MANIFEST.directory_name)?;
     tauri::async_runtime::spawn_blocking(move || {
         let _claim = claim;
         let source = super::source::load_paragraph_preview_source(&app, &document_url)?;
         let plan = super::passage_markup::plan(&source, &paragraph_text, section_ordinal)?
             .with_source_language(&source_language);
-        super::model_store::verified::verify_local_model(
+        super::models::catalog::verified::verify_local_model(
             &model,
             PREVIEW_MODEL_BYTES,
             PREVIEW_MODEL_SHA256,
@@ -83,7 +83,7 @@ pub async fn preview_translation_paragraph<R: tauri::Runtime>(
         .map_err(|_| {
             "PAPERCUT_HY_MT3_MODEL must point to the verified Hy-MT3-7B Q4_K_M GGUF.".to_string()
         })?;
-        let english = super::hy_mt3::translate(&model, &source_language, plan.model_input())?;
+        let english = super::inference::translate(&model, &source_language, plan.model_input())?;
         plan.finish(&english)
     })
     .await
@@ -99,7 +99,7 @@ pub fn translation_capabilities() -> TranslationCapabilities {
 /// Inspect the runtime's preferred accelerator before downloading or loading a model.
 #[tauri::command]
 pub async fn get_translation_hardware() -> Result<super::types::TranslationHardware, String> {
-    tauri::async_runtime::spawn_blocking(super::llama_device::hardware)
+    tauri::async_runtime::spawn_blocking(super::inference::device::hardware)
         .await
         .map_err(|err| format!("Translation hardware probe failed: {err}"))?
 }
@@ -219,7 +219,7 @@ pub async fn translation_delete_document<R: tauri::Runtime>(
 }
 
 #[cfg(test)]
-#[path = "admission_tests.rs"]
+#[path = "tests/commands/mod.rs"]
 pub(in crate::translation) mod tests;
 
 /// Export a saved translation and its unchanged import using a native save picker.

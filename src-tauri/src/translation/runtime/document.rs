@@ -1,0 +1,428 @@
+//! Translate against a separate planning DOM so a refusal always retains the exact reader markup.
+use super::*;
+use crate::document_uploads::reader_block_nodes;
+use crate::translation::{
+    html::parse_html_document,
+    inference::{PassageDraft, Session},
+    models::catalog::{TranslationModelManifest, HY_MT3_FILE},
+    passage_markup::{plan_block, recovery, ParagraphPlan},
+    storage,
+    types::LiveDraftBlock,
+};
+use kuchikiki::NodeRef;
+
+mod live_draft;
+mod saved_retry;
+
+/// Hold the model for the whole document, with cancellation allowed until the save
+/// claim. A declined passage retains its source markup; an inference error aborts the job.
+pub(super) fn start<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &TranslationState,
+    request: TranslationStartRequest,
+    manifest: TranslationModelManifest,
+) -> Result<TranslationStartResponse, String> {
+    storage::require_original_document(app, &request.document_url)?;
+    let key = request.settings_id(&request.document_url);
+    let id = request
+        .job_id
+        .as_deref()
+        .filter(|id| !id.is_empty())
+        .unwrap_or(&key);
+    let job = lifecycle::Job::new(state, &key, id, manifest.directory_name)?;
+    let live = state.start_live_draft(id)?;
+    let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
+    let retry = storage::load_retry(app, &request, &source)?;
+    let dir = resolve_translation_model_dir(app, manifest)?;
+    let started = Instant::now();
+    let live_count = std::cell::Cell::new(0);
+    let report = |status: &str,
+                  done: usize,
+                  total: usize,
+                  device: Option<&str>,
+                  coverage: Coverage,
+                  batch: Vec<LiveDraftBlock>| {
+        job.check_cancelled()?;
+        if !batch.is_empty() {
+            live_count.set(live.append(batch)?);
+        }
+        emit_translation_progress(
+            app,
+            TranslationJobProgress {
+                job_id: id.into(),
+                live_draft_blocks: live_count.get(),
+                pre_kept_fragments: coverage.pre_kept_fragments,
+                translated_passages: coverage.translated,
+                retained_originals: coverage.retained,
+                status: status.into(),
+                message: status.into(),
+                device: device.map(str::to_owned),
+                model_id: request.model_id.clone(),
+                elapsed_ms: started.elapsed().as_millis() as u64,
+                completed_segments: done,
+                total_segments: total,
+                percent: (100 * done / total.max(1)) as u8,
+            },
+        )
+    };
+    report("loading-model", 0, 0, None, Coverage::default(), Vec::new())?;
+    manifest.verify_files(&dir)?;
+    job.check_cancelled()?;
+    let model = Session::load(&dir.join(HY_MT3_FILE.path), request.hardware_acceleration)?;
+    let title = format!("{} (English draft)", source.title);
+    let generate = |input: &str| {
+        job.check_cancelled()?;
+        model.generate(&request.source_language, input, || job.check_cancelled())
+    };
+    let progress = |done, total, counts, passage| {
+        report(
+            "translating",
+            done,
+            total,
+            Some(&model.device),
+            counts,
+            passage,
+        )
+    };
+    let (html, coverage) = match &retry {
+        Some(snapshot) => saved_retry::render(
+            &source.view_html,
+            snapshot,
+            &request.source_language,
+            |input| model.prompt_fits(input),
+            generate,
+            progress,
+        )?,
+        None => render(
+            &source.view_html,
+            &title,
+            &request.source_language,
+            || request.two_passages && model.supports_two_passages,
+            generate,
+            |inputs| {
+                job.check_cancelled()?;
+                model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
+            },
+            |target, done, total, counts| {
+                let mut announced = false;
+                recovery::recover_paragraph(
+                    target,
+                    &request.source_language,
+                    false,
+                    &|s| model.prompt_fits(s),
+                    |input| {
+                        if !announced {
+                            report(
+                                "recovering",
+                                done,
+                                total,
+                                Some(&model.device),
+                                counts,
+                                Vec::new(),
+                            )?;
+                            announced = true;
+                        }
+                        generate(input)
+                    },
+                )
+            },
+            progress,
+        )?,
+    };
+    let retained = coverage.retained;
+    job.check_cancelled()?;
+    if retry.is_none() && coverage.translated == 0 {
+        return Err(
+            "No passages could be translated. The original document is available in your library."
+                .into(),
+        );
+    }
+    let _save = state.claim_save(id)?;
+    let (status, message, document_url) = if let Some(previous) = retry
+        .as_ref()
+        .filter(|previous| retained == previous.retained)
+    {
+        storage::finish_unchanged(app, &request, &source, previous)?;
+        (
+            "unchanged",
+            "No additional passages could be translated.".to_owned(),
+            format!("/uploads/{}.html", request.settings_id(&source.document_id)),
+        )
+    } else {
+        let stored = storage::persist_rendered(
+            app,
+            &request,
+            &source,
+            id,
+            title,
+            html,
+            coverage.translated,
+            retained,
+            retry.as_ref(),
+        )?;
+        (
+            "stored",
+            format!(
+                "Saved “{}”. Passages kept in the original language: {retained}.",
+                stored.title
+            ),
+            stored.document_url,
+        )
+    };
+    Ok(TranslationStartResponse {
+        pre_kept_fragments: coverage.pre_kept_fragments,
+        document_url,
+        job_id: id.into(),
+        status: status.into(),
+        message,
+        retained_originals: Some(retained),
+        translated_passages: coverage.translated,
+    })
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+struct Coverage {
+    pre_kept_fragments: usize,
+    translated: usize,
+    retained: usize,
+}
+
+/// Pair blocks by reader order before planning can change their markup. Count each retained
+/// block and each visible text node outside those blocks for the saved document summary.
+fn render(
+    html: &str,
+    title: &str,
+    language: &str,
+    mut use_pair: impl FnMut() -> bool,
+    mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
+    mut translate_pair: impl FnMut([&str; 2]) -> Result<[PassageDraft; 2], String>,
+    mut recover: impl FnMut(
+        &NodeRef,
+        usize,
+        usize,
+        Coverage,
+    ) -> Result<Option<Result<(), &'static str>>, String>,
+    mut progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
+) -> Result<(String, Coverage), String> {
+    let planning = parse_html_document(html);
+    let saved = parse_html_document(html);
+    let blocks = reader_block_nodes(&planning);
+    let targets = reader_block_nodes(&saved);
+    if blocks.len() != targets.len() || blocks.is_empty() {
+        return Err("No matching reader passages to translate".into());
+    }
+    let total = blocks.len();
+    let label = if language == "es" {
+        "Original Spanish (untranslated)"
+    } else {
+        "Original French (untranslated)"
+    };
+    let mut counts = Coverage::default();
+    // Reader indexing may omit standalone text in containers, tables or captions.
+    // Keep those ranges visible and identified as well.
+    let body = saved
+        .select_first("body")
+        .map_err(|_| "Missing reader body")?;
+    let covered: HashSet<_> = targets
+        .iter()
+        .map(|node| std::rc::Rc::as_ptr(&node.0))
+        .collect();
+    let residual: Vec<_> = body
+        .as_node()
+        .descendants()
+        .filter(|n| {
+            n.as_text()
+                .is_some_and(|text| !text.borrow().trim().is_empty())
+                && !n
+                    .ancestors()
+                    .any(|p| covered.contains(&std::rc::Rc::as_ptr(&p.0)))
+        })
+        .collect();
+    let mut fragment_nodes = Vec::with_capacity(residual.len());
+    for node in residual {
+        let span = element("span");
+        node.insert_before(span.clone());
+        span.append(node);
+        mark_original(&span, label, language, "unsupported-source");
+        counts.retained += 1;
+        fragment_nodes.push(span);
+    }
+    counts.pre_kept_fragments = counts.retained;
+    let all_nodes: Vec<_> = targets.iter().chain(&fragment_nodes).cloned().collect();
+    let mut paths = live_draft::reader_paths(&saved, &all_nodes);
+    let fragment_paths = paths.split_off(total);
+    let mut fragments = fragment_nodes
+        .into_iter()
+        .zip(fragment_paths)
+        .map(|(node, (order, path))| {
+            let after = paths.partition_point(|(pos, _)| *pos < order);
+            (
+                after,
+                live_draft::finalized(&node, None, path, language, Some("unsupported-source")),
+            )
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .peekable();
+    let mut paths = paths.into_iter().map(|(_, path)| path);
+    // Release residual text only when all earlier numbered blocks are finalized.
+    let mut publish = |done, counts, block: Option<LiveDraftBlock>| {
+        let mut batch: Vec<_> = block.into_iter().collect();
+        while let Some((_, fragment)) = fragments.next_if(|(after, _)| *after == done) {
+            batch.push(fragment);
+        }
+        progress(done, total, counts, batch)
+    };
+    publish(0, counts, None)?;
+    let mut passages = blocks
+        .into_iter()
+        .zip(targets)
+        .map(|(block, target)| {
+            let plan = plan_block(&block, None)
+                .map_err(|_| "unsupported-source")
+                .and_then(|plan| {
+                    if plan.keeps_destinations(&target) {
+                        Ok(plan.with_source_language(language))
+                    } else {
+                        Err("protected-destination")
+                    }
+                });
+            (target, plan)
+        })
+        .peekable();
+    let mut done = 0;
+    let mut finish = |target: NodeRef, result: Result<(), &'static str>| {
+        // Publish one result per reader block. Recovery stages groups off the DOM,
+        // so a late refusal or cancellation cannot expose a partial paragraph.
+        let result = match result {
+            Err(reason) if storage::retryable_reason(reason) => {
+                recover(&target, done, total, counts)?.unwrap_or(Err(reason))
+            }
+            other => other,
+        };
+        let reason = result.err().map(|reason| {
+            if reason.starts_with("format-") {
+                "formatting"
+            } else {
+                reason
+            }
+        });
+        if let Some(reason) = reason {
+            mark_original(&target, label, language, reason);
+            counts.retained += 1;
+        } else {
+            target
+                .as_element()
+                .unwrap()
+                .attributes
+                .borrow_mut()
+                .insert("lang", "en".into());
+            counts.translated += 1;
+        }
+        let passage = live_draft::finalized(
+            &target,
+            Some(done),
+            paths.next().expect("one path per block"),
+            if reason.is_some() { language } else { "en" },
+            reason,
+        );
+        done += 1;
+        publish(done, counts, Some(passage))
+    };
+    while let Some((target, plan)) = passages.next() {
+        let plan = match plan {
+            Ok(plan) => plan,
+            Err(reason) => {
+                finish(target, Err(reason))?;
+                continue;
+            }
+        };
+        if let Some((next_target, Ok(next_plan))) =
+            passages.next_if(|(_, next_plan)| next_plan.is_ok() && use_pair())
+        {
+            let [first, second] = translate_pair([plan.model_input(), next_plan.model_input()])?;
+            let result = restore(&plan, &target, first);
+            finish(target, result)?;
+            let result = restore(&next_plan, &next_target, second);
+            finish(next_target, result)?;
+        } else {
+            let output = translate(plan.model_input())?;
+            let result = restore(&plan, &target, output);
+            finish(target, result)?;
+        }
+    }
+    if let Ok(el) = saved.select_first("html") {
+        el.attributes.borrow_mut().insert("lang", "en".into());
+    }
+    if let Ok(el) = saved.select_first("title") {
+        for child in el.as_node().children() {
+            child.detach();
+        }
+        el.as_node().append(NodeRef::new_text(title));
+    }
+    Ok((saved.to_string(), counts))
+}
+
+fn restore(
+    plan: &ParagraphPlan,
+    target: &NodeRef,
+    draft: PassageDraft,
+) -> Result<(), &'static str> {
+    let output = draft.map_err(recovery::limit_reason)?;
+    // The saved reason is also a retry eligibility key for existing libraries.
+    // Keep the detailed cause inside the validator and diagnostic replay.
+    plan.replace_block(target, &output).map_err(|reason| {
+        if reason.starts_with("format-") {
+            "formatting"
+        } else {
+            reason
+        }
+    })
+}
+
+fn element(name: &str) -> NodeRef {
+    parse_html_document(format!("<{name}></{name}>"))
+        .select_first(name)
+        .expect("static tag")
+        .as_node()
+        .clone()
+}
+fn mark_original(node: &NodeRef, label: &str, language: &str, reason: &str) {
+    // The sanitizer rebuilds <body>, so mark a child when the importer used
+    // the body itself as its only readable block.
+    let wrapper;
+    let node = if node
+        .as_element()
+        .is_some_and(|e| e.name.local.as_ref() == "body")
+    {
+        wrapper = element("div");
+        for child in node.children() {
+            wrapper.append(child);
+        }
+        node.append(wrapper.clone());
+        &wrapper
+    } else {
+        node
+    };
+    let marker = element("span");
+    marker
+        .as_element()
+        .unwrap()
+        .attributes
+        .borrow_mut()
+        .insert("data-papercut-translation-review", "label".into());
+    marker.append(NodeRef::new_text(format!("[{label}] ")));
+    node.prepend(marker);
+    let mut attrs = node.as_element().unwrap().attributes.borrow_mut();
+    attrs.insert("lang", language.into());
+    attrs.insert("data-papercut-retention-reason", reason.into());
+    attrs.insert("data-papercut-translation-review", "original".into());
+}
+
+#[cfg(test)]
+#[path = "../tests/document_render.rs"]
+mod tests;
+
+#[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+#[path = "../tests/acceptance/reader_coverage.rs"]
+mod reader_coverage;

@@ -482,8 +482,6 @@ impl ParagraphPlan {
                         ordinal_suffix = start;
                         continue;
                     }
-                    #[cfg(test)]
-                    "code" => "code",
                     "sup" => "sup",
                     "small" => "small",
                     _ => continue,
@@ -567,8 +565,6 @@ impl ParagraphPlan {
             "strong" => style.bold = true,
             "em" => style.italic = true,
             "small" => style.small = true,
-            #[cfg(test)]
-            "code" => fixed_label = node.map(|n| n.text_contents()),
             "sup" => {
                 style.superscript = true;
                 fixed_label = node.map(|n| normalize_text(&n.text_contents()));
@@ -746,12 +742,7 @@ impl ParagraphPlan {
         for n in body.descendants().skip(1) {
             if n.is_element() {
                 let tag = n.tag_name().name();
-                let supported = match tag {
-                    "strong" | "em" | "a" | "sup" | "small" => true,
-                    #[cfg(test)]
-                    "code" => self.markers.iter().any(|m| m.tag == "code"),
-                    _ => false,
-                };
+                let supported = matches!(tag, "strong" | "em" | "a" | "sup" | "small");
                 if !supported
                     || n.namespaces().len() != 0
                     || n.attributes()
@@ -1153,10 +1144,5 @@ mod century;
 pub(super) mod recovery;
 
 #[cfg(test)]
-mod source_examples;
-
-#[cfg(test)]
+#[path = "tests/passage_markup.rs"]
 mod tests;
-
-#[cfg(test)]
-mod literal_trial;

@@ -54,24 +54,6 @@ pub(crate) fn import_html_source<R: Runtime>(
     original_file_name: Option<String>,
     progress: &mut dyn FnMut(UploadedDocumentImportStage),
 ) -> Result<UploadedDocument, String> {
-    import_html_with_parser(
-        app,
-        source,
-        original_file_name,
-        progress,
-        source_upload_id,
-        prepare_html_document,
-    )
-}
-
-pub(crate) fn import_html_with_parser<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    source: FilePath,
-    original_file_name: Option<String>,
-    progress: &mut dyn FnMut(UploadedDocumentImportStage),
-    identify: impl FnOnce(&[u8]) -> String,
-    prepare: impl FnOnce(&str) -> ParsedDocument,
-) -> Result<UploadedDocument, String> {
     progress(UploadedDocumentImportStage::ReadingFile);
     let bytes = read_source_bytes(
         app,
@@ -81,16 +63,18 @@ pub(crate) fn import_html_with_parser<R: Runtime>(
         "Failed to open selected HTML document",
         "Failed to read selected HTML document",
     )?;
-    let id = identify(&bytes);
+    let id = source_upload_id(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
-        refresh_editorial_labels(app, &existing, || Ok(prepare(&decode_html_bytes(&bytes)?)))?;
+        refresh_editorial_labels(app, &existing, || {
+            Ok(prepare_html_document(&decode_html_bytes(&bytes)?))
+        })?;
         super::original::store(&upload_dir(app, &id)?, &bytes)?;
         return Ok(existing);
     }
     let html = decode_html_bytes(&bytes)?;
 
     progress(UploadedDocumentImportStage::PreparingDocument);
-    let parsed = prepare(&html);
+    let parsed = prepare_html_document(&html);
     if parsed.sections.is_empty() {
         return Err("HTML document did not contain readable text".into());
     }
@@ -349,6 +333,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
     bytes: u64,
     transferred_assets: Vec<ParsedDocumentAsset>,
     outline_bytes: Option<Vec<u8>>,
+    original: Option<&[u8]>,
 ) -> Result<UploadedDocument, String> {
     let source_kind = StoredSourceKind::Html;
     let url = upload_url(&id, source_kind);
@@ -400,7 +385,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
         original_file_name.as_deref(),
         imported_at_ms,
         bytes,
-        None,
+        original,
     )?;
     let cover_media_type = parsed
         .cover

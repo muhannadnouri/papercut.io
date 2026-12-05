@@ -1,4 +1,4 @@
-use super::model_store::{manifest_by_id, resolve_translation_model_dir};
+use super::models::catalog::{manifest_by_id, resolve_translation_model_dir};
 use super::state::TranslationState;
 use super::types::{
     TranslationCapabilities, TranslationModelInfo, TranslationModelStatus,
@@ -6,7 +6,7 @@ use super::types::{
 };
 
 pub(super) fn translation_capabilities() -> TranslationCapabilities {
-    let available = super::hy_mt3::COMPILED;
+    let available = super::inference::COMPILED;
     TranslationCapabilities {
         available,
         backend: if available {
@@ -27,9 +27,9 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
             vec![]
         } else {
             vec![TranslationModelInfo {
-                id: super::model_store::HY_MT3_ID.into(),
+                id: super::models::catalog::HY_MT3_ID.into(),
                 available,
-                name: super::model_store::HY_MT3_NAME.into(),
+                name: super::models::catalog::HY_MT3_NAME.into(),
                 engine: "llama.cpp".into(),
                 tier: "quality".into(),
                 manifest_state: "pinned-file-manifest".into(),
@@ -70,7 +70,7 @@ pub(super) fn translation_model_status<R: tauri::Runtime>(
     let installing = state.model_operation_active(manifest.directory_name);
     // Unsafe/unreadable roots stay unadvertised; the removal command still performs its own checks.
     let (has_stored_files, stored_bytes) =
-        super::model_install::model_storage(app, manifest).unwrap_or_default();
+        super::models::install::model_storage(app, manifest).unwrap_or_default();
     match resolve_translation_model_dir(app, manifest) {
         Ok(model_dir) => TranslationModelStatus {
             model_id: manifest.model_id.into(),

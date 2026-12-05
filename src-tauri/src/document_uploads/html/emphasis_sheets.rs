@@ -109,7 +109,6 @@ pub(super) fn declarations(
                 Property::Weight => 0,
                 Property::Style => 1,
                 Property::VerticalAlign => 2,
-                _ => unreachable!("Only longhands are admitted"),
             };
             if selected[index].is_none_or(|previous| declaration.important || !previous.important) {
                 selected[index] = Some(declaration);
@@ -336,7 +335,7 @@ impl<'i> DeclarationParser<'i> for InlineDeclarations {
         input.expect_exhausted()?;
         policy::declaration(property, value, important)
             .map(Some)
-            .map_err(|_| input.new_custom_error("unsupported-value"))
+            .ok_or_else(|| input.new_custom_error("unsupported-value"))
     }
 }
 

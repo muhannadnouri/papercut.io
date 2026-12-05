@@ -1,4 +1,4 @@
-//! Exact picker bytes, kept separately from the sanitized reader and its transferable files.
+//! Exact import bytes for paired export. The sanitized reader cannot reproduce the input file.
 use super::storage::{source_upload_id, MAX_EPUB_UPLOAD_BYTES, MAX_UPLOAD_BYTES};
 use std::{
     fs,
@@ -6,11 +6,12 @@ use std::{
     path::Path,
 };
 
-const FILE: &str = "original-import.bin";
+pub(crate) const FILE: &str = "original-import.bin";
 pub(crate) const UNAVAILABLE: &str =
     "The exact original file is unavailable. Reimport the same HTML or EPUB file to export this pair.";
 
-pub(super) fn store(dir: &Path, bytes: &[u8]) -> Result<(), String> {
+/// Publish in one rename so interrupted imports cannot leave a partial original for later export.
+pub(crate) fn store(dir: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(write_error)?;
     temp.write_all(bytes).map_err(write_error)?;
     temp.persist(dir.join(FILE))
@@ -22,6 +23,8 @@ fn write_error(error: std::io::Error) -> String {
     format!("Could not preserve the original imported file: {error}")
 }
 
+/// A reader can outlive its original, especially after a reader-only transfer.
+/// Offer reimport unless the available bytes still match the source upload ID.
 pub(crate) fn read(dir: &Path, id: &str, format: &str) -> Result<Vec<u8>, String> {
     let limit = match format {
         "epub" => MAX_EPUB_UPLOAD_BYTES,

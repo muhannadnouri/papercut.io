@@ -140,7 +140,7 @@ impl TranslationState {
             .map_err(|_| "Translation active-job lock poisoned".to_string())?;
         if activity.model_operations.contains(model_id) {
             return Err(format!(
-                "Translation model {model_id:?} is already being installed or removed"
+                "An operation on translation model {model_id:?} is already in progress"
             ));
         }
         if !activity.active_jobs.insert(settings_key.into()) {
@@ -162,7 +162,7 @@ impl TranslationState {
         self.claim_model_operation(model_id, false)
     }
 
-    /// Hold the same exclusive file lease as install/remove during binary delivery.
+    /// Hold the exclusive model lease during document or paragraph inference.
     pub(crate) fn claim_model_read(
         &self,
         model_id: &str,
@@ -206,7 +206,7 @@ impl TranslationState {
         }
         if !activity.model_operations.insert(model_id.into()) {
             return Err(format!(
-                "Translation model {model_id:?} is already being installed or removed"
+                "An operation on translation model {model_id:?} is already in progress"
             ));
         }
         Ok(TranslationModelOperation {
