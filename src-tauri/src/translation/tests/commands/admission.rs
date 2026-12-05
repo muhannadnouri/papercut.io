@@ -2,6 +2,36 @@
 use super::*;
 
 #[test]
+fn model_status_reports_only_the_requested_models_install_lease() {
+    use crate::translation::models::catalog::{HY_MT3_MANIFEST, SMALL_MANIFEST};
+
+    let (_dir, app, window) = fixture();
+    let state = app.state::<TranslationState>();
+    let installing = |model_id: &str| {
+        invoke(
+            &window,
+            "translation_model_status",
+            json!({"request": {"modelId": model_id}}),
+        )
+        .unwrap()["installing"]
+            .as_bool()
+            .unwrap()
+    };
+    let model = HY_MT3_MANIFEST;
+    let install = state.claim_model_install(model.directory_name).unwrap();
+    assert!(installing(model.model_id));
+    assert!(!installing(SMALL_MANIFEST.model_id));
+    drop(install);
+    assert!(!installing(model.model_id));
+
+    let read = state.claim_model_read(model.directory_name).unwrap();
+    assert!(!installing(model.model_id));
+    drop(read);
+    let _removal = state.claim_model_removal(model.directory_name).unwrap();
+    assert!(!installing(model.model_id));
+}
+
+#[test]
 fn unknown_models_cannot_install_run_or_remove_files() {
     let (dir, _app, window) = fixture();
     let id = "unknown-model";

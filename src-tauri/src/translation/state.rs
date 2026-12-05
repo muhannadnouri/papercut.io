@@ -220,10 +220,12 @@ impl TranslationState {
         self.claim_model_operation(model_id, ModelOperation::Remove)
     }
 
-    pub(crate) fn model_operation_active(&self, model_id: &str) -> bool {
+    pub(crate) fn model_install_active(&self, model_id: &str) -> bool {
         self.model_activity
             .lock()
-            .map(|activity| activity.model_operations.contains_key(model_id))
+            .map(|activity| {
+                activity.model_operations.get(model_id) == Some(&ModelOperation::Install)
+            })
             .unwrap_or(false)
     }
 

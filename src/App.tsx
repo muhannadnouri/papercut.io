@@ -3,6 +3,7 @@ import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isTauri } from '@tauri-apps/api/core'
@@ -131,6 +132,7 @@ function App() {
   const bookmarkedDocumentUrls = useBookmarkedDocumentUrls()
   const documentScanner = useDocumentScanner()
   const [activeTab, setActiveTab] = useState<AppTab>('library')
+  const readerContainerRef = useRef<HTMLDivElement>(null)
   const [translationSeedDocument, setTranslationSeedDocument] =
     useState<TranslationSeedDocument | null>(null)
   const [manageEditorOpen, setManageEditorOpen] = useState(false)
@@ -398,6 +400,7 @@ function App() {
   const selectedTitle = selectedDocument?.title
   const selectedFormat = selectedDocument?.format
   const canTranslateSelectedDocument =
+    !documentOpening && documentLoad.status !== 'error' &&
     translation.readerIsOriginal && selectedDocument?.source === 'upload' &&
     (selectedFormat === 'html' || selectedFormat === 'epub')
 
@@ -407,6 +410,7 @@ function App() {
       title: selectedTitle ?? selectedDoc,
       url: selectedDoc,
       format: selectedFormat,
+      language: readerContainerRef.current?.querySelector<HTMLElement>('article.document-html-surface')?.lang,
     })
     closeDocumentAudio()
     clearSelectedDocument()
@@ -595,7 +599,7 @@ function App() {
       : 0
     return (
       <>
-        <div inert={audiobookActionBusy ? true : undefined}>
+        <div ref={readerContainerRef} inert={audiobookActionBusy ? true : undefined}>
           <DocumentViewer
             key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
             url={selectedDoc}

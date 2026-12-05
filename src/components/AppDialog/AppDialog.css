@@ -289,3 +289,31 @@ html:has(.app-dialog-backdrop) {
   color: var(--text-soft);
   cursor: not-allowed;
 }
+
+.setup-advanced-summary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-block: 0.35rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-compact);
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.setup-advanced-summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--shadow-focus);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .setup-advanced-summary:hover {
+    background: var(--surface-accent);
+  }
+}
+
+@media (pointer: coarse) {
+  .setup-advanced-summary {
+    min-height: 2.75rem;
+    padding-block: 0.75rem;
+  }
+}

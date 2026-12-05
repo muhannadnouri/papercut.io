@@ -489,7 +489,7 @@ export function AudioSetupPanel({
       </section>
 
       <details ref={advancedDetailsRef} className="audio-setup-group audio-setup-advanced">
-        <summary className="audio-setup-advanced-summary">
+        <summary className="setup-advanced-summary">
           <span className="audio-setup-group-title">{t('tts.setup.advanced')}</span>
           {advancedSummary && (
             <span className="audio-setup-advanced-state" dir="auto">{advancedSummary}</span>

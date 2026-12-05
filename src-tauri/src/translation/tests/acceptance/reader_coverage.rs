@@ -145,3 +145,120 @@ fn compare_public_reader_drafts() {
         );
     }
 }
+
+/// Isolate the event paragraph from each imported fixture. Cross original and
+/// normalized inputs on the same backend, validating both against the original.
+#[test]
+#[ignore = "requires a pinned Hy GGUF and its catalog model ID"]
+fn replay_archive_ferry_clocks() {
+    use crate::translation::{
+        commands::tests::{fixture, invoke},
+        models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID, SMALL_ID},
+        source::load_reader_snapshot,
+    };
+    use serde_json::json;
+    use std::path::Path;
+
+    let weights = std::env::var("PAPERCUT_HY_TEST_MODEL").unwrap();
+    let id = std::env::var("PAPERCUT_HY_MODEL_ID").unwrap();
+    assert!(matches!(id.as_str(), SMALL_ID | HY_MT3_ID));
+    let pin = manifest_by_id(&id).unwrap().files[0];
+    verify_local_model(Path::new(&weights), pin.bytes, pin.sha256)
+        .expect("model must match its catalog ID");
+    let mut model = Session::load(Path::new(&weights), false).unwrap();
+    model.small_prompt = id == SMALL_ID;
+    for (file, lang, original, clock) in [
+        (
+            "archive-es.html",
+            "es",
+            "ocho y cuarto de la tarde",
+            "20:15",
+        ),
+        (
+            "ferryman-fr.epub",
+            "fr",
+            "sept heures moins le quart du soir",
+            "18:45",
+        ),
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/translation/archive-and-ferry")
+            .join(file);
+        for normalized in [false, true] {
+            let (_dir, app, window) = fixture();
+            let batch = invoke(
+                &window,
+                "document_uploads_import_paths",
+                json!({"request": {"paths": [path]}}),
+            )
+            .unwrap();
+            assert_eq!(batch["failures"], json!([]));
+            let url = batch["imported"][0]["url"].as_str().unwrap();
+            let source = load_reader_snapshot(app.handle(), url).unwrap();
+            let doc = parse_html_document(&source.view_html);
+            let paragraph = doc
+                .select("p")
+                .unwrap()
+                .find(|p| p.text_contents().contains(original))
+                .unwrap();
+            let title = "Clock paragraph experiment";
+            let mut calls = 0;
+            let (html, counts) = render(
+                &paragraph.as_node().to_string(),
+                title,
+                lang,
+                || false,
+                |input| {
+                    calls += 1;
+                    let span = format!("<em data-pc=\"0\">{original}</em>");
+                    assert_eq!(input.matches(&span).count(), 1);
+                    let prompt = if normalized {
+                        input.replace(&span, &format!("<em data-pc=\"0\">{clock}</em>"))
+                    } else {
+                        input.to_owned()
+                    };
+                    model.generate(lang, &prompt, || Ok(()))
+                },
+                |_| unreachable!(),
+                |_, _, _, _| Ok(None),
+                |_, _, _, _| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(calls, 1);
+            let req = serde_json::from_value(json!({"documentUrl": url, "modelId": id,
+                "sourceLanguage": lang, "targetLanguage": "en", "qualityMode": "balanced"}))
+            .unwrap();
+            let stored = storage::persist_rendered(
+                app.handle(),
+                &req,
+                &source,
+                "clock-trial",
+                title.into(),
+                html.clone(),
+                counts.translated,
+                counts.retained,
+                None,
+            )
+            .unwrap();
+            let reopened = load_reader_snapshot(app.handle(), &stored.document_url).unwrap();
+            let before = parse_html_document(&html);
+            let after = parse_html_document(&reopened.view_html);
+            let expected = before.select_first("p").unwrap();
+            let actual = after.select_first("p").unwrap();
+            let spans = |n: &NodeRef| {
+                n.select("em,strong")
+                    .unwrap()
+                    .map(|m| (m.name.local.to_string(), m.text_contents()))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(expected.text_contents(), actual.text_contents());
+            assert_eq!(spans(expected.as_node()), spans(actual.as_node()));
+            assert_eq!(
+                load_reader_snapshot(app.handle(), url).unwrap().view_html,
+                source.view_html
+            );
+            println!("clock-reopen id={id} lang={lang} normalized={normalized} translated={} paragraph={}",
+                counts.translated, actual.as_node());
+        }
+    }
+}

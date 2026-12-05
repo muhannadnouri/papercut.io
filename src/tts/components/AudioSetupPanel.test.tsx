@@ -146,7 +146,7 @@ describe('AudioSetupPanel Advanced disclosure', () => {
     const html = renderPanel()
 
     expect(html).toContain('<details class="audio-setup-group audio-setup-advanced">')
-    expect(html).toContain('<summary class="audio-setup-advanced-summary">')
+    expect(html).toContain('<summary class="setup-advanced-summary">')
     expect(html).toContain('<div class="audio-setup-advanced-grid">')
     expect(html).toContain('tts.setup.threads')
     expect(html).not.toContain('audio-setup-advanced-state')

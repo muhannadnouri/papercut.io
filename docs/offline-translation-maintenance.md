@@ -72,9 +72,13 @@ These are planning estimates for one engineer with the relevant physical devices
 
 On a Linux build host, install the project-pinned Android NDK plus glslc, Vulkan C++ headers and SPIR-V headers. Build a Pixel trial with `npm run android:apk:native-tts -- --translation-trial`. On a signing-capable Mac, build for an iPhone with `npm run ios:ipa:native-tts -- --translation-trial --target aarch64 --export-method debugging`. For later cross-platform CI, select `validation_scope=full` and `translation_trials=true`. The iOS CI device build checks unsigned linking; installing on an iPhone requires a signed build.
 
-The local Android arm64 debug build produced a 578 MiB APK before model download. Its APK signature verified, all seven packaged native libraries had 16 KiB load alignment, and the translation library linked the system Vulkan loader. Physical GPU offload, sustained memory use and a signed iOS build still need verification.
+The local Android arm64 debug build produced a 578 MiB APK before model download. Its APK signature verified, all seven packaged native libraries had 16 KiB load alignment, and the translation library linked the system Vulkan loader. The Pixel offload results follow. Sustained memory use on a lower-memory phone and a signed iOS device run remain open.
 
 Android trial builds check Vulkan arithmetic once per process before offering acceleration. A tiny matrix product with known output exercises FP32, Q4_K and Q6_K through the selected backend. If any result is wrong or the probe returns an error, Setup and translation use CPU. On the Pixel 10 Pro with PowerVR D-Series DXT-48-1536 MC1, all three products returned zero, while CPU returned approximately 256. The same check passed on Intel Vulkan as a positive control. No full Pixel GPU job should be retried until the small probe passes. Passing the probe still requires a short model-backed qualification on the device.
+
+On the same Pixel, a separate trial using llama-cpp-2 0.1.161 and serialized Vulkan submissions passed the arithmetic check. The driver rejected a flash-attention shader during inference. With ordinary attention and cooperative matrices disabled, the 7B GPU completed both short passages with the same text as CPU. Generation for the pair took 137.6–150.4 seconds on GPU and 40.0–45.5 seconds on CPU. These timings exclude model load and save.
+
+For the longer Spanish 1.8B passage, CPU / half GPU / full GPU took 15.3 / 124.4 / 51.5 seconds, including 5.7 / 16.6 / 14.5 seconds to first token. Subsequent generation ran at 10.8 / 1.0 / 2.8 tokens per second. CPU won all four short and longer Spanish/French comparisons. The measurements establish the slowdown on this device and configuration. They do not isolate a particular driver or kernel bottleneck. The regular arm64 APK uses CPU. A different GPU family can qualify independently with the arithmetic probe followed by a matched chapter, save, cancel and thermal test.
 
 A four-minute generation timeout retains the affected passage. Cancellation ends the document job before its final save. For foreground trials, check the app’s job status and Android’s activity stop events to distinguish these outcomes.
 
@@ -153,7 +157,7 @@ In Translation Setup, the existing 7B pack remained installed. Installing the 1.
 
 A second Pixel smoke imported a short French EPUB with an explicit French language declaration. Preflight initially selected Spanish, so the tester selected French. With the regular release payload and 1.8B on CPU, tapping Cancel after one passage showed Cancelled and left the five saved drafts intact. In a separate run, pressing Home after one passage and returning showed Cancelled and the same five drafts. Starting again completed all five blocks, retained zero originals and added exactly one draft. After a cold launch the Library listed both the source and the new draft. The English reader preserved the two times, negation, quantities and all three emphasis spans. It used the ambiguous “window” for the ticket counter. The two visible headings had the same title.
 
-Android GA still needs a higher-version distribution-signed candidate tested over the public install with Library content present. If the public baseline cannot install translation packs, test model retention separately between two distribution-signed, model-capable builds. The Pixel has the local test signature. Keep its Library intact. Also run a sustained chapter, cancellation and process loss under memory pressure on a lower-memory arm64 phone. Consider initializing the source language from supported EPUB metadata; retain a manual override. Broader device and bilingual evidence is needed for any Recommended badge or Android GPU claim.
+Android GA still needs a higher-version distribution-signed candidate tested over the public install with Library content present. If the public baseline cannot install translation packs, test model retention separately between two distribution-signed, model-capable builds. The Pixel has the local test signature. Keep its Library intact. Also run a sustained chapter, cancellation and process loss under memory pressure on a lower-memory arm64 phone. Preflight now reads the stored reader’s declared language, including regional tags, and permits a manual override. Verify the French default on the distribution candidate. Broader device and bilingual evidence is needed for any Recommended badge or Android GPU claim.
 
 ### Comparing the smaller translation model
 
@@ -280,7 +284,7 @@ On this pair, prioritize Xiaomi and Bolt for a held-out save/reopen comparison a
 
 ### Pixel held-out HTML and EPUB save test
 
-The unseen Spanish article concerns an evening visit to an archive. The French EPUB chapter follows Lucie and a ferryman’s notebook. There are eight body paragraphs and three headings across the pair. The EPUB importer exposes both the book title and the chapter heading. Each document contains four emphasis spans. Both sources were written for this test.
+The unseen Spanish article concerns an evening visit to an archive. The French EPUB chapter follows Lucie and a ferryman’s notebook. There are eight body paragraphs and three headings across the pair. The EPUB importer exposes both the book title and the chapter heading. Each document contains four emphasis spans. The exact synthetic inputs and paragraph-by-paragraph grading criteria are checked in together. [Archive and ferry fixtures](../src-tauri/tests/fixtures/translation/archive-and-ferry/RUBRIC.md)
 
 All four models used the same Pixel CPU with six inference threads, greedy decoding, one slot and a fresh model load per document. An isolated Android trial app ran Papercut’s import, recovery, save and Library reopen paths with a local inference adapter. The adapter used each model’s prompt and a simplified input-length check for these short passages. The times below cover model loading through save. Import and reopen were timed separately. Each timing is a single observation on the phone.
 
@@ -300,4 +304,44 @@ Bilingual AI review graded the reopened English against the source. An emphasis 
 
 The reopened source matched byte-for-byte across models for each document. All eight successful jobs accepted each block on its first generation. None retained an original or invoked automatic passage recovery. Two independent renderer regression tests passed for triggering recovery and cancelling during it. The drafts demonstrate that an intact tag and a successful save can coexist with a wrong fact or a missing event.
 
-Neither challenger earns a Pixel acceleration test on this evidence. Hy 1.8B remains an optional install. The next quality experiment should measure event-and-time checks on saved drafts, including negative controls with several different valid times in one paragraph. Record missed errors, false alarms and whether a retry actually improves the complete sentence before enabling one.
+Neither challenger earns a Pixel acceleration test on this evidence. Hy 1.8B remains an optional install. The following experiment tests whether an event-and-time check could detect and repair those failures.
+
+### Event times in reopened archive and ferry drafts
+
+The existing event checker examined the 44 English blocks reopened from the eight Pixel jobs above. Source and English blocks were matched by reader section and inline markers were numbered again in document order. The text of each of the eight clock paragraphs matched the corresponding raw call from the successful run. Bilingual AI grading required the time to belong to the correct event. For example, a correct time without the ferry departure fails this grade.
+
+| Pixel model | Archive opens at 20:15 | Ferry departs at 18:45 |
+| --- | --- | --- |
+| Hy 1.8B | Missed “fourteen hours” | Flagged 19:45 |
+| Hy 7B | Missed 20:30 | Missed the omitted ferry and departure |
+| Xiaomi | Missed 8:45 in the afternoon | Missed an incoherent departure time |
+| Bolt | Abstained on the correct numerical time | Missed the substitution of a bus for the ferry |
+
+The checker flagged one of seven defective event/time pairs and abstained on six. It raised zero false alarms on the single clock-correct pair. All 36 other blocks produced abstentions. The Spanish future tense and archive are outside the checker's event vocabulary. In French, a missing ferry or an unfamiliar event wording can remove the facts needed to compare the two sides. The simpler clock-only checker also flagged Bolt’s French paragraph, but its clock-value comparison cannot establish which vehicle departed.
+
+Six new constructed controls challenged the event checker. A clean paragraph that reordered three distinct event/time pairs passed. A second clean paragraph reordered two departures alongside a score and a negated opening and produced an abstention. Swapping the two departures with a score present triggered a flag. Exchanging a departure time with the score produced an abstention. Both the ordinary and strict checks passed a changed secondary time in a sentence without a recognized event and a reversal of “does not leave at midnight.” The fifteen earlier controls also reproduced their recorded outcomes.
+
+For the retry, the workstation imported the two fixtures and isolated their clock paragraphs. Each Hy model generated one draft from the original and one from a copy with only the marked clock spelling changed to an equivalent 24-hour time. The harness ran the usual CPU model prompt, validated the output against the original paragraph, saved it in an isolated Library with the production draft writer and reopened it with the reader loader. It checked the text and emphasis against the rendered result and verified that the source still matched its original snapshot. The four forced retries include three that the detector did not flag in the Pixel drafts.
+
+The Pixel calls used greedy decoding. The matched workstation controls and retries used Papercut's native llama.cpp CPU session, one passage at a time, with the small model’s single-turn Hy template or the 7B GGUF’s chat template. Both received the same markup-preservation instruction. The runtime sampled with seed 42, temperature 0.7, top-k 20, top-p 0.6 and repetition penalty 1.05. Differences between a Pixel draft and a forced workstation retry therefore cannot by themselves be attributed to normalization.
+
+| Matched workstation trial | Reopened control → reopened normalized retry | Whole paragraph and emphasis |
+| --- | --- | --- |
+| Hy 1.8B, Spanish | Fourteen hours → 20:15 | Corrected the clock. Archive, Saturday, reservation cutoff, list order and time-only italics survived. |
+| Hy 1.8B, French | 19:15 → 18:45 | Restored the full, accurately emphasized ferry departure and kept the 19:00 train. Both drafts said Lucie came out of the port, losing the source's return journey. The strict checker passed the retry. |
+| Hy 7B, Spanish | 20:15 → 20:15 | Both openings had the correct time and emphasis. “File” became “venue,” which still loses the specific archive. Saturday, the cutoff and list order survived. |
+| Hy 7B, French | Isolated italic “at six forty-five in the evening” → ferry departs at 18:45 | Restored the missing ferry and departure verb, with italics on the clock alone. The return from the port, notebook under the bench, father's note and 19:00 last train all survived. |
+
+All eight workstation paragraphs saved and reopened in English. Normalization repaired the marked event and time in three of four matched pairs. The fourth already had the correct numerical time. Two normalized paragraphs passed the whole-paragraph grade, Hy 1.8B Spanish and Hy 7B French. The detector would have triggered only the 1.8B French retry. Its surviving direction error illustrates what the strict check overlooks. Keep this experiment diagnostic. There is no evidence here for automatically replacing a saved paragraph or changing either model's release status.
+
+The [observed detector verdicts and control texts](../src-tauri/tests/fixtures/translation/archive-and-ferry/clock-check-grades.json) and [meaning and emphasis rubric](../src-tauri/tests/fixtures/translation/archive-and-ferry/RUBRIC.md) accompany the fixtures. To repeat the matched inference and Library readback, run from the repository root with the two catalog-pinned GGUF files in `.cache/`.
+
+```sh
+for size in 1.8B 7B; do
+  id=hy-mt3-7b-q4-k-m
+  if [ "$size" = 1.8B ]; then id=hy-mt3-1.8b-q4-k-m; fi
+  PAPERCUT_HY_MODEL_ID="$id" PAPERCUT_HY_TEST_MODEL="$PWD/.cache/Hy-MT3-$size-Q4_K_M.gguf" \
+    cargo test --locked --manifest-path src-tauri/Cargo.toml --features native-translation-vulkan \
+    --lib replay_archive_ferry_clocks -- --ignored --nocapture || exit 1
+done
+```

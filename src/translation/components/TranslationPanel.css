@@ -377,7 +377,8 @@
   margin-top: 0.4rem;
 }
 
-.translation-preflight-controls label {
+.translation-preflight-controls label,
+.translation-setup-model {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
@@ -386,7 +387,8 @@
   font-weight: 700;
 }
 
-.translation-preflight-controls select {
+.translation-preflight-controls select,
+.translation-setup-model select {
   width: 100%;
   min-width: 0;
   min-height: 2rem;
@@ -399,7 +401,8 @@
   font-size: 0.8rem;
 }
 
-.translation-preflight-controls select:focus {
+.translation-preflight-controls select:focus,
+.translation-setup-model select:focus-visible {
   border-color: var(--accent);
   outline: none;
 }
@@ -676,14 +679,25 @@
 }
 
 .translation-hardware-options {
-  padding: 0.65rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 0.4rem;
+  border-radius: var(--radius-surface);
+  background: var(--control-surface);
 }
 
 .translation-hardware-options summary {
+  color: var(--text-heading);
+  font-size: 0.85rem;
   font-weight: 700;
-  cursor: pointer;
+}
+
+.translation-hardware-options small {
+  display: block;
+  padding-inline: 0.5rem;
+  color: var(--text-muted);
+}
+
+.translation-hardware-options:not([open]) > :not(summary) {
+  display: none;
 }
 
 .translation-hardware-options label {

@@ -85,9 +85,15 @@ describe('Hy-MT3 desktop workbench', () => {
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: small.id }), 'Book')
     await render({ modelStatuses: { ...statuses, [hy.id]: installed } })
-    const picker = container.querySelector<HTMLSelectElement>('select:has(option[value="hy-mt3-1.8b-q4-k-m"])')!
+    expect(container.querySelector('select:has(option[value="hy-mt3-1.8b-q4-k-m"])')).toBeNull()
+    await render({ selectedDocument: null })
+    await click('translation.models.setup')
+    const picker = container.querySelector<HTMLSelectElement>('[role="dialog"] select:has(option[value="hy-mt3-1.8b-q4-k-m"])')!
     expect(picker.value).toBe(hy.id)
     await act(async () => { picker.value = small.id; picker.dispatchEvent(new Event('change', { bubbles: true })) })
+    await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
+    expect(localStorage.getItem('papercut.translationModel')).toBe(small.id)
+    await render({ selectedDocument: { title: 'Book', url: '/uploads/book.html', format: 'html' } })
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: small.id }), 'Book')
   })
@@ -386,6 +392,27 @@ describe('Hy-MT3 desktop workbench', () => {
       modelInstallState: { ...props.modelInstallState, progress: { modelId: hy.id, status: 'installed', message: '', downloadedBytes: 42, totalBytes: 42, percent: 100 } },
     })
     expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(false)
+  })
+
+  it('prefills regional EPUB languages and scopes a manual override to the selected book', async () => {
+    const french = { title: 'Premier livre', url: '/uploads/first.html', format: 'epub', language: 'FR-ca' }
+    await render({
+      selectedDocument: french, modelStatuses: { [hy.id]: installed },
+      capabilities: { ...props.capabilities!, models: [{ ...hy, sourceLanguages: ['es', 'fr'] }] },
+    })
+    const source = container.querySelector('select')!
+    expect(source.value).toBe('fr')
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({ sourceLanguage: 'fr' }), french.title)
+    await act(async () => { source.value = 'es'; source.dispatchEvent(new Event('change', { bubbles: true })) })
+    await render({ selectedDocument: { ...french } })
+    expect(source.value).toBe('es')
+    await render({ selectedDocument: { ...french, url: '/uploads/second.html' } })
+    expect(source.value).toBe('fr')
+    for (const language of [undefined, 'de-DE']) {
+      await render({ selectedDocument: { ...french, url: '/uploads/other.html', language } })
+      expect(source.value).toBe('es')
+    }
   })
 
   it('requires installed weights and passes the chosen language to the native job', async () => {

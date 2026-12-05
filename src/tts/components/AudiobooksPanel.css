@@ -333,21 +333,6 @@
   display: none;
 }
 
-.audio-setup-advanced-summary {
-  grid-column: 1 / -1;
-  min-width: 0;
-  padding-block: 0.35rem;
-  padding-inline: 0.5rem;
-  border-radius: var(--radius-compact);
-  cursor: pointer;
-  list-style-position: inside;
-}
-
-.audio-setup-advanced-summary:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
-}
-
 .audio-setup-advanced-state {
   margin-inline-start: 0.5rem;
   color: var(--accent-text);
@@ -459,10 +444,6 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .audio-setup-advanced-summary:hover {
-    background: var(--surface-accent);
-  }
-
   .audiobooks-panel > .panel-toggle:hover {
     background: var(--surface-accent);
   }
@@ -832,11 +813,6 @@ html[dir="rtl"] .audiobook-action-toast {
 }
 
 @media (pointer: coarse) {
-  .audio-setup-advanced-summary {
-    min-height: 2.75rem;
-    padding-block: 0.75rem;
-  }
-
   .audiobooks-import-btn,
   .audiobooks-setup-button,
   .audiobook-text-action {

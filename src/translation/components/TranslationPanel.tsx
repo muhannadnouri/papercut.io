@@ -29,6 +29,7 @@ export interface TranslationSeedDocument {
   title: string
   url: string
   format?: string
+  language?: string
 }
 
 interface TranslationPanelProps {
@@ -123,13 +124,15 @@ export function TranslationPanel({
   // Local-only dismissal of finished status messages; a new message (different
   // key) reappears without needing hook state changes.
   const [dismissedStatusKeys, setDismissedStatusKeys] = useState<string[]>([])
-  const [sourceLanguage, setSourceLanguage] = useState('')
+  const [sourceChoice, setSourceChoice] = useState<{ url: string; language: string } | null>(null)
   const [targetLanguage, setTargetLanguage] = useState('en')
   const sourceLanguages = selectedModel?.sourceLanguages ?? []
   const targetLanguages = selectedModel?.targetLanguages ?? []
-  const activeSourceLanguage = sourceLanguages.includes(sourceLanguage)
-    ? sourceLanguage
-    : sourceLanguages[0] ?? ''
+  const declaredLanguage = seedDocument?.language?.trim().toLowerCase().split('-')[0]
+  const sourceLanguage = sourceChoice && sourceChoice.url === seedDocument?.url && sourceLanguages.includes(sourceChoice.language)
+    ? sourceChoice.language
+    : declaredLanguage
+  const activeSourceLanguage = sourceLanguages.find(language => language === sourceLanguage) ?? sourceLanguages[0] ?? ''
   const activeTargetLanguage = targetLanguages.includes(targetLanguage) ? targetLanguage : targetLanguages[0] ?? 'en'
   const activeQualityMode = selectedModel?.defaultQualityMode
     ?? capabilities?.defaultQualityMode
@@ -332,24 +335,12 @@ export function TranslationPanel({
             className="translation-preflight-controls"
             aria-label={t('translation.workbench.readinessOptions')}
           >
-            {installedModels.length > 1 && (
-              <label>
-                <span>{t('translation.models.model')}</span>
-                <select value={activeModelId} onChange={event => {
-                  const id = event.target.value
-                  setPreferredModel(id)
-                  try { localStorage.setItem('papercut.translationModel', id) } catch { /* Session choice still applies. */ }
-                }}>
-                  {installedModels.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
-                </select>
-              </label>
-            )}
             <label>
               <span>{t('translation.workbench.source')}</span>
               <select
                 value={activeSourceLanguage}
                 disabled={sourceLanguages.length <= 1}
-                onChange={(event) => { setSourceLanguage(event.target.value) }}
+                onChange={(event) => { setSourceChoice({ url: selectedDocument.url, language: event.target.value }) }}
               >
                 {sourceLanguages.map((language) => (
                   <option key={language} value={language}>
@@ -419,7 +410,7 @@ export function TranslationPanel({
           <SettingsIcon />
           <span>
             <strong>{t('translation.models.setup')}</strong>
-            <small>{(selectedModel ?? modelOptions[0]).name}</small>
+            {installedModels.length > 0 && selectedModel && <small>{selectedModel.name}</small>}
           </span>
         </button>
       )}
@@ -428,6 +419,18 @@ export function TranslationPanel({
         <AppDialog title={t('translation.models.setup')} className="translation-setup-dialog"
           showCloseButton onCancel={() => setSetupOpen(false)}>
           {installStatus}
+          {capabilities?.available && installedModels.length > 0 && (
+            <label className="translation-setup-model">
+              <span>{t('translation.models.model')}</span>
+              <select disabled={installedModels.length === 1} value={activeModelId} onChange={event => {
+                const id = event.target.value
+                setPreferredModel(id)
+                try { localStorage.setItem('papercut.translationModel', id) } catch { /* Session choice still applies. */ }
+              }}>
+                {installedModels.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+              </select>
+            </label>
+          )}
           <div className="translation-model-list">
             {modelOptions.map((model) => {
               const size = formatModelSize(modelStatuses[model.id], locale)
@@ -458,7 +461,7 @@ export function TranslationPanel({
           {hasHardwareSettings && <>
             {hardwareSummary}
             <details className="translation-hardware-options">
-              <summary>{t('translation.hardware.advanced')}</summary>
+              <summary className="setup-advanced-summary">{t('translation.hardware.advanced')}</summary>
               <label>
                 <input type="checkbox" checked={!hardware.noGpu && hardware.preferences.hardwareAcceleration}
                   disabled={hardware.noGpu} aria-describedby={hardware.noGpu ? 'translation-no-gpu' : undefined}

@@ -809,11 +809,11 @@ export function DocumentViewer({
 
       {(hasComparisonAction || canPreviewParagraph || showScrollTop) && (
         <div className="reader-floating-actions">
-          {onReturnToDraft && <button type="button" className="translation-document-view-btn" onClick={onReturnToDraft}>
+          {onReturnToDraft && <button type="button" className="reader-comparison-btn" onClick={onReturnToDraft}>
             <DocumentIcon className="translation-action-icon" />
             {t('translation.documents.returnToDraft')}
           </button>}
-          {onViewOriginal && <button type="button" className="translation-document-view-btn"
+          {onViewOriginal && <button type="button" className="reader-comparison-btn"
             title={t('translation.documents.originalPassageHint')}
             onClick={() => {
               const reader = readerRef.current

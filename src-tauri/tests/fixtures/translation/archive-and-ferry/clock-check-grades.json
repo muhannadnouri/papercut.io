@@ -1,0 +1,171 @@
+{
+  "description": "Offline diagnostic replay. Pixel English paragraphs are reopened reader text with marker IDs restored in document order. Verdicts refer only to the event checker. Model and control grades were assigned by bilingual AI review.",
+  "pixel": [
+    {
+      "model": "Hy-MT3-1.8B",
+      "language": "es",
+      "readerSection": 1,
+      "english": "<p>The neighborhood archive will open on Saturday at <em data-pc=\"0\">fourteen hours</em>. Those who have made a reservation can enter until nine. Arriving before another person does not change the order of the list.</p>",
+      "grade": "wrong hour",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "model": "Hy-MT3-1.8B",
+      "language": "fr",
+      "readerSection": 2,
+      "english": "<p>When Lucie arrived at the port, she found a notebook under the bench. On the first page, her father had written: \"The ferry leaves at <em data-pc=\"0\">seven forty-five in the evening</em>.\" The last train left at nineteen hours.</p>",
+      "grade": "wrong hour",
+      "verdict": "flag",
+      "strictVerdict": "flag"
+    },
+    {
+      "model": "Hy-MT3-7B",
+      "language": "es",
+      "readerSection": 1,
+      "english": "<p>The neighborhood file will open on Saturday at <em data-pc=\"0\">eight-thirty in the evening</em>. Those who have a reservation may enter until nine. Arriving before another person does not change the order of the list.</p>",
+      "grade": "wrong minute",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "model": "Hy-MT3-7B",
+      "language": "fr",
+      "readerSection": 2,
+      "english": "<p>On returning from the port, Lucie found a notebook under the bench. On the first page, her father had written: \"<em data-pc=\"0\">seven o'clock minus a quarter in the evening</em>\". The last train departed at seven o'clock in the evening.</p>",
+      "grade": "missing ferry departure",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "model": "Xiaomi MiLMMT-4B",
+      "language": "es",
+      "readerSection": 1,
+      "english": "<p>The neighborhood archive will open on Saturday at <em data-pc=\"0\">eight-forty-five in the afternoon</em>. Those who have a reservation will be able to enter until nine. Arriving before someone else does not change the order on the list.</p>",
+      "grade": "wrong minute",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "model": "Xiaomi MiLMMT-4B",
+      "language": "fr",
+      "readerSection": 2,
+      "english": "<p>Returning from the port, Lucie found a notebook under the bench. On the first page, her father had written: “The ferry leaves at <em data-pc=\"0\">seven o’clock minus a quarter past four in the evening</em>”. The last train left at nineteen o’clock.</p>",
+      "grade": "incoherent clock",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "model": "NVIDIA Bolt E2B",
+      "language": "es",
+      "readerSection": 1,
+      "english": "<p>The neighborhood file will open on Saturday at <em data-pc=\"0\">eight fifteen in the afternoon</em>. Those who have a reservation can enter until nine. Arriving before another person does not change the order of the list.</p>",
+      "grade": "correct clock",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "model": "NVIDIA Bolt E2B",
+      "language": "fr",
+      "readerSection": 2,
+      "english": "<p>Entering the port, Lucie found a notebook under the bench. On the first page, her father had written: \"The bus leaves at <em data-pc=\"0\">seven o'clock minus a quarter of the evening</em>\". The last train left at nineteen o'clock.</p>",
+      "grade": "wrong vehicle",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    }
+  ],
+  "controls": [
+    {
+      "case": "multiple events + score + negation; reordered correctly",
+      "source": "<p>El marcador fue 12:15. El tren sale a las 18:20. El ferry sale a las 18:50. La puerta no abre a las 19:30.</p>",
+      "english": "<p>The ferry leaves at 18:50. The train leaves at 18:20. The door does not open at 19:30. The score was 12:15.</p>",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "case": "multiple valid times; reordered correctly",
+      "source": "<p>El tren sale a las 18:20. El ferry sale a las 18:50. El museo abre a las 09:15.</p>",
+      "english": "<p>The museum opens at 09:15. The ferry leaves at 18:50. The train leaves at 18:20.</p>",
+      "verdict": "pass",
+      "strictVerdict": "pass"
+    },
+    {
+      "case": "two departures swapped; score unchanged",
+      "source": "<p>El marcador fue 12:15. El tren sale a las 18:20. El ferry sale a las 18:50.</p>",
+      "english": "<p>The score was 12:15. The ferry leaves at 18:20. The train leaves at 18:50.</p>",
+      "verdict": "flag",
+      "strictVerdict": "flag"
+    },
+    {
+      "case": "departure and score swapped",
+      "source": "<p>El marcador fue 12:15. El tren sale a las 18:20. El ferry sale a las 18:50.</p>",
+      "english": "<p>The score was 18:20. The ferry leaves at 18:50. The train leaves at 12:15.</p>",
+      "verdict": "abstain",
+      "strictVerdict": "abstain"
+    },
+    {
+      "case": "second time changed; first correct",
+      "source": "<p>El tren sale a las 18:20. A las 18:50 la sala queda vacía.</p>",
+      "english": "<p>The train leaves at 18:20. At 19:50 the room is empty.</p>",
+      "verdict": "pass",
+      "strictVerdict": "pass"
+    },
+    {
+      "case": "negated action reversed",
+      "source": "<p>El tren sale a las 18:20. No sale a medianoche.</p>",
+      "english": "<p>The train leaves at 18:20. It leaves at midnight.</p>",
+      "verdict": "pass",
+      "strictVerdict": "pass"
+    }
+  ],
+  "workstation": [
+    {
+      "modelId": "hy-mt3-1.8b-q4-k-m",
+      "language": "es",
+      "normalized": false,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">The neighborhood archive will open on Saturday at <em>fourteen hours</em>. Those who have made a reservation can enter until nine. Arriving before another person does not change the order of the list.</p>"
+    },
+    {
+      "modelId": "hy-mt3-1.8b-q4-k-m",
+      "language": "es",
+      "normalized": true,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">The neighborhood archive will open on Saturday at <em>20:15</em>. Those who have made a reservation can enter until nine. Arriving before another person does not change the order of the list.</p>"
+    },
+    {
+      "modelId": "hy-mt3-1.8b-q4-k-m",
+      "language": "fr",
+      "normalized": false,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">When she came out of the port, Lucie found a notebook under the bench. On the first page, her father had written: \"The ferry leaves at <em>7:15 in the evening</em>.\" The last train left at 19:00.</p>"
+    },
+    {
+      "modelId": "hy-mt3-1.8b-q4-k-m",
+      "language": "fr",
+      "normalized": true,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">When she came out of the port, Lucie found a notebook under the bench. On the first page, her father had written: \"The ferry leaves at <em>18:45</em>\". The last train left at nineteen hours.</p>"
+    },
+    {
+      "modelId": "hy-mt3-7b-q4-k-m",
+      "language": "es",
+      "normalized": false,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">The neighborhood file will open on Saturday at <em>eight fifteen in the evening</em>. Those who have a reservation may enter until nine. Arriving before another person does not change the order of the list.</p>"
+    },
+    {
+      "modelId": "hy-mt3-7b-q4-k-m",
+      "language": "es",
+      "normalized": true,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">The neighborhood venue will open on Saturday at <em>20:15</em>. Those with a reservation may enter until nine o'clock. Arriving before another person does not change the order of the list.</p>"
+    },
+    {
+      "modelId": "hy-mt3-7b-q4-k-m",
+      "language": "fr",
+      "normalized": false,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">On returning from the harbor, Lucie found a notebook under the bench. On the first page, her father had written: \"<em>at six forty-five in the evening</em>\". The last train departed at seven p.m.</p>"
+    },
+    {
+      "modelId": "hy-mt3-7b-q4-k-m",
+      "language": "fr",
+      "normalized": true,
+      "reopened": "<p lang=\"en\" data-papercut-section=\"0\">On returning from the port, Lucie found a notebook under the bench. On the first page, her father had written: \"The ferry departs at <em>18:45</em>\". The last train departed at seven o'clock in the evening.</p>"
+    }
+  ]
+}

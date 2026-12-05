@@ -80,7 +80,7 @@ pub(super) fn translation_model_status<R: tauri::Runtime>(
         };
     };
 
-    let installing = state.model_operation_active(manifest.directory_name);
+    let installing = state.model_install_active(manifest.directory_name);
     // Unsafe/unreadable roots stay unadvertised; the removal command still performs its own checks.
     let (has_stored_files, stored_bytes) =
         super::models::install::model_storage(app, manifest).unwrap_or_default();

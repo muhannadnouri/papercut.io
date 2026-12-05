@@ -15,11 +15,15 @@ import {
 } from 'vitest'
 import i18n from './i18n'
 import App from './App'
+import type { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
+import { HtmlViewer } from './viewers/HtmlViewer'
+import * as translationWorkbench from './translation/components/TranslationPanel'
 import * as translationApi from './translation/api/nativeTranslation'
 
 const scene = vi.hoisted(() => ({
   selectedDoc: null as string | null,
   realLibrary: false,
+  docContent: '',
   closeAudio: vi.fn(),
   clearDocument: vi.fn(),
   openDocument: vi.fn(),
@@ -44,7 +48,7 @@ vi.mock('./hooks/usePagefind', () => ({
 vi.mock('./hooks/useDocumentViewerState', () => ({
   useDocumentViewerState: () => ({
     selectedDoc: scene.selectedDoc,
-    docContent: '',
+    docContent: scene.docContent,
     clearSelectedDocument: scene.clearDocument,
     openDocument: scene.openDocument,
     documentLoad: { status: 'idle' },
@@ -89,15 +93,16 @@ vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
 vi.mock('./components/DocumentViewer/DocumentViewer', () => ({
-  DocumentViewer: ({ readerNotice, headerControls }: { readerNotice?: React.ReactNode; headerControls?: React.ReactNode }) =>
-    <div>Reader surface{readerNotice}{headerControls}</div>,
+  DocumentViewer: ({ readerNotice, headerControls, content, url }: ComponentProps<typeof DocumentViewer>) =>
+    <div>Reader surface{readerNotice}{headerControls}<HtmlViewer url={url} content={content} /></div>,
 }))
 vi.mock('./tts/components/AudioControls', () => ({
   AudioControls: ({ onRequestTranslation }: { onRequestTranslation?: () => void }) =>
-    onRequestTranslation && <button>Translate reader</button>,
+    onRequestTranslation && <button onClick={onRequestTranslation}>Translate reader</button>,
 }))
 
 afterEach(() => {
+  scene.docContent = ''
   scene.realLibrary = false
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -138,6 +143,32 @@ const book = {
   sourceKind: 'html',
   sections: [],
 }
+it('carries the stored EPUB reader language into the translation workbench', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  scene.realLibrary = true
+  scene.selectedDoc = book.url
+  scene.docContent = '<html lang="fr-CA"><body><p>Un livre.</p></body></html>'
+  scene.drain.mockResolvedValue([])
+  scene.clearDocument.mockImplementationOnce(() => {
+    scene.selectedDoc = null
+  })
+  vi.spyOn(translationApi, 'listTranslatedDocuments').mockResolvedValue([])
+  const panel = vi.spyOn(translationWorkbench, 'TranslationPanel').mockReturnValue(<div />)
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  try {
+    await act(async () => root.render(<App />))
+    const translate = Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Translate reader')!
+    await act(async () => translate.click())
+    expect(panel.mock.lastCall?.[0].selectedDocument).toMatchObject({
+      url: book.url,
+      language: 'fr-CA',
+    })
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
 it.each([true, false])('offers translation after checking whether the uploaded reader is a draft (%s)', async isDraft => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('__TAURI_INTERNALS__', {})

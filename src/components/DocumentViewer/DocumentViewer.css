@@ -580,7 +580,7 @@ html[dir="rtl"] .back-icon {
   box-shadow: 0 2px 10px var(--shadow-panel);
 }
 
-.reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn) {
+.reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn, .reader-comparison-btn) {
   width: 2.75rem;
   height: 2.75rem;
   flex: 0 0 auto;
@@ -590,20 +590,34 @@ html[dir="rtl"] .back-icon {
   box-shadow: none;
 }
 
+.reader-floating-actions .reader-comparison-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  max-width: 100%;
+  min-height: 2.75rem;
+  height: auto;
+  padding: 0.4rem 0.8rem;
+  border: 0;
+  font: 600 0.85rem/1.25 var(--ui-font);
+  cursor: pointer;
+}
+
 .reader-floating-actions > span { display: inline-flex; }
 
 .reader-floating-actions .reader-bookmark-btn-active {
   background: var(--surface-accent);
 }
 
-.reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn):focus-visible {
+.reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn, .reader-comparison-btn):focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: -3px;
   box-shadow: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn):hover {
+  .reader-floating-actions :is(.reader-bookmark-btn, .scroll-top-btn, .reader-comparison-btn):hover {
     background: var(--surface-accent);
     color: var(--accent-ink);
   }
