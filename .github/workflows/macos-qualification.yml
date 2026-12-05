@@ -1,0 +1,109 @@
+name: Apple silicon translation qualification
+
+on:
+  push:
+    branches: [task/apple-translation-qualification-a6d42586]
+    paths: [".github/workflows/macos-qualification.yml", "scripts/macos-qualification.sh", "src-tauri/src/translation/tests/commands/macos_qualification.rs", "src-tauri/src/translation/tests/commands/mod.rs"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      PAPERCUT_TRANSLATION_DEVICE_LOG: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Record host and Metal enumeration
+        run: |
+          mkdir -p evidence
+          test "$(uname -m)" = arm64
+          { git rev-parse HEAD; uname -a; sw_vers; sysctl hw.memsize hw.ncpu; system_profiler SPDisplaysDataType; } | tee evidence/host.log
+          swift -e 'import Metal; let ds = MTLCopyAllDevices(); print("device_count=\(ds.count)"); for d in ds {print(d.name)}' | tee evidence/metal.log
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - name: Prepare frontend and macOS resource directories
+        run: |
+          npm ci
+          npm run build
+          mkdir -p src-tauri/tts/runtime/macos-shared-libs-2.0.1
+      - name: Build native release tests
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --locked --release --lib --no-default-features --features native-translation-llama --no-run --message-format=json > "$RUNNER_TEMP/build.json"
+          testbin=$(jq -r 'select(.reason == "compiler-artifact" and .target.name == "app_lib" and .profile.test) | .executable' "$RUNNER_TEMP/build.json")
+          test -x "$testbin"
+          echo "TESTBIN=$testbin" >> "$GITHUB_ENV"
+      - name: Verify pinned desktop weights
+        id: weights
+        run: |
+          file="$RUNNER_TEMP/Hy-MT3-7B-Q4_K_M.gguf"
+          curl --fail --location --retry 4 --output "$file" "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q4_K_M.gguf?download=true&run=$GITHUB_RUN_ID"
+          echo "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9  $file" | shasum -a 256 -c - | tee evidence/weights.log
+          echo "PAPERCUT_HY_MT3_MODEL=$file" >> "$GITHUB_ENV"
+      - name: Save and reopen on CPU
+        env:
+          QUALIFICATION_DEVICE: cpu
+        run: bash scripts/macos-qualification.sh macos_qualify_saved_reader cpu
+      - name: Save and reopen with acceleration requested
+        if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
+        env:
+          QUALIFICATION_DEVICE: accelerated
+        run: bash scripts/macos-qualification.sh macos_qualify_saved_reader accelerated
+      - name: Exercise cancellation during generation
+        if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
+        run: bash scripts/macos-qualification.sh interrupts_a_passage_during_generation cancel
+      - name: Check Spanish HTML and French EPUB inline formatting
+        if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
+        run: bash scripts/macos-qualification.sh preview_imported_html_and_epub_with_local_model preview
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-arm64-native-evidence
+          path: evidence
+          retention-days: 14
+
+  packaged:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - run: npm ci
+      - name: Build and launch the macOS release bundle
+        run: |
+          mkdir -p evidence
+          npm run desktop -- --bundles app 2>&1 | tee evidence/build.log
+          app=src-tauri/target/release/bundle/macos/Papercut.app
+          node scripts/desktop/verify-macos-bundle-libs.js "$app" | tee evidence/libraries.log
+          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          file "$exe" | tee evidence/architecture.log
+          lipo -verify_arch arm64 "$exe"
+          "$exe" > evidence/launch.log 2>&1 &
+          pid=$!
+          sleep 10
+          ps -p "$pid" -o pid,etime,command | tee evidence/process.log
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-arm64-package-evidence
+          path: evidence
+          retention-days: 14

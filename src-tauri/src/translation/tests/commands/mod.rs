@@ -5,6 +5,12 @@ use tauri::{test::MockRuntime, Manager};
 
 mod admission;
 mod deletion;
+#[cfg(all(
+    target_os = "macos",
+    target_arch = "aarch64",
+    feature = "native-translation-llama"
+))]
+mod macos_qualification;
 mod paragraph_preview;
 
 pub(in crate::translation) struct Fixture(std::path::PathBuf);
