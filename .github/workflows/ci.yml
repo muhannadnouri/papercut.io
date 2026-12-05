@@ -473,7 +473,16 @@ jobs:
 
       - name: Build Windows Vulkan trial installers
         if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
-        run: npm run desktop -- --vulkan
+        # Nested Vulkan shader builds exceed MSVC's path limit under the normal checkout.
+        env:
+          CARGO_TARGET_DIR: D:\t
+        shell: pwsh
+        run: |
+          npm run desktop -- --vulkan
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = 'src-tauri/target/release/bundle'
+          New-Item -ItemType Directory -Force $bundle | Out-Null
+          Copy-Item -Recurse -Force D:\t\release\bundle\msi,D:\t\release\bundle\nsis $bundle
 
       - name: Build Tauri app
         if: matrix.platform != 'windows' || github.event_name != 'workflow_dispatch' || (inputs.validation_scope != 'desktop' && !inputs.translation_trials)
