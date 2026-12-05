@@ -283,18 +283,6 @@ fn recover_generated_term_history_control() {
 }
 
 fn run_generated_term_history(force_recovery: bool) {
-    use crate::translation::{
-        commands::tests::{fixture, invoke},
-        models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID},
-        source::load_reader_snapshot,
-    };
-    use serde_json::json;
-    use std::{cell::RefCell, path::Path};
-
-    let weights = std::env::var("PAPERCUT_HY_TEST_MODEL").unwrap();
-    let pin = manifest_by_id(HY_MT3_ID).unwrap().files[0];
-    verify_local_model(Path::new(&weights), pin.bytes, pin.sha256).unwrap();
-    let model = Session::load(Path::new(&weights), false).unwrap();
     let cases = [
         (
             "es",
@@ -345,7 +333,105 @@ fn run_generated_term_history(force_recovery: bool) {
             "La police enquête sur <em>le vol</em> des tableaux. Les cadres sont restés au mur.",
         ),
     ];
-    for (lang, case, first, later) in cases {
+    compare_history_cases(&cases, force_recovery);
+}
+
+/// Generate both arms for every case so selection can be audited independently
+/// of whether supplying history would have helped a particular passage.
+#[test]
+#[ignore = "requires the catalog-pinned Hy 7B model and bilingual grading"]
+fn compare_fresh_word_senses() {
+    let cases = [
+        (
+            "es",
+            "queue",
+            "La cola del zorro rozaba la nieve.",
+            "La <em>cola</em> avanzaba lentamente ante la farmacia. Eva esperaba detrás de Luis.",
+        ),
+        (
+            "es",
+            "letter",
+            "La carta llegó al buzón de Elena el lunes.",
+            "El camarero dejó la <strong>carta</strong> junto al pan. Eva pidió la sopa más barata.",
+        ),
+        (
+            "es",
+            "receipt",
+            "El resguardo acredita que pagaste la fianza.",
+            "Luis dobló el <em>resguardo</em> y lo guardó en el bolsillo. No pidió otra copia.",
+        ),
+        (
+            "es",
+            "spring",
+            "El barco regresó al muelle antes del amanecer.",
+            "En el taller del puerto, el <strong>muelle</strong> del reloj se rompió. La esfera quedó intacta.",
+        ),
+        (
+            "es",
+            "dock",
+            "Ataron la lancha al muelle antes de comer.",
+            "Ana volvió al <em>muelle</em> con una cesta vacía. La lancha seguía allí.",
+        ),
+        (
+            "es",
+            "counter",
+            "La enfermera puso los folletos sobre el mostrador.",
+            "Alguien dejó un guante en el <strong>mostrador</strong>. Nadie reclamó el guante.",
+        ),
+        (
+            "fr",
+            "glasses",
+            "Le serveur a rempli le verre de jus.",
+            "Le <em>verre</em> de la fenêtre est fendu. La poignée fonctionne encore.",
+        ),
+        (
+            "fr",
+            "agency",
+            "L’agence loue des vélos près du canal.",
+            "Lina retourne à <strong>l’agence</strong> avec les deux casques. Elle garde le reçu.",
+        ),
+        (
+            "fr",
+            "hearing",
+            "Le juge a suspendu son audience pour une heure.",
+            "Après la diffusion du procès, <em>l’audience</em> de la chaîne a doublé. Les abonnements restent stables.",
+        ),
+        (
+            "fr",
+            "tray",
+            "Le serveur portait un plateau chargé de tasses.",
+            "Il posa le <strong>plateau</strong> sur le comptoir sans renverser le lait. Deux tasses étaient vides.",
+        ),
+        (
+            "fr",
+            "tray-land",
+            "Le pâtissier a rangé le plateau dans la cuisine.",
+            "Le village se trouve sur un <em>plateau</em> à mille mètres. La route monte encore après le pont.",
+        ),
+        (
+            "fr",
+            "ferry-new",
+            "Le marin a repeint la coque du bac au printemps.",
+            "Émile rejoint le <strong>bac</strong> avec son chien. Sa sœur attend encore sur la berge.",
+        ),
+    ];
+    compare_history_cases(&cases, false);
+}
+
+fn compare_history_cases(cases: &[(&str, &str, &str, &str)], force_recovery: bool) {
+    use crate::translation::{
+        commands::tests::{fixture, invoke},
+        models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID},
+        source::load_reader_snapshot,
+    };
+    use serde_json::json;
+    use std::{cell::RefCell, path::Path};
+
+    let weights = std::env::var("PAPERCUT_HY_TEST_MODEL").unwrap();
+    let pin = manifest_by_id(HY_MT3_ID).unwrap().files[0];
+    verify_local_model(Path::new(&weights), pin.bytes, pin.sha256).unwrap();
+    let model = Session::load(Path::new(&weights), false).unwrap();
+    for &(lang, case, first, later) in cases {
         if force_recovery && case != "crossing" {
             continue;
         }
