@@ -108,6 +108,15 @@ jobs:
           name: windows-cuda-native-field-probe
           path: probe
           if-no-files-found: error
+      - name: Supply the official Vulkan loader without installing a GPU driver
+        if: matrix.mode == 'vulkan'
+        run: |
+          $url = 'https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip'
+          $zip = "$env:TEMP/vulkan-runtime.zip"
+          Invoke-WebRequest $url -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a') { throw 'Unexpected loader checksum' }
+          Expand-Archive $zip "$env:TEMP/vulkan-runtime"
+          "$env:TEMP/vulkan-runtime/VulkanRT-X64-1.4.363.0-Components/x64" >> $env:GITHUB_PATH
       - name: Download and verify the catalog model
         run: |
           $file = Join-Path $env:TEMP 'Hy-MT3-7B-Q4_K_M.gguf'
@@ -123,7 +132,7 @@ jobs:
           path: evidence
 
   installer:
-    if: "!contains(github.event.head_commit.message, '[cuda]')"
+    if: "contains(github.event.head_commit.message, '[installers]')"
     strategy:
       fail-fast: false
       matrix:
