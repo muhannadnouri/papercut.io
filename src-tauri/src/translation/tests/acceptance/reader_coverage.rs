@@ -68,3 +68,80 @@ fn replay_reader_coverage() {
         links.iter().filter(|l| l.2).count()
     );
 }
+
+/// Compare candidate weights on the same public inputs using the desktop single-slot
+/// recovery policy. Print only these built-in fixtures' drafts for bilingual review.
+#[test]
+#[ignore = "requires local candidate weights and manual grading of the rendered passages"]
+fn compare_public_reader_drafts() {
+    let path = std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap();
+    let model = Session::load(std::path::Path::new(&path), true).unwrap();
+    for (lang, label, source) in [
+        (
+            "es",
+            "editorial",
+            include_str!("../fixtures/editorial-es.html"),
+        ),
+        (
+            "fr",
+            "editorial",
+            include_str!("../fixtures/editorial-fr.html"),
+        ),
+        (
+            "es",
+            "news",
+            include_str!("../../../../tests/fixtures/translation/published-reference/es-news.html"),
+        ),
+        (
+            "fr",
+            "news",
+            include_str!("../../../../tests/fixtures/translation/published-reference/fr-news.html"),
+        ),
+    ] {
+        let started = std::time::Instant::now();
+        let generate = |input: &str| model.generate(lang, input, || Ok(()));
+        let (html, counts) = render(
+            source,
+            "Comparison",
+            lang,
+            || false,
+            generate,
+            |_| unreachable!(),
+            |target, _, _, _| {
+                recovery::recover_paragraph(
+                    target,
+                    lang,
+                    false,
+                    &|s| model.prompt_fits(s),
+                    generate,
+                )
+            },
+            |_, _, _, _| Ok(()),
+        )
+        .unwrap();
+        let original = parse_html_document(source);
+        let saved = parse_html_document(&html);
+        assert_eq!(
+            counts.translated + counts.retained,
+            reader_block_nodes(&original).len()
+        );
+        let destinations = |doc: &NodeRef| {
+            let mut links: Vec<_> = doc
+                .select("a[href]")
+                .unwrap()
+                .map(|a| a.attributes.borrow().get("href").unwrap().to_string())
+                .collect();
+            links.sort();
+            links
+        };
+        assert_eq!(destinations(&original), destinations(&saved));
+        println!(
+            "PANEL {lang} {label} {:?} {} {} {:.1} {}",
+            model.device,
+            counts.translated,
+            counts.retained,
+            started.elapsed().as_secs_f64(),
+            serde_json::to_string(&html).unwrap()
+        );
+    }
+}
