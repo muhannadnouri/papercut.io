@@ -68,6 +68,7 @@ pub(crate) fn import_html_source<R: Runtime>(
         refresh_editorial_labels(app, &existing, || {
             Ok(prepare_html_document(&decode_html_bytes(&bytes)?))
         })?;
+        super::original::store(&upload_dir(app, &id)?, &bytes)?;
         return Ok(existing);
     }
     let html = decode_html_bytes(&bytes)?;
@@ -79,7 +80,7 @@ pub(crate) fn import_html_source<R: Runtime>(
     }
 
     progress(UploadedDocumentImportStage::StoringDocument);
-    persist_document(app, id, parsed, bytes.len() as u64, original_file_name)
+    persist_document(app, id, parsed, &bytes, original_file_name)
 }
 
 /// Import one already-selected EPUB source without coupling parsing to a picker.
@@ -103,6 +104,7 @@ pub(crate) fn import_epub_source<R: Runtime>(
         refresh_editorial_labels(app, &existing, || {
             parse_epub_document(&bytes, "Imported EPUB Book")
         })?;
+        super::original::store(&upload_dir(app, &id)?, &bytes)?;
         return Ok(existing);
     }
     progress(UploadedDocumentImportStage::PreparingBook);
@@ -112,7 +114,7 @@ pub(crate) fn import_epub_source<R: Runtime>(
     }
 
     progress(UploadedDocumentImportStage::StoringDocument);
-    persist_document(app, id, parsed, bytes.len() as u64, original_file_name)
+    persist_document(app, id, parsed, &bytes, original_file_name)
 }
 
 /// Import one plain-text or Markdown file through the shared sanitized HTML
@@ -145,7 +147,7 @@ pub(crate) fn import_text_source<R: Runtime>(
     let parsed = prepare_text_document(&text, title, format)?;
 
     progress(UploadedDocumentImportStage::StoringDocument);
-    persist_document(app, id, parsed, bytes.len() as u64, original_file_name)
+    persist_document(app, id, parsed, &bytes, original_file_name)
 }
 
 /// Store text authored in Papercut without creating a temporary file. The
@@ -164,7 +166,7 @@ pub(crate) fn import_pasted_text<R: Runtime>(
         return Ok(existing);
     }
     let parsed = prepare_text_document(text, title, TextDocumentFormat::PlainText)?;
-    persist_document(app, id, parsed, text.len() as u64, None)
+    persist_document(app, id, parsed, text.as_bytes(), None)
 }
 
 /// Enforce the same size ceiling as file-based text import while preserving
@@ -273,10 +275,12 @@ fn persist_document<R: Runtime>(
     app: &tauri::AppHandle<R>,
     id: String,
     mut parsed: ParsedDocument,
-    bytes: u64,
+    imported: &[u8],
     original_file_name: Option<String>,
 ) -> Result<UploadedDocument, String> {
     let imported_at_ms = now_ms()?;
+    let bytes = imported.len() as u64;
+    let original = matches!(parsed.format.as_str(), "html" | "epub").then_some(imported);
     let source_kind = StoredSourceKind::Html;
     let url = upload_url(&id, source_kind);
     let dir = upload_dir(app, &id)?;
@@ -290,6 +294,7 @@ fn persist_document<R: Runtime>(
         original_file_name.as_deref(),
         imported_at_ms,
         bytes,
+        original,
     )?;
     let cover_media_type = parsed
         .cover
@@ -379,6 +384,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
         original_file_name.as_deref(),
         imported_at_ms,
         bytes,
+        None,
     )?;
     let cover_media_type = parsed
         .cover
@@ -414,10 +420,14 @@ fn write_and_index_document(
     original_file_name: Option<&str>,
     imported_at_ms: u128,
     bytes: u64,
+    original: Option<&[u8]>,
 ) -> Result<(), String> {
     fs::create_dir_all(&dir)
         .map_err(|err| format!("Failed to create upload directory {}: {err}", dir.display()))?;
     let result = (|| {
+        if let Some(original) = original {
+            super::original::store(dir, original)?;
+        }
         fs::write(
             dir.join(StoredSourceKind::Html.file_name()),
             parsed.view_html.as_bytes(),
@@ -475,7 +485,7 @@ pub(crate) fn get_source<R: Runtime>(
 }
 
 /// The source snapshot caller keeps this lock through its subsequent owned-asset reads.
-pub(super) fn get_source_locked<R: Runtime>(
+pub(crate) fn get_source_locked<R: Runtime>(
     app: &tauri::AppHandle<R>,
     request: UploadedDocumentSourceRequest,
     include_outline: bool,
@@ -916,8 +926,13 @@ mod tests {
             None,
             100,
             bytes.len() as u64,
+            Some(bytes),
         )
         .unwrap();
+        assert_eq!(
+            super::super::original::read(&dir, &id, "epub").unwrap(),
+            bytes
+        );
         let source = fs::read_to_string(dir.join("source.html")).unwrap();
         assert_eq!(source, parsed.view_html);
         let reader = super::sanitize_html(&source);
@@ -1189,6 +1204,7 @@ mod tests {
             Some("example.html"),
             1,
             4,
+            None,
         )
         .expect_err("missing schema must fail");
 

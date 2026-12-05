@@ -71,11 +71,10 @@ limits or timeouts, unusable output, and reference or formatting failures.
 ### What a complete draft tells you
 
 The English draft reader includes a short reminder that machine translation can
-change who did what. **View Original** opens the corresponding source passage
-when it is available. This notice belongs to the reader so reopening an older
-draft gets the same guidance and search, reading aloud and exported document
-text keep their existing content. Individual pronouns have no verified error
-signal. Partial drafts show the number of passages delivered out of the total when
+change who did what. The notice names the model recorded for that draft. **View Original** opens the corresponding source passage
+when it is available. Older drafts show the same guidance when reopened.
+Search and reading aloud use the document text. Exported English review copies
+include the notice. Individual pronouns have no verified error signal. Partial drafts show the number of passages delivered out of the total when
 both counts were saved. Older copies with only the retained count still show
 that count. Each passage counts once regardless of length. The
 [narrative recovery trial](offline-translation-narrative-recovery.md) grades
@@ -114,8 +113,8 @@ of 141–190 words may stay intact. Papercut checks its actual Hy prompt,
 including markup and instructions, before sending any group for translation.
 The generator checks the prompt budget for each remaining group before inference.
 If bold or italics continue into the next sentence, Papercut looks for a
-boundary outside the emphasized span. If no valid grouping preserves it,
-the paragraph stays in the original. A complete, capitalized sentence in
+boundary outside the emphasized span. If no valid grouping preserves it, the
+job can try the formatting-review fallback described below. A complete, capitalized sentence in
 parentheses can begin a group, as in “La boutique ouvre. (Le pain arrive.)”.
 The punctuation must close the sentence inside the parentheses. A lowercase
 aside or a parenthesized name alone supplies no such boundary.
@@ -125,6 +124,15 @@ English passages never enter the model again. Word counts guide splitting;
 the model still enforces its input and output token limits on each group.
 Protected source structures,
 device failures, and generation timeouts do not trigger sentence recovery.
+
+If exact recovery fails on an eligible paragraph, Papercut can try again with
+plain bold and italic wrappers removed. It works on a temporary copy, checks
+that removing those wrappers left the source text intact, and applies the
+usual group checks. All groups must succeed. Link destinations and numeric
+note labels must still match. A success counts as one English passage and
+appears in a bordered **Formatting Needs Review** card with **View Original**
+when the source is available. A refusal keeps the whole formatted original.
+Cancellation still happens before the single final document save.
 
 The progress card shows when recovery is generating smaller sections. It
 counts each paragraph once, after its final outcome. Cancel discards work
@@ -1530,15 +1538,17 @@ when italics moved from the quantity to the noun. Withhold its emphasis grades.
 A successful restoration proves that all required markers could be rebuilt;
 it does not establish that each one highlights the right English expression.
 
-### Portable review drafts (export requirement)
+### Exporting a review copy
 
-A translated-document export should offer the complete original alongside
-the English draft. Package the two together so a recipient can compare them
-outside Papercut. Preserve the original import bytes when available, including
-the EPUB container and its assets. Use relative links inside the package.
-Keep the draft notice, any passage that still needs formatting review, and
-the count of passages left in the source language visible in the English
-document. Include the original even if all passages have English text.
-For HTML imports with external resources, distinguish the original HTML
-file from an offline archive of the page and its dependencies. The desktop
-translation panel does not yet offer this paired export.
+On desktop, choose **Export Review ZIP** beside a saved translation of an
+imported HTML article or EPUB. Extract the ZIP and open the English HTML.
+The top note identifies the translation model and links to the complete
+original HTML or EPUB using a relative path. Passages that needed simpler
+formatting are grouped with their label and original text for comparison.
+
+New HTML and EPUB imports keep the original file bytes alongside the reader
+copy. Export verifies those bytes against the source document ID. For older
+imports or documents restored from a Library transfer, reimport the identical
+original file if prompted. The normalized reader HTML cannot reconstruct an
+original EPUB or reproduce the exact HTML file. External resources referenced
+by the original HTML still have their original availability requirements.

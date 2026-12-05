@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 import '../../i18n'
 import { DocumentViewer } from './DocumentViewer'
+import { findReaderTextMatches } from './readerTextRanges'
 
 vi.mock('../../viewers/registry', async () => {
   const { HtmlViewer } = await import('../../viewers/HtmlViewer')
@@ -339,6 +340,48 @@ it('focuses the corresponding source paragraph when it finishes loading', async 
     await act(async () => root.unmount())
     host.remove()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('groups formatting feedback with its paragraph and opens that exact original passage', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const content = '<section><p data-papercut-section="0">First.</p><p data-papercut-section="1" data-papercut-formatting-review="true"><em>Second.</em></p><p data-papercut-section="2">Third.</p></section>'
+  const onViewOriginal = vi.fn()
+  try {
+    const props = { url: '/uploads/ab.html', format: 'html', content, onClose: () => {} }
+    await act(async () => root.render(<DocumentViewer {...props} isTranslationDraft onViewOriginal={onViewOriginal} />))
+    const body = host.querySelector<HTMLElement>('.document-html-content')!
+    const title = body.querySelector('.review-card-title')!
+    const reviewed = title.nextElementSibling
+    const footer = reviewed?.nextElementSibling
+    expect(footer?.classList.contains('review-card-footer')).toBe(true)
+    expect(reviewed?.outerHTML).toContain('<em>Second.</em>')
+    expect(reviewed?.textContent).toBe('Second.')
+    expect(findReaderTextMatches(body, 'Formatting Needs Review')).toHaveLength(0)
+    expect(findReaderTextMatches(body, 'Second.')).toHaveLength(1)
+    expect(title.textContent).toBe('Formatting Needs Review')
+    const button = footer!.querySelector('button')!
+    expect(button.textContent).toBe('View Original')
+    await act(async () => button.click())
+    const path = onViewOriginal.mock.calls[0][0]
+    expect(body.querySelector(path)).toBe(reviewed)
+    const source = document.createElement('div')
+    source.innerHTML = '<section><p data-papercut-section="0">Un.</p><p data-papercut-section="1">Deux.</p><p data-papercut-section="2">Trois.</p></section>'
+    expect(source.querySelector(path)?.textContent).toBe('Deux.')
+    await act(async () => root.render(<DocumentViewer {...props} isTranslationDraft />))
+    expect(body.querySelector('.review-card-title')?.nextElementSibling).toBe(reviewed)
+    expect(reviewed?.nextElementSibling?.classList.contains('review-card-footer')).toBe(true)
+    expect(body.querySelector('papercut-review-tools button')).toBeNull()
+    await act(async () => root.render(<DocumentViewer {...props} />))
+    expect(body.querySelector('papercut-review-tools')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
     vi.unstubAllGlobals()
   }
 })

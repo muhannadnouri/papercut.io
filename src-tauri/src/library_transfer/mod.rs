@@ -1437,7 +1437,7 @@ fn ensure_restore_space(
 
 /// Copy a completed local package through Tauri's filesystem handle so desktop
 /// paths and mobile document-provider URIs share one destination path.
-fn copy_temp_to_destination<R: Runtime>(
+pub(crate) fn copy_temp_to_destination<R: Runtime>(
     app: &tauri::AppHandle<R>,
     temp_path: &Path,
     destination: FilePath,

@@ -19,22 +19,7 @@ pub(super) fn render(
             retained: snapshot.retained,
         },
         |source, invalid_draft| {
-            let grouped = recovery::retry_paragraph(source, language, &fits, &mut translate)?;
-            if grouped.is_some()
-                || !invalid_draft
-                || source.text_contents().split_whitespace().count() > recovery::MAX_INTACT_WORDS
-            {
-                return Ok(grouped);
-            }
-            // Older saves discarded the malformed draft. A verified, unsplittable
-            // original needs one new draft to benefit from the corrected parser.
-            let plan = match plan_block(source, None) {
-                Ok(plan) if plan.keeps_destinations(source) && fits(plan.model_input())? => {
-                    plan.with_source_language(language)
-                }
-                _ => return Ok(None),
-            };
-            Ok(Some(restore(&plan, source, translate(plan.model_input())?)))
+            recovery::recover_paragraph(source, language, invalid_draft, &fits, &mut translate)
         },
         progress,
     )

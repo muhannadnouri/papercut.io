@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TranslationPanel } from './TranslationPanel'
 import type { TranslatedDocumentInfo, TranslationModelInfo, TranslationModelStatus } from '../api/nativeTranslation'
 
+const exportPair = vi.hoisted(() => vi.fn())
 const probeHardware = vi.hoisted(() => vi.fn())
 vi.mock('../api/nativeTranslation', async original => ({
   ...await original<typeof import('../api/nativeTranslation')>(),
   getTranslationHardware: probeHardware,
+  exportTranslationPair: exportPair,
 }))
 
 // Interpolate confirmation payloads so refresh tests can detect a stale document title.
@@ -55,6 +57,7 @@ async function click(text: string) { await act(async () => { button(text).click(
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
+  exportPair.mockReset()
   probeHardware.mockReset().mockResolvedValue({ gpuName: 'Intel Arc', supportsTwoPassages: true })
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   props = {
@@ -328,6 +331,7 @@ describe('Hy-MT3 desktop workbench', () => {
     probeHardware.mockClear()
     await render({ capabilities: { ...props.capabilities!, platform: 'android', available: false, models: [] }, translatedDocuments: [doc] })
     expect(probeHardware).not.toHaveBeenCalled()
+    expect(container.textContent).not.toContain('translation.documents.exportPair')
     expect(container.querySelector('.translation-selected-document')).toBeNull()
     expect(container.querySelector('.translation-model-list')).toBeNull()
     await click('common.view')
@@ -346,6 +350,31 @@ function savedDocument(overrides: Partial<TranslatedDocumentInfo> = {}): Transla
 
 // Exercise the extracted view through its real parent to cover status and callback boundaries.
 describe('saved-document presentation lifecycle', () => {
+  it('exports the chosen variant without an installed model and handles dismissal and errors', async () => {
+    const first = savedDocument()
+    const second = savedDocument({ id: 'second', title: 'Second translation' })
+    await render({
+      translatedDocuments: [first, second],
+      capabilities: { ...props.capabilities!, available: false, models: [] },
+    })
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="translation.documents.exportPair — Second translation"]')!
+    let finish!: (saved: boolean) => void
+    exportPair.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve }))
+    await act(async () => trigger.click())
+    expect(exportPair).toHaveBeenCalledExactlyOnceWith(second.id)
+    expect(trigger.disabled).toBe(true)
+    await act(async () => finish(false))
+    expect(trigger.disabled).toBe(false)
+    expect(container.textContent).not.toMatch(/translation.documents.export(Saved|Failed)/)
+    exportPair.mockResolvedValueOnce(true)
+    await act(async () => trigger.click())
+    expect(container.textContent).toContain('translation.documents.exportSaved')
+    exportPair.mockRejectedValueOnce(new Error('Source unavailable'))
+    await act(async () => trigger.click())
+    expect(container.textContent).toContain('translation.documents.exportFailed')
+    expect(container.textContent).not.toContain('translation.documents.exportSaved')
+  })
+
   it('retries only the chosen partial variant using its saved source and settings', async () => {
     const doc = savedDocument({ qualityMode: 'balanced', retryableOriginals: 1, retainedOriginals: 2 })
     await render({ translatedDocuments: [doc], modelStatuses: { [hy.id]: installed } })

@@ -5,7 +5,7 @@ import type {
 } from './types'
 
 const BOOKMARK_VISIBILITY_MARGIN_PX = 8
-const READER_TEXT_SKIP_SELECTOR = 'script, style, noscript, svg'
+const READER_TEXT_SKIP_SELECTOR = 'script, style, noscript, svg, papercut-review-tools'
 
 type CaretDocument = Document & {
   caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node;

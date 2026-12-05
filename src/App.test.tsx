@@ -186,6 +186,7 @@ it.each([
     expect(Boolean(notice)).toBe(viewingDraft)
     if (viewingDraft) {
       expect(notice?.textContent).toContain('This is a machine translation. It can mix up who did something or change what a sentence means.')
+      expect(notice?.textContent).toContain('hy-mt3')
       expect(notice?.textContent?.includes('View Original')).toBe(sourceAvailable)
       expect(notice?.textContent?.includes('3 of 5 passages translated')).toBe(retainedOriginals > 0 && translatedPassages != null)
       if (retainedOriginals) {

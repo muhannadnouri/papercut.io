@@ -31,6 +31,7 @@ mod derived;
 mod epub;
 mod html;
 mod organization;
+pub(crate) mod original;
 mod parsed;
 mod pdf;
 mod pipeline;
@@ -66,7 +67,10 @@ pub(crate) use pdf::restore_transferred_pdf;
 pub(crate) use pdf::{get_pdf_source_path, restore_audiobook_pdf};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pipeline::ensure_uploaded_source_exists;
-pub(crate) use pipeline::{get_source, restore_transferred_document, stored_reader_asset_paths};
+pub(crate) use pipeline::{
+    get_source, get_source_locked, restore_transferred_document, stored_reader_asset_paths,
+};
+pub(crate) use reader_assets::snapshot_assets;
 #[cfg(feature = "native-tts-core")]
 pub(crate) use storage::release_source_access;
 pub(crate) use storage::{

@@ -168,6 +168,7 @@ dependencies = [
  "tauri-plugin-native-audio",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tempfile",
  "unicode-segmentation",
  "ureq",
  "windows-sys 0.61.2",

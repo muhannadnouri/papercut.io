@@ -41,6 +41,7 @@ pub(in crate::translation) fn fixture() -> (
             translation_model_status,
             translation_remove_model,
             translation_delete_document,
+            translation_export_pair,
             translation_list_documents,
             crate::document_uploads::commands::document_uploads_update_title,
             crate::document_uploads::commands::document_uploads_delete,
@@ -57,7 +58,7 @@ pub(in crate::translation) fn fixture() -> (
     (dir, app, window)
 }
 
-fn invoke(
+pub(in crate::translation) fn invoke(
     window: &tauri::WebviewWindow<MockRuntime>,
     cmd: &str,
     body: Value,

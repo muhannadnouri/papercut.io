@@ -97,7 +97,8 @@ export function TranslationPanel({
   const modelOptions = capabilities?.models ?? []
   const selectedModel = capabilities?.available ? modelOptions.find(model => model.available) : undefined
   const activeModelId = selectedModel?.id ?? ''
-  const desktopHardware = Boolean(selectedModel && ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? ''))
+  const desktop = ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? '')
+  const desktopHardware = Boolean(selectedModel && desktop)
   const hardware = useTranslationHardware(desktopHardware)
   const hardwareSummary = desktopHardware && (
     <div className="translation-hardware-summary" role="status">
@@ -464,6 +465,7 @@ export function TranslationPanel({
       )}
 
       <TranslatedDocumentsPanel
+        canExport={desktop}
         translatedDocuments={translatedDocuments}
         modelNameById={modelNameById}
         retryDisabled={doc => loading || startState.checking || !doc.qualityMode || doc.modelId !== activeModelId ||

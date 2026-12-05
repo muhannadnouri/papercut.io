@@ -202,3 +202,18 @@ pub async fn translation_delete_document<R: tauri::Runtime>(
 #[cfg(test)]
 #[path = "admission_tests.rs"]
 pub(in crate::translation) mod tests;
+
+/// Export a saved translation and its unchanged import using a native save picker.
+#[tauri::command]
+pub async fn translation_export_pair<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    id: String,
+) -> Result<bool, String> {
+    if window.label() != "main" {
+        return Err("Export requires the main reader window.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || super::export_pair::export(&app, &id))
+        .await
+        .map_err(|err| format!("Translation export task failed: {err}"))?
+}

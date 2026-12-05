@@ -4,6 +4,7 @@ import {
   useRef,
   useEffect,
   useCallback,
+  useEffectEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
@@ -49,6 +50,7 @@ import {
   decodeReaderHash,
   highlightFirstSearchTarget,
   highlightSearchTarget,
+  readerBlockPath,
   readerPassagePath,
   readerSectionSelector,
   readerScrollBehavior,
@@ -82,6 +84,7 @@ interface DocumentViewerProps {
   appControls?: ReactNode
   onReturnToDraft?: () => void
   onViewOriginal?: (path?: string) => void
+  isTranslationDraft?: boolean
   readerNotice?: ReactNode
   headerControls?: ReactNode
   beforeDocument?: ReactNode
@@ -110,6 +113,7 @@ export function DocumentViewer({
   outline,
   className = '',
   appControls,
+  isTranslationDraft = false,
   readerNotice,
   onViewOriginal,
   onReturnToDraft,
@@ -152,6 +156,40 @@ export function DocumentViewer({
   const [showScrollTop, setShowScrollTop] = useState(false)
   const canPreviewParagraph = !loading && !loadError && isUploadedHtmlDocumentUrl(url) &&
     plugin.id === 'html' && (!format || format === 'html' || format === 'epub')
+  const canViewOriginal = Boolean(onViewOriginal)
+  const openReviewOriginal = useEffectEvent((body: Element, block: Element) => {
+    onViewOriginal?.(readerBlockPath(body, block))
+  })
+  useEffect(() => {
+    if (!isTranslationDraft || loading || loadError) return
+    const body = readerRef.current?.querySelector('.document-html-content')
+    if (!body) return
+    const controls = Array.from(body.querySelectorAll('[data-papercut-formatting-review="true"]'), block => {
+      // A distinct sibling tag leaves source text and nth-of-type passage paths intact.
+      const title = document.createElement('papercut-review-tools')
+      title.dataset.papercutTranslationReview = 'label'
+      title.lang = document.documentElement.lang
+      title.dir = document.documentElement.dir || 'auto'
+      const footer = title.cloneNode(false) as HTMLElement
+      title.className = 'review-card-title'
+      footer.className = 'review-card-footer'
+      title.textContent = t('translation.documents.formattingNeedsReview')
+      block.before(title)
+      if (canViewOriginal) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = t('translation.documents.viewOriginal')
+        button.onclick = () => openReviewOriginal(body, block)
+        footer.append(button)
+      }
+      block.after(footer)
+      return [title, footer]
+    })
+    return () => controls.forEach(([title, footer]) => {
+      title.remove()
+      footer.remove()
+    })
+  }, [canViewOriginal, content, isTranslationDraft, loadError, loading, t, url])
   const hasComparisonAction = Boolean(onViewOriginal || onReturnToDraft)
   useEffect(() => {
     const shell = readerShellRef.current

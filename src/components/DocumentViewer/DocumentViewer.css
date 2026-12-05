@@ -432,6 +432,43 @@ html[dir="rtl"] .back-icon {
   scroll-margin-top: 5rem;
 }
 
+/* Three adjoining boxes preserve the paragraph's structural path into the original. */
+.document-html-content papercut-review-tools,
+.document-html-content .review-card-title + [data-papercut-formatting-review="true"] {
+  margin: 0;
+  border-inline: 1px solid var(--reader-accent-border);
+  padding-inline: .75rem;
+}
+
+.document-html-content papercut-review-tools {
+  display: block;
+  font: 600 .875rem/1.4 system-ui, sans-serif;
+}
+
+.document-html-content papercut-review-tools.review-card-title {
+  margin-block-start: 1em;
+  border-block-start: 1px solid var(--reader-accent-border);
+  padding-block: .75rem .4rem;
+  color: var(--reader-heading);
+}
+
+.document-html-content papercut-review-tools.review-card-footer {
+  margin-block-end: 1em;
+  border-block-end: 1px solid var(--reader-accent-border);
+  padding-block-end: .75rem;
+}
+
+.document-html-content .review-card-footer > button {
+  margin-block-start: .4rem;
+  border: 0;
+  padding: .2em 0;
+  background: transparent;
+  color: var(--reader-link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .document-html-content .epub-chapter + .epub-chapter {
   padding-block-start: 1.25rem;
   border-top: 1px solid var(--reader-border);

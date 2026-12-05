@@ -98,9 +98,10 @@ pub(super) fn start<R: tauri::Runtime>(
             },
             |target, done, total, counts| {
                 let mut announced = false;
-                recovery::retry_paragraph(
+                recovery::recover_paragraph(
                     target,
                     &request.source_language,
+                    false,
                     &|s| model.prompt_fits(s),
                     |input| {
                         if !announced {
@@ -117,7 +118,10 @@ pub(super) fn start<R: tauri::Runtime>(
     let retained = coverage.retained;
     job.check_cancelled()?;
     if retry.is_none() && coverage.translated == 0 {
-        return Err("No passages could be translated. The original document is available in your library.".into());
+        return Err(
+            "No passages could be translated. The original document is available in your library."
+                .into(),
+        );
     }
     let _save = state.claim_save(id)?;
     let (status, message) = if let Some(previous) = retry
@@ -900,7 +904,7 @@ mod tests {
             |target, done, total, counts| {
                 attempts += 1;
                 assert_eq!((done, total, counts.translated), (0, 3, 0));
-                recovery::retry_paragraph(target, "fr", &|_| Ok(true), |input| {
+                recovery::recover_paragraph(target, "fr", false, &|_| Ok(true), |input| {
                     Ok(Ok(input.replace("Première phrase", "First sentence").replace("Deuxième phrase", "Second sentence")))
                 })
             },
@@ -921,7 +925,7 @@ mod tests {
             |_| Ok(Err(GenerationLimit::InputContextLimit)),
             |_| unreachable!(),
             |target, _, _, _| {
-                recovery::retry_paragraph(target, "fr", &|_| Ok(true), |_| {
+                recovery::recover_paragraph(target, "fr", false, &|_| Ok(true), |_| {
                     Err("cancelled".into())
                 })
             },
@@ -931,6 +935,72 @@ mod tests {
             },
         );
         assert_eq!(result.unwrap_err(), "cancelled");
+    }
+
+    #[test]
+    fn formatting_review_publishes_only_complete_paragraphs() {
+        let source = "<p id='station'><em>Une porte reste ouverte. Une note<a id='ref' href='#fn' role='doc-noteref'><sup>1</sup></a> reste.</em></p>";
+        for disposition in ["accept", "changed note", "cancel"] {
+            let mut calls = 0;
+            let result = super::render(
+                source,
+                "Test",
+                "fr",
+                || false,
+                |_| Ok(Err(GenerationLimit::InvalidOutput)),
+                |_| unreachable!(),
+                |target, _, _, _| {
+                    recovery::recover_paragraph(target, "fr", false, &|_| Ok(true), |input| {
+                        calls += 1;
+                        if calls == 1 {
+                            return Ok(Ok("A door stays open.".into()));
+                        }
+                        match disposition {
+                            "cancel" => Err("cancelled".into()),
+                            "changed note" => Ok(Ok(input.replace(">1<", ">3<"))),
+                            _ => Ok(Ok(input
+                                .replace("Une note", "A note")
+                                .replace(" reste.", " stays."))),
+                        }
+                    })
+                },
+                |_, _, _, _| Ok(()),
+            );
+            assert_eq!(calls, 2);
+            if disposition == "cancel" {
+                assert_eq!(result.unwrap_err(), "cancelled");
+                continue;
+            }
+            let (html, counts) = result.unwrap();
+            let doc = parse_html_document(html);
+            let p = doc.select_first("body > p#station").unwrap();
+            assert_eq!(
+                p.as_node()
+                    .select_first("a#ref[href='#fn'][role=doc-noteref] > sup")
+                    .unwrap()
+                    .text_contents(),
+                "1"
+            );
+            if disposition == "accept" {
+                assert_eq!((counts.translated, counts.retained), (1, 0));
+                assert_eq!(
+                    p.attributes.borrow().get("data-papercut-formatting-review"),
+                    Some("true")
+                );
+                assert_eq!(p.text_contents(), "A door stays open. A note1 stays.");
+            } else {
+                assert_eq!((counts.translated, counts.retained), (0, 1));
+                assert!(p
+                    .attributes
+                    .borrow()
+                    .get("data-papercut-formatting-review")
+                    .is_none());
+                assert_eq!(
+                    p.as_node().select_first("em").unwrap().text_contents(),
+                    "Une porte reste ouverte. Une note1 reste."
+                );
+            }
+        }
     }
 
     #[test]

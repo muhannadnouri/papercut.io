@@ -29,7 +29,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
             vec![TranslationModelInfo {
                 id: super::model_store::HY_MT3_ID.into(),
                 available,
-                name: "Hy-MT3 7B Q4_K_M".into(),
+                name: super::model_store::HY_MT3_NAME.into(),
                 engine: "llama.cpp".into(),
                 tier: "quality".into(),
                 manifest_state: "pinned-file-manifest".into(),

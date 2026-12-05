@@ -1,0 +1,469 @@
+//! Portable translation export with a sanitized English reader and a verified original.
+use super::html::parse_html_document;
+use crate::document_uploads::{
+    get_source_locked, original, snapshot_assets, upload_dir, validate_upload_id,
+    ParsedDocumentAsset, UploadedDocumentSourceRequest,
+};
+use kuchikiki::NodeRef;
+use rusqlite::OptionalExtension;
+use sha2::{Digest, Sha256};
+use std::io::{Seek, Write};
+use tauri::Runtime;
+use tauri_plugin_dialog::DialogExt;
+
+const MARKED: &str = "p[data-papercut-formatting-review='true']";
+const MISMATCH: &str = "A review passage could not be matched to its original reader. Translate the document again before exporting.";
+
+struct Pair {
+    original_name: &'static str,
+    original: Vec<u8>,
+    english: String,
+    assets: Vec<ParsedDocumentAsset>,
+}
+
+pub(super) fn export<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<bool, String> {
+    validate_upload_id(id)?;
+    let pair = crate::native_tts::with_audiobook_reference_lock(|| load(app, id))?;
+    let Some(destination) = app
+        .dialog()
+        .file()
+        .set_title("Export translation and original")
+        .set_file_name("translation-and-original.zip")
+        .add_filter("ZIP archive", &["zip"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    if let Some(path) = destination.as_path() {
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+        {
+            return Err("Choose a .zip filename for the exported pair.".into());
+        }
+        let directory = path.parent().ok_or("Invalid export destination.")?;
+        let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(io_error)?;
+        write_zip(temp.as_file_mut(), &pair)?;
+        temp.as_file().sync_all().map_err(io_error)?;
+        temp.persist(path).map_err(|err| io_error(err.error))?;
+    } else {
+        // Document providers own the final write. Finalize the seekable ZIP before opening their handle.
+        let directory = crate::library_transfer::transfer_cache_dir(app)?;
+        let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(io_error)?;
+        write_zip(temp.as_file_mut(), &pair)?;
+        crate::library_transfer::copy_temp_to_destination(app, temp.path(), destination)?;
+    }
+    Ok(true)
+}
+
+fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String> {
+    let db = super::storage::open_translation_db(app)?;
+    let (source_id, format, language, model, settings): (
+        Option<String>,
+        Option<String>,
+        String,
+        String,
+        String,
+    ) = db
+        .query_row(
+            "SELECT u.id, u.format, t.source_language, t.model_id, t.settings_json
+            FROM translated_documents t LEFT JOIN uploaded_documents u ON u.id=t.source_document_id
+                OR (t.source_document_id IS NULL AND u.url=t.source_document_url)
+            WHERE t.id=?1 AND t.status='ready' AND t.target_language='en'",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()
+        .map_err(|e| format!("Cannot read saved translation: {e}"))?
+        .ok_or("The saved English translation was not found.")?;
+    let source_id = source_id.ok_or(original::UNAVAILABLE)?;
+    validate_upload_id(&source_id)?;
+    let format = format.as_deref().ok_or(original::UNAVAILABLE)?;
+    let original = original::read(&upload_dir(app, &source_id)?, &source_id, format)?;
+    let original_name = if format == "epub" {
+        "original.epub"
+    } else {
+        "original.html"
+    };
+    let reader = |id: &str| {
+        get_source_locked(
+            app,
+            UploadedDocumentSourceRequest {
+                document_url: format!("/uploads/{id}.html"),
+            },
+            false,
+        )
+    };
+    let source = reader(&source_id)?;
+    let saved = reader(id)?;
+    let settings: serde_json::Value = serde_json::from_str(&settings)
+        .map_err(|_| "The saved translation metadata is unreadable.")?;
+    let translated = settings["translatedPassages"].as_u64();
+    let retained = settings["retainedOriginals"].as_u64();
+    let doc = parse_html_document(saved.html);
+    if doc.select_first(MARKED).is_ok() {
+        if settings["sourceReaderSha256"] != format!("{:x}", Sha256::digest(source.html.as_bytes()))
+        {
+            return Err(MISMATCH.into());
+        }
+        group_review_passages(&doc, &parse_html_document(source.html), &language)?;
+    }
+    add_export_note(&doc, &model, original_name, translated, retained);
+    let mut paths = source.asset_paths;
+    paths.extend(saved.asset_paths);
+    for image in doc
+        .select("img[data-papercut-asset]")
+        .expect("static selector")
+    {
+        let mut attrs = image.attributes.borrow_mut();
+        let name = attrs.get("data-papercut-asset").unwrap();
+        if !crate::document_uploads::is_reader_asset_file_name(name) {
+            return Err("Invalid reader image name.".into());
+        }
+        let path = format!("assets/{name}");
+        attrs.insert("src", path);
+    }
+    let english = doc.to_string();
+    let assets = snapshot_assets(&english, &paths)?;
+    Ok(Pair {
+        original_name,
+        original,
+        english,
+        assets,
+    })
+}
+
+fn first(doc: &NodeRef, selector: &str) -> NodeRef {
+    doc.select_first(selector)
+        .expect("static export skeleton")
+        .as_node()
+        .clone()
+}
+
+fn add_export_note(
+    doc: &NodeRef,
+    model: &str,
+    original_name: &str,
+    translated: Option<u64>,
+    retained: Option<u64>,
+) {
+    let template = parse_html_document(
+        r#"<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+            :root { color-scheme: light dark }
+            body { max-width: 48rem; margin: 2rem auto; padding-inline: 1rem; font: 1.1rem/1.6 system-ui, sans-serif; overflow-wrap: anywhere }
+            img { max-width: 100%; height: auto }
+            .formatting-review, .translation-note { border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }
+            .formatting-review summary { cursor: pointer }
+        </style></head>
+        <body><aside class="translation-note" aria-label="Translation note" lang="en"><p></p><a>Open Complete Original</a></aside>"#,
+    );
+    let note = first(&template, "aside");
+    let model = if model == super::model_store::HY_MT3_ID {
+        super::model_store::HY_MT3_NAME
+    } else {
+        model
+    };
+    let mut text = format!("Papercut translated this document into English using the {model} translation model. It may mix up who did what. Compare unclear passages with the original.");
+    if let (Some(translated), Some(retained)) = (translated, retained) {
+        text.push_str(&format!(" Passages translated: {translated}. Passages kept in the original language: {retained}."));
+    } else if retained.is_some_and(|n| n > 0)
+        || doc
+            .select_first("[data-papercut-translation-review='original']")
+            .is_ok()
+    {
+        text.push_str(" Some passages remain in the original language.");
+    }
+    first(&note, "p").append(NodeRef::new_text(text));
+    first(&note, "a")
+        .as_element()
+        .unwrap()
+        .attributes
+        .borrow_mut()
+        .insert("href", original_name.into());
+    first(doc, "head").prepend(first(&template, "meta"));
+    first(doc, "head").append(first(&template, "meta[name=viewport]"));
+    first(doc, "head").append(first(&template, "style"));
+    first(doc, "body").prepend(note);
+}
+
+fn group_review_passages(doc: &NodeRef, source: &NodeRef, language: &str) -> Result<(), String> {
+    let expected = doc.select(MARKED).expect("static selector").count();
+    let mut pairs = Vec::with_capacity(expected);
+    let mut pending = vec![(first(doc, "body"), first(source, "body"))];
+    // Walk structural siblings in lockstep before inserting any wrappers. Inline
+    // children of translated paragraphs may have a completely different shape.
+    while let Some((target, original)) = pending.pop() {
+        let (Some(t), Some(s)) = (target.as_element(), original.as_element()) else {
+            continue;
+        };
+        if t.name != s.name {
+            continue;
+        }
+        if t.name.local.as_ref() == "p" {
+            if t.attributes.borrow().get("data-papercut-formatting-review") == Some("true") {
+                pairs.push((target, original));
+            }
+            continue;
+        }
+        let targets = target.children();
+        let originals = original.children();
+        if targets.clone().count() == originals.clone().count() {
+            pending.extend(targets.zip(originals));
+        }
+    }
+    if pairs.len() != expected {
+        return Err(MISMATCH.into());
+    }
+    for (target, original) in pairs {
+        // Keep every link target in the primary reader unique. Source hyperlinks
+        // can still jump to the corresponding anchors in that primary document.
+        for node in original.inclusive_descendants() {
+            if let Some(el) = node.as_element() {
+                let mut attrs = el.attributes.borrow_mut();
+                for key in ["id", "name", "data-papercut-section"] {
+                    attrs.remove(key);
+                }
+            }
+        }
+        let template = parse_html_document("<div class='formatting-review'><strong>Formatting Needs Review</strong><details><summary>View Original</summary></details></div>");
+        let group = first(&template, "div");
+        let details = first(&group, "details");
+        if original
+            .as_element()
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("lang")
+            .is_none()
+        {
+            original
+                .as_element()
+                .unwrap()
+                .attributes
+                .borrow_mut()
+                .insert("lang", language.into());
+        }
+        target.insert_before(group.clone());
+        details.insert_before(target);
+        details.append(original);
+    }
+    Ok(())
+}
+
+fn write_zip<W: Write + Seek>(writer: W, pair: &Pair) -> Result<(), String> {
+    let mut zip = zip::ZipWriter::new(writer);
+    let mut add = |name: &str, bytes: &[u8]| -> Result<(), String> {
+        zip.start_file(
+            name,
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated),
+        )
+        .map_err(io_error)?;
+        zip.write_all(bytes).map_err(io_error)
+    };
+    add(pair.original_name, &pair.original)?;
+    add("english.html", pair.english.as_bytes())?;
+    for asset in &pair.assets {
+        add(&format!("assets/{}", asset.file_name), &asset.bytes)?;
+    }
+    zip.finish().map_err(io_error)?;
+    Ok(())
+}
+
+fn io_error(err: impl std::fmt::Display) -> String {
+    format!("Could not save the translation ZIP: {err}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translation::{
+        commands::tests::{fixture, invoke},
+        source::load_reader_snapshot,
+        storage::persist_rendered,
+    };
+    use serde_json::json;
+    use std::{
+        fs,
+        io::{Cursor, Read},
+    };
+
+    #[test]
+    fn imported_pair_keeps_exact_bytes_provenance_review_sections_and_link_targets() {
+        let (_fixture, app, window) = fixture();
+        let input = tempfile::tempdir().unwrap();
+        let path = input.path().join("test.html");
+        let raw = br##"<!doctype html><html lang=fr><script>oldScript()</script><body><p>Avant.</p><section><p id=phrase onclick='bad()'>Le <b>chat</b> <a id=ref href="#note">[1]</a>.</p><p id=note>Une note.</p></section></body></html>"##;
+        fs::write(&path, raw).unwrap();
+        let import = || {
+            invoke(
+                &window,
+                "document_uploads_import_paths",
+                json!({"request":{"paths":[path]}}),
+            )
+            .unwrap()
+        };
+        let result = import();
+        let url = result["imported"][0]["url"].as_str().unwrap();
+        let source = load_reader_snapshot(app.handle(), url).unwrap();
+        let request = serde_json::from_value(json!({
+            "documentUrl":url, "sourceLanguage":"fr", "targetLanguage":"en", "qualityMode":"balanced",
+            "modelId":"historic <model>"
+        })).unwrap();
+        let english = source
+            .view_html
+            .replace("Le <b>chat</b>", "The cat")
+            .replace(
+                "id=\"phrase\"",
+                "id=\"phrase\" data-papercut-formatting-review=\"true\"",
+            );
+        let saved = persist_rendered(
+            app.handle(),
+            &request,
+            &source,
+            "test",
+            "Saved".into(),
+            english,
+            2,
+            1,
+            None,
+        )
+        .unwrap();
+        let pair = load(app.handle(), &saved.id).unwrap();
+        let mut output = Cursor::new(Vec::new());
+        write_zip(&mut output, &pair).unwrap();
+        let mut zip = zip::ZipArchive::new(output).unwrap();
+        assert_eq!(zip.len(), 2);
+        let mut original = vec![];
+        zip.by_name("original.html")
+            .unwrap()
+            .read_to_end(&mut original)
+            .unwrap();
+        assert_eq!(original, raw);
+        let mut html = String::new();
+        zip.by_name("english.html")
+            .unwrap()
+            .read_to_string(&mut html)
+            .unwrap();
+        assert!(!html.contains("oldScript()") && !html.contains("onclick"));
+        let doc = parse_html_document(html);
+        let note = first(&doc, "body > :first-child");
+        assert!(note.text_contents().contains("historic <model>"));
+        assert!(note.text_contents().contains("who did what"));
+        assert!(note.text_contents().contains("original language: 1"));
+        assert_eq!(
+            first(&note, "a")
+                .as_element()
+                .unwrap()
+                .attributes
+                .borrow()
+                .get("href"),
+            Some("original.html")
+        );
+        for id in ["phrase", "ref", "note"] {
+            assert_eq!(doc.select(&format!("#{id}")).unwrap().count(), 1);
+        }
+        let group = first(&doc, ".formatting-review");
+        assert_eq!(
+            first(&group, "strong").text_contents(),
+            "Formatting Needs Review"
+        );
+        assert!(first(&group, "p").text_contents().contains("The cat"));
+        assert_eq!(
+            first(&group, "details summary").text_contents(),
+            "View Original"
+        );
+        assert_eq!(first(&group, "details b").text_contents(), "chat");
+        assert_eq!(group.select("a[href='#note']").unwrap().count(), 2);
+        let dir = upload_dir(app.handle(), &source.document_id).unwrap();
+        fs::remove_file(dir.join("original-import.bin")).unwrap();
+        assert_eq!(
+            load(app.handle(), &saved.id).err().unwrap(),
+            original::UNAVAILABLE
+        );
+        // Deleting an upload nulls its foreign key. Its content-addressed URL still
+        // identifies the exact import after the user restores the file.
+        super::super::storage::open_translation_db(app.handle())
+            .unwrap()
+            .execute(
+                "UPDATE translated_documents SET source_document_id=NULL WHERE id=?1",
+                [&saved.id],
+            )
+            .unwrap();
+        assert_eq!(import()["failures"], json!([]));
+        assert_eq!(load(app.handle(), &saved.id).unwrap().original, raw);
+        fs::write(dir.join("reader.html"), "<p>Changed source.</p>").unwrap();
+        assert_eq!(load(app.handle(), &saved.id).err().unwrap(), MISMATCH);
+    }
+
+    #[test]
+    fn epub_pair_keeps_the_publisher_archive_and_resolves_portable_images() {
+        let (_fixture, app, window) = fixture();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../scripts/fixtures/epub/image-diagnostics.epub");
+        let result = invoke(
+            &window,
+            "document_uploads_import_paths",
+            json!({"request":{"paths":[path]}}),
+        )
+        .unwrap();
+        let url = result["imported"][0]["url"].as_str().unwrap();
+        let source = load_reader_snapshot(app.handle(), url).unwrap();
+        let request = serde_json::from_value(json!({
+            "documentUrl":url, "sourceLanguage":"fr", "targetLanguage":"en", "qualityMode":"balanced",
+            "modelId":super::super::model_store::HY_MT3_ID
+        })).unwrap();
+        let saved = persist_rendered(
+            app.handle(),
+            &request,
+            &source,
+            "test",
+            "English".into(),
+            source.view_html.clone(),
+            1,
+            0,
+            None,
+        )
+        .unwrap();
+        let pair = load(app.handle(), &saved.id).unwrap();
+        let mut output = Cursor::new(Vec::new());
+        write_zip(&mut output, &pair).unwrap();
+        let mut zip = zip::ZipArchive::new(output).unwrap();
+        let mut bytes = Vec::new();
+        zip.by_name("original.epub")
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        assert_eq!(bytes, fs::read(path).unwrap());
+        let doc = parse_html_document(&pair.english);
+        assert!(doc.select_first("aside a[href='original.epub']").is_ok());
+        assert!(first(&doc, "aside")
+            .text_contents()
+            .contains("Hy-MT3 7B Q4_K_M"));
+        assert!(!pair.assets.is_empty());
+        for img in doc.select("img[data-papercut-asset]").unwrap() {
+            let attrs = img.attributes.borrow();
+            let name = attrs.get("src").unwrap();
+            let asset = pair
+                .assets
+                .iter()
+                .find(|a| Some(a.file_name.as_str()) == name.strip_prefix("assets/"))
+                .unwrap();
+            bytes.clear();
+            zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
+            assert_eq!(bytes, asset.bytes);
+        }
+    }
+
+    #[test]
+    fn mismatched_review_path_refuses_to_pair_an_unrelated_paragraph() {
+        let doc = parse_html_document(
+            "<section><p data-papercut-formatting-review='true'>English</p></section>",
+        );
+        assert_eq!(
+            group_review_passages(&doc, &parse_html_document("<p>Other</p>"), "fr").unwrap_err(),
+            MISMATCH
+        );
+    }
+}

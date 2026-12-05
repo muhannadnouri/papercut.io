@@ -35,7 +35,11 @@ export function readerPassagePath(reader: HTMLElement, selected: Node | null, cl
   const explicit = [selectedElement, clicked].map(node => node?.closest(draftBlocks))
     .find(node => node && body.contains(node) && visible(node))
   const block = explicit ?? Array.from(body.querySelectorAll(draftBlocks)).find(visible)
-  if (!block) return
+  return block ? readerBlockPath(body, block) : undefined
+}
+
+export function readerBlockPath(body: Element, block: Element): string | undefined {
+  if (!body.contains(block)) return
   const parts: string[] = []
   for (let el: Element | null = block; el && el !== body; el = el.parentElement) {
     if (!/^[a-z][a-z0-9-]*$/.test(el.localName)) return

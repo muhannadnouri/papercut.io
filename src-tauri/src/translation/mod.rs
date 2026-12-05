@@ -8,6 +8,7 @@
 mod capabilities;
 pub(crate) mod commands;
 mod config;
+mod export_pair;
 mod hash;
 mod html;
 mod hy_mt3;

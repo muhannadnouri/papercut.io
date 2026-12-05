@@ -278,6 +278,12 @@ export async function listTranslatedDocuments(): Promise<TranslatedDocumentInfo[
   return invokeTranslation<TranslatedDocumentInfo[]>('translation_list_documents')
 }
 
+// The native picker returns false when the user dismisses it.
+export async function exportTranslationPair(id: string): Promise<boolean> {
+  if (!isNativeTranslationRuntime() || isMobileUserAgent()) throw unavailableError()
+  return invokeTranslation<boolean>('translation_export_pair', { id })
+}
+
 // Return the native deletion receipt so the panel can report the actual bytes freed.
 export async function deleteTranslatedDocument(id: string): Promise<TranslationDeleteResult> {
   if (!isNativeTranslationRuntime()) {

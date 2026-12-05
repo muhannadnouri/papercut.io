@@ -1,12 +1,14 @@
-import { RetryIcon } from '../../components/icons'
+import { ExportIcon, RetryIcon } from '../../components/icons'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
 import { Panel } from '../../components/Panel/Panel'
-import type { TranslatedDocumentInfo, TranslationDeleteResult } from '../api/nativeTranslation'
+import { exportTranslationPair, type TranslatedDocumentInfo, type TranslationDeleteResult } from '../api/nativeTranslation'
+import { translationErrorMessage } from '../utils/errors'
 import { formatLanguageLabel, savedDraftLabel } from '../utils/presentation'
 
 interface TranslatedDocumentsPanelProps {
+  canExport: boolean
   translatedDocuments: TranslatedDocumentInfo[]
   modelNameById: ReadonlyMap<string, string>
   deleteState: TranslationDeleteResult | null
@@ -18,6 +20,7 @@ interface TranslatedDocumentsPanelProps {
 
 /** Own saved-list presentation only; native deletion and Library refresh stay in the manager. */
 export function TranslatedDocumentsPanel({
+  canExport,
   translatedDocuments,
   modelNameById,
   retryDisabled,
@@ -30,6 +33,21 @@ export function TranslatedDocumentsPanel({
   const locale = i18n.resolvedLanguage ?? i18n.language
   const [docsOpen, setDocsOpen] = useState(true)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState('')
+  const [exportingId, setExportingId] = useState('')
+  const [exportNotice, setExportNotice] = useState<{ title: string; error?: string } | null>(null)
+
+  async function exportDocument(doc: TranslatedDocumentInfo) {
+    setExportNotice(null)
+    setExportingId(doc.id)
+    try {
+      if (await exportTranslationPair(doc.id)) setExportNotice({ title: doc.title })
+    } catch (error) {
+      setExportNotice({ title: doc.title, error: translationErrorMessage(error) })
+    } finally {
+      setExportingId('')
+    }
+  }
+
   // Refresh can remove or rename a row while its dialog is open; never retain a stale document snapshot.
   const confirmingDocument = useMemo(
     () => translatedDocuments.find((doc) => doc.id === confirmingDeleteId) ?? null,
@@ -71,6 +89,17 @@ export function TranslatedDocumentsPanel({
             </span>
           </div>
         )}
+        {exportNotice && (
+          <div className={'translation-alert' + (exportNotice.error !== undefined ? ' translation-alert-error' : '')} role="status">
+            <button type="button" className="translation-alert-dismiss" aria-label={t('common.close')}
+              onClick={() => setExportNotice(null)}>×</button>
+            <span className="translation-alert-message">
+              {exportNotice.error !== undefined
+                ? t('translation.documents.exportFailed', { title: exportNotice.title, detail: exportNotice.error })
+                : t('translation.documents.exportSaved', { title: exportNotice.title })}
+            </span>
+          </div>
+        )}
         {translatedDocuments.length > 0 ? (
           <div className="translation-document-list">
             {translatedDocuments.map((doc) => (
@@ -104,6 +133,16 @@ export function TranslatedDocumentsPanel({
                   >
                     {t('common.view')}
                   </button>
+                  {canExport && (
+                    <button type="button" className="translation-document-view-btn"
+                      disabled={Boolean(exportingId)}
+                      aria-label={`${t('translation.documents.exportPair')} — ${doc.title}`}
+                      title={t('translation.documents.exportLabel', { title: doc.title })}
+                      onClick={() => { void exportDocument(doc) }}>
+                      <ExportIcon className="translation-action-icon" />
+                      {exportingId === doc.id ? t('tts.audiobooks.exporting') : t('translation.documents.exportPair')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="translation-document-delete-btn"

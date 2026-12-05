@@ -331,6 +331,102 @@ pub(in crate::translation) fn retry_paragraph(
     })
 }
 
+/// Preserve exact formatting whenever possible. A saved invalid draft may also
+/// qualify for the existing one-shot intact retry before loosening emphasis.
+pub(in crate::translation) fn recover_paragraph(
+    target: &NodeRef,
+    language: &str,
+    retry_invalid_whole: bool,
+    fits: &dyn Fn(&str) -> Result<bool, String>,
+    mut generate: impl FnMut(&str) -> Result<PassageDraft, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let mut exact = retry_paragraph(target, language, fits, &mut generate)?;
+    let Ok(emphasis) = source_emphasis(target) else {
+        return Ok(exact);
+    };
+    if exact.is_none()
+        && retry_invalid_whole
+        && target.text_contents().split_whitespace().count() <= MAX_INTACT_WORDS
+    {
+        if let Ok(plan) = plan_block_with_emphasis(&copy_tree(target), None, emphasis) {
+            if plan.keeps_destinations(target) && fits(plan.model_input())? {
+                exact = Some(translate_group(
+                    target,
+                    &plan.with_source_language(language),
+                    &mut generate,
+                )?);
+            }
+        }
+    }
+    if matches!(exact, Some(Ok(()) | Err("timed-out")))
+        || !target
+            .as_element()
+            .is_some_and(|el| el.name.local.as_ref() == "p")
+    {
+        return Ok(exact);
+    }
+    let candidate = copy_tree(target);
+    let removable: Vec<_> = candidate
+        .select("em,strong,i,b")
+        .expect("static selector")
+        .filter(|el| el.attributes.borrow().map.is_empty())
+        .collect();
+    if removable.is_empty() {
+        return Ok(exact);
+    }
+    for mark in removable {
+        let node = mark.as_node();
+        for child in node.children() {
+            node.insert_before(child);
+        }
+        node.detach();
+    }
+    if candidate.text_contents() != target.text_contents() {
+        return Ok(exact);
+    }
+    let review = apply_groups(
+        &candidate,
+        language,
+        emphasis,
+        Split::OneIntact(fits),
+        |g, p| translate_group(g, p, &mut generate),
+    )?;
+    if review != Some(Ok(())) {
+        return Ok(review.or(exact));
+    }
+    // Keep links in source order, with original attributes and fixed numeric labels.
+    let links = |node: &NodeRef| {
+        node.select("a[href]")
+            .expect("static selector")
+            .map(|a| {
+                let label = a.text_contents();
+                let numeric = label
+                    .trim()
+                    .chars()
+                    .all(|c| c.is_ascii_digit())
+                    .then_some(label);
+                (a.attributes.borrow().map.clone(), numeric)
+            })
+            .collect::<Vec<_>>()
+    };
+    if links(target) != links(&candidate) {
+        return Ok(Some(Err("reference-label")));
+    }
+    for child in target.children() {
+        child.detach();
+    }
+    for child in candidate.children() {
+        target.append(child);
+    }
+    target
+        .as_element()
+        .unwrap()
+        .attributes
+        .borrow_mut()
+        .insert("data-papercut-formatting-review", "true".into());
+    Ok(Some(Ok(())))
+}
+
 /// Visit the normal retry inputs on a disposable tree so an offline comparison
 /// can examine every group's wording even when one draft fails restoration.
 #[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
@@ -465,6 +561,53 @@ mod tests {
             .unwrap()
             .as_node()
             .clone()
+    }
+
+    #[test]
+    fn review_retries_failed_exact_groups_and_preserves_attributed_emphasis() {
+        let p = paragraph(
+            "<p><em>Un arbre pousse.</em> Une fleur <strong id='rose'>rouge</strong> reste.</p>",
+        );
+        let mut calls = 0;
+        let result = recover_paragraph(&p, "fr", false, &|_| Ok(true), |input| {
+            calls += 1;
+            if calls == 1 {
+                return Ok(Err(GenerationLimit::InvalidOutput));
+            }
+            Ok(Ok(input
+                .replace("Un arbre pousse", "A tree grows")
+                .replace("Une fleur", "A flower")
+                .replace("rouge", "red")
+                .replace("reste", "stays")))
+        });
+        assert_eq!(result, Ok(Some(Ok(()))));
+        assert_eq!(calls, 3);
+        assert_eq!(
+            p.select_first("strong#rose").unwrap().text_contents(),
+            "red"
+        );
+        assert!(p.select_first("em").is_err());
+        assert_eq!(p.text_contents(), "A tree grows. A flower red stays.");
+    }
+
+    #[test]
+    fn review_never_unwraps_a_protected_passage() {
+        for source in [
+            "<div translate='no'><p><em>Un arbre pousse. Une fleur reste.</em></p></div>",
+            "<p><em>Un arbre pousse. Une <span translate='no'>fleur</span> reste.</em></p>",
+            "<p><em>Un arbre pousse. Une <code>fleur</code> reste.</em></p>",
+        ] {
+            let doc = parse_html_document(source);
+            let p = doc.select_first("p").unwrap();
+            let before = p.as_node().to_string();
+            assert_eq!(
+                recover_paragraph(p.as_node(), "fr", true, &|_| Ok(true), |_| panic!(
+                    "protected text reached inference"
+                )),
+                Ok(None)
+            );
+            assert_eq!(p.as_node().to_string(), before);
+        }
     }
 
     #[test]

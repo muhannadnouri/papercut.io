@@ -82,6 +82,7 @@ impl TranslationModelManifest {
     }
 }
 
+pub(super) const HY_MT3_NAME: &str = "Hy-MT3 7B Q4_K_M";
 pub(super) const HY_MT3_ID: &str = "hy-mt3-7b-q4-k-m";
 
 pub(super) const HY_MT3_MANIFEST: TranslationModelManifest = TranslationModelManifest {

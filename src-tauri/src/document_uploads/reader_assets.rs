@@ -57,7 +57,7 @@ fn validate_asset(asset: &ParsedDocumentAsset, total: &mut u64) -> Result<(), St
     Ok(())
 }
 
-pub(super) fn snapshot_assets(
+pub(crate) fn snapshot_assets(
     html: &str,
     paths: &HashMap<String, String>,
 ) -> Result<Vec<ParsedDocumentAsset>, String> {

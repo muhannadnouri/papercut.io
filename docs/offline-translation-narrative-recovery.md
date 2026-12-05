@@ -43,8 +43,8 @@ that the visible source text stays identical. It then uses the ordinary
 sentence planner and validator. No candidate is deliverable unless every
 group passes. Numeric link labels and link destinations must survive.
 Inspect the English for omissions, continuity and note placement separately.
-The original reader remains available for comparison. Desktop does not
-publish these experimental candidates.
+The original reader remains available for comparison. Desktop uses this approach only after exact recovery fails and labels successful
+paragraphs **Formatting Needs Review**.
 
 All six fresh narratives and controls produced structurally accepted English
 under the reduced formatting requirement. This was a counterfactual for the
@@ -58,6 +58,13 @@ The earlier 520-word French bulletin with 80 marks had a genuine refusal.
 The alternative produced all five groups in 53.2 seconds. The same
 unsupported “floor plans” wording observed in the plain control survived.
 
+In the packaged desktop run on Intel Graphics (PTL) with Vulkan, the same
+520-word French bulletin entered automatic recovery at 100 seconds. All 40
+numbered entries appeared in order in one marked English paragraph at 219
+seconds. The database recorded one draft insert. The English narrowed *plans*
+to “floor plans.” The review label tells the reader where emphasis was
+simplified. It does not detect that change in meaning.
+
 In the first-group comparison, both halves passed for each of the four
 narratives. The added generation took 12.8 and 10.0 seconds in Spanish and
 12.1 and 9.7 seconds in French. It introduced “two bills” where the ordinary
@@ -70,9 +77,8 @@ kept note 1 immediately after “ribbon,” restored the original local target
 and anchor ID, and kept the buttons as a separate charge. Its protected
 paragraph produced no calls. This control tests source-owned links and
 numeric labels. It cannot determine whether arbitrary translated sentences
-preserve all the meaning. Keep the reduced-format route experimental until a
-saved review draft can distinguish English needing formatting review from
-passages still in the original, and cancellation can preserve the prior save.
+preserve all the meaning. The desktop reader distinguishes English needing formatting review from
+passages still in the original. A canceled job preserves the prior save.
 
 For reproduction, the reduced-format test emits JSON-framed candidate HTML
 only with `PAPERCUT_TEST_EMIT_REVIEW_HTML=1`. Without that switch it reports

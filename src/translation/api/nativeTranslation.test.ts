@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getTranslationCapabilities, getTranslationHardware, HY_MT3_MODEL_ID, resetTranslationCapabilities, startTranslationJob } from './nativeTranslation'
+import { exportTranslationPair, getTranslationCapabilities, getTranslationHardware, HY_MT3_MODEL_ID, resetTranslationCapabilities, startTranslationJob } from './nativeTranslation'
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
@@ -37,4 +37,10 @@ it('dispatches the document and language pair to the native runner', async () =>
   invoke.mockResolvedValue({ jobId: 'a', status: 'stored' })
   await expect(startTranslationJob(request)).resolves.toMatchObject({ status: 'stored' })
   expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_start', { request })
+})
+
+it('passes the saved variant ID to the native ZIP picker and preserves cancellation', async () => {
+  invoke.mockResolvedValue(false)
+  await expect(exportTranslationPair('saved-two')).resolves.toBe(false)
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('translation_export_pair', { id: 'saved-two' })
 })

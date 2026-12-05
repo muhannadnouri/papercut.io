@@ -45,6 +45,7 @@ pub(crate) fn sanitize_html(html: &str) -> String {
             "epub:type",
             "translate",
         ])
+        .add_tag_attributes("p", &["data-papercut-formatting-review"])
         .add_tag_attributes(
             "img",
             &[
@@ -98,6 +99,9 @@ fn filter_reader_attribute<'a>(
 ) -> Option<Cow<'a, str>> {
     match (element, attribute) {
         ("span", "class") => line_label_class(value).map(Cow::Borrowed),
+        ("p", "data-papercut-formatting-review") => {
+            (value == "true").then_some(Cow::Borrowed(value))
+        }
         (_, "translate") => valid_translate(value).map(Cow::Borrowed),
         (_, "data-papercut-translation-review") if matches!(value, "original" | "label") => {
             Some(Cow::Borrowed(value))
@@ -394,6 +398,14 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn formatting_review_survives_only_on_marked_paragraphs() {
+        let safe = sanitize_html("<p data-papercut-formatting-review='true'>English.</p><p data-papercut-formatting-review='false'>Plain.</p><div data-papercut-formatting-review='true'>Other.</div>");
+        let twice = sanitize_html(&safe);
+        assert_eq!(twice.matches("data-papercut-formatting-review").count(), 1);
+        assert!(twice.contains("<p data-papercut-formatting-review=\"true\">English.</p>"));
     }
 
     #[test]

@@ -404,7 +404,7 @@
 .translation-document-item .translation-document-actions {
   display: flex;
   flex-wrap: wrap;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   gap: 0.4rem;
 }
