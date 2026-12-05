@@ -627,3 +627,6 @@ fn replay_punctuation_on_saved_drafts_and_contrast_cases() {
         None,
     );
 }
+
+#[path = "publisher_link_trial.rs"]
+mod publisher_link_trial;

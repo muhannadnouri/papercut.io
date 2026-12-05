@@ -561,3 +561,71 @@ copy with a verified publisher URL against one without a known base. Grade
 resolved destinations, link wording and passage eligibility separately. Some
 of those passages also contain unsupported code markup, so restoring a URL
 alone may still leave the passage in its original language.
+
+## Relative links with a known publisher page
+
+**Decision.** Keep the exact publisher page URL when an import can supply it
+reliably. In a paired replay of 15 previously refused passages, this restored
+all 18 missing link destinations in the source reader. Obtaining English also
+required experimental inline-code handling. The shipped planner retained all
+15 passages in both conditions.
+
+The replay used the same cached Spanish and French MDN and Python excerpts
+from the independent inline-code holdout. Both arms ran Papercut's HTML
+preparation. The local-file arm had no publisher URL. The other arm resolved
+same-origin relative anchor paths against the exact URL recorded at download,
+before sanitization. Expected URLs (including fragments) and visible labels
+were independently calculated and pinned along with the local reader markup.
+This checks destination identity offline. Remote page availability was untested.
+
+| Reader input and translation check | Correct relative destinations after import | Eligible for Hy | Accepted English |
+| --- | ---: | ---: | ---: |
+| No publisher URL, masked code with or without transparent spans | 0/18 | 0/15 | 0/15 |
+| Recorded publisher URL, masked code | 18/18 | 3/15 | 2/15 |
+| Recorded publisher URL, masked code plus transparent spans | 18/18 | 11/15 | 9/15 |
+
+Each eligible passage received one draft on the local Intel Vulkan GPU with
+Hy-MT3 7B. The last row includes the three passages already eligible in the
+preceding row. Hy received marker IDs for links. The reader supplied the URLs.
+The nine acceptances comprise six Spanish passages (two MDN and four Python)
+and three French Python passages.
+
+**English quality.** Bilingual AI review found the intended technical claims
+in all nine accepted blocks. The Spanish `Array` examples kept the positive
+and negative boolean outcomes. The Python loop example preserved iteration in
+sequence order and the comparisons with C and Pascal. The French queue example
+kept fast insertion and removal at **both** ends. One awkward phrase,
+“the statement while,” would read more naturally as “the while statement.”
+Two MDN acceptances express nearly the same rule, so this result should not
+be read as a general recovery rate.
+
+**Six passages still retained.** Four contain expressions outside the masked
+identifier alphabet, including `Array.isArray()`, `range()` and numeric calls.
+Two more produced English but failed existing checks. The French integer
+example changed a comma to a semicolon at the first boolean literal. In the
+French deletion example, the identifier `a` also occurs in ordinary prose,
+and the total visible occurrence count changed. The URL treatment alone
+cannot resolve either case.
+
+**Reader verification.** The nine accepted English blocks were used as
+presentation fixtures in an isolated packaged desktop job. All 11 linked
+labels and destinations matched the publisher inventory in the live dialog
+and reopened saved reader. All 22 inline code occurrences retained their
+text, order and monospace styling. This separately checks the readers using
+the experiment’s output. Ordinary desktop translation still retains these
+code-bearing source passages.
+
+**Provenance and next test.** Today's file import receives a local file handle
+and an optional filename. Neither establishes the original publisher page.
+The control preserved a local fragment and an existing absolute link, ignored
+an HTML-supplied base, and left a missing or disallowed destination absent.
+Supplying a different page on the *same host* resolved a relative path to a
+plausible but incorrect address. Next, compare two fresh complete HTML files
+(one Spanish and one French) using a recorded page URL and a plain file import.
+Include reimport of identical bytes under different page URLs because Papercut currently
+keys uploads by the file bytes. Verify reopened and exported destinations before
+choosing how to store page provenance.
+
+To reproduce, use the same four snapshots and environment variables as the
+independent holdout. Run
+`cargo test --offline --locked --manifest-path src-tauri/Cargo.toml --features native-translation-llama --lib replay_publisher_links -- --ignored --nocapture`.
