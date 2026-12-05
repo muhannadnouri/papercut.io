@@ -412,3 +412,71 @@ respectively. One run in each condition cannot isolate the effect on translation
 throughput. The Chromium regression also checks visual order across line wraps
 in a right-to-left application layout, combining accents, emoji, and immediate
 display when reduced motion is enabled.
+
+## Independent inline-code holdout
+
+**Keep masked inline-code recovery experimental.** On the Intel Vulkan GPU,
+Hy-MT3 7B restored 2 of 22 passages from four fresh technical articles and
+all four authored controls. The shipped planner kept all 26 in the source
+language. The frozen masked rule declined the other 20 article passages
+before generation. No inference retry would change those eligibility decisions.
+
+| Published selection | Passages | Accepted English | Inline code occurrences restored |
+| --- | ---: | ---: | ---: |
+| Spanish MDN, Array.isArray | 5 | 1 | 4 |
+| French MDN, Number.isInteger | 5 | 1 | 2 |
+| Spanish Python tutorial, control flow | 6 | 0 | 0 |
+| French Python tutorial, data structures | 6 | 0 | 0 |
+| Authored Spanish and French controls | 4 | 4 | 8 |
+
+We selected all five code-bearing paragraphs in each MDN article and six
+specified paragraphs from each Python chapter. We passed each excerpt's
+authored HTML through Papercut's fresh HTML preparation before testing.
+These were local HTML excerpts with no publisher base URL. Relative web links
+could lose their destination during import. The results measure these passages,
+not full-document coverage or the accuracy of either language overall.
+[Spanish MDN](https://developer.mozilla.org/es/docs/Web/JavaScript/Reference/Global_Objects/Array/isArray) ·
+[French MDN](https://developer.mozilla.org/fr/docs/Web/JavaScript/Reference/Global_Objects/Number/isInteger) ·
+[Spanish Python tutorial](https://docs.python.org/es/3.13/tutorial/controlflow.html) ·
+[French Python tutorial](https://docs.python.org/fr/3.13/tutorial/datastructures.html)
+
+**Meaning and omissions.** A bilingual AI review found the intended technical
+claim in both accepted article passages. The Spanish draft recommends
+`Array.isArray` over `instanceof` for checking across frames. Its wording
+“is more recommended” and “works through” is awkward. The French draft keeps
+both outcomes in the correct order. An integer yields `true`, otherwise `false`.
+All four controls preserved the changed relationship. The two Spanish sentences
+kept the action order. In one, `dos` writes before `uno` reads. In the other,
+`dos` reads before `uno` writes. In French, copying
+`nord` to `sud` and replacing `nord` with the contents of `sud` yielded
+opposite directions, as intended. Both retained the instruction to preserve
+the source. None of these six drafts omitted a claim. The 20 refusals remain
+untranslated and count against coverage.
+
+**Reader check.** We fed the six restored English blocks through an isolated
+packaged desktop job as reader fixtures. The ordinary job retained those
+code-bearing blocks, allowing their exact markup to pass through both the live
+dialog and the reopened saved reader. All 14 code occurrences appeared in
+order with monospace styling. Both readers preserved the two italic action
+phrases, two bold warning phrases and all four link labels and destinations.
+Live links expose their destinations as read-only hints. Saved links use
+anchors. This verifies presentation and persistence separately from the
+experimental translator; the masked rule ran only in the native replay.
+
+**Next engineering test.** Every selected Python passage had a publisher
+`span` inside `code`. On a separate DOM, unwrapping only attribute-free spans
+whose children were all text made three of those 12 passages eligible (one
+Spanish and two French). This diagnostic never sent the altered passages to
+Hy. Test those three first, alongside negative controls for IDs, language,
+emphasis and links. Keep the original code subtree for restoration. Fifteen
+of the 20 refused article passages also contained an anchor whose relative
+destination was missing after local import. Those causes overlap. Resolving
+a relative link would require a trustworthy source URL.
+
+**Reproduction.** Save the four pages linked above into a local directory as
+`es-array.html`, `fr-number.html`, `es.html` and `fr.html`, respectively.
+Set `PAPERCUT_TEST_HOLDOUT_DIR` to that directory and `PAPERCUT_HY_TEST_MODEL`
+to the 7B GGUF. Run the ignored native test `replay_masked_code_holdout` with
+`--features native-translation-llama -- --ignored --nocapture`. The replay
+prints the prepared source, raw masked draft and restoration outcome. Its
+fingerprint checks the selected article markup against the evaluated snapshot.

@@ -340,3 +340,101 @@ fn replay_immutable_code_panel() {
         println!("row={}", serde_json::json!([lang, input, draft, result]));
     }
 }
+
+/// Freeze the masked rule and all source selections before looking at any draft.
+/// Run on authored markup, keeping importer and planner refusals in the denominator.
+#[test]
+#[ignore = "requires the four public article snapshots and a local Intel Vulkan model"]
+fn replay_masked_code_holdout() {
+    use crate::document_uploads::prepare_html_document;
+    use crate::translation::hy_mt3::Session;
+    let dir = std::path::PathBuf::from(std::env::var_os("PAPERCUT_TEST_HOLDOUT_DIR").unwrap());
+    let path = std::path::PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap());
+    let model = Session::load(&path, true).unwrap();
+    assert!(model.device.contains("Intel") && model.device.contains("Vulkan"));
+    let mut panel = Vec::new();
+    for (file, lang, indices) in [
+        ("es-array", "es", &[0, 1, 2, 3, 4][..]),
+        ("fr-number", "fr", &[0, 1, 2, 3, 4][..]),
+        ("es", "es", &[0, 1, 2, 3, 4, 5][..]),
+        ("fr", "fr", &[9, 12, 14, 15, 20, 21][..]),
+    ] {
+        let raw = std::fs::read_to_string(dir.join(format!("{file}.html"))).unwrap();
+        let article = parse_html_document(&raw);
+        let rows: Vec<_> = article
+            .select("main p, div[role=main] p")
+            .unwrap()
+            .filter(|p| p.as_node().select_first("code").is_ok())
+            .collect();
+        for &i in indices {
+            panel.push((format!("{file}-{i}"), lang, rows[i].as_node().to_string()));
+        }
+    }
+    for (id, lang, body) in [
+        ("es-writer", "es", "Antes de que <code>uno</code> lea el registro, <a href='#two'><code>dos</code></a> debe <em>escribirlo</em>."),
+        ("es-reader", "es", "Antes de que <code>uno</code> escriba el registro, <a href='#two'><code>dos</code></a> debe <em>leerlo</em>."),
+        ("fr-source", "fr", "Copiez le contenu de <code>nord</code> vers <a href='#south'><code>sud</code></a> sans <strong>effacer la source</strong>."),
+        ("fr-target", "fr", "Remplacez le contenu de <code>nord</code> par celui de <a href='#south'><code>sud</code></a> sans <strong>effacer la source</strong>."),
+    ] {
+        panel.push((id.into(), lang, format!("<p>{body}</p>")));
+    }
+    use sha2::{Digest, Sha256};
+    let mut fingerprint = Sha256::new();
+    for (index, (id, lang, markup)) in panel.into_iter().enumerate() {
+        let prepared = prepare_html_document(&markup);
+        let source = parse_html_document(&prepared.view_html);
+        let node = source.select_first("p").unwrap();
+        let node = node.as_node();
+        assert!(
+            plan_block(node, None).is_err(),
+            "{id}: unexpected baseline acceptance"
+        );
+        if index < 22 {
+            fingerprint.update(node.to_string().as_bytes());
+            fingerprint.update([0]);
+        }
+        // Diagnostic only: count what a transparent publisher span could recover.
+        // Never pass this separate DOM to inference or grade it as an accepted draft.
+        let probe = parse_html_document(&prepared.view_html);
+        let probe_block = probe.select_first("p").unwrap();
+        for span in probe_block
+            .as_node()
+            .select("code > span")
+            .unwrap()
+            .collect::<Vec<_>>()
+        {
+            if span.attributes.borrow().map.is_empty()
+                && span.as_node().children().all(|n| n.as_text().is_some())
+            {
+                for text in span.as_node().children() {
+                    span.as_node().insert_before(text);
+                }
+                span.as_node().detach();
+            }
+        }
+        let wrapper_probe = literal_plan(probe_block.as_node()).is_ok();
+        let result = literal_plan(node).and_then(|plan| {
+            let plan = plan.with_source_language(lang);
+            if !plan.keeps_destinations(node) {
+                return Err("destination".into());
+            }
+            let draft = model
+                .generate(lang, &masked_input(&plan), || Ok(()))
+                .unwrap()
+                .unwrap();
+            let restored = unmask(&plan, &draft)
+                .and_then(|raw| restore(&plan, node, &raw))
+                .map(|n| n.to_string());
+            Ok((draft, restored))
+        });
+        println!(
+            "holdout={}",
+            serde_json::json!([id, lang, node.to_string(), result, wrapper_probe])
+        );
+    }
+    assert_eq!(
+        format!("{:x}", fingerprint.finalize()),
+        "6e15f05b6fd953e4f6500f8220de27d7cac16b90ab3395f73605ff35d0d2978b",
+        "the published selection or import markup has changed"
+    );
+}
