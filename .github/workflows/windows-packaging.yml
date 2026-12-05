@@ -1,0 +1,102 @@
+name: Windows shared runtime packaging
+on:
+  push:
+    branches: [task/apple-translation-qualification-a6d42586]
+    paths: [.github/workflows/windows-packaging.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [cpu, vulkan]
+    env:
+      CARGO_TARGET_DIR: D:\t
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Identify adapters
+        run: |
+          New-Item -Type Directory evidence
+          Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID,DriverVersion | Format-List | Tee-Object evidence/host.txt
+          Get-PSDrive D
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@1.98.1
+        with:
+          components: rustfmt
+      - name: Prepare the MSVC environment for native Ninja builds
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vars = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $lines = & cmd.exe /s /c "call `"$vars`" >nul && set"
+          foreach ($line in $lines) {
+            if ($line -match '^(INCLUDE|LIB|LIBPATH|VCToolsInstallDir|WindowsSdkDir|WindowsSDKVersion|VCINSTALLDIR|VSCMD_ARG_TGT_ARCH)=(.*)$') { "$($Matches[1])=$($Matches[2])" >> $env:GITHUB_ENV }
+            if ($line -match '^Path=(.*)$') {
+              ($Matches[1] -split ';') | Where-Object { $_ -and $_ -notin ($env:Path -split ';') } | ForEach-Object { $_ >> $env:GITHUB_PATH }
+            }
+          }
+          'CMAKE_GENERATOR=Ninja' >> $env:GITHUB_ENV
+          ninja --version
+      - name: Install Windows Vulkan SDK
+        if: matrix.flavor == 'vulkan'
+        run: |
+          $sdk = 'D:\vk'
+          $installer = "$env:TEMP\vulkan-sdk.exe"
+          Invoke-WebRequest 'https://sdk.lunarg.com/sdk/download/1.4.363.1/windows/vulkan_sdk.exe' -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne 'c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a') { throw 'Unexpected Vulkan SDK checksum' }
+          $p = Start-Process $installer -ArgumentList "--root $sdk --accept-licenses --default-answer --confirm-command install copy_only=1" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$sdk/Bin/glslc.exe")) { throw 'Vulkan SDK install failed' }
+          "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
+          "$sdk/Bin" >> $env:GITHUB_PATH
+      - run: npm ci
+      - run: npm run desktop -- ${{ matrix.flavor == 'vulkan' && '--vulkan' || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ matrix.flavor }}-installers
+          path: |
+            D:/t/release/bundle/msi/*.msi
+            D:/t/release/bundle/nsis/*.exe
+          if-no-files-found: error
+  clean:
+    needs: build
+    if: "!cancelled()"
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: [cpu, vulkan]
+        kind: [msi, nsis]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-${{ matrix.flavor }}-installers
+          path: bundles
+      - name: Supply the official Vulkan loader without installing a GPU driver
+        if: matrix.flavor == 'vulkan'
+        run: |
+          $url = 'https://sdk.lunarg.com/sdk/download/1.4.363.0/windows/VulkanRT-X64-1.4.363.0-Components.zip'
+          $zip = "$env:TEMP/vulkan-runtime.zip"
+          Invoke-WebRequest $url -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'a25a927aa8b9f0371048f1861cf88ac3b9bc9b1fb332c42d897c8ab32695769a') { throw 'Unexpected loader checksum' }
+          Expand-Archive $zip "$env:TEMP/vulkan-runtime"
+          "$env:TEMP/vulkan-runtime/VulkanRT-X64-1.4.363.0-Components/x64" >> $env:GITHUB_PATH
+      - name: Verify the published Windows installer on a clean runner
+        env:
+          QUALIFICATION_INSTALLER_KIND: ${{ matrix.kind }}
+        run: |
+          New-Item -Type Directory evidence
+          ./scripts/windows-qualification.ps1 -Phase installers
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-${{ matrix.flavor }}-${{ matrix.kind }}-launch-evidence
+          path: evidence

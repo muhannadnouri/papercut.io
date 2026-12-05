@@ -1,5 +1,5 @@
 import { resolve } from "node:path"
-import { ROOT } from "../lib/paths.js"
+import { ROOT, SRC_TAURI_DIR } from "../lib/paths.js"
 import {
   currentDesktopPlatform,
   desktopBuildEnv,
@@ -60,6 +60,15 @@ function runTauriBuild(env, bundles) {
   const tauriArgs = ["build", "--features", feature]
   if (bundles) {
     tauriArgs.push("--bundles", bundles)
+  }
+  if (platform === "windows" && !isStatic) {
+    // Rust stages these verified DLLs before Tauri reads its resources. WiX also
+    // scans siblings of app.exe, while NSIS needs each dependency declared.
+    const dllDir = resolve(env.CARGO_TARGET_DIR || resolve(SRC_TAURI_DIR, "target"), "release", "deps")
+    const names = ["onnxruntime.dll", "onnxruntime_providers_shared.dll", "piper_phonemize_core.dll",
+      "sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll"]
+    const resources = Object.fromEntries(names.map(name => [resolve(dllDir, name), name]))
+    tauriArgs.push("--config", JSON.stringify({ bundle: { resources } }))
   }
   if (cuda) tauriArgs.push("--config", "src-tauri/tauri.cuda.conf.json")
   const { command, args } = tauriCommand(tauriArgs)
