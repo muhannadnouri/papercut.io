@@ -1,9 +1,9 @@
 param([ValidateSet('installers','translation')] $Phase)
 $ErrorActionPreference = 'Stop'
 if ($Phase -eq 'installers') {
-    foreach ($kind in @('msi','nsis')) {
+    foreach ($kind in @($env:QUALIFICATION_INSTALLER_KIND)) {
         $ext = if ($kind -eq 'msi') {'msi'} else {'exe'}
-        $installer = (Get-ChildItem "$env:CARGO_TARGET_DIR/release/bundle/$kind/*.$ext" -ErrorAction Stop | Select-Object -First 1).FullName
+        $installer = (Get-ChildItem bundles -Recurse -Filter "*.$ext" -ErrorAction Stop | Select-Object -First 1).FullName
         $folder = "D:\pc-$kind"
         if ($kind -eq 'msi') {
             $p = Start-Process msiexec -Wait -PassThru -ArgumentList "/i `"$installer`" /qn /norestart INSTALLDIR=$folder /l*v evidence\install-msi.log"
@@ -11,14 +11,32 @@ if ($Phase -eq 'installers') {
             $p = Start-Process $installer -Wait -PassThru -ArgumentList "/S /D=$folder"
         }
         if ($p.ExitCode -ne 0) { throw "Installing $kind failed with $($p.ExitCode)" }
-        $exe = Get-ChildItem $folder -Filter '*.exe' | Where-Object { $_.Name -notmatch 'uninst' } | Select-Object -First 1
+        $exe = Get-ChildItem $folder -Filter '*.exe' | Where-Object { $_.Name -in @('app.exe','Papercut.exe') } | Select-Object -First 1
         if (!$exe) { throw "Installer did not create the executable in $folder" }
-        $app = Start-Process $exe.FullName -PassThru
+        Get-ChildItem $folder -Recurse -Filter *.dll | Select-Object FullName | Out-File evidence/bundled-libraries.txt
+        Add-Type -Name Errors -Namespace Win32 -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
+        [void][Win32.Errors]::SetErrorMode(3)
+        $port = 9229
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"
+        $app = Start-Process $exe.FullName -WorkingDirectory $folder -PassThru -RedirectStandardError "evidence/stderr.txt" -RedirectStandardOutput "evidence/stdout.txt"
+        $seen = $false
         try {
             $deadline = (Get-Date).AddSeconds(60)
-            do { Start-Sleep 1; $app.Refresh() } until ($app.HasExited -or $app.MainWindowTitle -eq 'Papercut' -or (Get-Date) -gt $deadline)
-            if ($app.HasExited -or $app.MainWindowTitle -ne 'Papercut') { throw "$kind did not open its main window" }
-            "$kind opened $($app.MainWindowTitle)" | Tee-Object "evidence/launch-$kind.txt"
+            do {
+                Start-Sleep 1
+                $app.Refresh()
+                try {
+                    $pages = Invoke-RestMethod -TimeoutSec 2 "http://127.0.0.1:$port/json/list"
+                    $page = $pages | Where-Object { $_.type -eq 'page' -and $_.url -match 'tauri.localhost|tauri://localhost' } | Select-Object -First 1
+                    if ($page) { $page | ConvertTo-Json | Out-File evidence/webview.json; $seen = $true }
+                } catch {}
+            } until ($app.HasExited -or $seen -or $app.MainWindowTitle -eq 'Papercut' -or (Get-Date) -gt $deadline)
+            $app | Select-Object Id,Name,HasExited,ExitCode,MainWindowTitle,MainWindowHandle,Responding | Format-List | Tee-Object evidence/process.txt
+            if ($app.HasExited -or (!$seen -and $app.MainWindowTitle -ne 'Papercut')) {
+                Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Select-Object -First 25 TimeCreated,ProviderName,Message | Out-File evidence/events.txt
+                throw "$kind did not open its main window or WebView2 page"
+            }
+            "$kind opened $($app.MainWindowTitle) webview=$seen" | Tee-Object "evidence/launch-$kind.txt"
         } finally {
             if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
         }

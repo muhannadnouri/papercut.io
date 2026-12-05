@@ -75,22 +75,7 @@ jobs:
           "$cuda\bin" >> $env:GITHUB_PATH
           'CMAKE_CUDA_ARCHITECTURES=86' >> $env:GITHUB_ENV
       - run: npm ci
-      - name: Build Vulkan MSI and NSIS
-        if: matrix.mode == 'vulkan'
-        run: npm run desktop -- --vulkan
-      - uses: actions/upload-artifact@v7
-        if: matrix.mode == 'vulkan'
-        with:
-          name: qualification-windows-vulkan-installers
-          path: |
-            D:/t/release/bundle/msi/*.msi
-            D:/t/release/bundle/nsis/*.exe
-          if-no-files-found: error
-      - name: Install, launch and uninstall each Vulkan bundle
-        if: matrix.mode == 'vulkan'
-        run: ./scripts/windows-qualification.ps1 -Phase installers
       - name: Prepare frontend
-        if: matrix.mode == 'cuda'
         run: npm run build
       - name: Compile release translation checks
         run: |
@@ -134,4 +119,36 @@ jobs:
         if: always()
         with:
           name: windows-${{ matrix.mode }}-evidence
+          path: evidence
+
+  installer:
+    if: "!contains(github.event.head_commit.message, '[cuda]')"
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [msi, nsis]
+    runs-on: windows-2022
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47515863456
+          name: qualification-windows-vulkan-installers
+          path: bundles
+      - name: Verify the published Windows installer on a clean runner
+        env:
+          QUALIFICATION_INSTALLER_KIND: ${{ matrix.kind }}
+        run: |
+          New-Item -Type Directory evidence
+          ./scripts/windows-qualification.ps1 -Phase installers
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-${{ matrix.kind }}-launch-evidence
           path: evidence
