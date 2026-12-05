@@ -1,4 +1,5 @@
 //! Translate against a separate planning DOM so a refusal always retains the exact reader markup.
+use super::checkpoint::Checkpoint;
 use super::*;
 use crate::document_uploads::reader_block_nodes;
 use crate::translation::{
@@ -10,6 +11,7 @@ use crate::translation::{
     types::LiveDraftBlock,
 };
 use kuchikiki::NodeRef;
+use sha2::{Digest, Sha256};
 
 mod live_draft;
 mod saved_retry;
@@ -33,155 +35,180 @@ pub(super) fn start<R: tauri::Runtime>(
     let live = state.start_live_draft(id)?;
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
     let retry = storage::load_retry(app, &request, &source)?;
-    let dir = resolve_translation_model_dir(app, manifest)?;
-    let started = Instant::now();
-    let live_count = std::cell::Cell::new(0);
-    let report = |status: &str,
-                  done: usize,
-                  total: usize,
-                  device: Option<&str>,
-                  coverage: Coverage,
-                  batch: Vec<LiveDraftBlock>| {
+    // Source and prior saved draft together define the ordinal space used during replay.
+    let mut digest = Sha256::new();
+    for input in [
+        source.view_html.as_bytes(),
+        retry.as_ref().map_or(&[][..], |s| s.html.as_bytes()),
+        manifest.files[0].sha256.as_bytes(),
+    ] {
+        digest.update((input.len() as u64).to_le_bytes());
+        digest.update(input);
+    }
+    let fingerprint = format!("v1:{:x}", digest.finalize());
+    let checkpoint = Checkpoint::open(app, &request, &source.title, &fingerprint, request.resume)?;
+    let run = || {
+        let dir = resolve_translation_model_dir(app, manifest)?;
+        let started = Instant::now();
+        let live_count = std::cell::Cell::new(0);
+        let report = |status: &str,
+                      done: usize,
+                      total: usize,
+                      device: Option<&str>,
+                      coverage: Coverage,
+                      batch: Vec<LiveDraftBlock>| {
+            job.check_cancelled()?;
+            if !batch.is_empty() {
+                live_count.set(live.append(batch)?);
+            }
+            emit_translation_progress(
+                app,
+                TranslationJobProgress {
+                    job_id: id.into(),
+                    live_draft_blocks: live_count.get(),
+                    pre_kept_fragments: coverage.pre_kept_fragments,
+                    translated_passages: coverage.translated,
+                    retained_originals: coverage.retained,
+                    status: status.into(),
+                    message: status.into(),
+                    device: device.map(str::to_owned),
+                    model_id: request.model_id.clone(),
+                    elapsed_ms: started.elapsed().as_millis() as u64,
+                    completed_segments: done,
+                    total_segments: total,
+                    percent: (100 * done / total.max(1)) as u8,
+                },
+            )
+        };
+        report("loading-model", 0, 0, None, Coverage::default(), Vec::new())?;
+        manifest.verify_files(&dir)?;
         job.check_cancelled()?;
-        if !batch.is_empty() {
-            live_count.set(live.append(batch)?);
-        }
-        emit_translation_progress(
-            app,
-            TranslationJobProgress {
-                job_id: id.into(),
-                live_draft_blocks: live_count.get(),
-                pre_kept_fragments: coverage.pre_kept_fragments,
-                translated_passages: coverage.translated,
-                retained_originals: coverage.retained,
-                status: status.into(),
-                message: status.into(),
-                device: device.map(str::to_owned),
-                model_id: request.model_id.clone(),
-                elapsed_ms: started.elapsed().as_millis() as u64,
-                completed_segments: done,
-                total_segments: total,
-                percent: (100 * done / total.max(1)) as u8,
-            },
-        )
-    };
-    report("loading-model", 0, 0, None, Coverage::default(), Vec::new())?;
-    manifest.verify_files(&dir)?;
-    job.check_cancelled()?;
-    let mut model = Session::load(
-        &dir.join(manifest.files[0].path),
-        request.hardware_acceleration,
-    )?;
-    model.small_prompt = manifest.model_id == SMALL_ID;
-    let title = format!("{} (English draft)", source.title);
-    let generate = |input: &str| {
+        let mut model = Session::load(
+            &dir.join(manifest.files[0].path),
+            request.hardware_acceleration,
+        )?;
+        model.small_prompt = manifest.model_id == SMALL_ID;
+        let title = format!("{} (English draft)", source.title);
+        let generate = |input: &str| {
+            job.check_cancelled()?;
+            model.generate(&request.source_language, input, || job.check_cancelled())
+        };
+        let progress = |done, total, counts, passage| {
+            report(
+                "translating",
+                done,
+                total,
+                Some(&model.device),
+                counts,
+                passage,
+            )
+        };
+        let (html, coverage) = match &retry {
+            Some(snapshot) => saved_retry::render(
+                Some(&checkpoint),
+                &source.view_html,
+                snapshot,
+                &request.source_language,
+                |input| model.prompt_fits(input),
+                generate,
+                progress,
+            )?,
+            None => render(
+                Some(&checkpoint),
+                &source.view_html,
+                &title,
+                &request.source_language,
+                || request.two_passages && model.supports_two_passages,
+                generate,
+                |inputs| {
+                    job.check_cancelled()?;
+                    model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
+                },
+                |target, done, total, counts| {
+                    let mut announced = false;
+                    recovery::recover_paragraph(
+                        target,
+                        &request.source_language,
+                        false,
+                        &|s| model.prompt_fits(s),
+                        |input| {
+                            if !announced {
+                                report(
+                                    "recovering",
+                                    done,
+                                    total,
+                                    Some(&model.device),
+                                    counts,
+                                    Vec::new(),
+                                )?;
+                                announced = true;
+                            }
+                            generate(input)
+                        },
+                    )
+                },
+                progress,
+            )?,
+        };
+        let retained = coverage.retained;
         job.check_cancelled()?;
-        model.generate(&request.source_language, input, || job.check_cancelled())
-    };
-    let progress = |done, total, counts, passage| {
-        report(
-            "translating",
-            done,
-            total,
-            Some(&model.device),
-            counts,
-            passage,
-        )
-    };
-    let (html, coverage) = match &retry {
-        Some(snapshot) => saved_retry::render(
-            &source.view_html,
-            snapshot,
-            &request.source_language,
-            |input| model.prompt_fits(input),
-            generate,
-            progress,
-        )?,
-        None => render(
-            &source.view_html,
-            &title,
-            &request.source_language,
-            || request.two_passages && model.supports_two_passages,
-            generate,
-            |inputs| {
-                job.check_cancelled()?;
-                model.generate_pair(&request.source_language, inputs, || job.check_cancelled())
-            },
-            |target, done, total, counts| {
-                let mut announced = false;
-                recovery::recover_paragraph(
-                    target,
-                    &request.source_language,
-                    false,
-                    &|s| model.prompt_fits(s),
-                    |input| {
-                        if !announced {
-                            report(
-                                "recovering",
-                                done,
-                                total,
-                                Some(&model.device),
-                                counts,
-                                Vec::new(),
-                            )?;
-                            announced = true;
-                        }
-                        generate(input)
-                    },
-                )
-            },
-            progress,
-        )?,
-    };
-    let retained = coverage.retained;
-    job.check_cancelled()?;
-    if retry.is_none() && coverage.translated == 0 {
-        return Err(
+        if retry.is_none() && coverage.translated == 0 {
+            checkpoint.finish()?;
+            return Err(
             "No passages could be translated. The original document is available in your library."
                 .into(),
         );
-    }
-    let _save = state.claim_save(id)?;
-    let (status, message, document_url) = if let Some(previous) = retry
-        .as_ref()
-        .filter(|previous| retained == previous.retained)
-    {
-        storage::finish_unchanged(app, &request, &source, previous)?;
-        (
-            "unchanged",
-            "No additional passages could be translated.".to_owned(),
-            format!("/uploads/{}.html", request.settings_id(&source.document_id)),
-        )
-    } else {
-        let stored = storage::persist_rendered(
-            app,
-            &request,
-            &source,
-            id,
-            title,
-            html,
-            coverage.translated,
-            retained,
-            retry.as_ref(),
-        )?;
-        (
-            "stored",
-            format!(
-                "Saved “{}”. Passages kept in the original language: {retained}.",
-                stored.title
-            ),
-            stored.document_url,
-        )
+        }
+        let _save = state.claim_save(id)?;
+        let (status, message, document_url) = if let Some(previous) = retry
+            .as_ref()
+            .filter(|previous| retained == previous.retained)
+        {
+            storage::finish_unchanged(app, &request, &source, previous)?;
+            (
+                "unchanged",
+                "No additional passages could be translated.".to_owned(),
+                format!("/uploads/{}.html", request.settings_id(&source.document_id)),
+            )
+        } else {
+            let stored = storage::persist_rendered(
+                app,
+                &request,
+                &source,
+                id,
+                title,
+                html,
+                coverage.translated,
+                retained,
+                retry.as_ref(),
+            )?;
+            (
+                "stored",
+                format!(
+                    "Saved “{}”. Passages kept in the original language: {retained}.",
+                    stored.title
+                ),
+                stored.document_url,
+            )
+        };
+        Ok(TranslationStartResponse {
+            pre_kept_fragments: coverage.pre_kept_fragments,
+            document_url,
+            job_id: id.into(),
+            status: status.into(),
+            message,
+            retained_originals: Some(retained),
+            translated_passages: coverage.translated,
+        })
     };
-    Ok(TranslationStartResponse {
-        pre_kept_fragments: coverage.pre_kept_fragments,
-        document_url,
-        job_id: id.into(),
-        status: status.into(),
-        message,
-        retained_originals: Some(retained),
-        translated_passages: coverage.translated,
-    })
+    let result = run();
+    if state.take_explicit_cancel(id) {
+        checkpoint.finish()?;
+        if result.is_err() {
+            return Err("Translation cancelled".into());
+        }
+    }
+    result
 }
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -194,6 +221,7 @@ struct Coverage {
 /// Pair blocks by reader order before planning can change their markup. Count each retained
 /// block and each visible text node outside those blocks for the saved document summary.
 fn render(
+    checkpoint: Option<&Checkpoint>,
     html: &str,
     title: &str,
     language: &str,
@@ -293,66 +321,93 @@ fn render(
                 });
             (target, plan)
         })
+        .enumerate()
         .peekable();
     let mut done = 0;
-    let mut finish = |target: NodeRef, result: Result<(), &'static str>| {
-        // Publish one result per reader block. Recovery stages groups off the DOM,
-        // so a late refusal or cancellation cannot expose a partial paragraph.
-        let result = match result {
-            Err(reason) if storage::retryable_reason(reason) => {
-                recover(&target, done, total, counts)?.unwrap_or(Err(reason))
-            }
-            other => other,
-        };
-        let reason = result.err().map(|reason| {
-            if reason.starts_with("format-") {
-                "formatting"
+    let mut finish =
+        |target: NodeRef, result: Result<(), &'static str>, cached: Option<checkpoint::Record>| {
+            let replay = cached.is_some();
+            // Publish one result per reader block. Recovery stages groups off the DOM,
+            // so a late refusal or cancellation cannot expose a partial paragraph.
+            let reason = if let Some(record) = cached {
+                if record.reason.is_none() {
+                    restore_checkpoint_block(&target, &record.html)?;
+                }
+                record.reason
             } else {
-                reason
+                let result = match result {
+                    Err(reason) if storage::retryable_reason(reason) => {
+                        recover(&target, done, total, counts)?.unwrap_or(Err(reason))
+                    }
+                    other => other,
+                };
+                result
+                    .err()
+                    .map(|reason| {
+                        if reason.starts_with("format-") {
+                            "formatting"
+                        } else {
+                            reason
+                        }
+                    })
+                    .map(str::to_owned)
+            };
+            if let Some(reason) = reason.as_deref() {
+                mark_original(&target, label, language, reason);
+                counts.retained += 1;
+            } else {
+                target
+                    .as_element()
+                    .unwrap()
+                    .attributes
+                    .borrow_mut()
+                    .insert("lang", "en".into());
+                counts.translated += 1;
             }
-        });
-        if let Some(reason) = reason {
-            mark_original(&target, label, language, reason);
-            counts.retained += 1;
-        } else {
-            target
-                .as_element()
-                .unwrap()
-                .attributes
-                .borrow_mut()
-                .insert("lang", "en".into());
-            counts.translated += 1;
+            if !replay {
+                if let Some(checkpoint) = checkpoint {
+                    let html = if reason.is_none() {
+                        target.to_string()
+                    } else {
+                        String::new()
+                    };
+                    checkpoint.put(done, &html, reason.as_deref(), total)?;
+                }
+            }
+            let passage = live_draft::finalized(
+                &target,
+                Some(done),
+                paths.next().expect("one path per block"),
+                if reason.is_some() { language } else { "en" },
+                reason.as_deref(),
+            );
+            done += 1;
+            publish(done, counts, Some(passage))
+        };
+    while let Some((current, (target, plan))) = passages.next() {
+        if let Some(record) = checkpoint.map(|c| c.get(current)).transpose()?.flatten() {
+            finish(target, Ok(()), Some(record))?;
+            continue;
         }
-        let passage = live_draft::finalized(
-            &target,
-            Some(done),
-            paths.next().expect("one path per block"),
-            if reason.is_some() { language } else { "en" },
-            reason,
-        );
-        done += 1;
-        publish(done, counts, Some(passage))
-    };
-    while let Some((target, plan)) = passages.next() {
         let plan = match plan {
             Ok(plan) => plan,
             Err(reason) => {
-                finish(target, Err(reason))?;
+                finish(target, Err(reason), None)?;
                 continue;
             }
         };
-        if let Some((next_target, Ok(next_plan))) =
-            passages.next_if(|(_, next_plan)| next_plan.is_ok() && use_pair())
+        if let Some((_, (next_target, Ok(next_plan)))) =
+            passages.next_if(|(_, (_, next_plan))| next_plan.is_ok() && use_pair())
         {
             let [first, second] = translate_pair([plan.model_input(), next_plan.model_input()])?;
             let result = restore(&plan, &target, first);
-            finish(target, result)?;
+            finish(target, result, None)?;
             let result = restore(&next_plan, &next_target, second);
-            finish(next_target, result)?;
+            finish(next_target, result, None)?;
         } else {
             let output = translate(plan.model_input())?;
             let result = restore(&plan, &target, output);
-            finish(target, result)?;
+            finish(target, result, None)?;
         }
     }
     if let Ok(el) = saved.select_first("html") {
@@ -365,6 +420,44 @@ fn render(
         el.as_node().append(NodeRef::new_text(title));
     }
     Ok((saved.to_string(), counts))
+}
+
+/// Parse in the original parent context so table cells and list items survive a restart.
+fn restore_checkpoint_block(target: &NodeRef, html: &str) -> Result<(), String> {
+    use kuchikiki::traits::TendrilSink;
+    let invalid = "Saved translation progress does not match this passage.";
+    let el = target.as_element().ok_or(invalid)?;
+    let saved = if el.name.local.as_ref() == "body" {
+        parse_html_document(html)
+            .select_first("body")
+            .map_err(|_| invalid)?
+            .as_node()
+            .clone()
+    } else {
+        let parent = target.parent().ok_or(invalid)?;
+        let name = parent.as_element().ok_or(invalid)?.name.clone();
+        let fragment = kuchikiki::parse_fragment(name, vec![])
+            .one(html)
+            .document_node;
+        fragment
+            .select_first("html")
+            .map_err(|_| invalid)?
+            .as_node()
+            .first_child()
+            .ok_or(invalid)?
+    };
+    let from = saved.as_element().ok_or(invalid)?;
+    if from.name != el.name {
+        return Err(invalid.into());
+    }
+    *el.attributes.borrow_mut() = from.attributes.borrow().clone();
+    for child in target.children() {
+        child.detach();
+    }
+    for child in saved.children() {
+        target.append(child);
+    }
+    Ok(())
 }
 
 fn restore(

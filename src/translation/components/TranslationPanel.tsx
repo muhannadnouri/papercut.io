@@ -14,6 +14,7 @@ import './TranslationPanel.css'
 import type {
   TranslatedDocumentInfo,
   TranslationCapabilities,
+  TranslationCheckpoint,
   TranslationDeleteResult,
   TranslationJobProgress,
   TranslationModelInstallProgress,
@@ -33,6 +34,8 @@ export interface TranslationSeedDocument {
 }
 
 interface TranslationPanelProps {
+  checkpoints: TranslationCheckpoint[]
+  onDiscardCheckpoint: (request: TranslationStartRequest) => Promise<void>
   capabilities: TranslationCapabilities | null
   deleteState: TranslationDeleteResult | null
   error: string
@@ -73,6 +76,8 @@ interface TranslationPanelProps {
 
 // Derive runnable choices from native capabilities while keeping stored model files removable.
 export function TranslationPanel({
+  checkpoints,
+  onDiscardCheckpoint,
   capabilities,
   deleteState,
   error,
@@ -138,6 +143,10 @@ export function TranslationPanel({
     ?? capabilities?.defaultQualityMode
     ?? 'balanced'
   const selectedDocument = translatedDocuments.some(doc => doc.documentUrl === seedDocument?.url) ? null : seedDocument
+  const hasMatchingCheckpoint = checkpoints.some(({ request }) =>
+    !request.retryVariantId && request.documentUrl === selectedDocument?.url && request.modelId === activeModelId &&
+    request.sourceLanguage === activeSourceLanguage && request.targetLanguage === activeTargetLanguage &&
+    request.qualityMode === activeQualityMode)
   const supportedDocument = Boolean(selectedDocument && ['html', 'epub'].includes(selectedDocument.format ?? ''))
   const modelNameById = new Map(modelOptions.map(model => [model.id, model.name]))
   const jobStatusKey = 'job:' + startState.jobId + ':' + startState.message
@@ -322,6 +331,25 @@ export function TranslationPanel({
         </div>
       )}
 
+      {!startState.checking && checkpoints.map(({ request, title, completed, total }) => (
+        <div className="translation-selected-document" key={JSON.stringify([request.documentUrl, request.modelId, request.sourceLanguage, request.targetLanguage, request.qualityMode, request.retryVariantId])}>
+          <strong>{title}</strong>
+          <span>{formatLanguageLabel(request.sourceLanguage, locale, t)} → {formatLanguageLabel(request.targetLanguage, locale, t)} · {modelNameById.get(request.modelId) ?? request.modelId}</span>
+          <span>{t('translation.recovery.progress', { completed, total })}</span>
+          <div className="translation-action-row">
+            <button type="button" disabled={loading || !capabilities?.available || !installedModels.some(m => m.id === request.modelId) ||
+              Boolean(modelInstallState.installingModelId || modelRemoveState.removingModelId) || (hasHardwareSettings && hardware.loading)}
+              onClick={() => { void onStartTranslationPreflight({ ...request, resume: true }, title) }}>
+              {t('translation.recovery.resume')}
+            </button>
+            <button type="button" disabled={loading || Boolean(modelInstallState.installingModelId || modelRemoveState.removingModelId)}
+              onClick={() => { void onDiscardCheckpoint(request) }}>
+              {t('translation.recovery.discard')}
+            </button>
+          </div>
+        </div>
+      ))}
+
       {!selectedModel || startState.checking ? null : selectedDocument ? (
         <div className="translation-selected-document">
           <span className="translation-kicker">{t('translation.workbench.selectedDocument')}</span>
@@ -370,7 +398,7 @@ export function TranslationPanel({
             <p role="status">{t('translation.errors.modelNotInstalled')}</p>
           )}
           <div className="translation-action-row">
-            <button
+            {!hasMatchingCheckpoint && <button
               type="button"
               disabled={
                 Boolean(modelInstallState.installingModelId) ||
@@ -394,7 +422,7 @@ export function TranslationPanel({
               }}
             >
               {t('translation.workbench.run')}
-            </button>
+            </button>}
             {!setupOpen && hardwareSummary}
           </div>
         </div>

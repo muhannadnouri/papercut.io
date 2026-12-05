@@ -207,6 +207,7 @@ pub(super) fn finish_unchanged<R: Runtime>(
          WHERE id=?1",
         [id],
     ).map_err(db_err)?;
+    super::runtime::checkpoint::finish_in(&tx, request)?;
     tx.commit().map_err(db_err)
 }
 
@@ -285,7 +286,7 @@ pub(super) fn persist_rendered<R: Runtime>(
                     request.target_language, request.model_id, request.quality_mode, settings_json,
                     document_url, now as i64],
             ).map_err(db_err)?;
-            Ok(())
+            super::runtime::checkpoint::finish_in(tx, request)
         },
     )?;
     if replaced {

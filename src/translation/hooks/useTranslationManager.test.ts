@@ -8,9 +8,11 @@ import { TranslationPanel } from '../components/TranslationPanel'
 
 vi.mock('react-i18next', async original => ({ ...await original<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 
-const mock = vi.hoisted(() => ({ start: vi.fn(), cancel: vi.fn(), list: vi.fn(), libraryChanged: vi.fn(), listen: vi.fn(), listenInstall: vi.fn(), installProgress: null as null | ((event: TranslationModelInstallProgress) => void), capabilities: vi.fn(), status: vi.fn(), install: vi.fn(), remove: vi.fn(), progress: null as null | ((event: TranslationJobProgress) => void) }))
+const mock = vi.hoisted(() => ({ checkpoints: vi.fn(), discard: vi.fn(), start: vi.fn(), cancel: vi.fn(), list: vi.fn(), libraryChanged: vi.fn(), listen: vi.fn(), listenInstall: vi.fn(), installProgress: null as null | ((event: TranslationModelInstallProgress) => void), capabilities: vi.fn(), status: vi.fn(), install: vi.fn(), remove: vi.fn(), progress: null as null | ((event: TranslationJobProgress) => void) }))
 vi.mock('../api/nativeTranslation', async importOriginal => ({
   ...await importOriginal<typeof import('../api/nativeTranslation')>(),
+  listTranslationCheckpoints: mock.checkpoints,
+  discardTranslationCheckpoint: mock.discard,
   startTranslationJob: mock.start,
   cancelTranslationJob: mock.cancel,
   getTranslationCapabilities: mock.capabilities,
@@ -49,6 +51,7 @@ beforeEach(async () => {
   mock.capabilities.mockResolvedValue({ models: [] })
   mock.status.mockResolvedValue({ installed: false, installing: false })
   mock.cancel.mockResolvedValue(undefined)
+  mock.checkpoints.mockResolvedValue([])
   mock.list.mockResolvedValue([])
   mock.libraryChanged.mockResolvedValue(undefined)
   mock.start.mockImplementation(() => new Promise((_resolve, reject) => { rejectJob = reject }))
@@ -73,6 +76,38 @@ async function begin(modelId = request.modelId) {
 }
 
 describe('translation manager cancellation ownership', () => {
+  it('reopens an interrupted translation and resumes its saved settings under a fresh job ID', async () => {
+    const prior = { ...request, jobId: 'interrupted', hardwareAcceleration: false, twoPassages: false }
+    mock.checkpoints.mockResolvedValue([{ request: prior, title: 'Interrupted book', completed: 2, total: 6 }])
+    mock.capabilities.mockResolvedValue({ available: true, models: [nativeModel] })
+    mock.status.mockResolvedValue({ ...absent, installed: true })
+    await act(async () => { root.render(createElement(Harness, { enabled: false })) })
+    await act(async () => { root.render(createElement(Harness, { enabled: true })) })
+    expect(container.textContent).toContain('Interrupted book')
+    expect([...container.querySelectorAll('button')].some(b => b.textContent === 'translation.workbench.run')).toBe(false)
+    const resume = [...container.querySelectorAll('button')].find(b => b.textContent === 'translation.recovery.resume')!
+    await act(async () => { resume.click() })
+    expect(mock.start).toHaveBeenCalledOnce()
+    expect(mock.start.mock.calls[0][0]).toEqual({ ...prior, jobId: expect.any(String), resume: true })
+    expect(manager.startState.jobId).not.toBe(prior.jobId)
+    expect(container.textContent).not.toContain('translation.recovery.resume')
+    expect(container.textContent).not.toContain('translation.recovery.discard')
+  })
+
+  it.each(['operation-cancelled', 'translation-failed'])('offers discard after %s and refreshes the checkpoint list', async code => {
+    const { running } = await begin()
+    const prior = { ...request, jobId: manager.startState.jobId }
+    mock.checkpoints.mockResolvedValue([{ request: prior, title: 'Partial book', completed: 1, total: 4 }])
+    await act(async () => { rejectJob(new TranslationError(code, 'Stopped')); await running })
+    expect(container.textContent).toContain('Partial book')
+    const discard = [...container.querySelectorAll('button')].find(b => b.textContent === 'translation.recovery.discard')!
+    mock.checkpoints.mockResolvedValue([])
+    await act(async () => { discard.click() })
+    expect(mock.discard).toHaveBeenCalledExactlyOnceWith(prior)
+    expect(container.textContent).not.toContain('Partial book')
+    expect(mock.libraryChanged).not.toHaveBeenCalled()
+  })
+
   it('reads saved coverage on a direct Library open without probing the model', async () => {
     mock.list.mockResolvedValue([{ ...savedDocument, retainedOriginals: 3, retryableOriginals: 0 }])
     await act(async () => { root.render(createElement(Harness, { enabled: false, readerUrl: savedDocument.documentUrl })) })

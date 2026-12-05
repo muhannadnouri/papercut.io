@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   deleteTranslatedDocument,
+  discardTranslationCheckpoint,
   getTranslationModelStatus,
   installTranslationModel,
   cancelTranslationJob,
@@ -8,11 +9,13 @@ import {
   listenTranslationProgress,
   getTranslationCapabilities,
   listTranslatedDocuments,
+  listTranslationCheckpoints,
   removeTranslationModel,
   startTranslationJob,
   TranslationError,
   type TranslatedDocumentInfo,
   type TranslationCapabilities,
+  type TranslationCheckpoint,
   type TranslationDeleteResult,
   type TranslationJobProgress,
   type TranslationModelInstallProgress,
@@ -50,6 +53,8 @@ interface TranslationModelRemoveState {
 }
 
 interface TranslationManagerState {
+  checkpoints: TranslationCheckpoint[]
+  onDiscardCheckpoint: (request: TranslationStartRequest) => Promise<void>
   capabilities: TranslationCapabilities | null
   deleteState: TranslationDeleteResult | null
   error: string
@@ -102,6 +107,7 @@ export function useTranslationManager({
     return () => window.clearTimeout(timer)
   }, [showModelInstalledNotice, dismissModelInstalledNotice])
 
+  const [checkpoints, setCheckpoints] = useState<TranslationCheckpoint[]>([])
   const [capabilities, setCapabilities] = useState<TranslationCapabilities | null>(null)
   const [translatedDocuments, setTranslatedDocuments] = useState<TranslatedDocumentInfo[]>([])
   const [originalReaderUrl, setOriginalReaderUrl] = useState<string | null>(null)
@@ -134,13 +140,15 @@ export function useTranslationManager({
     setLoading(true)
     setError('')
     try {
-      const [nextCapabilities, nextDocuments] = await Promise.all([
+      const [nextCapabilities, nextDocuments, nextCheckpoints] = await Promise.all([
         getTranslationCapabilities(),
         listTranslatedDocuments(),
+        listTranslationCheckpoints(),
       ])
       const statusEntries = await Promise.all(
         nextCapabilities.models.map(async ({ id }) => [id, await getTranslationModelStatus(id)] as const),
       )
+      setCheckpoints(nextCheckpoints)
       setCapabilities(nextCapabilities)
       setTranslatedDocuments(nextDocuments)
       setModelStatuses(Object.fromEntries(statusEntries))
@@ -150,6 +158,17 @@ export function useTranslationManager({
       setLoading(false)
     }
   }, [])
+
+  const onDiscardCheckpoint = useCallback(async (request: TranslationStartRequest) => {
+    setLoading(true)
+    try {
+      await discardTranslationCheckpoint(request)
+      await refresh()
+    } catch (err) {
+      setError(translationErrorMessage(err))
+      setLoading(false)
+    }
+  }, [refresh])
 
   // A draft can open directly from Library or search before Translation Setup ever loads.
   useEffect(() => {
@@ -395,6 +414,7 @@ export function useTranslationManager({
         result: null,
         message: translationErrorMessage(err),
       }))
+      await refresh()
     }
   }, [refresh, refreshGeneratedDocuments])
 
@@ -419,6 +439,8 @@ export function useTranslationManager({
   }, [startState.checking, startState.jobId])
 
   return {
+    checkpoints,
+    onDiscardCheckpoint,
     capabilities,
     deleteState,
     error,

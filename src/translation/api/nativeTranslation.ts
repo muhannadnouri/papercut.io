@@ -86,6 +86,7 @@ export async function getTranslationHardware(): Promise<TranslationHardware> {
 }
 
 export interface TranslationStartRequest {
+  resume?: boolean
   retryVariantId?: string
   hardwareAcceleration?: boolean
   twoPassages?: boolean
@@ -95,6 +96,13 @@ export interface TranslationStartRequest {
   targetLanguage: string
   modelId: string
   qualityMode: string
+}
+
+export interface TranslationCheckpoint {
+  request: TranslationStartRequest
+  title: string
+  completed: number
+  total: number
 }
 
 export interface TranslationStartResult {
@@ -305,6 +313,16 @@ export async function startTranslationJob(request: TranslationStartRequest): Pro
 export async function cancelTranslationJob(jobId: string): Promise<void> {
   if (!isNativeTranslationRuntime()) return
   await invokeTranslation('translation_cancel', { request: { jobId } })
+}
+
+export async function listTranslationCheckpoints(): Promise<TranslationCheckpoint[]> {
+  if (!isNativeTranslationRuntime()) return []
+  return invokeTranslation<TranslationCheckpoint[]>('list_translation_checkpoints')
+}
+
+export async function discardTranslationCheckpoint(request: TranslationStartRequest): Promise<void> {
+  if (!isNativeTranslationRuntime()) throw unavailableError()
+  await invokeTranslation('discard_translation_checkpoint', { request })
 }
 
 // Populate the saved list from native storage, including documents created by earlier versions.

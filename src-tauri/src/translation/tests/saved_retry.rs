@@ -7,6 +7,7 @@ fn verifies_the_wrapper_for_a_body_only_reader() {
         .replace("<p id='r'", "<div")
         .replace("</p>", "</div>");
     let (html, counts) = repair(
+        None,
         "Autre.",
         &saved,
         "fr",
@@ -34,6 +35,7 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         "<article><p>Déjà traduit.</p><p id='r' data-papercut-section='1'>Autre.</p></article>";
     let mut calls = Vec::new();
     let (html, counts) = repair(
+        None,
         source,
         &saved,
         "fr",
@@ -63,6 +65,7 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         source.replace("id='r'", "id='wrong'"),
     ] {
         let (_, counts) = repair(
+            None,
             &altered,
             &saved,
             "fr",
@@ -77,4 +80,59 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         .unwrap();
         assert_eq!((counts.translated, counts.retained), (1, 1));
     }
+}
+
+#[test]
+fn a_resumed_retry_replays_only_verified_candidates_in_retry_order() {
+    let request = serde_json::from_value(serde_json::json!({
+        "documentUrl":"/uploads/test.html","sourceLanguage":"fr","targetLanguage":"en","qualityMode":"balanced","modelId":"test","retryVariantId":"variant"
+    })).unwrap();
+    let cp = Checkpoint::memory(&request, "Test", "source-and-draft");
+    let source = "<article><p>Déjà traduit.</p><p id='r'>Autre.</p></article>";
+    let saved = format!("<article><p lang='en'>Already translated.</p>{ORIGINAL}</article>");
+    let coverage = Coverage {
+        translated: 1,
+        retained: 1,
+        ..Coverage::default()
+    };
+    let first = repair(
+        Some(&cp),
+        source,
+        &saved,
+        "fr",
+        coverage,
+        |node, _| {
+            for child in node.children() {
+                child.detach();
+            }
+            node.append(NodeRef::new_text("Other."));
+            Ok(Some(Ok(())))
+        },
+        |done, _, _, _| {
+            if done == 1 {
+                Err("interrupted".into())
+            } else {
+                Ok(())
+            }
+        },
+    );
+    assert_eq!(first.unwrap_err(), "interrupted");
+    let (result, coverage) = repair(
+        Some(&cp),
+        source,
+        &saved,
+        "fr",
+        coverage,
+        |_, _| panic!("completed recovery reached inference twice"),
+        |_, _, _, _| Ok(()),
+    )
+    .unwrap();
+    assert_eq!((coverage.translated, coverage.retained), (2, 0));
+    assert_eq!(
+        parse_html_document(result)
+            .select_first("#r")
+            .unwrap()
+            .text_contents(),
+        "Other."
+    );
 }

@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: a6d4258628f85d19a2acac73b36954013bc0d072
+          ref: a702df647a35350da970ac617c773be1b686f826
 
       - name: Install system dependencies (Linux)
         if: startsWith(matrix.platform, 'linux')

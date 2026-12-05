@@ -135,6 +135,8 @@ pub fn run() {
             translation::commands::translation_model_status,
             translation::commands::translation_install_model,
             translation::commands::translation_remove_model,
+            translation::commands::list_translation_checkpoints,
+            translation::commands::discard_translation_checkpoint,
             translation::commands::translation_start,
             translation::commands::translation_cancel,
             translation::commands::translation_live_draft_page,

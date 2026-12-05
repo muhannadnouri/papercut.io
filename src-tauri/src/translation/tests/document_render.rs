@@ -8,6 +8,7 @@ fn render(
     mut progress: impl FnMut(usize, usize, Option<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, usize), String> {
     super::render(
+        None,
         html,
         title,
         language,
@@ -149,6 +150,7 @@ fn paired_and_single_passages_publish_and_save_in_reader_order() {
     let mut pairs = 0;
     let mut singles = 0;
     let (saved, retained) = super::render(
+        None,
         "<p>Un.</p><p>Deux.</p><p>Trois.</p><p><code>IV</code></p><p>Cinq.</p>",
         "Numbers",
         "fr",
@@ -204,6 +206,7 @@ fn paired_and_single_passages_publish_and_save_in_reader_order() {
 fn retained_reasons_survive_sanitizing_and_match_live_coverage() {
     let mut reasons = Vec::new();
     let (html, counts) = super::render(
+        None,
         "<p>Bonjour</p><p>Texte <b>gras</b></p><p><code>AB</code></p><p><span id='cite'>Lire</span></p>",
         "Example", "fr", || false,
         |input| if input.contains("Bonjour") { Ok(Err(GenerationLimit::OutputTokenLimit)) } else { Ok(Ok("plain draft".into())) },
@@ -244,6 +247,7 @@ fn retained_reasons_survive_sanitizing_and_match_live_coverage() {
 fn cancellation_during_pair_progress_stops_queued_work() {
     let mut events = Vec::new();
     let result = super::render(
+        None,
         "<p>Un.</p><p>Deux.</p><p>Trois.</p>",
         "Numbers",
         "fr",
@@ -269,6 +273,7 @@ fn automatic_recovery_counts_once_and_does_not_retry_protected_or_accepted_block
     let mut attempts = 0;
     let mut latest = Vec::new();
     let (saved, counts) = super::render(
+        None,
         "<p><em>Première phrase.</em> Deuxième phrase.</p><p>Accepté.</p><p><code>IV</code></p>",
         "Test",
         "fr",
@@ -305,6 +310,7 @@ fn automatic_recovery_counts_once_and_does_not_retry_protected_or_accepted_block
 #[test]
 fn cancellation_in_automatic_recovery_returns_no_rendered_document() {
     let result = super::render(
+        None,
         "<p>Première phrase. Deuxième phrase.</p>",
         "Test",
         "fr",
@@ -330,6 +336,7 @@ fn formatting_review_publishes_only_complete_paragraphs() {
     for disposition in ["accept", "changed note", "cancel"] {
         let mut calls = 0;
         let result = super::render(
+            None,
             source,
             "Test",
             "fr",
@@ -397,6 +404,7 @@ fn live_pages_keep_fragments_and_complete_blocks_in_reader_order_until_job_ends(
     let source = "<body>Avant<h2>Titre</h2><table><tr><td><small><a href='#n'><sup><code>Note</code></sup></a></small></td></tr></table><p>Après</p>Fin</body>";
     let mut sizes = Vec::new();
     let (_, counts) = super::render(
+        None,
         source,
         "English",
         "fr",
@@ -550,4 +558,88 @@ fn mixed_document_restores_source_links_and_labels_refusals() {
         |_, _, _| Ok(())
     )
     .is_err());
+}
+
+#[test]
+fn checkpoint_round_trip_preserves_formatted_table_cell_and_body_attributes() {
+    for html in [
+        "<table><tr><td data-papercut-formatting-review='true'><em>Moon</em></td></tr></table>",
+        "<body lang='en'><p><a href='#note'>Moon</a></p></body>",
+    ] {
+        let doc = parse_html_document(html);
+        let selector = if html.starts_with("<table") {
+            "td"
+        } else {
+            "body"
+        };
+        let source = doc.select_first(selector).unwrap();
+        let target_doc = parse_html_document(html.replace("Moon", "Lune"));
+        let target = target_doc.select_first(selector).unwrap();
+        restore_checkpoint_block(target.as_node(), &source.as_node().to_string()).unwrap();
+        assert_eq!(target.as_node().to_string(), source.as_node().to_string());
+    }
+}
+
+/// Exit the child without unwinding. A second process must recover from the on-disk
+/// journal alone, including emphasis, link destinations and a refused passage.
+#[test]
+fn resumes_after_process_exit_without_regenerating_finished_passages() {
+    const CHILD: &str = "PAPERCUT_TEST_INTERRUPTED_TRANSLATION_DB";
+    let dir = tempfile::tempdir().unwrap();
+    let child_path = std::env::var_os(CHILD);
+    let path = child_path
+        .clone()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| dir.path().join("library.db"));
+    let request: TranslationStartRequest = serde_json::from_value(serde_json::json!({
+        "documentUrl":"/uploads/test.html","sourceLanguage":"fr","targetLanguage":"en","qualityMode":"balanced","modelId":"test"
+    })).unwrap();
+    if child_path.is_none() {
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch("CREATE TABLE uploaded_documents(url TEXT PRIMARY KEY); INSERT INTO uploaded_documents VALUES ('/uploads/test.html');").unwrap();
+        drop(db);
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("resumes_after_process_exit_without_regenerating_finished_passages")
+            .env(CHILD, &path)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(72));
+    }
+    let cp = Checkpoint::open_db(
+        rusqlite::Connection::open(path).unwrap(),
+        &request,
+        "Test",
+        "fingerprint",
+        child_path.is_none(),
+    )
+    .unwrap();
+    let mut calls = 0;
+    let (html, counts) = super::render(Some(&cp),
+        "<p>La <a href='#note'><em>lune</em></a>.</p><p><em>Refus.</em></p><p id='note'>Note finale.</p>", "Test", "fr",
+        || false, |input| {
+            calls += 1;
+            if child_path.is_none() {assert!(input.contains("finale"), "previously finalized block reached inference");}
+            Ok(Ok(if input.contains("Refus") {"bad draft".into()} else {input.replace("La ", "The ").replace("lune","moon").replace("Note finale","Final note")}))
+        }, |_| unreachable!(), |_,_,_,_| Ok(None),
+        |done,_,_,_| {if child_path.is_some() && done==2 {std::process::exit(72)} Ok(())},
+    ).unwrap();
+    assert_eq!(calls, 1);
+    assert_eq!((counts.translated, counts.retained), (2, 1));
+    let saved = parse_html_document(html);
+    assert_eq!(
+        saved
+            .select_first("a[href='#note'] em")
+            .unwrap()
+            .text_contents(),
+        "moon"
+    );
+    assert!(saved
+        .select_first("[data-papercut-translation-review='original'] em")
+        .unwrap()
+        .text_contents()
+        .contains("Refus"));
+    assert_eq!(
+        saved.select_first("#note").unwrap().text_contents(),
+        "Final note."
+    );
 }

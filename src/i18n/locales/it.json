@@ -51,7 +51,7 @@
       "modelNotInstalled": "Installa il modello di traduzione selezionato prima di tradurre.",
       "unsupportedOption": "Il modello o l’opzione di traduzione selezionati non sono supportati.",
       "operationInProgress": "Questa operazione di traduzione è già in corso.",
-      "operationCancelled": "La traduzione è stata annullata.",
+      "operationCancelled": "La traduzione si è interrotta.",
       "sourceNotFound": "Impossibile trovare il documento di origine.",
       "lowerCoverage": "Questo tentativo ha tradotto meno passaggi. La bozza inglese precedente è stata conservata.",
       "noAcceptedPassages": "Non è stato possibile tradurre alcun passaggio. Puoi aprire l’originale nella tua raccolta.",
@@ -59,6 +59,11 @@
       "qualityCheckFailed": "Il documento tradotto non ha superato i controlli di qualità e non è stato salvato.",
       "documentNotFound": "Impossibile trovare il documento tradotto.",
       "libraryRefresh": "La traduzione è cambiata, ma non è stato possibile aggiornare la raccolta dei documenti: {{detail}}"
+    },
+    "recovery": {
+      "resume": "Riprendi la traduzione",
+      "discard": "Scarta",
+      "progress": "Avanzamento salvato · {{completed, number}} passaggi su {{total, number}}"
     },
     "workbench": {
       "selectedDocument": "Documento Selezionato",
@@ -168,7 +173,7 @@
         "validating": "Convalida",
         "storing": "Salvataggio",
         "completed": "Completato",
-        "cancelled": "Annullato"
+        "cancelled": "Interrotta"
       }
     },
     "languages": {

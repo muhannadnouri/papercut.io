@@ -14,6 +14,7 @@ fn replay_reader_coverage() {
     let model = Session::load(&path, true).unwrap();
     let mut reasons = BTreeMap::new();
     let (html, counts) = render(
+        None,
         &source,
         "Coverage",
         &language,
@@ -101,6 +102,7 @@ fn compare_public_reader_drafts() {
         let started = std::time::Instant::now();
         let generate = |input: &str| model.generate(lang, input, || Ok(()));
         let (html, counts) = render(
+            None,
             source,
             "Comparison",
             lang,
@@ -204,6 +206,7 @@ fn replay_archive_ferry_clocks() {
             let title = "Clock paragraph experiment";
             let mut calls = 0;
             let (html, counts) = render(
+                None,
                 &paragraph.as_node().to_string(),
                 title,
                 lang,

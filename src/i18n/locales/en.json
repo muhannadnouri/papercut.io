@@ -51,7 +51,7 @@
       "modelNotInstalled": "Install the selected translation model before translating.",
       "unsupportedOption": "The selected translation model or option is not supported.",
       "operationInProgress": "This translation operation is already in progress.",
-      "operationCancelled": "Translation was cancelled.",
+      "operationCancelled": "Translation stopped.",
       "sourceNotFound": "The source document could not be found.",
       "lowerCoverage": "This run translated fewer passages. Your previous English draft was kept.",
       "noAcceptedPassages": "No passages could be translated. You can still open the original in your library.",
@@ -59,6 +59,11 @@
       "qualityCheckFailed": "The translated document did not pass quality checks and was not saved.",
       "documentNotFound": "The translated document could not be found.",
       "libraryRefresh": "Translation changed, but the document library could not refresh: {{detail}}"
+    },
+    "recovery": {
+      "resume": "Resume Translation",
+      "discard": "Discard",
+      "progress": "Saved progress · {{completed, number}} of {{total, number}} passages"
     },
     "workbench": {
       "selectedDocument": "Selected Document",
@@ -168,7 +173,7 @@
         "validating": "Validating",
         "storing": "Saving",
         "completed": "Completed",
-        "cancelled": "Cancelled"
+        "cancelled": "Stopped"
       }
     },
     "languages": {

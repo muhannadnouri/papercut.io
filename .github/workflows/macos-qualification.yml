@@ -64,6 +64,9 @@ jobs:
       - name: Exercise cancellation during generation
         if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
         run: bash scripts/macos-qualification.sh interrupts_a_passage_during_generation cancel
+      - name: Interrupt and resume into one saved reader
+        if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
+        run: bash scripts/macos-qualification.sh foreground_interruption_resumes_into_one_saved_reader resume
       - name: Check Spanish HTML and French EPUB inline formatting
         if: ${{ !cancelled() && steps.weights.outcome == 'success' }}
         run: bash scripts/macos-qualification.sh preview_imported_html_and_epub_with_local_model preview

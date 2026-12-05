@@ -152,9 +152,11 @@ pub(crate) struct TranslationModelRemoveResponse {
     pub(crate) bytes_freed: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationStartRequest {
+    #[serde(default)]
+    pub(crate) resume: bool,
     #[serde(default)]
     pub(crate) job_id: Option<String>,
     #[serde(default)]
