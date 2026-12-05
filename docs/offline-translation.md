@@ -97,6 +97,8 @@ and the [twelve rendered passages](../src-tauri/tests/fixtures/translation/publi
 
 See the [packaged controls, seed, precision and emphasis trials](offline-translation-seed-trial.md) for the next paired comparison.
 
+The [four-document packaged trial](offline-translation-published-release.md#four-unseen-documents-after-formatting-review-recovery) grades saved technical articles and literary chapters for English coverage, omissions, meaning and emphasis.
+
 The [longer published-document release check](offline-translation-published-release.md) grades saved GNU articles and EPUB chapters against their source and English editions. Plain inline citations retain their original HTML tag in the saved draft after their italic markers pass validation.
 
 ### Automatic passage recovery
@@ -1552,3 +1554,36 @@ imports or documents restored from a Library transfer, reimport the identical
 original file if prompted. The normalized reader HTML cannot reconstruct an
 original EPUB or reproduce the exact HTML file. External resources referenced
 by the original HTML still have their original availability requirements.
+
+### Design recommendation for reading during a job
+
+Keep a determinate progress bar while passage totals are known. Use the
+audiobook meter's tonal track and the shared panel header, trailing chevron
+and keyboard focus treatment for the reading disclosure. The current
+**Latest Passage** uses a browser disclosure triangle and a separate outlined
+surface. In a Chromium check using the production CSS, its header was 16 px
+with a transparent background, versus 15.2 px on the shared tonal header. The
+translation track was white in light mode and near-black in dark mode. The
+audiobook track used the accent-tinted surface in both themes. In both themes,
+use the app's surface and text tokens and give long prose a reader-width line.
+
+The progress bar counts processed reader blocks. The outcome counts also
+include source text outside those blocks. For example, 31 processed blocks
+in the French article comprised 26 translated and five retained, while 15
+extra fragments had already been kept in the original. Display these units
+separately so readers can reconcile the numbers.
+
+For people who want to start reading, test a user-opened **Read Draft So Far**
+view. Append completed passages in document order, including clearly marked
+originals. Preserve the reading position when new text arrives, offer
+**Jump to Latest**, and keep Cancel available. On completion, continue in the
+saved reader at the same passage. A chat transcript suggests a conversation,
+and a modal would interrupt people who only want to monitor progress.
+[Nielsen Norman Group on progress indicators](https://www.nngroup.com/articles/progress-indicators/)
+and [modal and nonmodal dialogs](https://www.nngroup.com/articles/modal-nonmodal-dialog/).
+
+Today's event carries a latest-passage excerpt of up to 1,024 text bytes and
+64 style runs before the truncation indicator. Appending these excerpts would
+lose content and document structure. A full draft reader would need access to
+complete, validated blocks from the running job, fetched in bounded ranges by
+position. Keep one final Library save and discard transient state on cancellation.

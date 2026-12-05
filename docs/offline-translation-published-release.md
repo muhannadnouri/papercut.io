@@ -203,3 +203,108 @@ This benchmark supplied passage boundaries and neighboring text by hand; it
 does not establish that an automatic selector would produce the measured gain.
 
 The [frozen selection rule and held-out results](offline-translation-context-routing.md) evaluate this decision on two continuous chapters and measure input headroom.
+
+## Four unseen documents after formatting-review recovery
+
+The desktop Debian package built from the changes in `ec1bfa1a` translated one
+complete article and one complete chapter per language on the Core Ultra 5 325.
+Each job started in a fresh Library with Hy-MT3 7B Q4_K_M, Intel Vulkan and
+one passage at a time. Timing runs from **Run Translation** to the saved-draft
+notice. The model was already installed. The grader compared the saved reader
+HTML with the source in reading order, checking missing claims, changed
+meaning and which words carried each emphasis span. This was an AI review.
+
+The Spanish article was MDN’s [¿Cómo funciona Internet?](https://developer.mozilla.org/es/docs/Learn_web_development/Howto/Web_mechanics/How_does_the_Internet_work)
+(April 16 revision). The French article was [Comprendre les noms de domaine](https://developer.mozilla.org/fr/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name)
+(November 17 revision). The HTML inputs included the title, introduction,
+tables, examples and all article sections. Site navigation and contributor
+footers were excluded. Relative web URLs were resolved against the original
+page. Both articles were themselves translated from English.
+
+The EPUB inputs were [Don Quijote, part I, chapter V](https://www.gutenberg.org/ebooks/2000)
+and [Candide, chapter X](https://www.gutenberg.org/ebooks/4650). Single-chapter
+EPUBs retained the publisher's XHTML, local stylesheets and inline markup.
+The Spanish edition styles its two verse quotations with a CSS class.
+Preliminary chapter runs omitted the linked stylesheets and were excluded
+from the grades. These four texts were held out from our pipeline work.
+Previously published text may have been present in model training.
+
+| Input | Source words | App units translated / total | Source words in retained text | Seconds to save | Input SHA-256 prefix |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Spanish HTML | 1,317 | 33/41 | 186 | 160.0 | `84a095f39becba8f` |
+| French HTML | 1,520 | 41/63 | 405 | 170.1 | `ec4f08f0678262d2` |
+| Spanish EPUB | 1,629 | 26/27 | 13 | 212.8 | `2a38e7067b7760ee` |
+| French EPUB | 658 | 5/6 | 16 | 82.1 | `9bcdf8d2c90537ca` |
+
+App units include headings and retained text fragments. A table cell containing
+a link can contribute multiple fragments. Word counts use whitespace-separated
+reader body text, including code, with review labels and image descriptions
+excluded. They indicate how much visible text was kept, without measuring
+English accuracy.
+
+**Spanish article.** The English preserved the ten-computer example, its 45
+cables, and the distinction between the internet and the Web. In the closing
+comparison of intranets and extranets, *Ambas* (“both”) became “Embassies,”
+adding an organization the source never mentions. The English also called a
+switch “switch or switch,” losing the source's Spanish/English terminology
+distinction. Two entire paragraphs explaining IP addresses and domain names
+remained in Spanish. Both contain inline code. The four introductory table
+cells accounted for another six retained text fragments. All 20 link
+destinations and all 15 emphasis elements survived. Twelve marks were in
+English and emphasized the intended concepts, with one extending from
+“Internet” to “the Internet.” Three remained in Spanish. The nine Spanish
+image descriptions also remained in Spanish outside the passage counter.
+
+**French article.** The draft preserved how renewal priority works and why a
+DNS server requests updated information. It reversed the article's intended
+comparison between remembering a domain name and typing a numerical IP
+address. The French comparison contains an extra *que*, but the introduction
+and following example make its direction clear. It also rendered DNS
+refresh as “DNS Flush” and used “registry” for *bureau d’enregistrement*
+(registrar). Seven whole prose blocks stayed in French, including the first
+step of the DNS lookup and the cache-miss step. Fifteen other retained
+fragments came from table cells, definition terms and command transcripts.
+The transcripts should remain literal. All 19 link destinations and nine
+emphasis spans survived. Eight marks carried the intended English wording;
+the ninth surrounded the already-English term *Top-Level Domain* in a
+retained definition. The French diagram description stayed French and the
+other description was already English.
+
+**Spanish chapter.** All 25 narrative and dialogue paragraphs received English.
+The chapter heading stayed Spanish because it contains an empty anchor with a
+destination ID. The generated book title was counted separately. The sequence
+of rescue and return home survived. The draft changed the breastplate
+(*peto*) to “breeches,” called the same giants first “ruffians” and then
+“sorcerers,” and left *Sepa* in the niece's address to the barber. These are
+errors in passages recorded as translated. Chromium computed italic styling
+on both publisher verse paragraphs; both had lost their italics in the
+imported Spanish reader, before Hy ran. Import metadata recorded
+`unsupported-selector`. The English also displayed both in plain text.
+
+**French chapter.** All four prose paragraphs, including the bibliographic
+note, received English. Its anchored chapter heading remained French. The
+draft kept the horse sale, itinerary, appointment and shipboard conversation.
+It rendered *pistoles* (coins) as “pistols” in a passage about stolen money
+and *soixante et douze quartiers* as “sixty-two coats of arms,” changing both
+the number and the meaning of Cunégonde's claim about her ancestry. All three
+italic spans in the note were on the intended title words in English. The
+reference number and the note text remained in order.
+
+**Release decision.** Offer an English reading draft with source comparison.
+Every tested document had an English version saved; every version still
+contained source-language text and at least one material meaning error. Among
+accepted passages, the review found local dropped distinctions and wrong
+claims, rather than a missing narrative paragraph. None of the four used the
+simplified-emphasis fallback. This panel therefore measures the ordinary
+packaged pipeline on these inputs and cannot establish a general success rate
+for that fallback.
+
+**Next experiment.** Nine retained prose blocks across the articles contained
+inline code. Preserve short code literals as immutable source-owned elements,
+translate their surrounding sentence once and verify each restored literal,
+its order, punctuation and formatting. Replay those nine blocks and fresh
+controls with repeated literals, links and negation. Leave entire command
+transcripts intact. Separately test preserving an empty chapter anchor at
+its original boundary while translating the heading; both chapters exposed
+this case. Neither change addresses the wrong English word or number in an
+otherwise accepted passage.
