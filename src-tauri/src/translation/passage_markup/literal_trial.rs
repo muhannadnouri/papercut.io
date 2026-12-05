@@ -104,14 +104,40 @@ fn edge(chars: impl Iterator<Item = char>) -> Edge {
     }
 }
 
+// The whole noun and punctuation must be in the adjacent text node so this
+// exception cannot reach through a note, another marker, or a later clause.
+fn punctuation_after_noun(code: &NodeRef, suffix: &str, expected: &str) -> Option<Edge> {
+    if !matches!(expected, "." | "," | ":" | ";") {
+        return None;
+    }
+    let sibling = code.next_sibling()?;
+    let text = sibling.as_text()?.borrow();
+    let rest = text.strip_prefix(' ')?;
+    let end = rest.find(|c: char| !c.is_ascii_alphabetic())?;
+    if !matches!(
+        &rest[..end],
+        "statement" | "statements" | "clause" | "clauses" | "function" | "functions"
+    ) {
+        return None;
+    }
+    if !rest[end..].trim_start().starts_with(expected) {
+        return None;
+    }
+    let following = edge(suffix[1 + end..].chars());
+    matches!(&following, Edge::Punctuation(p) if p == expected).then_some(following)
+}
+
 // Compare visible text on either side, even for a literal nested inside a link.
-fn literal_edges(block: &NodeRef) -> Vec<(String, Edge, Edge)> {
+fn literal_edges(
+    block: &NodeRef,
+    source_edges: Option<&[(String, Edge, Edge)]>,
+) -> Vec<(String, Edge, Edge)> {
     let mut text = String::new();
     let mut literals = Vec::new();
     for n in block.descendants() {
         if let Some(el) = n.as_element() {
             if el.name.local.as_ref() == "code" {
-                literals.push((text.len(), n.text_contents()));
+                literals.push((text.len(), n));
             }
         } else if let Some(t) = n.as_text() {
             text.push_str(&t.borrow());
@@ -119,9 +145,19 @@ fn literal_edges(block: &NodeRef) -> Vec<(String, Edge, Edge)> {
     }
     literals
         .into_iter()
-        .map(|(offset, value)| {
+        .enumerate()
+        .map(|(i, (offset, node))| {
+            let value = node.text_contents();
             let before = edge(text[..offset].chars().rev());
-            let after = edge(text[offset + value.len()..].chars());
+            let suffix = &text[offset + value.len()..];
+            let mut after = edge(suffix.chars());
+            if let Some((_, _, Edge::Punctuation(expected))) =
+                source_edges.and_then(|edges| edges.get(i))
+            {
+                if let Some(punctuation) = punctuation_after_noun(&node, suffix, expected) {
+                    after = punctuation;
+                }
+            }
             (value, before, after)
         })
         .collect()
@@ -176,6 +212,15 @@ fn unmask(plan: &ParagraphPlan, draft: &str) -> Result<String, &'static str> {
 }
 
 fn restore(plan: &ParagraphPlan, block: &NodeRef, draft: &str) -> Result<NodeRef, &'static str> {
+    restore_with_noun_rule(plan, block, draft, false)
+}
+
+fn restore_with_noun_rule(
+    plan: &ParagraphPlan,
+    block: &NodeRef,
+    draft: &str,
+    allow_noun: bool,
+) -> Result<NodeRef, &'static str> {
     let xml = format!("<envelope>{draft}</envelope>");
     let doc = roxmltree::Document::parse(&xml).map_err(|_| "xml")?;
     let ids = plan
@@ -197,7 +242,8 @@ fn restore(plan: &ParagraphPlan, block: &NodeRef, draft: &str) -> Result<NodeRef
     let target = copy.select_first("body > *").unwrap().as_node().clone();
     let originals: Vec<_> = target.select("code").unwrap().collect();
     plan.replace_block(&target, draft)?;
-    if literal_edges(block) != literal_edges(&target) {
+    let source_edges = literal_edges(block, None);
+    if source_edges != literal_edges(&target, allow_noun.then_some(source_edges.as_slice())) {
         return Err("literal-punctuation");
     }
     let source_text = block.text_contents();
@@ -497,5 +543,87 @@ fn replay_masked_code_holdout() {
         format!("{:x}", fingerprint.finalize()),
         "6e15f05b6fd953e4f6500f8220de27d7cac16b90ab3395f73605ff35d0d2978b",
         "the published selection or import markup has changed"
+    );
+}
+
+#[test]
+fn replay_punctuation_on_saved_drafts_and_contrast_cases() {
+    #[derive(serde::Deserialize)]
+    struct Row {
+        id: String,
+        source: String,
+        draft: String,
+    }
+    let rows: Vec<Row> =
+        serde_json::from_str(include_str!("fixtures/inline_code_drafts.json")).unwrap();
+    const P: Option<&str> = Some("literal-punctuation");
+    const D: Option<&str> = Some("literal-duplication");
+    let expect = |id: &str, source: &str, draft: &str, baseline, candidate| {
+        let doc = parse_html_document(source);
+        let block = doc.select_first("p").unwrap();
+        let block = block.as_node();
+        let plan = transparent_span_plan(block)
+            .unwrap()
+            .with_source_language(if id.starts_with("fr") { "fr" } else { "es" });
+        for (allow, expected) in [(false, baseline), (true, candidate)] {
+            let result = unmask(&plan, draft)
+                .and_then(|expanded| restore_with_noun_rule(&plan, block, &expanded, allow));
+            assert_eq!(result.err(), expected, "{id}, noun rule enabled: {allow}");
+        }
+    };
+    assert_eq!(
+        rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["es-3", "fr-9", "fr-14"]
+    );
+    for (row, expected) in rows.iter().zip([P, P, D]) {
+        expect(&row.id, &row.source, &row.draft, P, expected);
+    }
+
+    // Start adverse variants from an accepted English paraphrase; otherwise
+    // each mutation would be refused for the same unrelated punctuation.
+    let es = &rows[0];
+    let positive = es
+        .draft
+        .replace("you might find the", "you might benefit from the")
+        .replace("statement useful.", "statement.");
+    expect("one noun", &es.source, &positive, P, None);
+    let change = |id, from: &str, to: &str, outcome| {
+        assert!(positive.contains(from));
+        expect(id, &es.source, &positive.replacen(from, to, 1), P, outcome);
+    };
+    change("changed condition", "same value", "different value", None);
+    change(
+        "wrong clause",
+        "you might benefit from the",
+        "you might benefit from this comparison. Disable the",
+        None,
+    );
+    change("missing period", "statement.", "statement", P);
+    change("changed punctuation", "statement.", "statement;", P);
+    let fr = &rows[1];
+    let note = r#"<a data-pc="4">[1]</a>"#;
+    let regular_list = fr.draft.replace("</code>, or", "</code> or");
+    expect(
+        "fr-wrong-return-claim",
+        &fr.source,
+        &regular_list,
+        None,
+        None,
+    );
+    let corrected = regular_list.replace("do not return a value", "do not display a return value");
+    expect("fr-note-in-place", &fr.source, &corrected, None, None);
+    let moved = corrected
+        .replace(&format!(" {note}."), ".")
+        .replace("Python.", &format!("Python {note}."));
+    assert_ne!(corrected, moved);
+    expect("fr-moved-note", &fr.source, &moved, P, P);
+    let fr = &rows[2];
+    expect(
+        "fr-inequality-paraphrase",
+        &fr.source,
+        &fr.draft
+            .replace("if they are not equal", "when the elements are unequal"),
+        P,
+        None,
     );
 }

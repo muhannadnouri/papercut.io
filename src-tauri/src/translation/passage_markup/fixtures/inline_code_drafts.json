@@ -1,0 +1,17 @@
+[
+  {
+    "id": "es-3",
+    "source": "<p data-papercut-section=\"0\">Si necesitas comparar un mismo valor con muchas constantes, o comprobar que tenga un tipo o atributos específicos puede que encuentres útil la sentencia <code><span>match</span></code>. Para más detalles véase <a href=\"#tut-match\" rel=\"noopener noreferrer\"><span>La sentencia match</span></a>.</p>",
+    "draft": "<p>If you need to compare the same value with many constants, or verify that it has a specific type or attributes, you might find the <code data-pc=\"0\">PC_LITERAL_0</code> statement useful. For more details, see <a data-pc=\"1\">The match statement</a>.</p>"
+  },
+  {
+    "id": "fr-9",
+    "source": "<p data-papercut-section=\"0\">Vous avez probablement remarqué que les méthodes qui ne font que modifier la liste, comme <code><span>insert</span></code>, <code><span>remove</span></code> ou <code><span>sort</span></code>, n'affichent pas de valeur de retour (elles renvoient <code><span>None</span></code>) <a href=\"#id2\" id=\"id1\" role=\"doc-noteref\" rel=\"noopener noreferrer\"><span>[</span>1<span>]</span></a>. C'est un principe respecté par toutes les structures de données mutables en Python.</p>",
+    "draft": "<p>You have probably noticed that methods that merely modify the list, such as <code data-pc=\"0\">PC_LITERAL_0</code>, <code data-pc=\"1\">PC_LITERAL_1</code>, or <code data-pc=\"2\">PC_LITERAL_2</code>, do not return a value (they return <code data-pc=\"3\">PC_LITERAL_3</code>) <a data-pc=\"4\">[1]</a>. This is a principle followed by all mutable data structures in Python.</p>"
+  },
+  {
+    "id": "fr-14",
+    "source": "<p data-papercut-section=\"0\">Une liste en compréhension consiste à placer entre crochets une expression suivie par une clause <code><span>for</span></code> puis par zéro ou plus clauses <code><span>for</span></code> ou <code><span>if</span></code>. Le résultat est une nouvelle liste résultat de l'évaluation de l'expression dans le contexte des clauses <code><span>for</span></code> et <code><span>if</span></code> qui la suivent. Par exemple, cette compréhension de liste combine les éléments de deux listes s'ils ne sont pas égaux&nbsp;:</p>",
+    "draft": "<p>A comprehension list consists of placing an expression between square brackets, followed by a <code data-pc=\"0\">PC_LITERAL_0</code> clause, then by zero or more <code data-pc=\"1\">PC_LITERAL_1</code> or <code data-pc=\"2\">PC_LITERAL_2</code> clauses. The result is a new list resulting from the evaluation of the expression in the context of the <code data-pc=\"3\">PC_LITERAL_3</code> and <code data-pc=\"4\">PC_LITERAL_4</code> clauses that follow it. For example, this list comprehension combines the elements of two lists if they are not equal:</p>"
+  }
+]

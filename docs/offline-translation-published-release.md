@@ -519,3 +519,45 @@ the French return-value error as a known bad draft.
 above. Set `PAPERCUT_TEST_LITERAL_ARM=transparent-spans` for this trial.
 The replay checks the full article fingerprint and selects only the three
 newly eligible passages. Unset the variable to replay the frozen baseline.
+
+## Saved-draft replay with a noun after inline code
+
+**Decision. Keep the desktop gate as shipped.** The candidate recovered 0/3
+saved Hy drafts. It also newly accepted two meaning-changing controls. The
+replay uses the exact source and masked output from the three-passage Intel run
+and makes no inference calls.
+
+The test allows one adjacent English noun (`statement`, `clause`, `function`,
+or a plural form) between a code element and its original period, comma,
+semicolon or colon. The noun and punctuation must be in the adjacent plain
+text node. The remaining spelling, occurrence, link and marker checks still run.
+
+| Saved output | Strict check | Candidate check | Explanation |
+| --- | --- | --- | --- |
+| Spanish pattern matching | Punctuation refusal | Punctuation refusal | The actual draft says “the `match` statement useful.” Both “statement” and “useful” intervene before the period. |
+| French list comprehension | Punctuation refusal | Literal-count refusal | Allowing “clauses” resolves the punctuation mismatch. The later prose “if they are not equal” adds another visible occurrence of `if` to the total, although all five marked identifiers are correct. |
+| French mutable lists | Punctuation refusal | Punctuation refusal | Hy inserted a serial comma. Separately, “do not return a value” contradicts “they return None.” |
+
+**Contrast cases.** Two authored, faithful paraphrases passed the candidate
+and failed the strict check. One ended with “benefit from the `match` statement.”
+The other expressed inequality as “when the elements are unequal.” These
+paraphrases measure what the check accepts; they were never produced by the
+model. The candidate also accepted a change from “same value” to “different
+value” and an instruction to disable `match` in a different clause. Both had
+identical code spelling, order and adjacent punctuation to the good paraphrase.
+Both checks rejected deleting or changing the period and moving the list
+methods' note to the claim about all mutable data structures. Removing the
+serial comma from the bad French draft let its incorrect return-value claim
+through **both** checks. Putting the correct claim back also passed both.
+
+**Reproduction.** Run `cargo test --offline --locked --manifest-path src-tauri/Cargo.toml --features native-translation-llama --lib replay_punctuation_on_saved_drafts_and_contrast_cases`.
+The fixture contains three published Python tutorial excerpts and their saved
+masked English drafts. Nine authored comparisons exercise the two checks
+against the same text.
+
+**Next experiment.** Test the 15 previously refused article passages that
+contained relative links lacking a destination after local import. Compare a
+copy with a verified publisher URL against one without a known base. Grade
+resolved destinations, link wording and passage eligibility separately. Some
+of those passages also contain unsupported code markup, so restoring a URL
+alone may still leave the passage in its original language.
