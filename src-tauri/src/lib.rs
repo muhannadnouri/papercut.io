@@ -143,6 +143,8 @@ pub fn run() {
             translation::commands::translation_export_pair,
         ])
         .setup(|app| {
+            #[cfg(all(target_os = "ios", target_abi = "sim"))]
+            translation::simulator_smoke();
             let erased = app_reset::finish_pending_wipe(app.handle());
             library_transfer::initialize_storage(app.handle()).map_err(std::io::Error::other)?;
             document_uploads::schedule_search_index_rebuild(app.handle().clone());

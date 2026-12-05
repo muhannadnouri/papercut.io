@@ -33,3 +33,24 @@ mod types;
 const DEFAULT_TRANSLATION_QUALITY_MODE: &str = "balanced";
 
 pub use state::TranslationState;
+
+#[cfg(all(target_os = "ios", target_abi = "sim"))]
+pub(crate) fn simulator_smoke() {
+    std::thread::spawn(|| {
+        let dir = std::path::PathBuf::from(std::env::var_os("HOME").unwrap()).join("Documents");
+        let run = || -> Result<String, String> {
+            let model = inference::Session::load(&dir.join("model.gguf"), true)?;
+            let mut report = format!("PASS {}", model.device);
+            for (lang, text, expected) in [("es", "El gato duerme.", "cat"), ("fr", "Le chien dort.", "dog")] {
+                let draft = model.generate(lang, text, || Ok(()))?.map_err(|reason| format!("{reason:?}"))?;
+                if !draft.to_lowercase().contains(expected) {
+                    return Err(format!("{lang}: {draft}"));
+                }
+                report.push_str(&format!("\n{lang}: {draft}"));
+            }
+            Ok(report)
+        };
+        std::fs::write(dir.join("result.tmp"), run().unwrap_or_else(|e| format!("FAIL {e}"))).unwrap();
+        std::fs::rename(dir.join("result.tmp"), dir.join("result.txt")).unwrap();
+    });
+}
