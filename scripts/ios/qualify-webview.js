@@ -3,7 +3,7 @@ import { documentDir, appDataDir } from '@tauri-apps/api/path'
 import { importDocumentPaths, getUploadedReaderDocument } from '../../src/uploads/DocumentUploads'
 import {
   getTranslationHardware, getTranslationModelStatus, listenTranslationProgress,
-  startTranslationJob, cancelTranslationJob, listTranslatedDocuments,
+  startTranslationJob, cancelTranslationJob, listTranslatedDocuments, listTranslationCheckpoints,
 } from '../../src/translation/api/nativeTranslation'
 
 const modelId = 'hy-mt3-1.8b-q4-k-m'
@@ -40,6 +40,7 @@ async function qualify() {
   if (previous) {
     const listed = await listTranslatedDocuments()
     const expected = JSON.parse(previous)
+    check(!(await listTranslationCheckpoints()).length, 'Finished draft still has a checkpoint')
     check(listed.length === controls.length, 'Unexpected saved draft count after relaunch')
     for (const [index, control] of controls.entries()) {
       const saved = listed.find(d => d.documentUrl === expected[index].url && d.sourceLanguage === control.language && d.modelId === modelId)
@@ -60,28 +61,47 @@ async function qualify() {
   }
 
   const documents = (await documentDir()).replace(/\/$/, '')
-  await evidence('ready', { modelParent: await appDataDir() })
+  const checkpoints = await listTranslationCheckpoints()
+  const pending = checkpoints[0]
+  if (pending) {
+    check(checkpoints.length === 1 && pending.request.sourceLanguage === 'es' &&
+      pending.completed === 1 && pending.total > pending.completed, 'Unexpected checkpoint after abrupt termination')
+    check(!(await listTranslatedDocuments()).length, 'Interrupted job published a draft')
+    await evidence('cold-resume', { pending })
+  } else {
+    await evidence('ready', { modelParent: await appDataDir() })
+  }
   await until(async () => (await getTranslationModelStatus(modelId)).installed, 'verified model staging', 12 * 60 * 1000)
   const hardware = await getTranslationHardware()
   await evidence('hardware', { hardware })
   const savedDrafts = []
   for (const [index, control] of controls.entries()) {
-    const result = await importDocumentPaths([documents + '/' + control.file])
-    check(result.imported.length === 1 && !result.failures.length, 'Import failed ' + JSON.stringify(result))
-    const source = result.imported[0]
-    await evidence('imported', { source })
+    const resume = index === 0 && !!pending
+    let source
+    if (resume) {
+      source = { url: pending.request.documentUrl }
+    } else {
+      const result = await importDocumentPaths([documents + '/' + control.file])
+      check(result.imported.length === 1 && !result.failures.length, 'Import failed ' + JSON.stringify(result))
+      source = result.imported[0]
+      await evidence('imported', { source })
+    }
     const accelerated = index === 0
     const request = { documentUrl: source.url, sourceLanguage: control.language, targetLanguage: 'en',
       modelId, qualityMode: 'balanced', hardwareAcceleration: accelerated, twoPassages: false }
 
-    for (const cancel of index === 0 ? [true, false] : [false]) {
-      const jobId = control.language + (cancel ? '-cancel' : '-save')
+    for (const cancel of index === 0 && !resume ? [true, false] : [false]) {
+      const interrupt = index === 0 && !resume && !cancel
+      const jobId = control.language + (cancel ? '-cancel' : interrupt ? '-interrupt' : '-save')
       const events = []
       let cancellation
       await evidence('begin', { jobId, accelerated })
       const stop = await listenTranslationProgress(event => {
         if (event.jobId !== jobId) return
         events.push(event)
+        if (interrupt && event.completedSegments === 1 && event.completedSegments < event.totalSegments) {
+          void evidence('kill-after-checkpoint', { jobId, event })
+        }
         if (cancel && event.status === 'translating' && !cancellation) {
           cancellation = cancelTranslationJob(jobId)
           cancellation.catch(() => {})
@@ -89,7 +109,8 @@ async function qualify() {
       })
       let stored
       try {
-        stored = await startTranslationJob({ ...request, jobId })
+        stored = await startTranslationJob({ ...request, resume, jobId })
+        check(!interrupt, 'Test process survived intended interruption')
       } catch (error) {
         if (!cancel || error.code !== 'operation-cancelled') throw error
       } finally {
@@ -99,7 +120,8 @@ async function qualify() {
       if (cancel) {
         check(cancellation && !stored, 'Job did not cancel during generation')
         await cancellation
-        check(!(await listTranslatedDocuments()).length, 'Cancelled job saved a draft')
+        check(!(await listTranslatedDocuments()).length && !(await listTranslationCheckpoints()).length,
+          'Cancelled job left a saved draft or checkpoint')
         await evidence('cancelled', { jobId })
         continue
       }

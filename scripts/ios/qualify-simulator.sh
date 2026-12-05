@@ -64,6 +64,10 @@ curl -fsSL --retry 3 -o "$modeldir/weights.part" "$url?run=$GITHUB_RUN_ID-$GITHU
 printf '%s  %s\n' bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942 "$modeldir/weights.part" | shasum -a 256 -c -
 mv "$modeldir/weights.part" "$modeldir/$name"
 printf '%s\n' "$url" 'SHA-256 bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942 verified' > ios-evidence/model.txt
+wait_stage kill-after-checkpoint 1800
+wait "$launch_pid" || true
+launch recovered
+wait_stage cold-resume 180
 wait_stage restart 2700
 xcrun simctl terminate "$udid" "$bundle"
 wait "$launch_pid" || true
@@ -73,7 +77,7 @@ python3 - "$report" <<'PY'
 import json, re, sys
 from pathlib import Path
 rows = [json.loads(line) for line in Path(sys.argv[1]).read_text().splitlines()]
-log = Path('ios-evidence/translation.log').read_text(errors='replace')
+log = Path('ios-evidence/recovered.log').read_text(errors='replace')
 for stored in (r for r in rows if r['stage'] == 'stored'):
     job = stored['jobId']
     lines = log.splitlines()

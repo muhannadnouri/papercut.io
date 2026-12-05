@@ -155,6 +155,12 @@ pub fn run() {
                         let _ = writeln!(file, "{}", event.payload());
                     }
                     eprintln!("IOS-QUALIFICATION {}", event.payload());
+                    if serde_json::from_str::<serde_json::Value>(event.payload())
+                        .is_ok_and(|value| value["stage"] == "kill-after-checkpoint")
+                    {
+                        // End the simulator process before unwinding or graceful job cleanup.
+                        unsafe { libc::raise(libc::SIGKILL) };
+                    }
                 });
             }
             let erased = app_reset::finish_pending_wipe(app.handle());
