@@ -22,7 +22,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
         }
         .into(),
         platform: std::env::consts::OS.into(),
-        default_quality_mode: super::config::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
+        default_quality_mode: super::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
         models: if cfg!(mobile) {
             vec![]
         } else {
@@ -35,7 +35,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
                 manifest_state: "pinned-file-manifest".into(),
                 source_languages: vec!["es".into(), "fr".into()],
                 target_languages: vec!["en".into()],
-                default_quality_mode: super::config::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
+                default_quality_mode: super::DEFAULT_TRANSLATION_QUALITY_MODE.into(),
                 recommended_platforms: vec!["desktop".into()],
                 license_notes: "See Tencent’s model card and license at the pinned revision."
                     .into(),

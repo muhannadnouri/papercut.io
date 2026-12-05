@@ -198,9 +198,10 @@ export function TranslationPanel({
       className="translation-panel"
       ariaLabel={t('translation.ariaLabel')}
       title={t('translation.title')}
-      meta={statusLabel + (translatedDocuments.length
-        ? ' · ' + t('translation.status.translatedCount', { count: translatedDocuments.length })
-        : '')}
+      meta={[
+        !startState.checking && statusLabel,
+        translatedDocuments.length > 0 && t('translation.status.translatedCount', { count: translatedDocuments.length }),
+      ].filter(Boolean).join(' · ') || undefined}
       defaultOpen
     >
       <div className="translation-body">
@@ -228,58 +229,58 @@ export function TranslationPanel({
           )}
 
           {showJobStatus && (
-            <div
-              className={'translation-alert' + (startState.result ? '' : ' translation-alert-neutral')}
-              role="status"
-            >
-              <strong>
-                {startState.result
-                  ? t(unchanged ? 'translation.documents.unchanged' : partial ? 'translation.status.partialTranslationSaved' : 'translation.status.translationComplete')
-                  : jobCancelled ? t('translation.progress.status.cancelled')
-                    : jobFailed ? t('translation.status.translationFailed') : t('translation.status.translationInProgress')}
-              </strong>
-              {startState.checking && <strong className="translation-job-title">{startState.documentTitle ?? selectedDocument?.title}</strong>}
-              {startState.result && (
-                <button
-                  type="button"
-                  className="translation-alert-dismiss"
-                  aria-label={t('translation.status.dismissTranslation')}
-                  onClick={() => dismissStatus(jobStatusKey)}
-                >
-                  ×
-                </button>
-              )}
-              {(startState.result || !startState.progress || startState.cancelling || jobFailed) && (
-                <span className="translation-alert-message" title={jobMessage}>
-                  {startState.checking && !startState.progress && <span className="spinner" aria-hidden="true" />}
-                  {jobMessage}
-                </span>
-              )}
-              {startState.progress && !partial && (
-                <TranslationProgressMeter progress={startState.progress} t={t} />
-              )}
-              {startState.checking && coverageMessage && <small>{coverageMessage}</small>}
-              {preKept > 0 && <small>{t('translation.progress.extraFragments', { count: preKept })}</small>}
-              {startState.checking && (
-                <button
-                  type="button"
-                  className="translation-cancel-btn"
-                  disabled={startState.cancelling}
-                  onClick={() => { void onCancelTranslation() }}
-                >
-                  {startState.cancelling ? t('translation.workbench.cancelling') : t('common.cancel')}
-                </button>
-              )}
+            <div className="translation-alert translation-job-card">
+              <div className="translation-job-summary" role="status">
+                <strong>
+                  {startState.result
+                    ? t(unchanged ? 'translation.documents.unchanged' : partial ? 'translation.status.partialTranslationSaved' : 'translation.status.translationComplete')
+                    : jobCancelled ? t('translation.progress.status.cancelled')
+                      : jobFailed ? t('translation.status.translationFailed') : t('translation.status.translationInProgress')}
+                </strong>
+                {startState.checking && <strong className="translation-job-title">{startState.documentTitle ?? selectedDocument?.title}</strong>}
+                {startState.result && (
+                  <button
+                    type="button"
+                    className="translation-alert-dismiss"
+                    aria-label={t('translation.status.dismissTranslation')}
+                    onClick={() => dismissStatus(jobStatusKey)}
+                  >
+                    ×
+                  </button>
+                )}
+                {(startState.result || !startState.progress || startState.cancelling || jobFailed) && (
+                  <span className="translation-alert-message" title={jobMessage}>
+                    {startState.checking && !startState.progress && <span className="spinner" aria-hidden="true" />}
+                    {jobMessage}
+                  </span>
+                )}
+                {startState.progress && !partial && (
+                  <TranslationProgressMeter progress={startState.progress} t={t} />
+                )}
+                {startState.checking && coverageMessage && <small>{coverageMessage}</small>}
+                {preKept > 0 && <small>{t('translation.progress.extraFragments', { count: preKept })}</small>}
+              </div>
+              <div className="translation-action-row">
+                {((startState.checking && !startState.cancelling) || startState.result?.documentUrl) &&
+                  startState.jobId && startState.progress?.liveDraftBlocks !== undefined && (
+                  <LiveDraftDialog key={startState.jobId} jobId={startState.jobId}
+                    total={startState.progress.liveDraftBlocks} active={startState.checking && !startState.cancelling}
+                    activityLabel={isTerminalProgress(startState.progress.status) ? undefined : formatStatusLabel(startState.progress.status, t)}
+                    documentTitle={startState.documentTitle} onCancelTranslation={onCancelTranslation}
+                    savedUrl={startState.result?.documentUrl} onOpenSaved={onOpenTranslatedDocument} />
+                )}
+                {startState.checking && (
+                  <button
+                    type="button"
+                    className="translation-cancel-btn"
+                    disabled={startState.cancelling}
+                    onClick={() => { void onCancelTranslation() }}
+                  >
+                    {startState.cancelling ? t('translation.workbench.cancelling') : t('common.cancel')}
+                  </button>
+                )}
+              </div>
             </div>
-          )}
-
-          {((startState.checking && !startState.cancelling) || startState.result?.documentUrl) &&
-            startState.jobId && startState.progress?.liveDraftBlocks !== undefined && (
-            <LiveDraftDialog key={startState.jobId} jobId={startState.jobId}
-              total={startState.progress.liveDraftBlocks} active={startState.checking && !startState.cancelling}
-              activityLabel={isTerminalProgress(startState.progress.status) ? undefined : formatStatusLabel(startState.progress.status, t)}
-              documentTitle={startState.documentTitle} onCancelTranslation={onCancelTranslation}
-              savedUrl={startState.result?.documentUrl} onOpenSaved={onOpenTranslatedDocument} />
           )}
 
           {!setupOpen && installStatus}

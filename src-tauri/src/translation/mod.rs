@@ -17,7 +17,6 @@
 
 mod capabilities;
 pub(crate) mod commands;
-mod config;
 mod export_pair;
 mod hash;
 mod html;
@@ -30,5 +29,7 @@ mod source;
 mod state;
 mod storage;
 mod types;
+
+const DEFAULT_TRANSLATION_QUALITY_MODE: &str = "balanced";
 
 pub use state::TranslationState;

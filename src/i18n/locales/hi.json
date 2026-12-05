@@ -133,6 +133,8 @@
     },
     "progress": {
       "liveDraft": "बन रहा मसौदा देखें",
+      "jumpToLatest": "नवीनतम अंश पर जाएँ",
+      "earlierPassages": "पिछले अंश लोड करें",
       "draftTitle": "बन रहा मसौदा",
       "cancelTranslation": "अनुवाद रद्द करें",
       "draftLoadFailed": "ये अंश लोड नहीं हो सके।",

@@ -133,6 +133,8 @@
     },
     "progress": {
       "liveDraft": "Voir le brouillon en cours",
+      "jumpToLatest": "Aller au passage le plus récent",
+      "earlierPassages": "Charger les passages précédents",
       "draftTitle": "Brouillon en cours",
       "cancelTranslation": "Annuler la traduction",
       "draftLoadFailed": "Impossible de charger ces passages.",

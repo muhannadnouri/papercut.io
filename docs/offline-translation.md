@@ -6,7 +6,7 @@ Papercut can save an English reading copy of a Spanish or French HTML article or
 
 1. Open **Translation Setup** on the Translation tab and install **Hy-MT3 7B Q4_K_M**. The download is about 5.15 GB. You can close Setup while it downloads.
 2. Open the original in your Library and choose **Translate Document**. Confirm the source language. The job summary shows the selected device and number of passages processed at once. In **Translation Setup → Advanced**, you can choose CPU or allow hardware acceleration. One passage at a time is the default. Supported Linux integrated GPUs can process two when there is enough memory.
-3. Start translation. **View Live Draft** shows completed passages in reading order. New passages appear below your reading position. You can close this view and return later. Cancelling before the final save discards the unfinished job.
+3. Start translation. **View Live Draft** shows completed passages in reading order. The reader follows incoming passages while you are at the bottom. Scroll up to read at your own pace. Use the down arrow to return to the latest passage. The Translation tab shows a spinner while the job runs. You can close this view and return later. Cancelling before the final save discards the unfinished job.
 4. Open the saved English copy in **Translated Documents** or the Library. If you are still in the live reader when the job finishes, Papercut opens the saved draft at your reading position. Removing the downloaded model later frees space and leaves saved copies readable.
 
 ## Read and compare

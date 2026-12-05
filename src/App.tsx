@@ -745,6 +745,7 @@ function App() {
           active={activeTab}
           busyTabs={{
             library: documentImport.status === 'recognizing' && documentImport.format === 'pdf-ocr',
+            translation: translation.startState.checking,
             audiobooks: audiobooksPanelProps.isSaving,
           }}
           onChange={handleTabChange}

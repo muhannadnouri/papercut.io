@@ -1,0 +1,165 @@
+//! Rebuild the reader block using validated draft text and source-owned elements.
+use super::{marker_id, ParagraphPlan, BACKLINK};
+use kuchikiki::NodeRef;
+
+/// A leading small-print label gives an interior break a source-owned anchor.
+/// Ordinary prose wraps and trailing breaks have no such boundary in English.
+fn label_separator(label: &NodeRef) -> Option<NodeRef> {
+    let blank = |n: &NodeRef| n.as_text().is_some_and(|s| s.borrow().trim().is_empty());
+    if label.as_element()?.name.local.as_ref() != "small"
+        || !label.preceding_siblings().all(|n| blank(&n))
+        || label.parent()?.as_element()?.name.local.as_ref() != "p"
+    {
+        return None;
+    }
+    let separator = label.following_siblings().find(|n| !blank(n))?;
+    let el = separator.as_element()?;
+    (el.name.local.as_ref() == "br"
+        && el.attributes.borrow().map.is_empty()
+        && separator
+            .following_siblings()
+            .any(|n| !n.text_contents().trim().is_empty()))
+    .then(|| NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone()))
+}
+
+impl ParagraphPlan {
+    /// IDs on flattened spans, page anchors or French ordinal suffixes can
+    /// be cross-reference destinations. Keep the original if any would vanish.
+    pub(in crate::translation) fn keeps_destinations(&self, target: &NodeRef) -> bool {
+        let mut restored = std::collections::BTreeMap::new();
+        for el in self
+            .markers
+            .iter()
+            .filter_map(|m| m.element.as_ref())
+            .cloned()
+            .chain(self.heading_destinations.iter().flatten().cloned())
+            .chain(
+                self.backlink
+                    .iter()
+                    .flat_map(|b| b.node.inclusive_descendants()),
+            )
+            .filter_map(|n| n.into_element_ref())
+        {
+            for key in ["id", "name"] {
+                if let Some(value) = el.attributes.borrow().get(key) {
+                    *restored.entry((key, value.to_owned())).or_insert(0usize) += 1;
+                }
+            }
+        }
+        for el in target.descendants().filter_map(|n| n.into_element_ref()) {
+            for key in ["id", "name"] {
+                if let Some(value) = el.attributes.borrow().get(key) {
+                    match restored.get_mut(&(key, value.to_owned())) {
+                        Some(count) if *count > 0 => *count -= 1,
+                        _ => return false,
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Only validated text enters the saved reader. Restore element names and
+    /// attributes from the source so model output cannot invent a URL or ID.
+    pub(in crate::translation) fn replace_block(
+        &self,
+        target: &NodeRef,
+        output: &str,
+    ) -> Result<(), &'static str> {
+        let strict = self.finish_prose(output);
+        // Hy can put prose immediately after "<p ". Only replace that one ASCII
+        // space, then run the entire strict parser and marker validation again.
+        let repaired;
+        let prose_opener = || {
+            let body = output.strip_prefix("<p ")?.strip_suffix("</p>")?;
+            let (word, _) = body.split_once(' ')?;
+            (word.starts_with(|c: char| c.is_ascii_uppercase())
+                && word.bytes().all(|b| b.is_ascii_alphabetic())
+                && !body.split('<').next()?.contains(['=', '>']))
+            .then_some(())
+        };
+        let (output, checked) =
+            if matches!(strict, Err("xml-missing-equals")) && prose_opener().is_some() {
+                repaired = output.replacen("<p ", "<p>", 1);
+                (repaired.as_str(), self.finish_prose(&repaired))
+            } else {
+                (output, strict)
+            };
+        let (preview, issue) = checked.map_err(|reason| {
+            if reason == "reference-label" {
+                "reference-label"
+            } else {
+                // The replay can identify the failed check without logging any model text.
+                #[cfg(test)]
+                eprintln!("draft_check={reason}");
+                "invalid-draft"
+            }
+        })?;
+        if let Some(issue) = issue {
+            return Err(issue);
+        }
+        let fragment = NodeRef::new_document();
+        if self.markers.is_empty() {
+            for run in preview.translation {
+                fragment.append(NodeRef::new_text(run.text));
+            }
+        } else {
+            let xml = format!("<envelope>{output}</envelope>");
+            let doc = roxmltree::Document::parse(&xml).map_err(|_| "invalid-draft")?;
+            fn append(plan: &ParagraphPlan, parent: &NodeRef, n: roxmltree::Node) {
+                if let Some(text) = n.text().filter(|_| n.is_text()) {
+                    parent.append(NodeRef::new_text(text));
+                    return;
+                }
+                let source = marker_id(n).and_then(|id| plan.markers[id].element.as_ref());
+                let shell = source.and_then(|node| node.as_element()).map(|el| {
+                    NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone())
+                });
+                for child in n.children() {
+                    append(plan, shell.as_ref().unwrap_or(parent), child);
+                }
+                if let Some(shell) = shell {
+                    parent.append(shell);
+                    if let Some(separator) = source.and_then(label_separator) {
+                        parent.append(separator);
+                    }
+                }
+            }
+            append(self, &fragment, doc.root_element());
+        }
+        if let Some(link) = &self.backlink {
+            let anchor = target
+                .select_first(BACKLINK)
+                .map_err(|_| "reference-label")?;
+            if link.leading {
+                if link.separated {
+                    fragment.prepend(NodeRef::new_text(" "));
+                }
+                fragment.prepend(anchor.as_node().clone());
+            } else {
+                if link.separated {
+                    fragment.append(NodeRef::new_text(" "));
+                }
+                fragment.append(anchor.as_node().clone());
+            }
+        }
+        for (edge, anchor) in self.heading_destinations.iter().enumerate() {
+            if let Some(el) = anchor.as_ref().and_then(|node| node.as_element()) {
+                let shell =
+                    NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone());
+                if edge == 0 {
+                    fragment.prepend(shell);
+                } else {
+                    fragment.append(shell);
+                }
+            }
+        }
+        for child in target.children() {
+            child.detach();
+        }
+        for child in fragment.children() {
+            target.append(child);
+        }
+        Ok(())
+    }
+}

@@ -221,8 +221,10 @@ export function useTranslationManager({
     }
   }, [enabled, finishModelInstall])
 
+  // Keep the same listener while browsing another tab during a document job.
+  const trackProgress = enabled || startState.checking
   useEffect(() => {
-    if (!enabled) return
+    if (!trackProgress) return
     let disposed = false
     let unlisten: (() => void) | null = null
     void listenTranslationProgress((progress) => {
@@ -253,7 +255,7 @@ export function useTranslationManager({
       disposed = true
       if (unlisten) unlisten()
     }
-  }, [enabled])
+  }, [trackProgress])
 
   // Capture the Library URL before its saved translation disappears from native storage.
   const onDeleteTranslatedDocument = useCallback(async (id: string) => {

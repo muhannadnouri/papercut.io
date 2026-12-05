@@ -133,6 +133,8 @@
     },
     "progress": {
       "liveDraft": "Visualizza la bozza in corso",
+      "jumpToLatest": "Vai al passaggio più recente",
+      "earlierPassages": "Carica i passaggi precedenti",
       "draftTitle": "Bozza in corso",
       "cancelTranslation": "Annulla traduzione",
       "draftLoadFailed": "Impossibile caricare questi passaggi.",

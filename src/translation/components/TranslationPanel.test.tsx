@@ -202,6 +202,10 @@ describe('Hy-MT3 desktop workbench', () => {
     await render({ startState: { ...props.startState, jobId: 'hy', checking: true, progress: runningProgress } })
     expect(getPage).not.toHaveBeenCalled()
     const trigger = button('translation.progress.liveDraft')
+    const actions = trigger.parentElement!
+    expect(actions.contains(button('common.cancel'))).toBe(true)
+    expect(actions.closest('.translation-alert')?.querySelector('[role="progressbar"]')).toBeTruthy()
+    expect(container.querySelector('.translation-panel > .panel-toggle')?.textContent).not.toContain('translation.status.available')
     trigger.focus()
     await act(async () => trigger.click())
     expect(getPage).toHaveBeenCalledExactlyOnceWith('hy', 0, 32)
@@ -257,10 +261,6 @@ describe('Hy-MT3 desktop workbench', () => {
     const trigger = button('translation.progress.liveDraft')
     await click('translation.progress.liveDraft')
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    if (!reduced) {
-      expect(container.querySelector('.translation-live-closing')).not.toBeNull()
-      await act(async () => new Promise(resolve => setTimeout(resolve, 170)))
-    }
     expect(container.querySelector('[role="dialog"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
     await render({ startState: { ...props.startState, checking: false, message: 'Saved',
@@ -305,7 +305,7 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(status.textContent).not.toContain('Another book')
     expect(status.querySelector('.spinner')).not.toBeNull()
     expect(container.querySelector('select')).toBeNull()
-    expect(status.contains(button('common.cancel'))).toBe(true)
+    expect(status.closest('.translation-alert')?.contains(button('common.cancel'))).toBe(true)
     await click('common.cancel')
     expect(props.onCancelTranslation).toHaveBeenCalledOnce()
     await render({ startState: { ...props.startState, cancelling: true } })

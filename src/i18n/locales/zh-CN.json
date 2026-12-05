@@ -133,6 +133,8 @@
     },
     "progress": {
       "liveDraft": "查看实时草稿",
+      "jumpToLatest": "跳至最新段落",
+      "earlierPassages": "加载之前的段落",
       "draftTitle": "实时草稿",
       "cancelTranslation": "取消翻译",
       "draftLoadFailed": "无法加载这些段落。",

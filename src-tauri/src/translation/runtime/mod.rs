@@ -1,5 +1,4 @@
 //! Admit desktop document jobs before reading files or acquiring the model.
-use super::config::TRANSLATION_JOB_PROGRESS_EVENT;
 use super::models::catalog::{manifest_by_id, resolve_translation_model_dir};
 use super::state::TranslationState;
 use super::types::{
@@ -26,7 +25,7 @@ pub(super) fn start_translation<R: tauri::Runtime>(
     }
     if !matches!(request.source_language.as_str(), "fr" | "es")
         || request.target_language != "en"
-        || request.quality_mode != super::config::DEFAULT_TRANSLATION_QUALITY_MODE
+        || request.quality_mode != super::DEFAULT_TRANSLATION_QUALITY_MODE
     {
         return Err("Hy-MT3 does not support the requested language pair or quality mode".into());
     }
@@ -45,7 +44,7 @@ fn emit_translation_progress<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     progress: TranslationJobProgress,
 ) -> Result<(), String> {
-    app.emit(TRANSLATION_JOB_PROGRESS_EVENT, progress)
+    app.emit("translation-progress", progress)
         .map_err(|err| format!("Failed to emit translation progress: {err}"))
 }
 

@@ -35,9 +35,12 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
       async function waitFor(check) { while (!check()) await frame() }
       async function read() {
         await changeAppLocale('en')
-        let count = 31, saved
+        let count = 31, job = "job", delayPages = false, saved
+        const requests = []
         window.__TAURI_INTERNALS__ = {invoke: async (command, {offset, limit}) => {
           if (command !== 'translation_live_draft_page') throw Error(command)
+          requests.push([offset,limit])
+          if (delayPages) await new Promise(resolve => setTimeout(resolve, 80))
           return {total: count, blocks: Array.from({length: Math.min(limit, count-offset)}, (_,i) => ({
             sectionOrdinal: offset+i, readerPassagePath: 'p:nth-of-type('+(offset+i+1)+')', language:'en',
             retained: offset+i===39, formattingReview:false, runs:[{bold:true, text: (offset+i===38?'Á 👩‍💻 ':'')+'Passage '+(offset+i)+' '+ 'Long paragraph. '.repeat(45)}]
@@ -45,7 +48,7 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
         }}
         const root = createRoot(document.querySelector('#root'))
         const render = (active = true) => root.render(<>
-          <LiveDraftDialog active={active} jobId="job" total={count} savedUrl={active ? undefined : '/saved.html'}
+          <LiveDraftDialog key={job} active={active} jobId={job} total={count} savedUrl={active ? undefined : '/saved.html'}
             onCancelTranslation={async()=>{}} onOpenSaved={(url,target)=>{saved=[url,target.readerPassagePath]}} />
           <div className="audiobooks-panel"><button className="panel-toggle">Audio</button></div>
           <div className="translation-progress-meter"><span /></div><div className="audio-progress-meter"><span /></div>
@@ -57,11 +60,11 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
         const noHistoryReveal = !pane().querySelector('.translation-live-character')
         const dialog = () => document.querySelector('.translation-live-dialog')
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-        const entered = getComputedStyle(dialog()).animationName === (reduced ? 'none' : 'live-draft-dialog-in')
+        const entered = getComputedStyle(dialog()).animationName === 'none' && getComputedStyle(dialog().parentElement).animationName === 'none'
         const focusEntered = dialog().contains(document.activeElement)
         document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
         await frame()
-        const exiting = reduced ? !dialog() : getComputedStyle(dialog()).animationName === 'live-draft-dialog-out'
+        const exiting = !dialog()
         await waitFor(() => !dialog())
         const restored = document.activeElement === document.querySelector('.translation-live-trigger')
         document.querySelector('.translation-live-trigger').click()
@@ -109,6 +112,7 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
         const arrived = await append()
         const characters = [...arrived.querySelectorAll('strong .translation-live-character')]
         const fullText = arrived.textContent === 'Á 👩‍💻 Passage 38 '+ 'Long paragraph. '.repeat(45)
+        const followed = pane().scrollHeight - pane().clientHeight - pane().scrollTop < 2
         const height = arrived.offsetHeight
         const bounded = reduced ? characters.length===0 : characters.length>32 && characters.length<=64 && characters.every((letter, index) => {
           const style = getComputedStyle(letter)
@@ -128,7 +132,13 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
         pane().scrollTop = pane().scrollHeight
         const originalStatic = !(await append()).querySelector('.translation-live-character')
         pane().scrollTop = 0
-        const awayStatic = !(await append()).querySelector('.translation-live-character')
+        await frame()
+        const awayStatic = !(await append()).querySelector('.translation-live-character') && pane().scrollTop === 0
+        const jump = dialog().querySelector('.translation-live-jump')
+        const canResume = Boolean(jump?.getAttribute('aria-label'))
+        jump?.click()
+        await frame()
+        const resumed = pane().scrollHeight-pane().clientHeight-pane().scrollTop < 2
         pane().scrollTop = pane().scrollHeight
         const selection = document.createRange()
         selection.selectNodeContents(pane().lastElementChild)
@@ -146,7 +156,70 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
         getSelection().addRange(selection)
         render(false)
         await waitFor(() => saved)
-        parent.postMessage({type:'capture-result', result:{reduced, stable, latestVisible, saved, colors, entered, exiting, restored, focusEntered, reopened,
+        // Opening late in a book-sized draft must not fetch thousands of historical passages.
+        job = 'large'
+        count = 8192
+        requests.length = 0
+        render()
+        await waitFor(() => !dialog())
+        document.querySelector('.translation-live-trigger').click()
+        const latestLoaded = () => pane()?.lastElementChild?.dataset.readerPath === 'p:nth-of-type('+count+')'
+        const atEnd = () => pane().scrollHeight - pane().clientHeight - pane().scrollTop < 2
+        await waitFor(latestLoaded)
+        const lateOpen = requests.length === 1 && requests[0][0] === count-32 && pane().children.length === 32 && atEnd()
+        pane().style.fontSize = '20px'
+        await frame()
+        await frame()
+        if (!atEnd()) throw Error('Lost latest passage after text reflow')
+        for (let i=0; i<6; i++) {
+          count += 32
+          render()
+          await waitFor(latestLoaded)
+          if (!atEnd() || pane().children.length > 96) throw Error('Unbounded or detached live tail')
+        }
+        count++
+        render()
+        await waitFor(latestLoaded)
+        pane().scrollTop = 0
+        const firstRow = pane().firstElementChild
+        const historySelection = document.createRange()
+        historySelection.selectNodeContents(firstRow)
+        getSelection().removeAllRanges()
+        getSelection().addRange(historySelection)
+        await waitFor(() => dialog().querySelector('.translation-live-jump'))
+        count++
+        render()
+        await frame()
+        await waitFor(() => pane().getAttribute('aria-busy') === 'false')
+        if (!firstRow.isConnected || getSelection().toString() !== firstRow.textContent) throw Error('Lost selected history')
+        getSelection().removeAllRanges()
+        delayPages = true
+        dialog().querySelector('.translation-live-jump').click()
+        await waitFor(latestLoaded)
+        if (!atEnd() || dialog().querySelector('.translation-live-jump')) throw Error('Jump stopped before pending passage')
+        delayPages = false
+        pane().scrollTop = 0
+        await waitFor(() => dialog().querySelector('.translation-live-jump'))
+        for (let i=0; i<4; i++) {
+          const priorFirst = pane().firstElementChild.dataset.readerPath
+          dialog().querySelector('.translation-live-earlier').click()
+          await waitFor(() => pane().firstElementChild.dataset.readerPath !== priorFirst)
+          if (pane().children.length > 96 || pane().scrollTop !== 0) throw Error('Earlier page is unbounded or hidden')
+        }
+        const previousLast = pane().lastElementChild
+        pane().scrollTop = pane().scrollHeight
+        await frame()
+        await waitFor(() => pane().lastElementChild !== previousLast)
+        const historyAccessible = document.activeElement === pane() && previousLast.isConnected &&
+          previousLast.getBoundingClientRect().bottom >= pane().getBoundingClientRect().top && pane().children.length <= 96
+        const priorRequests = requests.length
+        count += 2000
+        render()
+        await frame()
+        dialog().querySelector('.translation-live-jump').click()
+        await waitFor(latestLoaded)
+        const jumpedDirectly = requests.length-priorRequests <= 2 && pane().children.length === 32 && atEnd()
+        parent.postMessage({type:'capture-result', result:{lateOpen, historyAccessible, jumpedDirectly, followed, canResume, resumed, reduced, stable, latestVisible, saved, colors, entered, exiting, restored, focusEntered, reopened,
           noHistoryReveal, noBackfillReveal, fullText, bounded, stableHeight, originalStatic, awayStatic, selectedStatic, reopenStatic}}, '*')
       }
       read()
@@ -164,6 +237,12 @@ it.skipIf(!browser)('preserves the reading position across appends, lazy paging,
     })
     for (const reduced of [false, true]) {
       expect(await runBrowserFixture(dir, join(dir, 'dist/index.html'), 800, undefined, undefined, undefined, reduced)).toEqual({
+        lateOpen: true,
+        historyAccessible: true,
+        jumpedDirectly: true,
+        followed: true,
+        canResume: true,
+        resumed: true,
         noHistoryReveal: true,
         noBackfillReveal: true,
         fullText: true,

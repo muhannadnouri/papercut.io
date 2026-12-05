@@ -1,4 +1,5 @@
 use super::*;
+use crate::translation::{html::parse_html_document, source::TranslationSourceDocument};
 
 fn source(html: &str) -> TranslationSourceDocument {
     TranslationSourceDocument {

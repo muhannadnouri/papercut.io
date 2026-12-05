@@ -133,6 +133,8 @@
     },
     "progress": {
       "liveDraft": "Ver rascunho em andamento",
+      "jumpToLatest": "Ir para o trecho mais recente",
+      "earlierPassages": "Carregar trechos anteriores",
       "draftTitle": "Rascunho em andamento",
       "cancelTranslation": "Cancelar tradução",
       "draftLoadFailed": "Não foi possível carregar estes trechos.",

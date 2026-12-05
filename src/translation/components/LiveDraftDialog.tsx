@@ -17,6 +17,7 @@ import {
 import { formatLanguageLabel } from '../utils/presentation'
 
 const pageSize = 32
+const windowSize = 3 * pageSize
 
 interface Props {
   jobId: string
@@ -36,17 +37,19 @@ const trailingSteps = 32
 const typingIntervalMs = 45
 const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
 
-function readingAtEnd(body: HTMLElement | null) {
-  return body && body.scrollHeight - body.scrollTop - body.clientHeight <= 4 &&
-    window.getSelection()?.isCollapsed && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+function atBottom(body: HTMLElement) {
+  return body.scrollHeight - body.scrollTop - body.clientHeight <= 4
 }
 
 // Keep text in normal inline flow so English wraps left to right across lines.
 // A shared cursor also keeps the timing continuous across emphasis boundaries.
 // After the opening characters, reveal longer passages in groups to cap the
 // wait and the number of animated spans, regardless of paragraph length.
-function typedText(text: string, cursor: { characters: number; groupSize: number }): ReactNode {
-  if (!graphemes || !text) return text
+function typedText(text: string, cursor: { characters: number;
+  groupSize: number }): ReactNode {
+  if (!graphemes || !text) {
+    return text
+  }
   const pieces: ReactNode[] = []
   let from = 0
   let step = -1
@@ -60,7 +63,9 @@ function typedText(text: string, cursor: { characters: number; groupSize: number
     const nextStep = position < openingCharacters ? position
       : openingCharacters + Math.floor((position - openingCharacters) / cursor.groupSize)
     if (nextStep !== step) {
-      if (index > from) append(index)
+      if (index > from) {
+        append(index)
+      }
       step = nextStep
     }
   }
@@ -71,7 +76,10 @@ function typedText(text: string, cursor: { characters: number; groupSize: number
 const DraftPassage = memo(function DraftPassage({ block, reveal }: { block: LiveDraftBlock;
   reveal: boolean }) {
   const length = reveal ? block.runs.reduce((sum, run) => sum + run.text.length, 0) : 0
-  const cursor = { characters: 0, groupSize: Math.max(1, Math.ceil((length - openingCharacters) / trailingSteps)) }
+  const cursor = {
+    characters: 0,
+    groupSize: Math.max(1, Math.ceil((length - openingCharacters) / trailingSteps)),
+  }
   const { t, i18n } = useTranslation()
   const Tag = passageTags[block.headingLevel ?? 0] ?? 'p'
   return <article data-reader-path={block.readerPassagePath}>
@@ -104,25 +112,42 @@ const DraftPassage = memo(function DraftPassage({ block, reveal }: { block: Live
   </article>
 })
 
-/** Fetch complete passages in bounded ranges. Extend the reading pane at the
- * end without replacing the selected text or moving the scroll position. */
+/** Page through the draft while keeping the live tail or the reader’s chosen passage in view. */
 export function LiveDraftDialog({ jobId, total, active, activityLabel, documentTitle, savedUrl, onCancelTranslation, onOpenSaved }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [closing, setClosing] = useState(false)
+  const [start, setStart] = useState(0)
+  const [earlier, setEarlier] = useState(false)
+  const [following, setFollowing] = useState(true)
+  const [revealRow, setRevealRow] = useState(-1)
+  const pageAnchor = useRef<{ node: Element;
+    top: number } | null>(null)
+  const scrollAfterPage = useRef<'top' | 'bottom' | null>(null)
   const [capacity, setCapacity] = useState(pageSize)
-  const [rows, setRows] = useState<(LiveDraftBlock & { reveal?: boolean })[]>([])
-  const [openedAt, setOpenedAt] = useState(0)
+  const [rows, setRows] = useState<LiveDraftBlock[]>([])
   const observedTotal = useRef(total)
   const arrivalOffset = useRef<number | null>(null)
   const [failed, setFailed] = useState(false)
   const viewport = useRef<HTMLDivElement>(null)
   const scrollPosition = useRef(0)
+  const pinnedTop = useRef(0)
   const handedOff = useRef(false)
   const end = Math.min(total, capacity)
-  const next = rows.length
-  const needsPage = next < end
-  const limit = Math.min(pageSize, capacity - rows.length)
+  const next = start + rows.length
+  const needsPage = earlier || next < end
+  const limit = earlier ? Math.min(pageSize, start) : Math.min(pageSize, capacity - next)
+  const offset = earlier ? start - limit : next
+
+  function pinToBottom(body: HTMLElement) {
+    body.scrollTop = body.scrollHeight
+    pinnedTop.current = body.scrollTop
+  }
+
+  // A font swap or a resize can change the distance to the bottom without
+  // the reader scrolling. Keep following until their scroll offset changes.
+  function stillAtLatest(body: HTMLElement) {
+    return atBottom(body) || Math.abs(body.scrollTop - pinnedTop.current) <= 1
+  }
 
   useLayoutEffect(() => {
     if (open && viewport.current) {
@@ -131,34 +156,101 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
   }, [open])
 
   useLayoutEffect(() => {
+    const body = viewport.current
+    if (!body) {
+      return
+    }
+    const anchor = pageAnchor.current
+    if (anchor?.node.isConnected) {
+      body.scrollTop += anchor.node.getBoundingClientRect().top - anchor.top
+    } else if (scrollAfterPage.current === 'bottom') {
+      pinToBottom(body)
+    } else if (scrollAfterPage.current === 'top') {
+      body.scrollTop = 0
+    }
+    pageAnchor.current = null
+    scrollAfterPage.current = null
+  }, [rows])
+
+  useLayoutEffect(() => {
+    const body = viewport.current
+    if (!body || !open || !following || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (stillAtLatest(body) && window.getSelection()?.isCollapsed) {
+        pinToBottom(body)
+      }
+    })
+    observer.observe(body)
+    for (const passage of body.children) {
+      observer.observe(passage)
+    }
+    return () => observer.disconnect()
+  }, [open, following, rows])
+
+  useLayoutEffect(() => {
     const previous = observedTotal.current
     observedTotal.current = total
-    if (!open || closing || !active) {
+    if (!open || !active) {
       arrivalOffset.current = null
     } else if (previous !== total) {
-      arrivalOffset.current = previous === next && readingAtEnd(viewport.current) ? previous : null
+      arrivalOffset.current = previous === next ? previous : null
     }
-  }, [total, next, open, closing, active])
+  }, [total, next, open, active])
 
   useEffect(() => {
     if (!active || !open || failed || !needsPage) {
       return
     }
     let current = true
-    void getLiveDraftPage(jobId, next, limit).then(page => {
-      if (!current) {
+    void getLiveDraftPage(jobId, offset, limit).then(page => {
+      const body = viewport.current
+      if (!current || !body) {
         return
       }
       if (!page.blocks.length) {
         setFailed(true)
-      } else {
-        const arrival = arrivalOffset.current === next && readingAtEnd(viewport.current)
-        const reveal = arrival ? page.blocks.findIndex(block => !block.retained) : -1
-        const appended = page.blocks.map((block, i) => i === reveal ? {
-          ...block,
-          reveal: true,
-        } : block)
-        setRows(previous => [...previous, ...appended])
+        return
+      }
+      if (earlier) {
+        scrollAfterPage.current = 'top'
+        setFollowing(false)
+        setRows(previous => [...page.blocks, ...previous].slice(0, windowSize))
+        setCapacity(Math.min(next, offset + windowSize))
+        setStart(offset)
+        setEarlier(false)
+        return
+      }
+      const follow = following && stillAtLatest(body) && window.getSelection()?.isCollapsed
+      if (follow && body.clientHeight) {
+        scrollAfterPage.current = 'bottom'
+      }
+      setFollowing(Boolean(follow))
+      const reveal = follow && arrivalOffset.current === next &&
+        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      const last = page.blocks.length - 1
+      setRevealRow(reveal && !page.blocks[last].retained ? next + last : -1)
+      // Keep the live tail bounded. Earlier passages remain available by page.
+      const drop = Math.max(0, next + page.blocks.length - start - windowSize)
+      if (drop && !follow) {
+        const lastDropped = body.children[drop - 1]
+        if (!window.getSelection()?.isCollapsed ||
+          lastDropped.getBoundingClientRect().bottom > body.getBoundingClientRect().top) {
+          setCapacity(next)
+          return
+        }
+        const node = body.children[drop]
+        if (node) {
+          pageAnchor.current = {
+            node,
+            top: node.getBoundingClientRect().top,
+          }
+        }
+      }
+      setRows(previous => [...previous.slice(drop), ...page.blocks])
+      if (drop) {
+        setStart(start + drop)
       }
     }).catch(() => {
       if (current) {
@@ -168,7 +260,7 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
     return () => {
       current = false
     }
-  }, [jobId, open, active, failed, next, needsPage, limit])
+  }, [jobId, open, active, failed, offset, limit, needsPage, earlier, next, start, following])
 
   useEffect(() => {
     const last = viewport.current?.lastElementChild
@@ -176,7 +268,8 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
       return
     }
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
+      if (entries.some(entry => entry.isIntersecting) &&
+        (next - start < windowSize || window.getSelection()?.isCollapsed)) {
         setCapacity(capacity + pageSize)
       }
     }, {
@@ -184,11 +277,19 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
       rootMargin: '0px 0px 160px 0px',
     })
     observer.observe(last)
-    return () => observer.disconnect()
-  }, [open, next, end, total, capacity])
+    const recheckSelection = () => {
+      observer.unobserve(last)
+      observer.observe(last)
+    }
+    document.addEventListener('selectionchange', recheckSelection)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('selectionchange', recheckSelection)
+    }
+  }, [open, next, end, total, capacity, start])
 
   useEffect(() => {
-    if (!open || closing || !savedUrl || active || handedOff.current) {
+    if (!open || !savedUrl || active || handedOff.current) {
       return
     }
     handedOff.current = true
@@ -207,26 +308,27 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
     const current = selected && visible(selected) ? selected : body && Array.from(body.children).find(visible)
     const path = current?.getAttribute('data-reader-path') ?? rows[0]?.readerPassagePath
     void onOpenSaved(savedUrl, path ? { readerPassagePath: path } : undefined)
-  }, [active, open, closing, savedUrl, rows, onOpenSaved])
-
-  useEffect(() => {
-    if (!closing) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      setOpen(false)
-      setClosing(false)
-    }, 150)
-    return () => window.clearTimeout(timer)
-  }, [closing])
+  }, [active, open, savedUrl, rows, onOpenSaved])
 
   function dismiss() {
     scrollPosition.current = viewport.current?.scrollTop ?? 0
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setOpen(false)
-    } else {
-      setClosing(true)
+    setOpen(false)
+  }
+
+  function jumpToLatest() {
+    const body = viewport.current
+    if (body) {
+      body.focus({ preventScroll: true })
+      window.getSelection()?.removeAllRanges()
+      pinToBottom(body)
     }
+    setFollowing(true)
+    setEarlier(false)
+    if (total - next >= pageSize) {
+      setStart(total - pageSize)
+      setRows([])
+    }
+    setCapacity(Math.max(capacity, total))
   }
 
   if (!active && !(open && savedUrl)) {
@@ -236,16 +338,30 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
     <button type="button" className="translation-live-trigger" aria-haspopup="dialog"
       onClick={event => {
         event.currentTarget.focus()
-        setOpenedAt(total)
+        if (following) {
+          jumpToLatest()
+        }
+        setRevealRow(-1)
         setOpen(true)
       }}>{t('translation.progress.liveDraft')}</button>
     {open && <AppDialog title={t('translation.progress.draftTitle')} description={documentTitle}
-      className={'translation-live-dialog' + (closing ? ' translation-live-closing' : '')} showCloseButton onCancel={dismiss}
-      actions={<button type="button" className="translation-cancel-btn" onClick={() => {
-        void onCancelTranslation()
-      }}>
-        {t('translation.progress.cancelTranslation')}
-      </button>}>
+      className="translation-live-dialog" showCloseButton onCancel={dismiss}
+      actions={<>
+        {start > 0 && <button type="button" className="translation-live-earlier" disabled={earlier}
+          onClick={() => {
+            viewport.current?.focus({ preventScroll: true })
+            setEarlier(true)
+          }}>{t('translation.progress.earlierPassages')}</button>}
+        {!following && <button type="button" className="translation-live-jump" aria-label={t('translation.progress.jumpToLatest')}
+          title={t('translation.progress.jumpToLatest')} onClick={jumpToLatest}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v13m-6-6 6 6 6-6M5 21h14" /></svg>
+        </button>}
+        <button type="button" className="translation-cancel-btn" onClick={() => {
+          void onCancelTranslation()
+        }}>
+          {t('translation.progress.cancelTranslation')}
+        </button>
+      </>}>
       {active && activityLabel && <small className="translation-live-activity" role="status">
         <span className="spinner" aria-hidden="true" />{activityLabel}
       </small>}
@@ -255,8 +371,12 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
       </div>}
       {!total && <small>{t('translation.progress.awaitingPassage')}</small>}
       <div ref={viewport} className="translation-live-reader" tabIndex={0} role="region"
+        onScroll={event => {
+          const body = event.currentTarget
+          setFollowing(following ? stillAtLatest(body) : next >= total && atBottom(body))
+        }}
         aria-label={t('translation.progress.draftTitle')} aria-busy={needsPage && !failed}>
-        {rows.map((block, row) => <DraftPassage key={row} block={block} reveal={Boolean(block.reveal && row >= openedAt)} />)}
+        {rows.map((block, row) => <DraftPassage key={start + row} block={block} reveal={start + row === revealRow} />)}
       </div>
     </AppDialog>}
   </>

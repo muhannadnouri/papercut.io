@@ -133,6 +133,8 @@
     },
     "progress": {
       "liveDraft": "عرض المسودة الجارية",
+      "jumpToLatest": "انتقل إلى أحدث مقطع",
+      "earlierPassages": "تحميل المقاطع السابقة",
       "draftTitle": "المسودة الجارية",
       "cancelTranslation": "إلغاء الترجمة",
       "draftLoadFailed": "تعذر تحميل هذه المقاطع.",

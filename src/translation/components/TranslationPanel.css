@@ -24,17 +24,9 @@
 }
 
 @keyframes live-draft-type-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes live-draft-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes live-draft-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes live-draft-dialog-in { from { transform: translateY(0.35rem); } to { transform: translateY(0); } }
-@keyframes live-draft-dialog-out { from { transform: translateY(0); } to { transform: translateY(0.35rem); } }
 
 @media (prefers-reduced-motion: no-preference) {
   .translation-live-character { animation: live-draft-type-in 1ms step-end backwards; }
-  .app-dialog-backdrop:has(.translation-live-dialog) { animation: live-draft-backdrop-in 150ms ease-out both; }
-  .app-dialog-backdrop:has(.translation-live-closing) { animation: live-draft-backdrop-out 150ms ease-in both; }
-  .translation-live-dialog { animation: live-draft-dialog-in 150ms ease-out both; }
-  .translation-live-dialog.translation-live-closing { animation: live-draft-dialog-out 150ms ease-in both; }
 }
 
 .translation-live-dialog {
@@ -62,7 +54,34 @@
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   min-width: 0;
+}
+
+.translation-live-jump,
+.translation-live-earlier {
+  min-height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+
+.translation-live-dialog .translation-live-jump {
+  padding: 0;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+}
+
+.translation-live-jump svg {
+  width: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .translation-live-reader [dir="ltr"] { text-align: start; }
@@ -174,8 +193,36 @@
   background: var(--surface-danger);
 }
 
-.translation-alert-neutral {
-  border-color: var(--border-strong);
+.translation-job-card {
+  gap: 0.45rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+}
+
+.translation-job-card:has(.translation-alert-dismiss) {
+  padding-inline-end: 2.2rem;
+}
+
+.translation-job-summary {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.translation-job-summary small {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.translation-job-card .translation-action-row:empty {
+  display: none;
+}
+
+.translation-job-card .translation-live-trigger {
+  background: var(--surface-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .translation-retry-btn {
@@ -273,7 +320,8 @@
   margin-inline-end: 0.4rem;
 }
 
-.translation-job-title {
+.translation-job-summary .translation-job-title {
+  font-size: 1rem;
   color: var(--text-heading);
   overflow-wrap: anywhere;
 }
@@ -391,7 +439,6 @@
 
 .translation-cancel-btn {
   color: var(--danger-accent);
-  margin-top: 0.35rem;
 }
 
 .translation-cancel-btn:hover,

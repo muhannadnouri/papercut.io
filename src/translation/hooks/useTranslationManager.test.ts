@@ -89,6 +89,8 @@ describe('translation manager cancellation ownership', () => {
     const job = await begin()
     await act(async () => { mock.progress!({ ...progress, liveDraftBlocks: 3 }) })
     expect(manager.startState.progress).toBeNull()
+    await act(async () => { root.render(createElement(Harness, { enabled: false })) })
+    expect(manager.startState.checking).toBe(true)
     progress.jobId = manager.startState.jobId
     await act(async () => {
       mock.progress!({ ...progress, liveDraftBlocks: 3, preKeptFragments: 2, translatedPassages: 1, retainedOriginals: 2 })

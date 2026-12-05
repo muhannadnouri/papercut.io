@@ -17,7 +17,6 @@ use tauri::{Emitter, Runtime};
 use super::catalog::{
     installed_translation_model_dir, manifest_by_id, TranslationModelFile, TranslationModelManifest,
 };
-use crate::translation::config::TRANSLATION_MODEL_INSTALL_PROGRESS_EVENT;
 use crate::translation::state::TranslationState;
 use crate::translation::types::{
     TranslationModelInstallProgress, TranslationModelInstallResponse,
@@ -267,7 +266,7 @@ fn emit_model_progress<R: Runtime>(
     downloaded_bytes: u64,
 ) {
     let _ = app.emit(
-        TRANSLATION_MODEL_INSTALL_PROGRESS_EVENT,
+        "translation-model-install-progress",
         TranslationModelInstallProgress {
             model_id: manifest.model_id.into(),
             status: status.into(),

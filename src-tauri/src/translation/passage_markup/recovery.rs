@@ -1,5 +1,6 @@
 //! Stage smaller translations away from the saved reader until every group validates.
-use super::{plan_block_with_emphasis, source_emphasis, MAX_BYTES};
+use super::planning::{plan_block_with_emphasis, source_emphasis};
+use super::MAX_BYTES;
 use crate::translation::inference::{GenerationLimit, PassageDraft};
 use kuchikiki::NodeRef;
 use std::ops::Range;
