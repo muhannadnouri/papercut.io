@@ -1,0 +1,98 @@
+[
+  {
+    "case": "transfer",
+    "language": "es",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">A transfer allows you to change buses without buying another ticket.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">Rosa made <em>the transfer</em> in the rain. She kept both receipts.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">Rosa made <em>the transfer</em> in the rain. She kept both receipts.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": true,
+    "with_history_exact_phrase": true
+  },
+  {
+    "case": "crossing",
+    "language": "fr",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The ferryman has moored the ferry at the north bank.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">Zoé reaches <strong>the high school diploma</strong> before her father. None of the bags is missing.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">Zoé returns to <strong>the ferry</strong> before her father. None of the bags is missing.</p>",
+    "baseline_meaning": false,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": false,
+    "with_history_exact_phrase": true
+  },
+  {
+    "case": "copy",
+    "language": "es",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The director read the meeting minutes aloud.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">Iván archived <strong>the minutes</strong> without correcting the date. He only sent a copy.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">Iván filed <strong>the minutes</strong> without correcting the date. He only sent one copy.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": true,
+    "with_history_exact_phrase": true
+  },
+  {
+    "case": "locker",
+    "language": "fr",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The station concierge stores luggage overnight.</p>",
+    "first_meaning": false,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">Alice returns to <em>the lockers</em> with her receipt. Her sister stays in the lobby.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">Alice returns to <em>the luggage lockers</em> with her receipt. Her sister stays in the lobby.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": true,
+    "with_history_exact_phrase": true
+  },
+  {
+    "case": "station",
+    "language": "es",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The train station has three covered platforms.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">Autumn is <em>the season</em> with the most rain here. In April, there is barely any rain.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">Autumn is <em>the season</em> with the most rain here. In April, there is hardly any rain.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": true,
+    "with_history_exact_phrase": true
+  },
+  {
+    "case": "room",
+    "language": "fr",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The coin has fallen behind the counter.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">In the <strong>room</strong> at the back, two windows face the garden. The third faces the street.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">In <strong>the coin</strong> at the back, two windows face the garden. The third faces the street.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": false,
+    "baseline_exact_phrase": false,
+    "with_history_exact_phrase": false
+  },
+  {
+    "case": "plant",
+    "language": "es",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The courtyard plant needs water every day.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">The elevator stopped on <strong>the second floor</strong>. No one got off.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">The elevator stopped on <strong>the second floor</strong>. No one got off.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": true,
+    "with_history_exact_phrase": true
+  },
+  {
+    "case": "theft",
+    "language": "fr",
+    "first": "<p lang=\"en\" data-papercut-section=\"0\">The Lyon flight landed with one hour of delay.</p>",
+    "first_meaning": true,
+    "baseline": "<p lang=\"en\" data-papercut-section=\"1\">The police are investigating <em>the theft</em> of the paintings. The frames have remained on the wall.</p>",
+    "with_history": "<p lang=\"en\" data-papercut-section=\"1\">The police are investigating <em>the theft</em> of the paintings. The frames remained on the wall.</p>",
+    "baseline_meaning": true,
+    "with_history_meaning": true,
+    "baseline_exact_phrase": true,
+    "with_history_exact_phrase": true
+  }
+]

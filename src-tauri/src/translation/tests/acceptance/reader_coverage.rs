@@ -265,3 +265,217 @@ fn replay_archive_ferry_clocks() {
         }
     }
 }
+
+/// Compare the same two-paragraph document in isolated libraries. Only the second
+/// paragraph can see context, and only after the reader has received English for
+/// the first. Recovery uses the same prompt and budget policy as its trial arm.
+#[test]
+#[ignore = "requires the catalog-pinned Hy 7B model and bilingual grading"]
+fn compare_generated_term_history() {
+    run_generated_term_history(false);
+}
+
+/// Exercise the retry path even when both ordinary drafts pass structural checks.
+#[test]
+#[ignore = "requires the catalog-pinned Hy 7B model"]
+fn recover_generated_term_history_control() {
+    run_generated_term_history(true);
+}
+
+fn run_generated_term_history(force_recovery: bool) {
+    use crate::translation::{
+        commands::tests::{fixture, invoke},
+        models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID},
+        source::load_reader_snapshot,
+    };
+    use serde_json::json;
+    use std::{cell::RefCell, path::Path};
+
+    let weights = std::env::var("PAPERCUT_HY_TEST_MODEL").unwrap();
+    let pin = manifest_by_id(HY_MT3_ID).unwrap().files[0];
+    verify_local_model(Path::new(&weights), pin.bytes, pin.sha256).unwrap();
+    let model = Session::load(Path::new(&weights), false).unwrap();
+    let cases = [
+        (
+            "es",
+            "transfer",
+            "Un transbordo permite cambiar de autobús sin comprar otro billete.",
+            "Rosa hizo <em>el transbordo</em> bajo la lluvia. Conservó los dos recibos.",
+        ),
+        (
+            "fr",
+            "crossing",
+            "Le passeur a amarré le bac à la rive nord.",
+            "Zoé regagne <strong>le bac</strong> avant son père. Aucun des sacs ne manque.",
+        ),
+        (
+            "es",
+            "copy",
+            "La directora leyó el acta de la reunión en voz alta.",
+            "Iván archivó <strong>el acta</strong> sin corregir la fecha. Solo envió una copia.",
+        ),
+        (
+            "fr",
+            "locker",
+            "La consigne de la gare garde les valises pendant la nuit.",
+            "Alice retourne à <em>la consigne</em> avec son reçu. Sa sœur reste dans le hall.",
+        ),
+        (
+            "es",
+            "station",
+            "La estación de tren tiene tres andenes cubiertos.",
+            "El otoño es <em>la estación</em> más lluviosa aquí. En abril apenas llueve.",
+        ),
+        (
+            "fr",
+            "room",
+            "La pièce de monnaie est tombée derrière le comptoir.",
+            "Dans <strong>la pièce</strong> du fond, deux fenêtres donnent sur le jardin. La troisième donne sur la rue.",
+        ),
+        (
+            "es",
+            "plant",
+            "La planta del patio necesita agua todos los días.",
+            "El ascensor se detuvo en <strong>la segunda planta</strong>. Nadie bajó.",
+        ),
+        (
+            "fr",
+            "theft",
+            "Le vol de Lyon a atterri avec une heure de retard.",
+            "La police enquête sur <em>le vol</em> des tableaux. Les cadres sont restés au mur.",
+        ),
+    ];
+    for (lang, case, first, later) in cases {
+        if force_recovery && case != "crossing" {
+            continue;
+        }
+        let mut first_readback = None;
+        for use_history in [false, true] {
+            let (_dir, app, window) = fixture();
+            let path = Path::new(&app.config().identifier).join("sample.html");
+            std::fs::write(
+                &path,
+                format!("<html lang='{lang}'><body><p>{first}</p><p>{later}</p></body></html>"),
+            )
+            .unwrap();
+            let batch = invoke(
+                &window,
+                "document_uploads_import_paths",
+                json!({"request":{"paths":[path]}}),
+            )
+            .unwrap();
+            assert_eq!(batch["failures"], json!([]));
+            let url = batch["imported"][0]["url"].as_str().unwrap();
+            let source = load_reader_snapshot(app.handle(), url).unwrap();
+            let history = RefCell::new(None::<String>);
+            let prompt = |current: &str| {
+                if use_history {
+                    if let Some(english) = history.borrow().as_ref() {
+                        return format!(
+                            "Earlier source: {first}\nEarlier English draft: {english}\n\
+                             Use the earlier wording only if the meaning fits. Translate only the current HTML passage.\n\
+                             ### Current HTML\n{current}"
+                        );
+                    }
+                }
+                current.to_owned()
+            };
+            let generate = |s: &str| model.generate(lang, &prompt(s), || Ok(()));
+            let mut recoveries = 0;
+            let (html, counts) = render(
+                None,
+                &source.view_html,
+                case,
+                lang,
+                || false,
+                |input| {
+                    if force_recovery && history.borrow().is_some() {
+                        Ok(Err(
+                            crate::translation::inference::GenerationLimit::InvalidOutput,
+                        ))
+                    } else {
+                        generate(input)
+                    }
+                },
+                |_| unreachable!(),
+                |target, _, _, _| {
+                    recoveries += 1;
+                    recovery::recover_paragraph(
+                        target,
+                        lang,
+                        false,
+                        &|s| model.prompt_fits(&prompt(s)),
+                        generate,
+                    )
+                },
+                |_, _, _, blocks| {
+                    for block in blocks {
+                        if block.section_ordinal == Some(0) && !block.retained {
+                            *history.borrow_mut() =
+                                Some(block.runs.iter().map(|r| r.text.as_str()).collect());
+                        }
+                    }
+                    Ok(())
+                },
+            )
+            .unwrap();
+            if force_recovery {
+                assert_eq!(recoveries, 1);
+            }
+            assert_eq!(counts.translated + counts.retained, 2);
+            let req = serde_json::from_value(json!({"documentUrl":url,"modelId":HY_MT3_ID,"sourceLanguage":lang,"targetLanguage":"en","qualityMode":"balanced"})).unwrap();
+            let stored = storage::persist_rendered(
+                app.handle(),
+                &req,
+                &source,
+                "term-history",
+                case.into(),
+                html.clone(),
+                counts.translated,
+                counts.retained,
+                None,
+            )
+            .unwrap();
+            let reopened = load_reader_snapshot(app.handle(), &stored.document_url).unwrap();
+            let paragraphs = |s: &str| {
+                parse_html_document(s)
+                    .select("p")
+                    .unwrap()
+                    .map(|p| p.as_node().to_string())
+                    .collect::<Vec<_>>()
+            };
+            let paragraphs_out = paragraphs(&reopened.view_html);
+            let content = |s: &str| {
+                parse_html_document(s)
+                    .select("p")
+                    .unwrap()
+                    .map(|p| {
+                        (
+                            p.text_contents(),
+                            p.as_node()
+                                .select("em,strong")
+                                .unwrap()
+                                .map(|m| (m.name.local.to_string(), m.text_contents()))
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(content(&reopened.view_html), content(&html));
+            assert_eq!(paragraphs_out.len(), 2);
+            assert_eq!(
+                load_reader_snapshot(app.handle(), url).unwrap().view_html,
+                source.view_html
+            );
+            if let Some(expected) = first_readback.as_ref() {
+                assert_eq!(&paragraphs_out[0], expected);
+            } else {
+                first_readback = Some(paragraphs_out[0].clone());
+            }
+            println!(
+                "TERM {}",
+                json!({"case":case,"language":lang,"context":use_history,"recoveries":recoveries,"retained":counts.retained,"paragraphs":paragraphs_out})
+            );
+        }
+    }
+}
