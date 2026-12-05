@@ -63,6 +63,12 @@ jobs:
       - name: Build foreground Android translation trial
         run: |
           sudo apt-get install -y glslc libvulkan-dev spirv-headers
+          export EMSDK="$PWD/.cache/android-production/emsdk"
+          export PATH="$PWD/.cache/android-production/cmake-4.4.5-linux-x86_64/bin:$PATH"
+          node scripts/fdroid/build-android-source-libs.js
+          node scripts/fdroid/build-source-ocr.js
+          node scripts/fdroid/build-source-pdf-codecs.js
+          node scripts/fdroid/build-source-pagefind.js
           npm run android:apk:native-tts -- --translation-trial
 
       - name: Upload Android translation trial
