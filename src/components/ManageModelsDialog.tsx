@@ -15,6 +15,11 @@ import './ManageModelsDialog.css'
 
 const modelSections = ['search', 'translation', 'audio'] as const
 export type ModelSection = typeof modelSections[number]
+const categoryIcons: Record<ModelSection, string> = {
+  search: '🔍',
+  translation: '🌐',
+  audio: '🎧',
+}
 
 interface ManageModelsDialogProps {
   initialSection?: ModelSection
@@ -105,7 +110,8 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
         aria-label={t('common.modelCategories.label')}>
         {sections.map(category => <button key={category} type="button"
           aria-pressed={category === activeSection} onClick={() => setSelected(category)}>
-          {t(`common.modelCategories.${category}`)}
+          <span aria-hidden="true">{categoryIcons[category]}</span>
+          <span>{t(`common.modelCategories.${category}`)}</span>
         </button>)}
       </div>}
       {activeSection === 'search' && searchDownloads}

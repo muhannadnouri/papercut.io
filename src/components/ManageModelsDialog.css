@@ -12,6 +12,10 @@
 }
 
 .manage-models-categories button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   flex: 1 1 auto;
   min-height: 2.5rem;
   padding: 0.35rem 0.6rem;

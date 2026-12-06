@@ -279,7 +279,8 @@ it('opens the requested category and switches among available download controls'
     voiceDownloads: <button>Voice download</button>,
   })
   const categories = [...container.querySelectorAll<HTMLButtonElement>('.manage-models-categories button')]
-  expect(categories.map(button => button.textContent)).toEqual([
+  expect(categories.map(button => button.querySelector('[aria-hidden="true"]')?.textContent)).toEqual(['🔍', '🌐', '🎧'])
+  expect(categories.map(button => button.querySelector('span:last-child')?.textContent)).toEqual([
     'common.modelCategories.search',
     'common.modelCategories.translation',
     'common.modelCategories.audio',
