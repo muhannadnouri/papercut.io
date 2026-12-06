@@ -571,6 +571,16 @@ fn compare_history_cases(cases: &[(&str, &str, &str, &str)], force_recovery: boo
 #[test]
 #[ignore = "requires local Hy 7B weights and bilingual grading"]
 fn grade_editorial_comparisons() {
+    run_editorial_comparisons(false);
+}
+
+#[test]
+#[ignore = "requires local Hy 7B weights and paired bilingual grading"]
+fn grade_negation_retry() {
+    run_editorial_comparisons(true);
+}
+
+fn run_editorial_comparisons(negation_retry: bool) {
     use crate::translation::{
         commands::tests::{fixture, invoke},
         models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID},
@@ -595,7 +605,16 @@ fn grade_editorial_comparisons() {
         assert_eq!(batch["failures"], json!([]));
         let url = batch["imported"][0]["url"].as_str().unwrap();
         let source = load_reader_snapshot(app.handle(), url).unwrap();
-        let generate = |s: &str| model.generate(lang, s, || Ok(()));
+        // Use the same instruction on every trial input, including good drafts'
+        // sources, to measure the cost of choosing an unnecessary retry.
+        let prompt = |s: &str| {
+            if negation_retry {
+                format!("Translate the entire passage into English. Preserve who did or did not do each action. In comparisons, preserve what is equal, greater or smaller, even across an intervening clause. If helpful, restate each clause in natural English. Preserve all other details and inline markup. Return only the translated passage.\n\n{s}")
+            } else {
+                s.to_owned()
+            }
+        };
+        let generate = |s: &str| model.generate(lang, &prompt(s), || Ok(()));
         let (html, c) = render(
             None,
             &source.view_html,
@@ -605,7 +624,13 @@ fn grade_editorial_comparisons() {
             generate,
             |_| unreachable!(),
             |n, _, _, _| {
-                recovery::recover_paragraph(n, lang, false, &|s| model.prompt_fits(s), generate)
+                recovery::recover_paragraph(
+                    n,
+                    lang,
+                    false,
+                    &|s| model.prompt_fits(&prompt(s)),
+                    generate,
+                )
             },
             |_, _, _, _| Ok(()),
         )
@@ -625,7 +650,7 @@ fn grade_editorial_comparisons() {
         .unwrap();
         let reader = load_reader_snapshot(app.handle(), &saved.document_url).unwrap();
         let doc = parse_html_document(&reader.view_html);
-        assert_eq!(doc.select("p").unwrap().count(), 6);
+        assert_eq!(doc.select("p").unwrap().count(), 12);
         for (i, p) in doc.select("p").unwrap().enumerate() {
             println!("reopened {lang} {} {}", i + 1, p.as_node());
         }
