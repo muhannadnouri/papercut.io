@@ -1,0 +1,86 @@
+.manage-models-dialog {
+  width: min(100%, 32rem);
+}
+
+.manage-models-group,
+.manage-models-info,
+.manage-models-progress {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.manage-models-group[hidden] {
+  display: none;
+}
+
+.manage-models-group h3,
+.manage-models-group p {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.manage-models-group .translation-model-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.manage-models-info strong {
+  font-size: 0.88rem;
+}
+
+.manage-models-info small,
+.manage-models-progress {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.manage-models-group .translation-model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.manage-models-group .translation-model-actions button {
+  padding: 0.45rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-accent-strong);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.manage-models-group button.translation-model-remove-btn {
+  background: var(--surface-danger);
+  color: var(--danger-strong);
+}
+
+.manage-models-group button:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.manage-models-progress {
+  grid-column: 1 / -1;
+}
+
+.manage-models-progress .spinner {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: 0.4rem;
+}
+
+@media (max-width: 420px) {
+  .manage-models-group .translation-model-item {
+    grid-template-columns: 1fr;
+  }
+}

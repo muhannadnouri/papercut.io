@@ -41,12 +41,19 @@ let root: Root
 let container: HTMLDivElement
 let semantic: SemanticSearchController
 function Harness({ completed = false }: { completed?: boolean }) {
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [modelsOpen, setModelsOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [developerMode, setDeveloperMode] = useState(false)
   return <>
     <input aria-label="Query" defaultValue="draft query" />
     {!completed && <button onClick={() => setSearchOpen(true)}>Search Settings</button>}
-    <AppSettings eraseBlockedBy={null} searchOpen={searchOpen} onSearchOpenChange={setSearchOpen} semanticSearch={semantic}
+    {modelsOpen && <button onClick={() => {
+      setModelsOpen(false)
+      setSettingsOpen(true)
+    }}>Back from models</button>}
+    <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} onManageModels={() => setModelsOpen(true)}
+      eraseBlockedBy={null} searchOpen={searchOpen} onSearchOpenChange={setSearchOpen} semanticSearch={semantic}
       themeChoice="light" onThemeChange={vi.fn()} developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} onLibraryImported={vi.fn()} />
   </>
 }
@@ -133,6 +140,15 @@ function assertNoPreparationStarted() {
   expect(semantic.setEnabled).not.toHaveBeenCalled()
   expect(vi.mocked(invoke).mock.calls.every(([command]) => ['search_embedding_status', 'search_embedding_cache_status'].includes(command))).toBe(true)
 }
+
+it('closes Settings for Manage Models and returns focus to the entry on Back', async () => {
+  await click(container.querySelector('.app-settings-btn')!)
+  const manageModels = () => [...container.querySelectorAll('button')].find(button => button.textContent === 'common.manageModels')!
+  await click(manageModels())
+  expect(container.querySelector('.app-settings-dialog')).toBeNull()
+  await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Back from models')!)
+  expect(document.activeElement).toBe(manageModels())
+})
 
 it('opens the public privacy policy from Privacy & Legal using the native opener', async () => {
   await click(container.querySelector('.app-settings-btn')!)

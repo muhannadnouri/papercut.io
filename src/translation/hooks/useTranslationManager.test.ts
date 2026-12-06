@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, createElement, useEffect } from 'react'
+import { act, createElement, Fragment, useEffect, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TranslationError, type TranslationStartRequest, type TranslationJobProgress, type TranslationModelInstallProgress, type TranslationModelInfo, type TranslationModelStatus } from '../api/nativeTranslation'
 import { useTranslationManager } from './useTranslationManager'
+import { ManageModelsDialog } from '../../components/ManageModelsDialog'
 import { TranslationPanel } from '../components/TranslationPanel'
 
 vi.mock('react-i18next', async original => ({ ...await original<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
@@ -37,11 +38,14 @@ const savedDocument = {
 function Harness({ enabled = true, readerUrl }: { enabled?: boolean; readerUrl?: string }) {
   const state = useTranslationManager({ enabled, readerUrl, onDocumentLibraryChanged: mock.libraryChanged })
   useEffect(() => { manager = state }, [state])
-  return createElement(TranslationPanel, {
+  const [modelsOpen, setModelsOpen] = useState(false)
+  return createElement(Fragment, null, createElement(TranslationPanel, {
     ...state,
     selectedDocument: { title: 'Synthetic book', url: request.documentUrl, format: 'html' },
     onOpenTranslatedDocument: () => {},
-  })
+    modelOperationBusy: Boolean(state.modelInstallState.installingModelId || state.modelRemoveState.removingModelId),
+    onManageModels: () => setModelsOpen(true),
+  }), modelsOpen && createElement(ManageModelsDialog, { translation: state, onClose: () => setModelsOpen(false) }))
 }
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -175,13 +179,16 @@ const absent: TranslationModelStatus = {
 }
 
 // Drive the model controls with a desktop catalog entry and a real event subscription.
-async function workbench() {
+async function workbench(openModels = false) {
   mock.capabilities.mockResolvedValue({
     available: true, backend: 'llama.cpp', platform: 'linux', reason: '', defaultQualityMode: 'balanced', models: [nativeModel],
   })
   mock.status.mockResolvedValue(absent)
   await act(async () => { await manager.refresh() })
-  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent?.includes('translation.models.setup'))!.click() })
+  if (openModels) {
+    await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent?.includes('translation.models.setup'))!.click() })
+    await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'translation.models.chooseModel')!.click() })
+  }
 }
 function installButton() {
   return container.querySelector<HTMLButtonElement>('.translation-model-item .translation-model-install-btn')!
@@ -193,7 +200,7 @@ function installProgress(modelId: string, status = 'downloading'): TranslationMo
 /** Drive real event ordering and buttons, rather than invoking a disabled retry handler directly. */
 describe('download failure recovery through the workbench', () => {
   it.each([nativeModel.id])('retries %s after progress and failure, ignoring finished-attempt events', async modelId => {
-    await workbench()
+    await workbench(true)
     let fail!: (reason: Error) => void
     mock.install.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
     await act(async () => { installButton().click() })
@@ -247,7 +254,7 @@ describe('download failure recovery through the workbench', () => {
   })
 
   it('releases retry but never advertises verified assets if the failure status check also fails', async () => {
-    await workbench()
+    await workbench(true)
     let fail!: (reason: Error) => void
     mock.install.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
     await act(async () => { installButton().click(); mock.installProgress!(installProgress(nativeModel.id)) })
@@ -260,7 +267,7 @@ describe('download failure recovery through the workbench', () => {
   })
 
   it('still observes a native install already running when the workbench refreshes', async () => {
-    await workbench()
+    await workbench(true)
     mock.status.mockResolvedValueOnce({ ...absent, installing: true })
     await act(async () => { await manager.refresh() })
     await act(async () => { mock.installProgress!(installProgress(nativeModel.id)) })
@@ -273,7 +280,7 @@ describe('download failure recovery through the workbench', () => {
   })
 
   it('keeps a restored valid pack verified after an unsuccessful repair', async () => {
-    await workbench()
+    await workbench(true)
     mock.install.mockRejectedValueOnce(new Error('Repair interrupted'))
     mock.status.mockResolvedValueOnce({ ...absent, installed: true, installedBytes: 123 })
     await act(async () => { installButton().click() })

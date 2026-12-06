@@ -200,8 +200,10 @@ export function useTranslationManager({
     void refresh()
   }, [enabled, refresh])
 
+  // A download can continue while the reader is outside Settings or Translate.
+  const trackInstall = enabled || Boolean(modelInstallState.installingModelId)
   useEffect(() => {
-    if (!enabled) return
+    if (!trackInstall) return
     let disposed = false
     let unlisten: (() => void) | null = null
     void listenTranslationModelInstallProgress((progress) => {
@@ -238,7 +240,7 @@ export function useTranslationManager({
       disposed = true
       if (unlisten) unlisten()
     }
-  }, [enabled, finishModelInstall])
+  }, [trackInstall, finishModelInstall])
 
   // Keep the same listener while browsing another tab during a document job.
   const trackProgress = enabled || startState.checking

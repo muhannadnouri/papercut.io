@@ -55,6 +55,9 @@ const LEGAL_NOTICE_CONTENT: Record<LegalNoticeId, string> = {
 }
 
 interface AppSettingsProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onManageModels?: () => void
   themeChoice: ThemeChoice
   onThemeChange: (choice: ThemeChoice) => void
   developerMode: boolean
@@ -67,6 +70,9 @@ interface AppSettingsProps {
 }
 
 export function AppSettings({
+  open,
+  onOpenChange: setOpen,
+  onManageModels,
   themeChoice,
   onThemeChange,
   developerMode,
@@ -79,21 +85,28 @@ export function AppSettings({
 }: AppSettingsProps) {
   const { t } = useTranslation()
   const tauriRuntime = isTauri()
-  const [open, setOpen] = useState(false)
   const [legalNoticesOpen, setLegalNoticesOpen] = useState(false)
   const [selectedLegalNotice, setSelectedLegalNotice] = useState<LegalNoticeId | null>(null)
   const [transferOpen, setTransferOpen] = useState(false)
   const [eraseOpen, setEraseOpen] = useState(false)
   const [version, setVersion] = useState<string | null>(() => tauriRuntime ? null : '')
   const settingsButton = useRef<HTMLButtonElement>(null)
+  const manageModelsButton = useRef<HTMLButtonElement>(null)
+  const returningFromModels = useRef(false)
   const zoom = useAppZoom()
+  useEffect(() => {
+    if (open && returningFromModels.current && manageModelsButton.current) {
+      returningFromModels.current = false
+      manageModelsButton.current.focus()
+    }
+  }, [open])
   const closeSettings = useCallback(() => {
     setOpen(false)
     setSearchOpen(false)
     setLegalNoticesOpen(false)
     setSelectedLegalNotice(null)
     setEraseOpen(false)
-  }, [setSearchOpen])
+  }, [setOpen, setSearchOpen])
   const themeOption = {
     system: t('settings.themeSystem'),
     light: t('settings.themeLight'),
@@ -143,7 +156,10 @@ export function AppSettings({
         aria-label={t('settings.button')}
         aria-haspopup="dialog"
         title={t('settings.button')}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          returningFromModels.current = false
+          setOpen(true)
+        }}
       >
         <SettingsIcon className="app-settings-icon" />
       </button>
@@ -293,6 +309,21 @@ export function AppSettings({
                   )}
                 </div>
               </div>
+            )}
+            {onManageModels && (
+              <button
+                ref={manageModelsButton}
+                type="button"
+                className="app-settings-data-action app-settings-row"
+                onClick={() => {
+                  returningFromModels.current = true
+                  setOpen(false)
+                  onManageModels()
+                }}
+              >
+                <span>{t('common.manageModels')}</span>
+                <ChevronIcon direction="end" />
+              </button>
             )}
           </section>
 

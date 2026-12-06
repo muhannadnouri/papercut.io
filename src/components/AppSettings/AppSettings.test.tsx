@@ -50,6 +50,7 @@ vi.mock('../../library-transfer/LibraryTransferDialog', () => ({ LibraryTransfer
 import { AppSettings } from './AppSettings'
 import { SearchActivity } from '../../search-semantic/SearchActivity'
 let tree: ReactElement
+let open = false
 let searchOpen = false
 const semantic = {
   enabled: false,
@@ -58,6 +59,10 @@ const semantic = {
 function render() {
   slots.cursor = 0
   tree = AppSettings({
+    open,
+    onOpenChange: (next) => {
+      open = next
+    },
     themeChoice: 'light',
     onThemeChange: vi.fn(),
     developerMode: false,
@@ -83,6 +88,7 @@ function buttonWithText(text: string) {
 beforeEach(() => {
   slots.values = []
   slots.cursor = 0
+  open = false
   searchOpen = false
   semantic.busy = false
   semantic.activityNotice = null

@@ -19,16 +19,14 @@ vi.mock('../api/nativeTranslation', async original => ({
 vi.mock('react-i18next', async original => ({
   ...await original<typeof import('react-i18next')>(),
   useTranslation: () => ({
-    t: (key: string, options?: { count?: number; language?: string; size?: string; title?: string; device?: string; downloaded?: string; total?: string; translated?: number; retained?: number }) => {
+    t: (key: string, options?: { count?: number; language?: string; title?: string; device?: string; translated?: number; retained?: number }) => {
       if (key === 'translation.documents.partialDraft') return `Partial draft · ${options?.count} in ${options?.language}`
       if (key === 'translation.progress.extraFragments') return options?.count + ' additional fragments'
       if (key === 'translation.progress.coverage') return `${options?.translated} translated, ${options?.retained} kept`
       if (key === 'translation.hardware.onePassageSummary') return options?.device + ' · 1 passage at a time'
       if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to 2 passages at a time'
-      if (key === 'translation.progress.downloadSize') return options?.downloaded + ' of ' + options?.total
       if (key === 'translation.progress.retainedPassage') return 'Kept in the original language (' + options?.language + ')'
       if (key === 'translation.progress.device') return 'Using ' + options?.device
-      if (key === 'translation.confirmModelRemove.description') return `${key} ${options?.size ?? ''}`
       if (key === 'translation.confirmDelete.description') return `${key} ${options?.title ?? ''}`
       return key
     },
@@ -66,12 +64,12 @@ beforeEach(async () => {
   container = document.createElement('div'); document.body.append(container); root = createRoot(container)
   props = {
     capabilities: { available: true, backend: 'test', reason: '', platform: 'linux', defaultQualityMode: 'balanced', models: [hy] },
-    checkpoints: [], onDiscardCheckpoint: vi.fn(), deleteState: null, error: '', loading: false, modelInstallState: { installingModelId: '', progress: null, result: null, message: '' },
-    modelRemoveState: { removingModelId: '', result: null, message: '' }, modelStatuses: {},
+    checkpoints: [], onDiscardCheckpoint: vi.fn(), deleteState: null, error: '', loading: false, modelOperationBusy: false,
+    modelStatuses: {},
     selectedDocument: { title: 'Book', url: '/uploads/book.html', format: 'html' },
     startState: { checking: false, cancelling: false, jobId: '', progress: null, result: null, message: '' }, translatedDocuments: [],
     onCancelTranslation: vi.fn(), onDeleteTranslatedDocument: vi.fn(), onOpenTranslatedDocument: vi.fn(),
-    onInstallTranslationModel: vi.fn(), onRemoveTranslationModel: vi.fn(), onStartTranslationPreflight: vi.fn(), refresh: vi.fn(),
+    onManageModels: vi.fn(), onStartTranslationPreflight: vi.fn(), refresh: vi.fn(),
   }
   await render()
 })
@@ -90,7 +88,6 @@ describe('Hy-MT3 desktop workbench', () => {
     await click('translation.models.setup')
     const picker = container.querySelector<HTMLSelectElement>('[role="dialog"] select:has(option[value="hy-mt3-1.8b-q4-k-m"])')!
     expect(picker.value).toBe(hy.id)
-    expect(container.querySelector('.app-dialog-header p')?.textContent).toBe(hy.name)
     await act(async () => { picker.value = small.id; picker.dispatchEvent(new Event('change', { bubbles: true })) })
     await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
     expect(localStorage.getItem('papercut.translationModel')).toBe(small.id)
@@ -340,60 +337,20 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(container.querySelector('.translation-alert')?.textContent).not.toContain('translation.status.translationFailed')
   })
 
-  it('shows model transfer counts inside Setup and after closing, and clears them on completion', async () => {
-    const trigger = button('translation.models.setup')
-    trigger.focus()
-    await act(async () => trigger.click())
-    expect(container.querySelector('[role="dialog"]')?.getAttribute('aria-modal')).toBe('true')
-    const progress = { modelId: hy.id, status: 'downloading', downloadedBytes: 30000000, totalBytes: 120000000, percent: 25, message: 'downloading' }
-    await render({ modelInstallState: { installingModelId: hy.id, progress, result: null, message: 'downloading' } })
+  it('opens model management to choose the first model and returns to Setup after installation', async () => {
+    await click('translation.models.setup')
+    expect(container.querySelector('[role="dialog"] select')).toBeNull()
+    await click('translation.models.chooseModel')
+    expect(props.onManageModels).toHaveBeenCalledOnce()
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    await render({ reopenSetupRequest: 1, modelStatuses: { [hy.id]: installed } })
     const dialog = container.querySelector('[role="dialog"]')!
-    expect(dialog.textContent).toContain('30 MB of 120 MB')
-    expect(dialog.textContent).toContain('25%')
-    expect(dialog.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25')
-    await act(async () => dialog.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
-    expect(document.activeElement).toBe(trigger)
-    expect(container.textContent).toContain('30 MB of 120 MB')
-    await render({ modelInstallState: { ...props.modelInstallState, progress: { ...progress, totalBytes: 0 } } })
-    expect(container.querySelector('.translation-alert .spinner')).not.toBeNull()
-    expect(container.querySelector('[role="progressbar"]')).toBeNull()
-    await render({ modelInstallState: { ...props.modelInstallState, progress: { ...progress, status: 'verifying', percent: 100 } } })
-    expect(container.querySelector('.translation-alert')?.textContent).toContain('translation.status.verifyingModel')
-    expect(container.querySelector('.translation-alert .spinner')).not.toBeNull()
-    expect(container.querySelector('[role="progressbar"]')).toBeNull()
-    await render({ modelInstallState: { ...props.modelInstallState, progress: { ...progress, status: 'installed' }, message: 'Installed' } })
-    expect(container.querySelector('.translation-alert')).toBeNull()
-  })
-
-  it('confirms the stored size before removing an incomplete desktop model', async () => {
-    const partial = { ...installed, installed: false, hasStoredFiles: true, installedBytes: 0, archiveBytes: 42000000 }
-    await render({ modelStatuses: { [hy.id]: partial } })
-    await click('translation.models.setup')
-    await click('translation.models.remove')
-    expect(container.querySelector('.app-dialog-header p')?.textContent).toContain('0 MB')
-    expect(props.onRemoveTranslationModel).not.toHaveBeenCalled()
-    await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-danger')!.click())
-    expect(props.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(hy.id)
-  })
-
-  it('keeps explicit repair available for an partially downloaded model while protecting in-progress removal', async () => {
-    const partial = { ...installed, modelId: hy.id, installed: false, hasStoredFiles: true, installing: true }
-    await render({ modelStatuses: { [hy.id]: partial } })
-    await click('translation.models.setup')
-    const row = [...container.querySelectorAll('.translation-model-item')].find(r => r.textContent?.includes(hy.name))!
-    expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(true)
-    expect(row.querySelector<HTMLButtonElement>('.translation-model-install-btn')!.disabled).toBe(true)
-    expect(button('translation.workbench.run').disabled).toBe(true)
-    await render({ modelStatuses: { [hy.id]: { ...partial, installing: false } } })
-    expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(false)
-    await act(async () => row.querySelector<HTMLButtonElement>('.translation-model-install-btn')!.click())
-    expect(props.onInstallTranslationModel).toHaveBeenCalledExactlyOnceWith(hy.id)
-    // The hook retains terminal progress for its success message; it must not lock removal afterward.
-    await render({
-      modelStatuses: { [hy.id]: { ...partial, installed: true, installing: false } },
-      modelInstallState: { ...props.modelInstallState, progress: { modelId: hy.id, status: 'installed', message: '', downloadedBytes: 42, totalBytes: 42, percent: 100 } },
-    })
-    expect(row.querySelector<HTMLButtonElement>('.translation-model-remove-btn')!.disabled).toBe(false)
+    expect(dialog.querySelector('section strong')?.textContent).toBe(hy.name)
+    expect(dialog.querySelector('select')).toBeNull()
+    expect(dialog.querySelector('.translation-model-install-btn')).toBeNull()
+    await click('common.manageModels')
+    expect(props.onManageModels).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
   })
 
   it('prefills regional EPUB languages and scopes a manual override to the selected book', async () => {

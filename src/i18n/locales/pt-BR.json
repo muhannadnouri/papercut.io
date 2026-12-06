@@ -92,6 +92,7 @@
       "probeFailed": "Não foi possível verificar a disponibilidade da GPU. A CPU foi selecionada."
     },
     "models": {
+      "chooseModel": "Escolher modelo",
       "model": "Modelo",
       "smallModelDescription": "Download menor e tradução mais rápida no Pixel testado. Confira os detalhes importantes no original.",
       "setup": "Configuração da tradução",
@@ -195,6 +196,7 @@
     }
   },
   "common": {
+    "manageModels": "Gerenciar modelos",
     "back": "Voltar",
     "cancel": "Cancelar",
     "close": "Fechar",

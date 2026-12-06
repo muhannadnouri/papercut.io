@@ -92,6 +92,7 @@
       "probeFailed": "无法检测 GPU 是否可用。已选择 CPU。"
     },
     "models": {
+      "chooseModel": "选择模型",
       "model": "模型",
       "smallModelDescription": "下载体积较小，在测试的 Pixel 手机上翻译更快。请对照原文核实重要细节。",
       "setup": "翻译设置",
@@ -195,6 +196,7 @@
     }
   },
   "common": {
+    "manageModels": "管理模型",
     "back": "后退",
     "cancel": "取消",
     "close": "关闭",

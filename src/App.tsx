@@ -30,6 +30,7 @@ import {
   TabNav,
   type AppTab,
 } from './components/TabNav/TabNav'
+import { ManageModelsDialog } from './components/ManageModelsDialog'
 import { AppSettings } from './components/AppSettings/AppSettings'
 import {
   TranslationPanel,
@@ -138,6 +139,9 @@ function App() {
   const [manageEditorOpen, setManageEditorOpen] = useState(false)
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'translation' | null>(null)
+  const [reopenSetupRequest, setReopenSetupRequest] = useState(0)
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
   const [userUploads, setUserUploads] = useState<UserUploadDocument[]>(() => getUserUploads())
   const [ttsDiagnosticsEnabled, setTtsDiagnosticsEnabled] = useState(() => isDebugEnabled())
@@ -339,10 +343,22 @@ function App() {
   }, [refreshUploadedLibrary, removeFilter, removeResultsForUrl])
 
   const translation = useTranslationManager({
-    enabled: activeTab === 'translation',
+    enabled: activeTab === 'translation' || modelsOrigin !== null,
     readerUrl: selectedDoc,
     onDocumentLibraryChanged: handleTranslationDocumentLibraryChanged,
   })
+
+  const manageModelsDialog = modelsOrigin && (
+    <ManageModelsDialog
+      translation={translation}
+      onClose={() => setModelsOrigin(null)}
+      onBack={() => {
+        if (modelsOrigin === 'settings') setSettingsOpen(true)
+        else setReopenSetupRequest(value => value + 1)
+        setModelsOrigin(null)
+      }}
+    />
+  )
 
   const actionNotice = audiobookNotice || translation.showModelInstalledNotice
     ? <ActionNotice
@@ -636,6 +652,9 @@ function App() {
             className={hasFloatingAudioControls ? 'app-audio-floating' : ''}
             appControls={(
               <AppSettings
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
+                onManageModels={() => setModelsOrigin('settings')}
                 themeChoice={theme.choice}
                 onThemeChange={theme.setChoice}
                 developerMode={ttsDiagnosticsEnabled}
@@ -717,6 +736,7 @@ function App() {
             onClose={() => setReaderAudioSetupOpen(false)}
           />
         )}
+        {manageModelsDialog}
         {documentConfirmationDialog}
         {audiobook.confirmationDialog}
       </>
@@ -731,6 +751,9 @@ function App() {
       >
         <AppHeader actions={(
           <AppSettings
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            onManageModels={() => setModelsOrigin('settings')}
             themeChoice={theme.choice}
             onThemeChange={theme.setChoice}
             developerMode={ttsDiagnosticsEnabled}
@@ -857,6 +880,9 @@ function App() {
           <section className="tab-panel" role="tabpanel" aria-label={t('navigation.translation')}>
             <TranslationPanel
               {...translation}
+              modelOperationBusy={Boolean(translation.modelInstallState.installingModelId || translation.modelRemoveState.removingModelId)}
+              onManageModels={() => setModelsOrigin('translation')}
+              reopenSetupRequest={reopenSetupRequest}
               selectedDocument={translationSeedDocument}
               onOpenTranslatedDocument={handleViewDocument}
             />
@@ -889,6 +915,7 @@ function App() {
           }}
         />
       )}
+      {manageModelsDialog}
       {documentConfirmationDialog}
       {audiobook.confirmationDialog}
     </div>

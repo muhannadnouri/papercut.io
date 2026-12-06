@@ -331,8 +331,7 @@
   margin-top: 0.4rem;
 }
 
-.translation-preflight-controls label,
-.translation-setup-model {
+.translation-preflight-controls label {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
@@ -342,7 +341,7 @@
 }
 
 .translation-preflight-controls select,
-.translation-setup-model select {
+.translation-setup-model {
   width: 100%;
   min-width: 0;
   min-height: 2rem;
@@ -356,7 +355,7 @@
 }
 
 .translation-preflight-controls select:focus,
-.translation-setup-model select:focus-visible {
+.translation-setup-model:focus-visible {
   border-color: var(--accent);
   outline: none;
 }
@@ -369,6 +368,7 @@
   margin-top: 0.35rem;
 }
 
+.translation-manage-models,
 .translation-selected-document button,
 .translation-cancel-btn {
   justify-self: start;
@@ -383,6 +383,8 @@
   cursor: pointer;
 }
 
+.translation-manage-models:hover,
+.translation-manage-models:focus-visible,
 .translation-selected-document button:hover,
 .translation-selected-document button:focus-visible {
   border-color: var(--accent);
@@ -425,20 +427,17 @@
   font-size: 0.74rem;
 }
 
-.translation-model-item span,
 .translation-document-item span,
 .translation-section-empty {
   color: var(--text-muted);
 }
 
-.translation-model-list,
 .translation-document-list {
   display: grid;
 }
 
 /* Flat divider rows, matching Library/Audiobook list density, instead of
    nested bordered cards. */
-.translation-model-item,
 .translation-document-item {
   display: flex;
   align-items: center;
@@ -448,31 +447,26 @@
   border-bottom: 1px solid var(--border);
 }
 
-.translation-model-item:first-child,
 .translation-document-item:first-child {
   padding-top: 0;
 }
 
-.translation-model-item:last-of-type,
 .translation-document-item:last-of-type {
   padding-bottom: 0;
   border-bottom: none;
 }
 
-.translation-model-item strong,
 .translation-document-item strong {
   font-size: 0.88rem;
   font-weight: 650;
 }
 
-.translation-model-item div,
 .translation-document-item div {
   display: grid;
   gap: 0.15rem;
   min-width: 0;
 }
 
-.translation-model-item span,
 .translation-document-item span {
   font-size: 0.78rem;
 }
@@ -485,69 +479,6 @@
   flex: 0 1 auto;
   align-items: center;
   gap: 0.4rem;
-}
-
-.translation-model-badge,
-.translation-model-install-btn,
-.translation-model-remove-btn {
-  flex: 0 0 auto;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* Action, not status: filled accent so it cannot be mistaken for the
-   inert Installed/Planned badges. */
-.translation-model-install-btn {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--text-inverse);
-  cursor: pointer;
-}
-
-.translation-model-install-btn:hover:not(:disabled),
-.translation-model-install-btn:focus-visible {
-  filter: brightness(1.08);
-  outline: none;
-}
-
-.translation-model-install-btn:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
-.translation-model-item .translation-model-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.translation-model-remove-btn {
-  border-color: var(--danger-border);
-  color: var(--danger-accent);
-  cursor: pointer;
-}
-
-.translation-model-remove-btn:hover:not(:disabled),
-.translation-model-remove-btn:focus-visible {
-  background: var(--surface-danger);
-  outline: none;
-}
-
-.translation-model-remove-btn:disabled {
-  cursor: wait;
-  opacity: 0.7;
-}
-
-.translation-model-badge-muted {
-  opacity: 0.78;
 }
 
 .translation-document-item button {
@@ -613,10 +544,6 @@
     align-items: stretch;
     flex-direction: column;
     gap: 0.4rem;
-  }
-
-  .translation-model-item {
-    flex-wrap: wrap;
   }
 
   .translation-document-item button {

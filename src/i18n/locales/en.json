@@ -92,6 +92,7 @@
       "probeFailed": "Couldn’t check GPU availability. CPU selected."
     },
     "models": {
+      "chooseModel": "Choose Model",
       "model": "Model",
       "smallModelDescription": "Smaller download and faster on tested Pixel hardware. Check important details against the original.",
       "setup": "Translation Setup",
@@ -195,6 +196,7 @@
     }
   },
   "common": {
+    "manageModels": "Manage Models",
     "back": "Back",
     "cancel": "Cancel",
     "close": "Close",
