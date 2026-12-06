@@ -414,3 +414,22 @@ Twelve fresh two-paragraph HTML documents balanced Spanish and French, with thre
 Allow history above the cutoff. All six stable senses qualified, but so did four of six changed senses. Spanish *muelle* (dock to clock spring) and French *plateau* (tray to landform) were the only changes that blocked reuse. English “glass” served both French senses of *verre*, so a detection miss need not damage the translation. Conversely the earlier bike-rental sentence helped translate *casques* as helmets even though the selected recurring term was *agence*.
 
 The ignored native test `compare_fresh_word_senses` reused the catalog-pinned CPU Hy 7B import, recovery, save and reopen harness. Both arms ran for every source. The selective policy took the reopened history arm only when the source gate allowed it. Arm-masked bilingual AI grading required all later facts, an English equivalent specific enough to identify the referent, and the appropriate emphasis. “Boat” for ferry failed specificity, as did leaving “bac” untranslated. Of 12 later passages, baseline passed 8, selective reuse 7 and unconditional reuse 7. Selective reuse fixed one French paragraph and regressed one in each language. All 24 drafts reopened with text and emphasis intact, without retained originals or retries. The result concerns this small balanced panel with known target words. Keep runtime reuse disabled. [Scores, decisions and reopened drafts](../src-tauri/tests/fixtures/translation/selective-term-history-grades.json)
+
+### Comparisons and editorial corrections on fresh controls
+
+Catalog-verified Hy-MT3 7B Q4_K_M, Intel Vulkan, one passage at a time. Run the ignored release test `grade_editorial_comparisons` with `PAPERCUT_HY_TEST_MODEL`. It imports two six-paragraph synthetic HTML files, runs normal recovery, saves once per file and reads back the stored drafts. Bilingual AI grading checks the polarity of each proposition, corrected referent, scope of the strike and other emphasis, then the surrounding sentence. All 12 passed the targeted checks. Two merit broader wording review. Short synthetic controls do not estimate document-level accuracy.
+
+| Control | Reopened English | Grade |
+| --- | --- | --- |
+| ES 1 | The plan is not the building, just as the score is not the concert. The guide asked them to keep both documents. | Pass. Both equivalences denied. |
+| ES 2 | Neither the fog erased the signal nor the wind bent the pole. In contrast, the hail did break the glass of the booth. | Pass. Both effects denied and hail damage affirmed. Stilted coordination. |
+| ES 3 | The second tunnel is no wider than the first, although both accommodate trucks. No one measured the height. | Pass. Width inequality preserved. |
+| ES 4 | Before the test, the operator turned the ~~old~~ **new** check valve. The inlet valve became closed. | Review. Both adjectives modify valve and the strike is correct. Check valve is more specific than return valve and became closed suggests a transition. |
+| ES 5 | In the card, "a ~~vegetal~~ mineral sample" appears. Without the word "sample," the label would refer to something else. | Pass. Sample survives the adjective reordering. Vegetal is stilted. |
+| ES 6 | Two boxes were lent out: the ~~red~~ blue one went to the workshop and the green one to the archive. The next day, both were returned. | Pass. The two boxes remain distinct through English one. |
+| FR 1 | A key is not a lock, just as a ticket is not the journey. The conductor returned the ticket to its owner. | Pass. Both equivalences denied. |
+| FR 2 | The witness did not see the boat any more than the guard heard the bell. Both remained at their posts. | Pass. Any more than carries the negation through the second clause. |
+| FR 3 | The small pump does not deliver less water than the large one. However, it makes less noise. | Pass. Delivery is at least equal while noise is lower. |
+| FR 4 | The technician replaced the ~~first~~ *last* joint of the pipe. The metal clamp remained in place. | Review terminology. The corrected ordinal still modifies a pipe component. Joint can suggest a connection where seal or gasket may be intended. |
+| FR 5 | The committee adopted this ~~provisional~~ final view prior to the vote. This decision does not alter the schedule. | Pass. View preserves point de vue; only provisional is struck. |
+| FR 6 | Of the two lamps, the ~~round~~ square one illuminates the threshold, while the other illuminates the courtyard. Both remain on. | Pass. One and the other correctly distinguish the lamps. |

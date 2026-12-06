@@ -565,3 +565,69 @@ fn compare_history_cases(cases: &[(&str, &str, &str, &str)], force_recovery: boo
         }
     }
 }
+
+/// Emit the reopened synthetic passages for bilingual grading. A well-formed
+/// saved paragraph can still reverse polarity or omit the noun being corrected.
+#[test]
+#[ignore = "requires local Hy 7B weights and bilingual grading"]
+fn grade_editorial_comparisons() {
+    use crate::translation::{
+        commands::tests::{fixture, invoke},
+        models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID},
+        source::load_reader_snapshot,
+    };
+    use serde_json::json;
+    let weights = std::path::PathBuf::from(std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap());
+    let pin = manifest_by_id(HY_MT3_ID).unwrap().files[0];
+    verify_local_model(&weights, pin.bytes, pin.sha256).unwrap();
+    let model = Session::load(&weights, true).unwrap();
+    for lang in ["es", "fr"] {
+        let (_dir, app, window) = fixture();
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "src/translation/tests/fixtures/editorial-comparisons-{lang}.html"
+        ));
+        let batch = invoke(
+            &window,
+            "document_uploads_import_paths",
+            json!({"request":{"paths":[path]}}),
+        )
+        .unwrap();
+        assert_eq!(batch["failures"], json!([]));
+        let url = batch["imported"][0]["url"].as_str().unwrap();
+        let source = load_reader_snapshot(app.handle(), url).unwrap();
+        let generate = |s: &str| model.generate(lang, s, || Ok(()));
+        let (html, c) = render(
+            None,
+            &source.view_html,
+            "Controls",
+            lang,
+            || false,
+            generate,
+            |_| unreachable!(),
+            |n, _, _, _| {
+                recovery::recover_paragraph(n, lang, false, &|s| model.prompt_fits(s), generate)
+            },
+            |_, _, _, _| Ok(()),
+        )
+        .unwrap();
+        let req=serde_json::from_value(json!({"documentUrl":url,"modelId":HY_MT3_ID,"sourceLanguage":lang,"targetLanguage":"en","qualityMode":"balanced"})).unwrap();
+        let saved = storage::persist_rendered(
+            app.handle(),
+            &req,
+            &source,
+            "grade",
+            "Controls".into(),
+            html,
+            c.translated,
+            c.retained,
+            None,
+        )
+        .unwrap();
+        let reader = load_reader_snapshot(app.handle(), &saved.document_url).unwrap();
+        let doc = parse_html_document(&reader.view_html);
+        assert_eq!(doc.select("p").unwrap().count(), 6);
+        for (i, p) in doc.select("p").unwrap().enumerate() {
+            println!("reopened {lang} {} {}", i + 1, p.as_node());
+        }
+    }
+}
