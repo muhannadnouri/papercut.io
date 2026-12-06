@@ -186,3 +186,91 @@ fn replay_one_intact_save() {
         }
     }
 }
+
+// Local-only saved-draft replay. Inputs and reopened output stay in the caller's private directory.
+#[test]
+#[ignore = "requires local weights and a private saved-reader pair"]
+fn reopen_local_recovery_pair() {
+    use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
+    use crate::translation::{commands::tests::fixture, source::load_reader_snapshot};
+    let dir = std::path::PathBuf::from(std::env::var_os("PAPERCUT_TEST_PAIR").unwrap());
+    let read = |name| std::fs::read_to_string(dir.join(name)).unwrap();
+    let language = std::env::var("PAPERCUT_HY_TEST_LANGUAGE").unwrap();
+    let model = Session::load(
+        std::path::Path::new(&std::env::var_os("PAPERCUT_HY_TEST_MODEL").unwrap()),
+        true,
+    )
+    .unwrap();
+    let (_tmp, app, _) = fixture();
+    let handle = app.handle();
+    let url = "/uploads/abc123.html";
+    let mut db = open_document_uploads_db(handle).unwrap();
+    persist_derived_document(
+        handle,
+        &mut db,
+        "abc123",
+        url,
+        "Test",
+        "html",
+        read("source"),
+        &[],
+        1,
+        |_| Ok(()),
+    )
+    .unwrap();
+    let source = load_reader_snapshot(handle, url).unwrap();
+    let mut req: TranslationStartRequest = serde_json::from_value(serde_json::json!({"documentUrl":url,"modelId":"hy-mt3-7b-q4-k-m","sourceLanguage":language,"targetLanguage":"en","qualityMode":"balanced"})).unwrap();
+    let draft = read("draft");
+    let count = parse_html_document(&draft)
+        .select("[data-papercut-retention-reason]")
+        .unwrap()
+        .count();
+    assert_eq!(
+        reader_block_nodes(&parse_html_document(&source.view_html)).len(),
+        count
+    );
+    let initial = storage::persist_rendered(
+        handle,
+        &req,
+        &source,
+        "old",
+        "Test".into(),
+        draft,
+        0,
+        count,
+        None,
+    )
+    .unwrap();
+    db.execute("UPDATE translated_documents SET settings_json=json_remove(settings_json,'$.recoveryRevision') WHERE id=?1",[&initial.id]).unwrap();
+    let info = storage::list_translated_documents(handle).unwrap();
+    eprintln!("queued {:?} of {count}", info[0].retryable_originals);
+    req.retry_variant_id = Some(initial.id);
+    let snapshot = storage::load_retry(handle, &req, &source).unwrap().unwrap();
+    let (html, coverage) = super::render(
+        None,
+        &source.view_html,
+        &snapshot,
+        &language,
+        |s| model.prompt_fits(s),
+        |s| model.generate(&language, s, || Ok(())),
+        |done, _, c, _| {
+            eprintln!("processed={done} accepted={}", c.translated);
+            Ok(())
+        },
+    )
+    .unwrap();
+    let result = storage::persist_rendered(
+        handle,
+        &req,
+        &source,
+        "retry",
+        "Test".into(),
+        html,
+        coverage.translated,
+        coverage.retained,
+        Some(&snapshot),
+    )
+    .unwrap();
+    let reopened = load_reader_snapshot(handle, &result.document_url).unwrap();
+    std::fs::write(dir.join("reopened"), reopened.view_html).unwrap();
+}

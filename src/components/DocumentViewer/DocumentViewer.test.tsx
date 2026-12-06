@@ -344,13 +344,13 @@ it('focuses the corresponding source paragraph when it finishes loading', async 
   }
 })
 
-it('groups formatting feedback with its paragraph and opens that exact original passage', async () => {
+it.each(['p', 'blockquote'])('groups formatting feedback with its %s and opens that exact original passage', async tag => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CSS', {})
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  const content = '<section><p data-papercut-section="0">First.</p><p data-papercut-section="1" data-papercut-formatting-review="true"><em>Second.</em></p><p data-papercut-section="2">Third.</p></section>'
+  const content = `<section><p data-papercut-section="0">First.</p><${tag} data-papercut-section="1" data-papercut-formatting-review="true"><em>Second.</em></${tag}><p data-papercut-section="2">Third.</p></section>`
   const onViewOriginal = vi.fn()
   try {
     const props = { url: '/uploads/ab.html', format: 'html', content, onClose: () => {} }
@@ -371,7 +371,7 @@ it('groups formatting feedback with its paragraph and opens that exact original 
     const path = onViewOriginal.mock.calls[0][0]
     expect(body.querySelector(path)).toBe(reviewed)
     const source = document.createElement('div')
-    source.innerHTML = '<section><p data-papercut-section="0">Un.</p><p data-papercut-section="1">Deux.</p><p data-papercut-section="2">Trois.</p></section>'
+    source.innerHTML = `<section><p data-papercut-section="0">Un.</p><${tag} data-papercut-section="1">Deux.</${tag}><p data-papercut-section="2">Trois.</p></section>`
     expect(source.querySelector(path)?.textContent).toBe('Deux.')
     await act(async () => root.render(<DocumentViewer {...props} isTranslationDraft />))
     expect(body.querySelector('.review-card-title')?.nextElementSibling).toBe(reviewed)

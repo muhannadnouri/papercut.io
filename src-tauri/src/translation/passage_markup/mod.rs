@@ -27,6 +27,8 @@ struct RunStyle {
     italic: bool,
     small: bool,
     superscript: bool,
+    strikethrough: bool,
+    underline: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     link: Option<PreviewLink>,
 }

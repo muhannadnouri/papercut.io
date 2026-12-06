@@ -21,7 +21,16 @@ pub(super) fn render(
             translated: snapshot.translated,
             retained: snapshot.retained,
         },
-        |source, invalid_draft| {
+        |source, reason| {
+            if reason == "unsupported-source" {
+                let result = recovery::first_supported_attempt(source, language, &mut translate)?;
+                match result {
+                    Some(Err(reason))
+                        if storage::retryable_reason(reason) || reason.starts_with("format-") => {}
+                    other => return Ok(other),
+                }
+            }
+            let invalid_draft = reason == "invalid-draft";
             recovery::recover_paragraph(source, language, invalid_draft, &fits, &mut translate)
         },
         progress,
@@ -34,7 +43,7 @@ fn repair(
     saved_html: &str,
     language: &str,
     mut coverage: Coverage,
-    mut recover: impl FnMut(&NodeRef, bool) -> Result<Option<Result<(), &'static str>>, String>,
+    mut recover: impl FnMut(&NodeRef, &str) -> Result<Option<Result<(), &'static str>>, String>,
     mut progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     let source = parse_html_document(source_html);
@@ -93,13 +102,14 @@ fn repair(
             {
                 // The source DOM is disposable and still has its real ancestors for protection checks.
                 // The saved DOM is touched only after complete, validated recovery.
-                let invalid_draft = marked
+                let saved_reason = marked
                     .as_element()
                     .unwrap()
                     .attributes
                     .borrow()
                     .get("data-papercut-retention-reason")
-                    == Some("invalid-draft");
+                    .unwrap_or_default()
+                    .to_owned();
                 let cached = checkpoint.map(|c| c.get(done)).transpose()?.flatten();
                 let replay = cached.is_some();
                 let repaired = if let Some(record) = cached {
@@ -110,7 +120,7 @@ fn repair(
                         false
                     }
                 } else {
-                    matches!(recover(&original, invalid_draft)?, Some(Ok(())))
+                    matches!(recover(&original, &saved_reason)?, Some(Ok(())))
                 };
                 if !replay {
                     if let Some(checkpoint) = checkpoint {
@@ -137,13 +147,6 @@ fn repair(
                     coverage.translated += 1;
                 }
                 done += 1;
-                let reason = marked
-                    .as_element()
-                    .unwrap()
-                    .attributes
-                    .borrow()
-                    .get("data-papercut-retention-reason")
-                    .map(str::to_owned);
                 let block = if repaired {
                     live_draft::finalized(
                         if body { &target } else { &original },
@@ -158,7 +161,7 @@ fn repair(
                         Some(ordinal),
                         paths[ordinal].1.clone(),
                         language,
-                        reason.as_deref(),
+                        Some(&saved_reason),
                     )
                 };
                 progress(done, total, coverage, vec![block])?;

@@ -157,6 +157,46 @@ pub(super) fn plan_block_with_emphasis(
     Ok(plan)
 }
 
+// Underlining is admitted only for a complete literal external link. The label and
+// destination can differ (for example, a source-owned tracking query on the href).
+fn underlined_url(node: &NodeRef) -> bool {
+    fn only_child(node: &NodeRef) -> Option<NodeRef> {
+        node.first_child()
+            .filter(|child| child.next_sibling().is_none())
+    }
+    fn external_url(value: &str) -> bool {
+        value.len() <= 8192
+            && (value.starts_with("https://") || value.starts_with("http://"))
+            && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+            && tauri::Url::parse(value).is_ok_and(|url| url.has_host())
+    }
+    let Some(anchor) = only_child(node) else {
+        return false;
+    };
+    let Some(el) = anchor.as_element() else {
+        return false;
+    };
+    let attrs = el.attributes.borrow();
+    if el.name.local.as_ref() != "a"
+        || attrs.get("role").is_some()
+        || attrs.get("epub:type").is_some()
+        || !attrs.get("href").is_some_and(external_url)
+    {
+        return false;
+    }
+    let Some(child) = only_child(&anchor) else {
+        return false;
+    };
+    let label = if child.as_element().is_some_and(|el| {
+        matches!(el.name.local.as_ref(), "i" | "em") && el.attributes.borrow().map.is_empty()
+    }) {
+        only_child(&child)
+    } else {
+        Some(child)
+    };
+    label.is_some_and(|n| n.as_text().is_some_and(|text| external_url(&text.borrow())))
+}
+
 pub(super) fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
     source_emphasis_with_literals(node, false)
 }
@@ -196,6 +236,8 @@ fn source_emphasis_with_literals(node: &NodeRef, literals: bool) -> Result<(bool
         let supported = match el.name.local.as_ref() {
             "b" | "strong" | "i" | "em" | "cite" | "span" | "a" | "sup" | "small" | "abbr"
             | "time" | "br" => true,
+            "s" => attrs.map.is_empty(),
+            "u" => attrs.map.is_empty() && underlined_url(el.as_node()),
             "code" => literals,
             _ => false,
         };
@@ -361,6 +403,8 @@ impl ParagraphPlan {
                         continue
                     }
                     "a" => "a",
+                    "s" => "s",
+                    "u" => "u",
                     "small" if start => {
                         let style = open
                             .last()
@@ -464,6 +508,8 @@ impl ParagraphPlan {
             "strong" => style.bold = true,
             "em" => style.italic = true,
             "small" => style.small = true,
+            "s" => style.strikethrough = true,
+            "u" => style.underline = true,
             "sup" => {
                 style.superscript = true;
                 fixed_label = node.map(|n| normalize_text(&n.text_contents()));
@@ -491,6 +537,9 @@ impl ParagraphPlan {
                 });
             }
             _ => unreachable!(),
+        }
+        if style.underline {
+            fixed_label = node.map(NodeRef::text_contents);
         }
         self.markers.push(Marker {
             tag,

@@ -142,7 +142,7 @@ impl ParagraphPlan {
         for n in body.descendants().skip(1) {
             if n.is_element() {
                 let tag = n.tag_name().name();
-                let supported = matches!(tag, "strong" | "em" | "a" | "sup" | "small");
+                let supported = matches!(tag, "strong" | "em" | "a" | "sup" | "small" | "s" | "u");
                 if !supported
                     || n.namespaces().len() != 0
                     || n.attributes()
@@ -183,7 +183,12 @@ impl ParagraphPlan {
                         .filter(|c| c.is_text())
                         .filter_map(|c| c.text())
                         .collect();
-                    if normalize_text(&returned) != *label {
+                    let preserved = if marker.style.underline {
+                        returned == *label
+                    } else {
+                        normalize_text(&returned) == *label
+                    };
+                    if !preserved {
                         return Err("reference-label");
                     }
                 }

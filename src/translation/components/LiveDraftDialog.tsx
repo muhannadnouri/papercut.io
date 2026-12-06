@@ -98,6 +98,12 @@ const DraftPassage = memo(function DraftPassage({ block, reveal }: { block: Live
       if (run.bold) {
         content = <strong>{content}</strong>
       }
+      if (run.strikethrough) {
+        content = <s>{content}</s>
+      }
+      if (run.underline) {
+        content = <u>{content}</u>
+      }
       if (run.small) {
         content = <small>{content}</small>
       }

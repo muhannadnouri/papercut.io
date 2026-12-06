@@ -771,12 +771,59 @@ fn saved_reader_coverage_uses_recorded_counts_on_reopen() {
 }
 
 #[test]
+fn legacy_zero_count_is_refreshed_once_for_newly_supported_inline_content() {
+    use crate::translation::storage::{
+        finish_unchanged, list_translated_documents, load_retry, persist_rendered,
+    };
+    let (_dir, app, _) = fixture();
+    let app = app.handle();
+    let (source, request) = seed_partial_translation(app);
+    let marked = |content: &str| {
+        format!("<p lang='fr' data-papercut-translation-review='original' data-papercut-retention-reason='unsupported-source'><span data-papercut-translation-review='label'>[Original French (untranslated)] </span>{content}</p>")
+    };
+    let html = format!("<p>Accepted.</p>{}{}{}{}<section translate='no'>{}</section><table><tr><td>{}</td></tr></table>",
+        marked("<s>Ancien.</s>"),
+        marked("<u><a href='https://example.org/guide'>https://example.org/guide</a></u>"),
+        marked("<s>Ancien.</s><code>x</code>"),
+        marked("<u><a href='https://example.org/guide'>Le guide.</a></u>"),
+        marked("<s>Ne pas traduire.</s>"), marked("<s>Table.</s>"));
+    persist_rendered(
+        app,
+        &request,
+        &source,
+        "older",
+        "Book".into(),
+        html,
+        1,
+        6,
+        None,
+    )
+    .unwrap();
+    let db = open_document_uploads_db(app).unwrap();
+    db.execute("UPDATE translated_documents SET settings_json=json_remove(settings_json, '$.recoveryRevision')", []).unwrap();
+    // A retry command can arrive before the Library opens.
+    let retry = load_retry(app, &request, &source).unwrap().unwrap();
+    assert!(retry.expands_checkpoint_candidates);
+    assert_eq!(
+        list_translated_documents(app).unwrap()[0].retryable_originals,
+        Some(2)
+    );
+    finish_unchanged(app, &request, &source, &retry).unwrap();
+    assert_eq!(
+        list_translated_documents(app).unwrap()[0].retryable_originals,
+        Some(0)
+    );
+    assert!(load_retry(app, &request, &source).is_err());
+}
+
+#[test]
 fn exhausted_retry_changes_only_the_persisted_retry_count() {
     use crate::translation::storage::{finish_unchanged, list_translated_documents, load_retry};
     let (dir, app, _) = fixture();
     let app = app.handle();
     let (source, request) = seed_partial_translation(app);
     let previous = load_retry(app, &request, &source).unwrap().unwrap();
+    assert!(!previous.expands_checkpoint_candidates);
     let db = open_document_uploads_db(app).unwrap();
     let audio = dir.0.join("audiobooks/example");
     fs::create_dir_all(&audio).unwrap();

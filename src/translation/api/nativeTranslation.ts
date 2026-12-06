@@ -147,6 +147,8 @@ export interface LiveDraftBlock {
     href?: string
     small: boolean
     code?: boolean
+    strikethrough?: boolean
+    underline?: boolean
     superscript: boolean
   }[]
 }
@@ -204,6 +206,8 @@ export function isNativeTranslationRuntime(): boolean {
 
 export interface ParagraphPreviewRun {
   link?: { id: number; href: string }
+  strikethrough?: boolean
+  underline?: boolean
   superscript?: boolean
   small?: boolean
   text: string

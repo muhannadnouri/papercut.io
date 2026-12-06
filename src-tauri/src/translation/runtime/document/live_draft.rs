@@ -72,6 +72,8 @@ pub(super) fn finalized(
             match ancestor.name.local.as_ref() {
                 "b" | "strong" => run.bold = true,
                 "i" | "em" => run.italic = true,
+                "s" => run.strikethrough = true,
+                "u" => run.underline = true,
                 "sup" => run.superscript = true,
                 "code" => run.code = true,
                 "small" => run.small = true,
@@ -89,6 +91,8 @@ pub(super) fn finalized(
                 && last.italic == run.italic
                 && last.small == run.small
                 && last.superscript == run.superscript
+                && last.strikethrough == run.strikethrough
+                && last.underline == run.underline
                 && last.code == run.code
                 && last.href == run.href
         }) {

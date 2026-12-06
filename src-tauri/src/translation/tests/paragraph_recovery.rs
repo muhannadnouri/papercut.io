@@ -10,6 +10,27 @@ fn paragraph(html: &str) -> NodeRef {
 }
 
 #[test]
+fn recovery_cuts_after_a_parenthetical_page_citation() {
+    for (language, ending) in [
+        ("fr", "(p. 12)."),
+        ("fr", "(XYZ, p. 12-13)."),
+        ("es", "(XYZ, p. 12)."),
+        ("es", "(págs. 12–13)."),
+    ] {
+        let first = format!("Première observation {ending}");
+        let p = paragraph(&format!("<p>{first}  Deuxième observation.</p>"));
+        let groups = groups(&p, language).expect(ending);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].0.text_contents(), first);
+        assert_eq!(groups[0].1, "  ");
+    }
+    for ending in ["12.", "(XYZ, 12).", "(p. A12).", "(p. 12-).", "p. 12)."] {
+        let p = paragraph(&format!("<p>Une observation {ending} Une autre.</p>"));
+        assert!(groups(&p, "fr").is_none(), "{ending}");
+    }
+}
+
+#[test]
 fn review_retries_failed_exact_groups_and_preserves_attributed_emphasis() {
     let p = paragraph(
         "<p><em>Un arbre pousse.</em> Une fleur <strong id='rose'>rouge</strong> reste.</p>",

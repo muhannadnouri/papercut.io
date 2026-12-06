@@ -256,6 +256,8 @@ pub(super) struct LiveDraftRun {
     pub(super) italic: bool,
     pub(super) small: bool,
     pub(super) superscript: bool,
+    pub(super) strikethrough: bool,
+    pub(super) underline: bool,
     pub(super) code: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) href: Option<String>,

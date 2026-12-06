@@ -52,14 +52,17 @@ function localSourceRuns(paragraph: HTMLElement | undefined): ParagraphPreviewRu
     if (!text) continue
     const bold = Boolean(parent?.closest('strong,b'))
     const italic = Boolean(parent?.closest('em,i'))
+    const strikethrough = Boolean(parent?.closest('s'))
+    const underline = Boolean(parent?.closest('u'))
     const small = Boolean(parent?.closest('small'))
     const superscript = Boolean(parent?.closest('sup'))
     const a = parent?.closest<HTMLAnchorElement>('a[href]')
     const href = a?.getAttribute('href')
     const link = a && href ? { id: anchors.indexOf(a), href } : undefined
     if (previous && previous.bold === bold && previous.italic === italic && previous.small === small &&
+        previous.strikethrough === strikethrough && previous.underline === underline &&
         previous.superscript === superscript && previous.link?.id === link?.id) previous.text += text
-    else runs.push({ text, bold, italic, superscript, small, link })
+    else runs.push({ text, bold, italic, superscript, strikethrough, underline, small, link })
   }
   const last = runs.at(-1)
   if (last) last.text = last.text.trimEnd()
@@ -78,6 +81,8 @@ function Runs({ runs, onFollow }: { runs: ParagraphPreviewRun[]; onFollow: (href
       let text = <Fragment>{run.text}</Fragment>
       if (run.italic) text = <em>{text}</em>
       if (run.bold) text = <strong>{text}</strong>
+      if (run.strikethrough) text = <s>{text}</s>
+      if (run.underline) text = <u>{text}</u>
       if (run.small) text = <small>{text}</small>
       if (run.superscript) text = <sup>{text}</sup>
       content.push(<Fragment key={i}>{text}</Fragment>)

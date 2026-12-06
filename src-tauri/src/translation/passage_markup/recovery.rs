@@ -27,6 +27,59 @@ fn copy_tree(node: &NodeRef) -> NodeRef {
     copy
 }
 
+/// Recheck a legacy saved block without passing its review label to Hy.
+pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef) -> bool {
+    let node = copy_tree(saved);
+    let Some(label) = node.first_child() else {
+        return false;
+    };
+    if !label.as_element().is_some_and(|e| {
+        e.attributes
+            .borrow()
+            .get("data-papercut-translation-review")
+            == Some("label")
+    }) {
+        return false;
+    }
+    label.detach();
+    node.as_element()
+        .unwrap()
+        .attributes
+        .borrow_mut()
+        .remove("data-papercut-translation-review");
+    // Preserve the inherited protection and formatting of the saved reader.
+    let mut root = node.clone();
+    for ancestor in saved.ancestors().filter(|n| n.as_element().is_some()) {
+        let shell = NodeRef::new(ancestor.data().clone());
+        shell.append(root);
+        root = shell;
+    }
+    super::plan_block(&node, None).is_ok_and(|plan| plan.keeps_destinations(saved))
+}
+
+/// Newly supported markup never reached inference in the original job. Plan
+/// from a copy because preparing an edge backlink detaches it from that DOM.
+pub(in crate::translation) fn first_supported_attempt(
+    target: &NodeRef,
+    language: &str,
+    generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let Ok(emphasis) = source_emphasis(target) else {
+        return Ok(None);
+    };
+    let Ok(plan) = plan_block_with_emphasis(&copy_tree(target), None, emphasis) else {
+        return Ok(None);
+    };
+    if !plan.keeps_destinations(target) {
+        return Ok(None);
+    }
+    Ok(Some(translate_group(
+        target,
+        &plan.with_source_language(language),
+        generate,
+    )?))
+}
+
 fn ends_sentence(sentence: &str, language: &str) -> bool {
     let sentence = sentence.trim_end_matches(['”', '»', '"', '’', ')']);
     if sentence.ends_with(['!', '?']) {
@@ -36,6 +89,25 @@ fn ends_sentence(sentence: &str, language: &str) -> bool {
         return false;
     };
     ends_in_full_word(stem, language)
+}
+
+// Unicode may put a boundary after "p." inside the citation. Inspect the
+// original prefix at the proposed cut so the opening parenthesis is available.
+fn ends_in_page_citation(prefix: &str, language: &str) -> bool {
+    let Some((_, citation)) = prefix.strip_suffix(").").and_then(|s| s.rsplit_once('(')) else {
+        return false;
+    };
+    static CITATION: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r"\A(?:[^()\r\n]+,[\p{Zs}\t]*)?(p|pp|pág|págs)\.[\p{Zs}\t]+[0-9]+(?:[-–][0-9]+)?\z",
+        )
+        .expect("static page citation regex")
+    });
+    CITATION.captures(citation).is_some_and(|m| match language {
+        "es" => true,
+        "fr" => matches!(&m[1], "p" | "pp"),
+        _ => false,
+    })
 }
 
 fn ends_in_full_word(stem: &str, language: &str) -> bool {
@@ -186,6 +258,7 @@ fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
         if end < text.len()
             && !gap.is_empty()
             && (ends_sentence(before, language)
+                || ends_in_page_citation(&text[..gap.start], language)
                 || ends_at_note(before, gap.start, &children, language))
             && starts_sentence(&text[end..], language)
             && children
@@ -301,7 +374,7 @@ pub(in crate::translation) fn recover_paragraph(
     if matches!(exact, Some(Ok(()) | Err("timed-out")))
         || !target
             .as_element()
-            .is_some_and(|el| el.name.local.as_ref() == "p")
+            .is_some_and(|el| matches!(el.name.local.as_ref(), "p" | "blockquote"))
     {
         return Ok(exact);
     }

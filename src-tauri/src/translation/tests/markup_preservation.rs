@@ -1062,3 +1062,97 @@ fn adjacent_exponents_and_footnotes_remain_protected_beside_a_century() {
         assert_eq!(node.to_string(), source);
     }
 }
+
+#[test]
+fn preserves_struck_words_and_rejects_lost_strike_markers() {
+    let reader = parse_html_document("<p>Usa <s>rojo</s> azul.</p>");
+    let target = reader.select_first("p").unwrap();
+    let plan = plan_block(target.as_node(), None).unwrap();
+    let draft = r#"<p>Use <s data-pc="0">red</s> blue.</p>"#;
+    assert!(
+        plan.finish(draft).unwrap().translation[1]
+            .style
+            .strikethrough
+    );
+    assert!(plan
+        .replace_block(target.as_node(), "Use red blue.")
+        .is_err());
+    plan.replace_block(target.as_node(), draft).unwrap();
+    assert_eq!(
+        target.as_node().select_first("s").unwrap().text_contents(),
+        "red"
+    );
+}
+
+#[test]
+fn preserves_literal_underlined_link_and_separate_backlink() {
+    let url = "https://example.org/path?a=1&amp;b=2";
+    for label in [url.to_owned(), format!("<i>{url}</i>")] {
+        let html = format!("<p>Visita <u><a href='{url}&amp;ref=n'>{label}</a></u>. <a role='doc-backlink' href='#n'>↩</a></p>");
+        let doc = source(&html);
+        let reader = parse_html_document(&html);
+        let target = reader.select_first("p").unwrap();
+        let subtree = target
+            .as_node()
+            .select_first("u")
+            .unwrap()
+            .as_node()
+            .to_string();
+        let plan = plan(&doc, &target.text_contents(), None).unwrap();
+        let english = plan.model_input().replace("Visita", "Visit");
+        assert!(!english.contains("ref=n"));
+        assert!(!english.contains('↩'));
+        assert!(plan
+            .finish(&english)
+            .unwrap()
+            .translation
+            .iter()
+            .any(|run| run.style.underline && run.style.link.is_some()));
+        for changed in [
+            english.replace("b=2", "b=3"),
+            english.replace("https://", " https://"),
+            english.replace("</a>", " </a>"),
+        ] {
+            assert_eq!(
+                plan.replace_block(target.as_node(), &changed),
+                Err("reference-label")
+            );
+        }
+        plan.replace_block(target.as_node(), &english).unwrap();
+        assert_eq!(
+            target
+                .as_node()
+                .select_first("u")
+                .unwrap()
+                .as_node()
+                .to_string(),
+            subtree
+        );
+        assert_eq!(
+            target
+                .as_node()
+                .select_first("a[href='#n']")
+                .unwrap()
+                .text_contents(),
+            "↩"
+        );
+    }
+}
+
+#[test]
+fn underlining_requires_a_single_literal_external_link() {
+    for body in [
+        "un mot",
+        "<a href='#ref'>https://example.org</a>",
+        "<a href='https://example.org'>une adresse</a>",
+        "<a href='https://example.org'>https://example.org ici</a>",
+        "<a href='https://example.org'><sup>https://example.org</sup></a>",
+        "préface <a href='https://example.org'>https://example.org</a>",
+    ] {
+        let reader = parse_html_document(&format!("<p>Voir <u>{body}</u>.</p>"));
+        assert!(
+            plan_block(reader.select_first("p").unwrap().as_node(), None).is_err(),
+            "{body}"
+        );
+    }
+}

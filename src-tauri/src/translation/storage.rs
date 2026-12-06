@@ -36,6 +36,7 @@ pub(super) fn list_translated_documents<R: Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<Vec<TranslatedDocumentInfo>, String> {
     let db = open_translation_db(app)?;
+    refresh_recovery_counts(app, &db, None)?;
     let mut stmt = db
         .prepare(
             "SELECT id, source_path, source_document_url, title, source_language, target_language, \
@@ -76,6 +77,7 @@ pub(super) fn list_translated_documents<R: Runtime>(
 
 pub(crate) struct RetrySnapshot {
     pub(crate) html: String,
+    pub(crate) expands_checkpoint_candidates: bool,
     title: String,
     pub(crate) translated: usize,
     pub(crate) retained: usize,
@@ -91,6 +93,53 @@ pub(super) fn retryable_reason(reason: &str) -> bool {
     )
 }
 
+// Old releases recorded zero after automatic recovery. Re-evaluate those drafts
+// once when the planner gains new capabilities, without reading model weights.
+fn refresh_recovery_counts<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    db: &rusqlite::Connection,
+    draft_id: Option<&str>,
+) -> Result<(), String> {
+    let mut stmt = db
+        .prepare(
+            "SELECT id, source_path, settings_json, updated_at_ms FROM translated_documents
+             WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
+             AND source_document_id IS NOT NULL AND json_valid(settings_json)
+             AND json_type(settings_json,'$.recoveryRevision') IS NULL
+             AND json_type(settings_json,'$.sourceReaderSha256')='text'
+             AND json_type(settings_json,'$.translatedPassages')='integer'
+             AND json_extract(settings_json,'$.retainedOriginals') > 0",
+        )
+        .map_err(db_err)?;
+    let rows = stmt
+        .query_map([draft_id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })
+        .map_err(db_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db_err)?;
+    for (id, url, previous, updated) in rows {
+        let Ok(saved) = super::source::load_paragraph_preview_source(app, &url) else {
+            continue;
+        };
+        let doc = super::html::parse_html_document(saved.view_html);
+        let count = retryable_originals(&doc).count();
+        db.execute(
+            "UPDATE translated_documents SET settings_json=json_set(settings_json,
+             '$.retryableOriginals',?1,'$.recoveryRevision',1)
+             WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
+            params![count, id, previous, updated],
+        )
+        .map_err(db_err)?;
+    }
+    Ok(())
+}
+
 pub(super) fn retryable_originals(
     document: &kuchikiki::NodeRef,
 ) -> impl Iterator<Item = kuchikiki::NodeRef> + '_ {
@@ -101,7 +150,14 @@ pub(super) fn retryable_originals(
             el.attributes
                 .borrow()
                 .get("data-papercut-retention-reason")
-                .is_some_and(retryable_reason)
+                .is_some_and(|reason| {
+                    retryable_reason(reason)
+                        || (reason == "unsupported-source"
+                            && el.as_node().select_first("s, u a").is_ok()
+                            && super::passage_markup::recovery::supported_saved_inline(
+                                el.as_node(),
+                            ))
+                })
         })
         .map(|el| el.as_node().clone())
 }
@@ -119,6 +175,7 @@ pub(super) fn load_retry<R: Runtime>(
         return Err(stale.into());
     }
     let db = open_translation_db(app)?;
+    refresh_recovery_counts(app, &db, Some(id))?;
     let url = format!("/uploads/{id}.html");
     let (settings, saved_at, source_imported_at): (String, i64, i64) = db
         .query_row(
@@ -150,8 +207,21 @@ pub(super) fn load_retry<R: Runtime>(
         return Err(stale.into());
     }
     let saved = super::source::load_paragraph_preview_source(app, &url)?;
+    // Legacy checkpoints number retry candidates consecutively. An added candidate
+    // before a completed one would otherwise replay its English onto the wrong block.
+    let saved_dom = super::html::parse_html_document(&saved.view_html);
+    let expands_checkpoint_candidates = retryable_originals(&saved_dom).any(|block| {
+        block
+            .as_element()
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("data-papercut-retention-reason")
+            == Some("unsupported-source")
+    });
     Ok(Some(RetrySnapshot {
         html: saved.view_html,
+        expands_checkpoint_candidates,
         title: saved.title,
         translated: metadata["translatedPassages"].as_u64().ok_or(stale)? as usize,
         retained: metadata["retainedOriginals"].as_u64().ok_or(stale)? as usize,
@@ -230,14 +300,13 @@ pub(super) fn persist_rendered<R: Runtime>(
         .unwrap_or(title);
     let id = request.settings_id(&source.document_id);
     let document_url = format!("/uploads/{id}.html");
-    // New jobs already tried bounded recovery. Older rows retain their recorded
-    // candidate counts and can still use the explicit saved-reader retry.
+    // This generation has already exhausted the current recovery rules.
     let fingerprint = format!("{:x}", Sha256::digest(source.view_html.as_bytes()));
     let settings_json = serde_json::json!({
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": 0, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": 0, "recoveryRevision": 1, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;

@@ -11,7 +11,7 @@ use std::io::{Seek, Write};
 use tauri::Runtime;
 use tauri_plugin_dialog::DialogExt;
 
-const MARKED: &str = "p[data-papercut-formatting-review='true']";
+const MARKED: &str = "[data-papercut-formatting-review='true']";
 const MISMATCH: &str = "A review passage could not be matched to its original reader. Translate the document again before exporting.";
 
 struct Pair {
@@ -205,10 +205,8 @@ fn group_review_passages(doc: &NodeRef, source: &NodeRef, language: &str) -> Res
         if t.name != s.name {
             continue;
         }
-        if t.name.local.as_ref() == "p" {
-            if t.attributes.borrow().get("data-papercut-formatting-review") == Some("true") {
-                pairs.push((target, original));
-            }
+        if t.attributes.borrow().get("data-papercut-formatting-review") == Some("true") {
+            pairs.push((target, original));
             continue;
         }
         let targets = target.children();
@@ -299,7 +297,7 @@ mod tests {
         let (_fixture, app, window) = fixture();
         let input = tempfile::tempdir().unwrap();
         let path = input.path().join("test.html");
-        let raw = br##"<!doctype html><html lang=fr><script>oldScript()</script><body><p>Avant.</p><section><p id=phrase onclick='bad()'>Le <b>chat</b> <a id=ref href="#note">[1]</a>.</p><p id=note>Une note.</p></section></body></html>"##;
+        let raw = br##"<!doctype html><html lang=fr><script>oldScript()</script><body><p>Avant.</p><section><blockquote id=phrase onclick='bad()'>Le <b>chat</b> <a id=ref href="#note">[1]</a>.</blockquote><p id=note>Une note.</p></section></body></html>"##;
         fs::write(&path, raw).unwrap();
         let import = || {
             invoke(
@@ -374,7 +372,9 @@ mod tests {
             first(&group, "strong").text_contents(),
             "Formatting Needs Review"
         );
-        assert!(first(&group, "p").text_contents().contains("The cat"));
+        assert!(first(&group, "blockquote")
+            .text_contents()
+            .contains("The cat"));
         assert_eq!(
             first(&group, "details summary").text_contents(),
             "View Original"
@@ -558,6 +558,17 @@ mod tests {
             zip.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
             assert_eq!(bytes, asset.bytes);
         }
+    }
+
+    #[test]
+    fn pairs_marked_paragraph_inside_an_unmarked_quote() {
+        let doc = parse_html_document(
+            "<blockquote><p data-papercut-formatting-review='true'>English</p></blockquote>",
+        );
+        let source = parse_html_document("<blockquote><p>Original</p></blockquote>");
+        group_review_passages(&doc, &source, "fr").unwrap();
+        let review = first(&doc, "blockquote > .formatting-review");
+        assert_eq!(first(&review, "details p").text_contents(), "Original");
     }
 
     #[test]

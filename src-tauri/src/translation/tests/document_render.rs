@@ -331,13 +331,19 @@ fn cancellation_in_automatic_recovery_returns_no_rendered_document() {
 }
 
 #[test]
-fn formatting_review_publishes_only_complete_paragraphs() {
-    let source = "<p id='station'><em>Une porte reste ouverte. Une note<a id='ref' href='#fn' role='doc-noteref'><sup>1</sup></a> reste.</em></p>";
+fn formatting_review_publishes_only_complete_paragraphs_and_quotes() {
+    for tag in ["p", "blockquote"] {
+        check_formatting_review(tag);
+    }
+}
+
+fn check_formatting_review(tag: &str) {
+    let source = format!("<{tag} id='station'><em>Une porte reste ouverte. Une note<a id='ref' href='#fn' role='doc-noteref'><sup>1</sup></a> reste.</em></{tag}>");
     for disposition in ["accept", "changed note", "cancel"] {
         let mut calls = 0;
         let result = super::render(
             None,
-            source,
+            &source,
             "Test",
             "fr",
             || false,
@@ -367,7 +373,7 @@ fn formatting_review_publishes_only_complete_paragraphs() {
         }
         let (html, counts) = result.unwrap();
         let doc = parse_html_document(html);
-        let p = doc.select_first("body > p#station").unwrap();
+        let p = doc.select_first(&format!("body > {tag}#station")).unwrap();
         assert_eq!(
             p.as_node()
                 .select_first("a#ref[href='#fn'][role=doc-noteref] > sup")
@@ -561,17 +567,13 @@ fn mixed_document_restores_source_links_and_labels_refusals() {
 }
 
 #[test]
-fn checkpoint_round_trip_preserves_formatted_table_cell_and_body_attributes() {
-    for html in [
-        "<table><tr><td data-papercut-formatting-review='true'><em>Moon</em></td></tr></table>",
-        "<body lang='en'><p><a href='#note'>Moon</a></p></body>",
+fn checkpoint_round_trip_preserves_block_attributes_and_children() {
+    for (selector, html) in [
+        ("td", "<table><tr><td data-papercut-formatting-review='true'><em>Moon</em></td></tr></table>"),
+        ("blockquote", "<blockquote data-papercut-formatting-review='true'><a href='#note'>Moon</a></blockquote>"),
+        ("body", "<body lang='en'><p><a href='#note'>Moon</a></p></body>"),
     ] {
         let doc = parse_html_document(html);
-        let selector = if html.starts_with("<table") {
-            "td"
-        } else {
-            "body"
-        };
         let source = doc.select_first(selector).unwrap();
         let target_doc = parse_html_document(html.replace("Moon", "Lune"));
         let target = target_doc.select_first(selector).unwrap();
