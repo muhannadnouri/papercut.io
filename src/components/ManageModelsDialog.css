@@ -2,6 +2,34 @@
   width: min(100%, 32rem);
 }
 
+.manage-models-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+}
+
+.manage-models-categories button {
+  flex: 1 1 auto;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-compact);
+  background: transparent;
+  color: var(--text-body);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manage-models-categories button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--text-inverse);
+}
+
 .manage-models-group,
 .manage-models-info,
 .manage-models-progress {
@@ -20,7 +48,7 @@
   font-size: 0.86rem;
 }
 
-.manage-models-group .translation-model-item {
+.manage-models-group .manage-models-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -41,13 +69,13 @@
   font-size: 0.78rem;
 }
 
-.manage-models-group .translation-model-actions {
+.manage-models-group .manage-models-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
 }
 
-.manage-models-group .translation-model-actions button {
+.manage-models-group .manage-models-actions button {
   padding: 0.45rem 0.65rem;
   border: 0;
   border-radius: var(--radius-control);
@@ -59,7 +87,7 @@
   cursor: pointer;
 }
 
-.manage-models-group button.translation-model-remove-btn {
+.manage-models-group button.manage-models-remove {
   background: var(--surface-danger);
   color: var(--danger-strong);
 }
@@ -80,7 +108,7 @@
 }
 
 @media (max-width: 420px) {
-  .manage-models-group .translation-model-item {
+  .manage-models-group .manage-models-row {
     grid-template-columns: 1fr;
   }
 }

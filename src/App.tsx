@@ -30,6 +30,8 @@ import {
   TabNav,
   type AppTab,
 } from './components/TabNav/TabNav'
+import { VoiceDownloads } from './tts/components/VoiceDownloads'
+import { SearchModelDownloads } from './components/AppSettings/SearchModelSetup'
 import { ManageModelsDialog } from './components/ManageModelsDialog'
 import { AppSettings } from './components/AppSettings/AppSettings'
 import {
@@ -140,12 +142,13 @@ function App() {
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'translation' | null>(null)
+  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'audio' | null>(null)
   const [reopenSetupRequest, setReopenSetupRequest] = useState(0)
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
   const [userUploads, setUserUploads] = useState<UserUploadDocument[]>(() => getUserUploads())
   const [ttsDiagnosticsEnabled, setTtsDiagnosticsEnabled] = useState(() => isDebugEnabled())
   const [scanSetupSource, setScanSetupSource] = useState<'camera' | 'photos' | null>(null)
+  const [reopenAudioSetupRequest, setReopenAudioSetupRequest] = useState(0)
   const [readerAudioSetupOpen, setReaderAudioSetupOpen] = useState(false)
   const { pagefindRef, pagefindReady, allDocuments, documentsLoading } = usePagefind()
   const { confirm: confirmDocumentAction, dialog: documentConfirmationDialog } = useAppConfirmation()
@@ -351,10 +354,30 @@ function App() {
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
       translation={translation}
+      initialSection={modelsOrigin === 'settings' ? undefined : modelsOrigin}
+      searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
+      voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} />}
       onClose={() => setModelsOrigin(null)}
       onBack={() => {
-        if (modelsOrigin === 'settings') setSettingsOpen(true)
-        else setReopenSetupRequest(value => value + 1)
+        switch (modelsOrigin) {
+          case 'search':
+            setSettingsOpen(true)
+            setSearchSettingsOpen(true)
+            break
+          case 'settings':
+            setSettingsOpen(true)
+            break
+          case 'audio':
+            if (selectedDoc) {
+              setReaderAudioSetupOpen(true)
+            } else {
+              setReopenAudioSetupRequest(value => value + 1)
+            }
+            break
+          case 'translation':
+            setReopenSetupRequest(value => value + 1)
+            break
+        }
         setModelsOrigin(null)
       }}
     />
@@ -654,7 +677,7 @@ function App() {
               <AppSettings
                 open={settingsOpen}
                 onOpenChange={setSettingsOpen}
-                onManageModels={() => setModelsOrigin('settings')}
+                onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
                 themeChoice={theme.choice}
                 onThemeChange={theme.setChoice}
                 developerMode={ttsDiagnosticsEnabled}
@@ -729,6 +752,10 @@ function App() {
           <AudioSetupDialog
             audioSetup={{
               ...audioSetupProps,
+              onOpenManageModels: isTauri() ? () => {
+                setReaderAudioSetupOpen(false)
+                setModelsOrigin('audio')
+              } : undefined,
               debugEnabled: ttsDiagnosticsEnabled,
               onDiagnosticsChange: handleTtsDiagnosticsChange,
             }}
@@ -753,7 +780,7 @@ function App() {
           <AppSettings
             open={settingsOpen}
             onOpenChange={setSettingsOpen}
-            onManageModels={() => setModelsOrigin('settings')}
+            onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
             themeChoice={theme.choice}
             onThemeChange={theme.setChoice}
             developerMode={ttsDiagnosticsEnabled}
@@ -892,7 +919,11 @@ function App() {
         {activeTab === 'audiobooks' && (
           <AudiobooksTab
             audiobooksPanelProps={audiobooksPanelProps}
-            audioSetupProps={audioSetupProps}
+            reopenSetupRequest={reopenAudioSetupRequest}
+            audioSetupProps={{
+              ...audioSetupProps,
+              onOpenManageModels: isTauri() ? () => setModelsOrigin('audio') : undefined,
+            }}
             audiobookImport={audiobookImport}
             documentOpening={documentOpening}
             ttsDiagnosticsEnabled={ttsDiagnosticsEnabled}

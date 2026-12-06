@@ -53,6 +53,7 @@ interface AudiobookImportState {
 
 interface AudiobooksPanelProps {
   activeDownload: ActiveAudiobookSave | null
+  reopenSetupRequest?: number
   audioSetup: AudioSetupPanelProps
   activeDownloadTitle: string
   deleteState: AudiobookDeleteState | null
@@ -75,6 +76,7 @@ interface AudiobooksPanelProps {
 /** Keep stale PDF saves visible for opening or deletion; checking/exporting must not replace their files. */
 export function AudiobooksPanel({
   activeDownload,
+  reopenSetupRequest = 0,
   audioSetup,
   activeDownloadTitle,
   deleteState,
@@ -95,6 +97,11 @@ export function AudiobooksPanel({
 }: AudiobooksPanelProps) {
   const { t, i18n } = useTranslation()
   const [setupOpen, setSetupOpen] = useState(false)
+  const [lastReopenRequest, setLastReopenRequest] = useState(reopenSetupRequest)
+  if (lastReopenRequest !== reopenSetupRequest) {
+    setLastReopenRequest(reopenSetupRequest)
+    setSetupOpen(true)
+  }
   const [actionsMenuOpen, setActionsMenuOpen] = useState<string | null>(null)
   const activePercent = getDownloadPercent(downloadState.cachedChunks, downloadState.totalChunks)
   const savedCount = savedAudiobooks.length
@@ -164,7 +171,13 @@ export function AudiobooksPanel({
 
           {setupOpen && (
             <AudioSetupDialog
-              audioSetup={audioSetup}
+              audioSetup={{
+                ...audioSetup,
+                onOpenManageModels: audioSetup.onOpenManageModels && (() => {
+                  closeSetup()
+                  audioSetup.onOpenManageModels?.()
+                }),
+              }}
               title={t('tts.audiobooks.audioSetup')}
               onClose={closeSetup}
             />
@@ -367,10 +380,7 @@ function formatAudioSetupSummary(audioSetup: AudioSetupPanelProps, t: TFunction)
     pieces.push('🎚️ NFE ' + audioSetup.silmaNfeStep)
   }
 
-  const installSummary = formatModelInstallSummary(audioSetup.modelInstallProgress, t)
-  if (installSummary) {
-    pieces.push(installSummary)
-  } else if (audioSetup.modelStatus?.installed) {
+  if (audioSetup.modelStatus?.installed) {
     pieces.push('✓ ' + t('tts.audiobooks.installed'))
   }
   if (model?.family === 'silma-f5' && audioSetup.modelStatus?.runtimeInstalled === false) {
@@ -386,28 +396,6 @@ function formatVoiceSummary(name: string): string {
   return name
     .replace(/^(?:\p{Regional_Indicator}{2})+\s*/u, '')
     .replace(/\s+\([A-F][+-]?\)$/, '')
-}
-
-function formatModelInstallSummary(
-  progress: AudioSetupPanelProps['modelInstallProgress'],
-  t: TFunction,
-): string | undefined {
-  if (!progress || progress.status === 'installed') {
-    return undefined
-  }
-  if (progress.status === 'error') {
-    return t('tts.audiobooks.installFailed')
-  }
-  if (progress.status === 'extracting') {
-    return t('tts.audiobooks.extracting')
-  }
-  if (progress.status === 'starting') {
-    return t('tts.audiobooks.startingDownload')
-  }
-  if (progress.status === 'downloading') {
-    return t('tts.audiobooks.downloadingPercent', { percent: progress.percent })
-  }
-  return progress.message || progress.status
 }
 
 function formatQueuedStatus(record: AudiobookDownloadRecord, t: TFunction): string {

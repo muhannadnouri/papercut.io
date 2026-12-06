@@ -10,7 +10,7 @@ interface AudioSetupDialogProps {
   title: string
 }
 
-/** Reuses the same model-install and voice settings dialog from the reader and Audiobooks tab. */
+/** Reuses the same voice settings dialog from the reader and Audiobooks tab. */
 export function AudioSetupDialog({ audioSetup, onClose, title }: AudioSetupDialogProps) {
   return (
     <AppDialog

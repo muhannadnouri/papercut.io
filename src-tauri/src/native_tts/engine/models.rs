@@ -175,6 +175,7 @@ impl ModelDefinition {
     /// Project internal catalog metadata into the serializable frontend capability DTO.
     pub(super) fn to_info(&self) -> NativeTtsModelInfo {
         NativeTtsModelInfo {
+            storage_key: self.directory_name.into(),
             id: self.id.into(),
             name: self.display_name.into(),
             family: match self.family {

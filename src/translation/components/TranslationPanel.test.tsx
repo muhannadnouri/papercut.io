@@ -347,7 +347,7 @@ describe('Hy-MT3 desktop workbench', () => {
     const dialog = container.querySelector('[role="dialog"]')!
     expect(dialog.querySelector('section strong')?.textContent).toBe(hy.name)
     expect(dialog.querySelector('select')).toBeNull()
-    expect(dialog.querySelector('.translation-model-install-btn')).toBeNull()
+    expect(dialog.querySelector('.manage-models-install')).toBeNull()
     await click('common.manageModels')
     expect(props.onManageModels).toHaveBeenCalledTimes(2)
     expect(container.querySelector('[role="dialog"]')).toBeNull()

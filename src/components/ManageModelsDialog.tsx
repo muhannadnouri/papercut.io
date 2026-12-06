@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useLayoutEffect,
   useRef,
   useState,
@@ -7,14 +8,18 @@ import { useTranslation } from 'react-i18next'
 import type { TranslationModelStatus } from '../translation/api/nativeTranslation'
 import type { useTranslationManager } from '../translation/hooks/useTranslationManager'
 import { ModelInstallProgress } from '../translation/components/ModelInstallProgress'
-import {
-  formatDownloadSize,
-  formatLanguageLabel,
-} from '../translation/utils/presentation'
+import { formatDownloadSize } from '../utils/formatDownloadSize'
+import { formatLanguageLabel } from '../translation/utils/presentation'
 import { AppDialog } from './AppDialog/AppDialog'
 import './ManageModelsDialog.css'
 
+const modelSections = ['search', 'translation', 'audio'] as const
+export type ModelSection = typeof modelSections[number]
+
 interface ManageModelsDialogProps {
+  initialSection?: ModelSection
+  searchDownloads?: ReactNode
+  voiceDownloads?: ReactNode
   translation: ReturnType<typeof useTranslationManager>
   onClose: () => void
   onBack?: () => void
@@ -35,10 +40,14 @@ function modelSize(status: TranslationModelStatus | undefined, locale: string) {
   return bytes > 0 ? formatDownloadSize(bytes, locale) : ''
 }
 
-export function ManageModelsDialog({ translation, onClose, onBack }: ManageModelsDialogProps) {
+export function ManageModelsDialog({ translation, initialSection, searchDownloads, voiceDownloads, onClose, onBack }: ManageModelsDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? i18n.language
   const { capabilities, loading, error, modelStatuses, modelInstallState: install, modelRemoveState: removal } = translation
+  const sections = modelSections.filter(section =>
+    section === 'translation' || (section === 'search' ? searchDownloads : voiceDownloads))
+  const [selected, setSelected] = useState<ModelSection>(initialSection ?? sections[0])
+  const activeSection = sections.includes(selected) ? selected : sections[0]
   const models = capabilities?.models ?? []
   const [confirmId, setConfirmId] = useState('')
   const confirmModel = models.find(model => model.id === confirmId &&
@@ -92,7 +101,16 @@ export function ManageModelsDialog({ translation, onClose, onBack }: ManageModel
           }}>{t('translation.models.remove')}</button>
       </>}
     >
-      <section ref={section} tabIndex={-1} className="manage-models-group" hidden={confirming}
+      {!confirming && sections.length > 1 && <div className="manage-models-categories" role="group"
+        aria-label={t('common.modelCategories.label')}>
+        {sections.map(category => <button key={category} type="button"
+          aria-pressed={category === activeSection} onClick={() => setSelected(category)}>
+          {t(`common.modelCategories.${category}`)}
+        </button>)}
+      </div>}
+      {activeSection === 'search' && searchDownloads}
+      {activeSection === 'audio' && voiceDownloads}
+      <section ref={section} tabIndex={-1} className="manage-models-group" hidden={confirming || activeSection !== 'translation'}
         aria-label={t('translation.models.title')}>
         <h3>{t('translation.models.title')}</h3>
         {loading && !models.length && <p role="status">{t('translation.status.checking')}</p>}
@@ -113,23 +131,23 @@ export function ManageModelsDialog({ translation, onClose, onBack }: ManageModel
           const locked = busy || status?.installing || active
           const available = capabilities?.available && model.available
           const languages = (codes: string[]) => codes.map(code => formatLanguageLabel(code, locale, t)).join(', ')
-          return <div key={model.id} className="translation-model-item">
+          return <div key={model.id} className="manage-models-row">
             <div className="manage-models-info">
               <strong title={model.notes}>{model.name}</strong>
               <small>{languages(model.sourceLanguages)} → {languages(model.targetLanguages)}{size && ' · ' + size}</small>
               {model.tier === 'compact' && <small>{t('translation.models.smallModelDescription')}</small>}
               {stored && <small>{t(status?.installed ? 'translation.models.installed' : 'translation.models.filesStored')}</small>}
             </div>
-            <div className="translation-model-actions">
+            <div className="manage-models-actions">
               {!status?.installed && (available || !stored) &&
-                <button type="button" className="translation-model-install-btn"
+                <button type="button" className="manage-models-install"
                   aria-label={t('translation.models.install') + ': ' + model.name} disabled={locked || !available}
                   onClick={() => {
                     void translation.onInstallTranslationModel(model.id)
                   }}>
                   {t('translation.models.install')}
                 </button>}
-              {stored && <button type="button" className="translation-model-remove-btn"
+              {stored && <button type="button" className="manage-models-remove"
                 aria-label={t('translation.models.removeLabel', { name: model.name })} disabled={locked}
                 onClick={event => {
                   removeButton.current = event.currentTarget

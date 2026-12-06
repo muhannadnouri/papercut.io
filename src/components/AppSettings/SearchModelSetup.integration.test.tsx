@@ -14,7 +14,10 @@ import {
   it,
   vi,
 } from 'vitest'
-import { SearchModelSetup } from './SearchModelSetup'
+import {
+  SearchModelDownloads,
+  SearchModelSetup,
+} from './SearchModelSetup'
 import {
   useSemanticSearch,
   type ProviderStatus,
@@ -67,12 +70,13 @@ function downloadEvent(phase: DownloadProgress['phase'], error: string | null = 
   }
 }
 
+let downloads: boolean
 function Harness() {
   const controller = useSemanticSearch()
   useEffect(() => {
     semantic = controller
   }, [controller])
-  return <SearchModelSetup semantic={controller} />
+  return downloads ? <SearchModelDownloads semantic={controller} /> : <SearchModelSetup semantic={controller} />
 }
 
 beforeEach(async () => {
@@ -81,6 +85,7 @@ beforeEach(async () => {
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
+  downloads = false
   filesPresent = true
   storedFiles = true
   downloadJob = 0
@@ -270,8 +275,10 @@ it('keeps native loading feedback after activation IPC settles, while download w
   expect(phase()).toBeNull()
   expect(toggle().disabled).toBe(true)
   await act(() => vi.advanceTimersByTimeAsync(1000))
+  expect(container.querySelector('.search-download-progress')).toBeNull()
+  downloads = true
+  await reopen()
   expect(container.querySelector('.search-download-progress')?.textContent).toContain('settings.searchModel.verifying')
-  assertDescriptionsResolve()
 })
 
 function button(key: string) {
@@ -283,6 +290,7 @@ async function reopen() {
   await act(() => root.render(<Harness />))
 }
 async function startDownload() {
+  downloads = true
   filesPresent = false
   storedFiles = false
   await reopen()
@@ -307,7 +315,7 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_cancel_download')).toHaveLength(1)
   expect(container.querySelector('.search-removal-confirmation')).toBeNull()
   expect(button('settings.searchModel.cancel')?.disabled).toBe(true)
-  expect(toggle().disabled).toBe(true)
+  expect(container.querySelector('[role="switch"]')).toBeNull()
   expect(container.querySelector('.search-model-management')?.textContent).not.toContain('settings.searchModel.cancelled')
   expect(downloadCalls()).toHaveLength(1)
   await act(() => {
@@ -337,15 +345,17 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
 })
 
 it('groups storage guidance and distinguishes stored, pending and explicitly verified files without activation', async () => {
-  const metadata = container.querySelector('.search-model-metadata')!
-  expect(metadata.querySelector('dt')?.textContent).toBe('settings.searchModel.downloadSize')
-  expect(metadata.querySelector('dd')?.textContent).toContain('444 MB')
-  expect(metadata.querySelector('dd .search-model-reserve')?.textContent).toBe('settings.searchModel.reserve')
   const guidance = container.querySelector('.search-model-guidance')!
   expect(guidance.textContent).toBe('settings.searchModel.switchHint')
   expect(guidance.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   expect(guidance.querySelector('svg')?.getAttribute('focusable')).toBe('false')
   expect(guidance.getAttribute('role')).toBeNull()
+  downloads = true
+  await reopen()
+  const metadata = container.querySelector('.search-model-metadata')!
+  expect(metadata.querySelector('dt')?.textContent).toBe('settings.searchModel.downloadSize')
+  expect(metadata.querySelector('dd')?.textContent).toContain('444 MB')
+  expect(metadata.querySelector('dd .search-model-reserve')?.textContent).toBe('settings.searchModel.reserve')
   const fileStatus = () => container.querySelector('.search-model-file-status')
   expect(fileStatus()?.textContent).toBe('settings.searchModel.present')
   expect(fileStatus()?.querySelector('svg')).toBeNull()
@@ -370,7 +380,7 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
   expect(verified.getAttribute('role')).toBe('status')
   expect(verified.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   expect(verified.querySelector('svg')?.getAttribute('focusable')).toBe('false')
-  expect(toggle().checked).toBe(false)
+  expect(semantic.enabled).toBe(false)
   expect(semantic.provider?.activeFormat).toBeNull()
   expect(vi.mocked(invoke).mock.calls.some(([command]) => ['search_embedding_configure', 'search_semantic_index_build'].includes(command))).toBe(false)
   expect(button('settings.searchModel.verify')?.disabled).toBe(true)
@@ -430,7 +440,7 @@ it('keeps real download failure and Retry in the model panel, even after a cance
     resolveDownload()
   })
   expect(container.querySelector('.search-model-management')?.textContent).toContain('settings.searchModel.verified')
-  expect(toggle().checked).toBe(false)
+  expect(semantic.enabled).toBe(false)
 })
 
 it('keeps setup recovery available when the initial cache-status read cannot open the model panel', async () => {

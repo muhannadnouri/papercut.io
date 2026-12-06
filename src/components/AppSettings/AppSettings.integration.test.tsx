@@ -42,17 +42,18 @@ let container: HTMLDivElement
 let semantic: SemanticSearchController
 function Harness({ completed = false }: { completed?: boolean }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [modelsOpen, setModelsOpen] = useState(false)
+  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [developerMode, setDeveloperMode] = useState(false)
   return <>
     <input aria-label="Query" defaultValue="draft query" />
     {!completed && <button onClick={() => setSearchOpen(true)}>Search Settings</button>}
-    {modelsOpen && <button onClick={() => {
-      setModelsOpen(false)
+    {modelsOrigin && <button onClick={() => {
+      setSearchOpen(modelsOrigin === 'search')
+      setModelsOrigin(null)
       setSettingsOpen(true)
     }}>Back from models</button>}
-    <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} onManageModels={() => setModelsOpen(true)}
+    <AppSettings open={settingsOpen} onOpenChange={setSettingsOpen} onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
       eraseBlockedBy={null} searchOpen={searchOpen} onSearchOpenChange={setSearchOpen} semanticSearch={semantic}
       themeChoice="light" onThemeChange={vi.fn()} developerMode={developerMode} onDeveloperModeChange={setDeveloperMode} onLibraryImported={vi.fn()} />
   </>
@@ -69,6 +70,7 @@ beforeEach(async () => {
     error: '',
     statusError: '',
     downloadFailure: null,
+    getDownloadProgress: () => null,
     provider: {
       compiled: true,
       activeFormat: 'float32',
@@ -140,6 +142,26 @@ function assertNoPreparationStarted() {
   expect(semantic.setEnabled).not.toHaveBeenCalled()
   expect(vi.mocked(invoke).mock.calls.every(([command]) => ['search_embedding_status', 'search_embedding_cache_status'].includes(command))).toBe(true)
 }
+
+it('opens the Search download controls from a failed download notice', async () => {
+  semantic.activityNotice = 'downloadFailed'
+  await act(() => root.render(<Harness />))
+  await click(container.querySelector('.search-activity')!)
+  expect(container.querySelector('.app-settings-search-dialog')).toBeNull()
+  expect(container.textContent).toContain('Back from models')
+  assertNoPreparationStarted()
+})
+
+it('returns from Manage Models to Search setup without activating another model', async () => {
+  await openSearch()
+  const manage = [...container.querySelectorAll('button')].find(button => button.textContent === 'common.manageModels')!
+  await click(manage)
+  expect(container.querySelector('[role="dialog"]')).toBeNull()
+  await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Back from models')!)
+  expect(container.querySelector('.app-settings-search-dialog')).not.toBeNull()
+  expect(semantic.setFormat).not.toHaveBeenCalled()
+  assertNoPreparationStarted()
+})
 
 it('closes Settings for Manage Models and returns focus to the entry on Back', async () => {
   await click(container.querySelector('.app-settings-btn')!)

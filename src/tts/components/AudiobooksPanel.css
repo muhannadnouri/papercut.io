@@ -116,13 +116,6 @@
   grid-area: model;
 }
 
-.audio-model-install {
-  display: grid;
-  gap: 0.45rem;
-  grid-area: install;
-  min-width: 0;
-}
-
 .audio-field-voice {
   grid-area: voice;
 }
@@ -154,7 +147,7 @@
 .audio-settings-grid-main {
   grid-template-areas:
     "language model"
-    "voice install";
+    "voice .";
 }
 
 .audio-probe-button {
@@ -341,23 +334,9 @@
   overflow-wrap: anywhere;
 }
 
-.audio-model-source {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 0.66rem;
-  font-weight: 500;
-  line-height: 1.3;
-}
-
-.audio-model-source span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 
 .audiobook-status {
-  /* Download errors contain long URLs; wrap them instead of widening the setup dialog. */
+  /* Download errors contain long URLs; wrap them instead of widening the dialog. */
   min-width: 0;
   overflow-wrap: anywhere;
   display: grid;
@@ -396,10 +375,6 @@
   border-color: var(--danger-border);
   background: var(--surface-danger);
   color: var(--danger-strong);
-}
-
-.audio-model-install .audiobook-status {
-  border-color: transparent;
 }
 
 .audiobooks-panel-content {
@@ -949,7 +924,6 @@ html[dir="rtl"] .audiobook-action-toast {
     grid-template-areas:
       "language"
       "model"
-      "install"
       "voice";
   }
 

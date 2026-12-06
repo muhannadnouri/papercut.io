@@ -191,7 +191,7 @@ async function workbench(openModels = false) {
   }
 }
 function installButton() {
-  return container.querySelector<HTMLButtonElement>('.translation-model-item .translation-model-install-btn')!
+  return container.querySelector<HTMLButtonElement>('.manage-models-row .manage-models-install')!
 }
 function installProgress(modelId: string, status = 'downloading'): TranslationModelInstallProgress {
   return { modelId, status, message: 'Synthetic download progress', downloadedBytes: 30, totalBytes: 123, percent: 24 }

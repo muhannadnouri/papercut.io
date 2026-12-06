@@ -197,6 +197,12 @@
   },
   "common": {
     "manageModels": "Manage Models",
+    "modelCategories": {
+      "label": "Model categories",
+      "search": "Search",
+      "translation": "Translation",
+      "audio": "Audio"
+    },
     "back": "Back",
     "cancel": "Cancel",
     "close": "Close",
@@ -618,6 +624,7 @@
     "versionUnavailable": "Unavailable",
     "webBuild": "Web build",
     "searchModel": {
+      "selection": "Search model",
       "title": "Download Model",
       "loading": "Checking model setup…",
       "unavailable": "Model setup is unavailable in this build. Ordinary search remains available.",
@@ -978,6 +985,8 @@
       "invalidBundle": "The selected file is not a valid or supported Papercut audiobook bundle."
     },
     "setup": {
+      "confirmRemoveVoice": "Remove the downloaded files for {{name}}? Saved audiobooks will remain playable.",
+      "modelInUse": "This voice model is in use.",
       "voiceSettings": "Voice settings",
       "voiceSection": "Voice",
       "language": "Language",
@@ -1083,7 +1092,7 @@
       "save": "Save audiobook",
       "saveAgain": "Save PDF audiobook again",
       "saveCurrentSetup": "Save Audiobook with Current Setup",
-      "modelRequired": "Download the selected voice model in Audio Setup before saving",
+      "modelRequired": "Download the selected voice model in Manage Models before saving",
       "savedVersions": "Saved Audiobooks ({{count, number}})",
       "currentSetup": "Current Setup",
       "savedVersionsMismatch": "No saved audiobook matches the current setup.",

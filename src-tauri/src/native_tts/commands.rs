@@ -8,6 +8,8 @@
 //! thread pool so the async runtime is never stalled by filesystem or native
 //! inference I/O.
 
+use tauri::Manager;
+
 use super::state::NativeTtsState;
 use super::types::{
     NativeAudiobookChunkRequest, NativeAudiobookDeleteRequest, NativeAudiobookDeleteResponse,
@@ -26,7 +28,7 @@ use super::engine::{
     export_audiobook_native, get_imported_audiobook_metadata, get_imported_audiobook_source,
     get_native_audiobook_chunk, import_audiobook_native, install_model, list_saved_audiobooks,
     model_status, native_audiobook_status, native_capabilities, prepare_native_audiobook_playback,
-    preview_voice, probe_silma_sidecar, save_audiobook_native,
+    preview_voice, probe_silma_sidecar, remove_model, save_audiobook_native,
 };
 
 #[cfg(not(feature = "native-tts-core"))]
@@ -35,7 +37,7 @@ use super::stub::{
     export_audiobook_native, get_imported_audiobook_metadata, get_imported_audiobook_source,
     get_native_audiobook_chunk, import_audiobook_native, install_model, list_saved_audiobooks,
     model_status, native_audiobook_status, native_capabilities, prepare_native_audiobook_playback,
-    preview_voice, probe_silma_sidecar, save_audiobook_native,
+    preview_voice, probe_silma_sidecar, remove_model, save_audiobook_native,
 };
 
 /// Is native TTS usable on this build/device, and is the voice model installed?
@@ -46,12 +48,17 @@ pub fn tts_native_capabilities(app: tauri::AppHandle) -> NativeTtsCapabilities {
 
 /// Voice-model install state (installed?/installing?, size, source metadata).
 #[tauri::command]
-pub fn tts_model_status(
+pub async fn tts_model_status(
     app: tauri::AppHandle,
-    state: tauri::State<'_, NativeTtsState>,
     model_id: String,
-) -> NativeTtsModelStatus {
-    model_status(app, state, model_id)
+) -> Result<NativeTtsModelStatus, NativeTtsCommandError> {
+    // Installed byte counts walk the model directory. Keep catalog reads off the UI thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<NativeTtsState>();
+        model_status(app.clone(), state, model_id)
+    })
+    .await
+    .map_err(|err| err.to_string().into())
 }
 
 /// Download + install the pinned voice model (one-time, idempotent).
@@ -63,6 +70,18 @@ pub async fn tts_install_model(
 ) -> Result<NativeTtsModelInstallResponse, NativeTtsCommandError> {
     install_model(app, state, model_id)
         .await
+        .map_err(Into::into)
+}
+
+/// Remove the selected voice archive while protecting active native jobs.
+#[tauri::command]
+pub async fn tts_remove_model(
+    app: tauri::AppHandle,
+    model_id: String,
+) -> Result<(), NativeTtsCommandError> {
+    tauri::async_runtime::spawn_blocking(move || remove_model(app, model_id))
+        .await
+        .map_err(|err| err.to_string())?
         .map_err(Into::into)
 }
 

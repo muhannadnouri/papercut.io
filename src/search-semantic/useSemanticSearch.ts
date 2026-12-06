@@ -72,6 +72,8 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
   const [statusError, setStatusError] = useState('')
   const [downloadFailure, setDownloadFailure] = useState<{ format: ModelSelection;
     message: string } | null>(null)
+  const latestProgress = useRef<DownloadProgress | null>(null)
+  const getDownloadProgress = useCallback(() => latestProgress.current, [])
   const download = useRef<{ jobId: string;
     finished: boolean } | null>(null)
   const [cancelling, setCancelling] = useState(false)
@@ -300,6 +302,10 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
       if (closed) {
         return
       }
+      if (payload.phase !== 'starting' && download.current &&
+        (download.current.finished || download.current.jobId !== payload.jobId)) {
+        return
+      }
       if (payload.phase === 'starting') {
         download.current = {
           jobId: payload.jobId,
@@ -308,9 +314,6 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
         setDownloadFailure(null)
         setActivityNotice(null)
       } else if (payload.phase !== 'downloading') {
-        if (download.current && (download.current.finished || download.current.jobId !== payload.jobId)) {
-          return
-        }
         download.current = {
           jobId: payload.jobId,
           finished: true,
@@ -323,6 +326,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
           setActivityNotice({ kind: 'downloadFailed' })
         }
       }
+      latestProgress.current = payload.phase === 'downloading' || payload.phase === 'starting' ? payload : null
       if (payload.phase !== 'downloading') {
         void refresh().catch(() => {})
       }
@@ -387,6 +391,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
     error,
     statusError,
     downloadFailure,
+    getDownloadProgress,
     activityNotice: activityNotice?.kind ?? null,
     dismissActivity: () => setActivityNotice(null),
     setEnabled,

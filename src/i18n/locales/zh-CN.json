@@ -197,6 +197,12 @@
   },
   "common": {
     "manageModels": "管理模型",
+    "modelCategories": {
+      "label": "模型类别",
+      "search": "搜索",
+      "translation": "翻译",
+      "audio": "音频"
+    },
     "back": "后退",
     "cancel": "取消",
     "close": "关闭",
@@ -611,6 +617,7 @@
     "versionUnavailable": "不可用",
     "webBuild": "网页构建",
     "searchModel": {
+      "selection": "搜索模型",
       "title": "下载模型",
       "loading": "正在检查模型设置…",
       "unavailable": "此构建不提供模型设置。普通搜索仍然可用。",
@@ -971,6 +978,8 @@
       "invalidBundle": "所选文件不是有效或受支持的 Papercut 有声读物捆绑包。"
     },
     "setup": {
+      "confirmRemoveVoice": "要移除 {{name}} 的已下载文件吗？已保存的有声书仍可播放。",
+      "modelInUse": "此语音模型正在使用中。",
       "voiceSettings": "语音设置",
       "voiceSection": "嗓音",
       "language": "语言",
@@ -1075,7 +1084,7 @@
       "save": "保存有声读物",
       "saveAgain": "重新保存 PDF 有声书",
       "saveCurrentSetup": "使用当前设置保存有声读物",
-      "modelRequired": "保存前请在音频设置中下载所选语音模型",
+      "modelRequired": "保存前请在“管理模型”中下载所选语音模型",
       "savedVersions": "已保存的有声读物（{{count, number}}）",
       "currentSetup": "当前设置",
       "savedVersionsMismatch": "没有已保存的有声读物与当前设置匹配。",

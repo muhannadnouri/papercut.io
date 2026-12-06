@@ -57,7 +57,7 @@ const LEGAL_NOTICE_CONTENT: Record<LegalNoticeId, string> = {
 interface AppSettingsProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onManageModels?: () => void
+  onManageModels?: (origin?: 'search' | 'settings') => void
   themeChoice: ThemeChoice
   onThemeChange: (choice: ThemeChoice) => void
   developerMode: boolean
@@ -141,9 +141,19 @@ export function AppSettings({
   ]
   const selectedNotice = legalNotices.find(({ id }) => id === selectedLegalNotice)
 
+  function openSearchDownloads() {
+    setSearchOpen(false)
+    setOpen(false)
+    onManageModels?.('search')
+  }
+
   return (
     <div className="app-settings">
       {tauriRuntime && <SearchActivity semantic={semanticSearch} onManage={() => {
+        if (onManageModels && (semanticSearch.provider?.downloadingFormat || (!semanticSearch.busy && semanticSearch.activityNotice === 'downloadFailed'))) {
+          openSearchDownloads()
+          return
+        }
         setOpen(true)
         setSearchOpen(true)
         setLegalNoticesOpen(false)
@@ -170,7 +180,7 @@ export function AppSettings({
             setOpen(true)
             setSearchOpen(false)
           }}>
-          <SearchModelSetup semantic={semanticSearch} />
+          <SearchModelSetup semantic={semanticSearch} onManageModels={onManageModels && openSearchDownloads} />
         </AppDialog>
       )}
 

@@ -197,6 +197,12 @@
   },
   "common": {
     "manageModels": "Gestionar modelos",
+    "modelCategories": {
+      "label": "Categorías de modelos",
+      "search": "Búsqueda",
+      "translation": "Traducción",
+      "audio": "Audio"
+    },
     "back": "Atrás",
     "cancel": "Cancelar",
     "close": "Cerrar",
@@ -625,6 +631,7 @@
     "versionUnavailable": "Indisponible",
     "webBuild": "construcción web",
     "searchModel": {
+      "selection": "Modelo de búsqueda",
       "title": "Descargar modelo",
       "loading": "Comprobando la configuración…",
       "unavailable": "La configuración del modelo no está disponible en esta compilación. La búsqueda habitual sigue disponible.",
@@ -985,6 +992,8 @@
       "invalidBundle": "El archivo seleccionado no es un paquete de audiolibros Papercut válido o compatible."
     },
     "setup": {
+      "confirmRemoveVoice": "¿Eliminar los archivos descargados de {{name}}? Podrás seguir reproduciendo los audiolibros guardados.",
+      "modelInUse": "Este modelo de voz está en uso.",
       "voiceSettings": "Configuraciones de voz",
       "voiceSection": "Voz",
       "language": "Idioma",
@@ -1091,7 +1100,7 @@
       "save": "Guardar audiolibro",
       "saveAgain": "Volver a guardar el audiolibro PDF",
       "saveCurrentSetup": "Guardar audiolibro con la configuración actual",
-      "modelRequired": "Descarga el modelo de voz seleccionado en Configuración de audio antes de guardar",
+      "modelRequired": "Antes de guardar, descarga el modelo de voz seleccionado en «Gestionar modelos»",
       "savedVersions": "Audiolibros guardados ({{count, number}})",
       "currentSetup": "Configuración actual",
       "savedVersionsMismatch": "Ningún audiolibro guardado coincide con la configuración actual.",

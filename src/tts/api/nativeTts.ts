@@ -26,6 +26,7 @@ export interface NativeTtsCapabilities {
 }
 
 export interface NativeTtsModelStatus {
+  hasStoredFiles?: boolean
   modelId: string
   installed: boolean
   installing: boolean
@@ -319,6 +320,11 @@ export async function installNativeTtsModel(modelId: string): Promise<NativeTtsM
   const result = await invokeNative<NativeTtsModelInstallResult>('tts_install_model', { modelId })
   resetNativeTtsCapabilities()
   return result
+}
+
+export async function removeNativeTtsModel(modelId: string): Promise<void> {
+  await invokeNative<void>('tts_remove_model', { modelId })
+  resetNativeTtsCapabilities()
 }
 
 export async function listenNativeTtsModelInstallProgress(

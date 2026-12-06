@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { TranslationModelInstallProgress } from '../api/nativeTranslation'
-import { formatDownloadSize } from '../utils/presentation'
+import { formatDownloadSize } from '../../utils/formatDownloadSize'
 
 export function ModelInstallProgress({ progress, locale, t }: {
   progress: TranslationModelInstallProgress | null

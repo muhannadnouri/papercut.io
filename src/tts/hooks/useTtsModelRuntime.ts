@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -11,6 +12,7 @@ import {
   installNativeTtsModel,
   listenNativeTtsModelInstallProgress,
   probeNativeSilmaSidecar,
+  removeNativeTtsModel,
   type NativeTtsCapabilities,
   type NativeTtsModelInstallProgress,
   type NativeTtsModelStatus,
@@ -27,50 +29,42 @@ interface UseTtsModelRuntimeOptions {
   preload: () => void
 }
 
-function summarizeTtsModelStatus(status: NativeTtsModelStatus | null): Record<string, unknown> {
-  if (!status) {
-    return {}
-  }
-  return {
-    modelId: status.modelId,
-    installed: status.installed,
-    installing: status.installing,
-    installSupported: status.installSupported,
-    runtimeInstalled: status.runtimeInstalled,
-    archiveBytes: status.archiveBytes,
-    installedBytes: status.installedBytes,
-    modelDir: status.modelDir ?? '',
-    runtimeDir: status.runtimeDir ?? '',
-    message: status.message,
-    runtimeMessage: status.runtimeMessage,
-  }
-}
-
 /** Own native model discovery, installation, progress, and runtime tuning. */
 export function useTtsModelRuntime({ initialModelId, preload }: UseTtsModelRuntimeOptions) {
   const [modelId, setModelIdState] = useState(initialModelId)
   const [capabilities, setCapabilities] = useState<NativeTtsCapabilities | null>(null)
-  const [modelStatus, setModelStatus] = useState<NativeTtsModelStatus | null>(null)
+  const [statuses, setStatuses] = useState<Record<string, NativeTtsModelStatus>>({})
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [busyId, setBusyId] = useState('')
+  const busy = useRef(false)
+  const requests = useRef(new Map<string, number>())
+  const models = capabilities?.models.length ? capabilities.models : FALLBACK_TTS_MODELS
+  const packs = useMemo(() => {
+    const groups = new Map<string, typeof models>()
+    for (const model of models) {
+      const key = model.storageKey ?? model.id
+      const group = groups.get(key)
+      if (group) {
+        group.push(model)
+      } else {
+        groups.set(key, [model])
+      }
+    }
+    return Array.from(groups.values())
+  }, [models])
+  const keyFor = useCallback((id: string) => models.find(model => model.id === id)?.storageKey ?? id, [models])
+  const selectedKey = keyFor(modelId)
+  const selectedStatus = errors[selectedKey] ? null : statuses[selectedKey]
+  const modelStatus = selectedStatus && busyId && keyFor(busyId) === selectedKey
+    ? {
+      ...selectedStatus,
+      installing: true,
+    }
+    : selectedStatus ?? null
   const [modelProgress, setModelProgress] = useState<NativeTtsModelInstallProgress | null>(null)
   const [threadCount, setThreadCount] = useState(1)
   const [silmaProbeRunning, setSilmaProbeRunning] = useState(false)
-  const modelIdRef = useRef(modelId)
-
-  // Clear model-specific state synchronously with selection so the UI cannot
-  // briefly present the previous model as installed while the new status loads.
-  const setModelId = useCallback((nextModelId: string) => {
-    if (modelIdRef.current === nextModelId) {
-      return
-    }
-    modelIdRef.current = nextModelId
-    setModelStatus(null)
-    setModelProgress(null)
-    setModelIdState(nextModelId)
-  }, [])
-
-  // Initialize from the platform default at startup; later refreshes preserve
-  // the user's current choice while clamping it to the detected maximum.
-  const syncRuntimeSettings = useCallback(async (initializeThreadCount = false) => {
+  const initializeRuntimeSettings = useCallback(async () => {
     const nextCapabilities = await getNativeTtsCapabilities()
     const maxThreadCount = Math.max(1, nextCapabilities.maxThreadCount)
     const defaultThreadCount = Math.min(
@@ -82,107 +76,112 @@ export function useTtsModelRuntime({ initialModelId, preload }: UseTtsModelRunti
       defaultThreadCount,
       maxThreadCount,
     })
-    setThreadCount((current) => initializeThreadCount
-      ? defaultThreadCount
-      : Math.min(maxThreadCount, Math.max(1, current)))
-    return nextCapabilities
+    setThreadCount(defaultThreadCount)
   }, [])
 
-  const refreshModelStatus = useCallback(async () => {
-    const status = await getNativeTtsModelStatus(modelId)
-    if (modelIdRef.current === status.modelId) {
-      setModelStatus(status)
-    }
-    return status
-  }, [modelId])
-
-  useEffect(() => {
-    void syncRuntimeSettings(true)
-  }, [syncRuntimeSettings])
-
-  useEffect(() => {
-    void refreshModelStatus()
-    let cancelled = false
-    let unlisten: (() => void) | null = null
-    listenNativeTtsModelInstallProgress((progress) => {
-      if (!cancelled && progress.modelId === modelId) {
-        setModelProgress(progress)
+  const refreshStatus = useCallback(async (id: string) => {
+    const key = keyFor(id)
+    const version = (requests.current.get(key) ?? 0) + 1
+    requests.current.set(key, version)
+    try {
+      const status = await getNativeTtsModelStatus(id)
+      if (requests.current.get(key) === version) {
+        setStatuses(current => ({
+          ...current,
+          [key]: status,
+        }))
+        setErrors(current => ({
+          ...current,
+          [key]: '',
+        }))
       }
-    }).then((value) => {
-      if (cancelled) {
-        value()
-      } else {
-        unlisten = value
+      return status
+    } catch (error) {
+      if (requests.current.get(key) === version) {
+        setErrors(current => ({
+          ...current,
+          [key]: nativeTtsErrorMessage(error),
+        }))
+      }
+      return null
+    }
+  }, [keyFor])
+
+  const refreshCatalog = useCallback(() => {
+    if (capabilities?.available) {
+      for (const [model] of packs) {
+        void refreshStatus(model.id)
+      }
+    }
+  }, [capabilities?.available, packs, refreshStatus])
+
+  useEffect(() => {
+    void initializeRuntimeSettings()
+  }, [initializeRuntimeSettings])
+
+  useEffect(() => {
+    if (capabilities) {
+      void refreshStatus(modelId)
+    }
+  }, [capabilities, modelId, refreshStatus])
+
+  useEffect(() => {
+    let cancelled = false
+    const subscription = listenNativeTtsModelInstallProgress(progress => {
+      if (!cancelled) {
+        setModelProgress(progress)
       }
     })
     return () => {
       cancelled = true
-      unlisten?.()
+      void subscription.then(unlisten => unlisten())
     }
-  }, [modelId, refreshModelStatus])
+  }, [])
 
-  const installModel = useCallback(async () => {
-    const installingSilmaRuntime = modelStatus?.runtimeInstalled === false
-    logTtsDiagnostic('[tts-native] model install started', {
-      modelId,
-      installingSilmaRuntime,
-      ...summarizeTtsModelStatus(modelStatus),
-    })
-    setModelProgress({
-      modelId,
-      status: 'starting',
-      message: installingSilmaRuntime
-        ? i18n.t('tts.setup.installingSilma')
-        : i18n.t('tts.setup.preparingDownload'),
-      downloadedBytes: 0,
-      totalBytes: modelStatus?.archiveBytes ?? 0,
-      percent: 0,
-    })
-    try {
-      const result = await installNativeTtsModel(modelId)
-      const status = await refreshModelStatus()
-      await syncRuntimeSettings()
-      if (modelIdRef.current !== modelId) {
-        return
-      }
-      logTtsDiagnostic('[tts-native] model install completed', {
-        resultModelDir: result.modelDir,
-        resultBytes: result.bytes,
-        ...summarizeTtsModelStatus(status),
-      }, status.installed && status.runtimeInstalled ? 'info' : 'warn')
-      if (!status.installed || !status.runtimeInstalled) {
-        setModelProgress(null)
-        return
-      }
-      setModelProgress((previous) => ({
-        modelId,
-        status: 'installed',
-        message: i18n.t('tts.setup.installed'),
-        downloadedBytes: previous?.totalBytes ?? modelStatus?.archiveBytes ?? 0,
-        totalBytes: previous?.totalBytes ?? modelStatus?.archiveBytes ?? 0,
-        percent: 100,
-      }))
-      preload()
-    } catch (error) {
-      if (modelIdRef.current !== modelId) {
-        return
-      }
-      logTtsDiagnostic('[tts-native] model install failed', {
-        modelId,
-        error: nativeTtsErrorDetail(error),
-        ...summarizeTtsModelStatus(modelStatus),
-      }, 'error')
-      setModelProgress({
-        modelId,
-        status: 'error',
-        message: nativeTtsErrorMessage(error),
-        downloadedBytes: 0,
-        totalBytes: modelStatus?.archiveBytes ?? 0,
-        percent: 0,
-      })
-      void refreshModelStatus()
+  const changeFiles = useCallback(async (id: string, operation: 'install' | 'remove') => {
+    if (busy.current) {
+      return
     }
-  }, [modelId, modelStatus, preload, refreshModelStatus, syncRuntimeSettings])
+    busy.current = true
+    setBusyId(id)
+    setModelProgress(null)
+    let failure = ''
+    try {
+      if (operation === 'install') {
+        setModelProgress({
+          modelId: id,
+          status: 'starting',
+          message: i18n.t('tts.setup.preparingDownload'),
+          downloadedBytes: 0,
+          totalBytes: statuses[keyFor(id)]?.archiveBytes ?? 0,
+          percent: 0,
+        })
+        await installNativeTtsModel(id)
+        preload()
+      } else {
+        await removeNativeTtsModel(id)
+      }
+      logTtsDiagnostic('[tts-native] model ' + operation + ' completed', { modelId: id })
+    } catch (error) {
+      failure = nativeTtsErrorMessage(error)
+      logTtsDiagnostic('[tts-native] model ' + operation + ' failed', {
+        modelId: id,
+        error: nativeTtsErrorDetail(error),
+      }, 'error')
+    } finally {
+      await refreshStatus(id)
+      setModelProgress(failure ? {
+        modelId: id,
+        status: 'error',
+        message: failure,
+        downloadedBytes: 0,
+        totalBytes: 0,
+        percent: 0,
+      } : null)
+      busy.current = false
+      setBusyId('')
+    }
+  }, [keyFor, preload, refreshStatus, statuses])
 
   const probeSilmaSidecar = useCallback(async () => {
     if (silmaProbeRunning) {
@@ -217,15 +216,24 @@ export function useTtsModelRuntime({ initialModelId, preload }: UseTtsModelRunti
 
   return {
     defaultThreadCount: capabilities?.defaultThreadCount ?? 1,
-    installModel,
+    downloads: {
+      packs,
+      statuses,
+      errors,
+      available: capabilities?.available,
+      unavailableReason: capabilities?.reason,
+      modelProgress,
+      busyId,
+      refreshCatalog,
+      changeFiles,
+    },
     maxThreadCount,
     modelId,
-    modelProgress,
-    models: capabilities?.models.length ? capabilities.models : FALLBACK_TTS_MODELS,
+    models,
     modelStatus,
     onThreadCountChange: changeThreadCount,
     probeSilmaSidecar,
-    setModelId,
+    setModelId: setModelIdState,
     silmaProbeRunning,
     threadCount,
   }

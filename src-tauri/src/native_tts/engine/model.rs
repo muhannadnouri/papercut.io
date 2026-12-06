@@ -20,7 +20,7 @@ use bzip2::read::BzDecoder;
 use reqwest::header::RANGE;
 use reqwest::StatusCode;
 use sha2::{Digest, Sha256};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 use super::config::MODEL_INSTALL_PROGRESS_EVENT;
 use super::models::{
@@ -85,6 +85,7 @@ pub(crate) fn model_status(
 ) -> NativeTtsModelStatus {
     let Ok(model) = model_definition(&model_id) else {
         return NativeTtsModelStatus {
+            has_stored_files: false,
             model_id,
             installed: false,
             installing: false,
@@ -111,8 +112,12 @@ pub(crate) fn model_status(
         .lock()
         .map(|guard| guard.contains(model.directory_name))
         .unwrap_or(false);
+    let has_stored_files = installed_model_dir(&app, model).is_ok_and(|path| path.exists())
+        || model_work_dir(&app, model)
+            .is_ok_and(|path| fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_some()));
     match runtime_model_dir(&app, model) {
         Ok(model_dir) if has_required_model_files(model, &model_dir) => NativeTtsModelStatus {
+            has_stored_files,
             model_id: model.id.into(),
             installed: true,
             installing,
@@ -129,6 +134,7 @@ pub(crate) fn model_status(
             runtime_message: model_runtime_message(runtime_status.as_ref()),
         },
         Ok(model_dir) => NativeTtsModelStatus {
+            has_stored_files,
             model_id: model.id.into(),
             installed: false,
             installing,
@@ -145,6 +151,7 @@ pub(crate) fn model_status(
             runtime_message: model_runtime_message(runtime_status.as_ref()),
         },
         Err(err) => NativeTtsModelStatus {
+            has_stored_files,
             model_id: model.id.into(),
             installed: false,
             installing,
@@ -161,6 +168,69 @@ pub(crate) fn model_status(
             runtime_message: model_runtime_message(runtime_status.as_ref()),
         },
     }
+}
+
+/// Keep filesystem operations within catalog-defined, app-owned locations. In particular,
+/// runtime_model_dir may refer to an external Hugging Face cache.
+pub(crate) fn remove_model(app: tauri::AppHandle, model_id: String) -> Result<(), String> {
+    let model = model_definition(&model_id)?;
+    let state = app.state::<NativeTtsState>();
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let cache = app.path().app_cache_dir().unwrap_or_else(|_| data.clone());
+    remove_model_files(
+        &state,
+        model,
+        (&data, &installed_model_dir(&app, model)?),
+        (&cache, &model_work_dir(&app, model)?),
+    )
+}
+
+fn remove_model_files(
+    state: &NativeTtsState,
+    model: &ModelDefinition,
+    installed: (&Path, &Path),
+    work: (&Path, &Path),
+) -> Result<(), String> {
+    let installing = state
+        .model_installing
+        .try_lock()
+        .map_err(|_| "Voice models are busy")?;
+    if installing.contains(model.directory_name) {
+        return Err("Voice model installation is in progress".into());
+    }
+    let mut engine = state
+        .engine
+        .try_lock()
+        .map_err(|_| "Voice model is in use")?;
+    *engine = None;
+    remove_voice_directory(installed.0, installed.1)?;
+    remove_voice_directory(work.0, work.1)
+}
+
+fn remove_voice_directory(root: &Path, path: &Path) -> Result<(), String> {
+    let relative = path.strip_prefix(root).map_err(|e| e.to_string())?;
+    let mut cursor = root.to_path_buf();
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return Err("Unexpected voice model path".into());
+        };
+        cursor.push(name);
+        match fs::symlink_metadata(&cursor) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Ok(metadata) if metadata.is_dir() => (),
+            Ok(_) => {
+                return Err(format!(
+                    "Unexpected voice model directory: {}",
+                    cursor.display()
+                ))
+            }
+            Err(err) => return Err(err.to_string()),
+        }
+    }
+    if path == root {
+        return Err("Expected a voice model directory below the application root".into());
+    }
+    fs::remove_dir_all(path).map_err(|err| err.to_string())
 }
 
 /// SILMA's install button may install the runtime pack before model weights exist.
@@ -218,17 +288,6 @@ pub(crate) async fn install_model(
     model_id: String,
 ) -> Result<NativeTtsModelInstallResponse, String> {
     let model = model_definition(&model_id)?;
-    if !matches!(model.backend, TtsModelBackend::SherpaOnnx) {
-        return install_silma_for_model(app, state, model).await;
-    }
-    if let Ok(model_dir) = resolve_model_dir(&app, model) {
-        return Ok(NativeTtsModelInstallResponse {
-            model_id: model.id.into(),
-            bytes: directory_size(&model_dir).unwrap_or(0),
-            model_dir: model_dir.display().to_string(),
-        });
-    }
-
     let installing = state.model_installing.clone();
     {
         let mut guard = installing
@@ -242,6 +301,29 @@ pub(crate) async fn install_model(
         }
     }
 
+    let result = install_model_files(app, &state, model).await;
+    if let Ok(mut guard) = installing.lock() {
+        guard.remove(model.directory_name);
+    }
+    result
+}
+
+async fn install_model_files(
+    app: tauri::AppHandle,
+    state: &tauri::State<'_, NativeTtsState>,
+    model: &'static ModelDefinition,
+) -> Result<NativeTtsModelInstallResponse, String> {
+    if !matches!(model.backend, TtsModelBackend::SherpaOnnx) {
+        return install_silma_for_model(app, state, model).await;
+    }
+    if let Ok(model_dir) = resolve_model_dir(&app, model) {
+        return Ok(NativeTtsModelInstallResponse {
+            model_id: model.id.into(),
+            bytes: directory_size(&model_dir).unwrap_or(0),
+            model_dir: model_dir.display().to_string(),
+        });
+    }
+
     let app_for_task = app.clone();
     let result =
         tauri::async_runtime::spawn_blocking(move || install_model_blocking(app_for_task, model))
@@ -249,9 +331,6 @@ pub(crate) async fn install_model(
             .map_err(|err| format!("Native TTS model install task failed: {err}"))
             .and_then(|inner| inner);
 
-    if let Ok(mut guard) = installing.lock() {
-        guard.remove(model.directory_name);
-    }
     if result.is_ok() {
         if let Ok(mut engine) = state.engine.lock() {
             *engine = None;
@@ -263,13 +342,13 @@ pub(crate) async fn install_model(
 /// Install whichever SILMA piece is missing first: runtime pack, then model files.
 async fn install_silma_for_model(
     app: tauri::AppHandle,
-    state: tauri::State<'_, NativeTtsState>,
+    state: &tauri::State<'_, NativeTtsState>,
     model: &'static ModelDefinition,
 ) -> Result<NativeTtsModelInstallResponse, String> {
     let runtime_status = silma_runtime_status(&app);
     if !runtime_status.installed {
-        let _ = install_silma_runtime_pack_for_model(app.clone(), &state, model, runtime_status)
-            .await?;
+        let _ =
+            install_silma_runtime_pack_for_model(app.clone(), state, model, runtime_status).await?;
     }
 
     if let Ok(model_dir) = resolve_model_dir(&app, model) {
@@ -280,7 +359,7 @@ async fn install_silma_for_model(
         });
     }
 
-    install_silma_model_files_for_model(app, &state, model).await
+    install_silma_model_files_for_model(app, state, model).await
 }
 
 /// Install the local SILMA runtime pack into app data.
@@ -295,16 +374,6 @@ async fn install_silma_runtime_pack_for_model(
             "{}. Run `npm run prepare:silma-sidecar -- --self-test` or add release metadata to src-tauri/tts/silma-runtime-packs.json.",
             runtime_status.message
         ));
-    }
-
-    let installing = state.model_installing.clone();
-    {
-        let mut guard = installing
-            .lock()
-            .map_err(|_| "Native TTS model install lock poisoned".to_string())?;
-        if !guard.insert(model.directory_name.to_string()) {
-            return Err("SILMA runtime pack install is already in progress".into());
-        }
     }
 
     emit_model_progress(&app, model, "starting", "Installing SILMA runtime pack", 0);
@@ -324,9 +393,6 @@ async fn install_silma_runtime_pack_for_model(
     .map_err(|err| format!("SILMA runtime pack install task failed: {err}"))
     .and_then(|inner| inner);
 
-    if let Ok(mut guard) = installing.lock() {
-        guard.remove(model.directory_name);
-    }
     if result.is_ok() {
         if let Ok(mut engine) = state.engine.lock() {
             *engine = None;
@@ -348,16 +414,6 @@ async fn install_silma_model_files_for_model(
     state: &tauri::State<'_, NativeTtsState>,
     model: &'static ModelDefinition,
 ) -> Result<NativeTtsModelInstallResponse, String> {
-    let installing = state.model_installing.clone();
-    {
-        let mut guard = installing
-            .lock()
-            .map_err(|_| "Native TTS model install lock poisoned".to_string())?;
-        if !guard.insert(model.directory_name.to_string()) {
-            return Err("SILMA model install is already in progress".into());
-        }
-    }
-
     emit_model_progress(&app, model, "starting", "Installing SILMA model files", 0);
     let app_for_task = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -367,9 +423,6 @@ async fn install_silma_model_files_for_model(
     .map_err(|err| format!("SILMA model install task failed: {err}"))
     .and_then(|inner| inner);
 
-    if let Ok(mut guard) = installing.lock() {
-        guard.remove(model.directory_name);
-    }
     if result.is_ok() {
         if let Ok(mut engine) = state.engine.lock() {
             *engine = None;
@@ -384,7 +437,7 @@ fn missing_model_message(model: &ModelDefinition, installing: bool) -> String {
         return "Offline voice model download in progress".into();
     }
     if matches!(model.backend, TtsModelBackend::SilmaSidecar) {
-        return "Open Audio Setup and choose Install SILMA to download the required model files."
+        return "Open Manage Models and choose Install SILMA to download the required model files."
             .into();
     }
     "Offline voice model is not installed".into()
@@ -1057,6 +1110,63 @@ fn download_percent(downloaded: u64, total: u64) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_voice_files_protects_installation_and_synthesis() {
+        let root = tempfile::tempdir().unwrap();
+        let model = model_definition(super::super::models::DEFAULT_MODEL_ID).unwrap();
+        let weights = root.path().join("models").join(model.directory_name);
+        let partial = root
+            .path()
+            .join("model-installer")
+            .join(model.directory_name);
+        let book = root.path().join("audiobooks/example");
+        for path in [&weights, &partial, &book] {
+            fs::create_dir_all(path).unwrap();
+            fs::write(path.join("data"), b"data").unwrap();
+        }
+        let state = NativeTtsState::default();
+        let remove = || {
+            remove_model_files(
+                &state,
+                model,
+                (root.path(), &weights),
+                (root.path(), &partial),
+            )
+        };
+        state
+            .model_installing
+            .lock()
+            .unwrap()
+            .insert(model.directory_name.into());
+        assert!(remove().is_err());
+        state.model_installing.lock().unwrap().clear();
+        let engine = state.engine.lock().unwrap();
+        assert!(remove().is_err());
+        assert!(weights.join("data").exists() && partial.join("data").exists());
+        drop(engine);
+        remove().unwrap();
+        assert!(!weights.exists() && !partial.exists());
+        assert!(book.join("data").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removing_a_voice_refuses_a_redirected_model_parent() {
+        let root = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::create_dir(external.path().join("voice")).unwrap();
+        std::os::unix::fs::symlink(external.path(), root.path().join("models")).unwrap();
+        let dir = root.path().join("models/voice");
+        assert!(remove_voice_directory(root.path(), &dir).is_err());
+        assert!(external.path().join("voice").is_dir());
+        fs::remove_file(root.path().join("models")).unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("weights"), b"test").unwrap();
+        remove_voice_directory(root.path(), &dir).unwrap();
+        assert!(!dir.exists());
+        remove_voice_directory(root.path(), &dir).unwrap();
+    }
 
     #[test]
     fn mirror_fallback_still_checks_bytes_and_cleans_failed_installs() {

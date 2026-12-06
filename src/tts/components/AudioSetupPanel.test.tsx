@@ -43,9 +43,8 @@ function panel(overrides: Partial<AudioSetupPanelProps> = {}) {
       maxThreadCount={8}
       modelId={model.id}
       models={[model]}
-      modelInstallProgress={null}
       modelStatus={null}
-      onInstallModel={() => undefined}
+      onOpenManageModels={() => undefined}
       onModelChange={() => undefined}
       onPreviewStart={() => undefined}
       onSilmaNfeStepChange={() => undefined}
@@ -200,20 +199,18 @@ it('does not show a single-voice hint for the full Kokoro roster', () => {
   expect(renderPanel()).not.toContain('tts.setup.singleVoice')
 })
 
-// Keep the diagnostic available for retry/reporting, without presenting a failed download as progress.
-it('retains download errors without a percentage or progress meter', () => {
-  const message = 'Failed to download: https://example.com/model.tar.bz2 (404 Not Found)'
-  const markup = renderPanel({
-    modelInstallProgress: {
-      modelId: model.id,
-      status: 'error',
-      message,
-      downloadedBytes: 0,
-      totalBytes: 100,
-      percent: 0,
-    },
-  })
-  expect(markup).toContain(message)
-  expect(markup).not.toContain('0%')
-  expect(markup).not.toContain('role="progressbar"')
+it('opens the shared manager for a missing voice while keeping voice settings available', async () => {
+  const onOpenManageModels = vi.fn()
+  const element = document.createElement('div')
+  const root = createRoot(element)
+  try {
+    await act(async () => root.render(panel({ onOpenManageModels })))
+    expect(element.querySelector('.tts-save-btn')).toBeNull()
+    expect(element.querySelector('.audio-preview-button:disabled')).toBeTruthy()
+    const manage = Array.from(element.querySelectorAll('button')).find(button => button.textContent === 'common.manageModels')
+    await act(async () => manage?.click())
+    expect(onOpenManageModels).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+  }
 })

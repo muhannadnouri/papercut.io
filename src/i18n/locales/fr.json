@@ -197,6 +197,12 @@
   },
   "common": {
     "manageModels": "Gérer les modèles",
+    "modelCategories": {
+      "label": "Catégories de modèles",
+      "search": "Recherche",
+      "translation": "Traduction",
+      "audio": "Audio"
+    },
     "back": "Retour",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -625,6 +631,7 @@
     "versionUnavailable": "Indisponible",
     "webBuild": "Création Web",
     "searchModel": {
+      "selection": "Modèle de recherche",
       "title": "Télécharger le modèle",
       "loading": "Vérification de la configuration…",
       "unavailable": "La configuration du modèle est indisponible dans cette version. La recherche habituelle reste disponible.",
@@ -985,6 +992,8 @@
       "invalidBundle": "Le fichier sélectionné n'est pas un ensemble de livres audio Papercut valide ou pris en charge."
     },
     "setup": {
+      "confirmRemoveVoice": "Supprimer les fichiers téléchargés pour {{name}} ? Vous pourrez toujours écouter les livres audio enregistrés.",
+      "modelInUse": "Ce modèle de voix est en cours d’utilisation.",
       "voiceSettings": "Paramètres vocaux",
       "voiceSection": "Voix",
       "language": "Langue",
@@ -1091,7 +1100,7 @@
       "save": "Enregistrer le livre audio",
       "saveAgain": "Enregistrer à nouveau le livre audio PDF",
       "saveCurrentSetup": "Enregistrer le livre audio avec la configuration actuelle",
-      "modelRequired": "Téléchargez le modèle vocal sélectionné dans Configuration audio avant d’enregistrer",
+      "modelRequired": "Avant d’enregistrer, téléchargez le modèle vocal sélectionné dans « Gérer les modèles »",
       "savedVersions": "Livres audio enregistrés ({{count, number}})",
       "currentSetup": "Configuration actuelle",
       "savedVersionsMismatch": "Aucun livre audio enregistré ne correspond à la configuration actuelle.",

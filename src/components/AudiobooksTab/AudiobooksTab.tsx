@@ -6,6 +6,7 @@ type AudiobooksPanelProps = ComponentProps<typeof AudiobooksPanel>
 type AudioSetupProps = Omit<AudiobooksPanelProps['audioSetup'], 'debugEnabled' | 'onDiagnosticsChange'>
 
 interface AudiobooksTabProps {
+  reopenSetupRequest?: number
   audiobooksPanelProps: Omit<
     AudiobooksPanelProps,
     'audioSetup' | 'documentOpening' | 'importState' | 'onImportAudiobook' | 'onOpenSaved'
@@ -20,6 +21,7 @@ interface AudiobooksTabProps {
 }
 
 export function AudiobooksTab({
+  reopenSetupRequest,
   audiobooksPanelProps,
   audioSetupProps,
   audiobookImport,
@@ -35,6 +37,7 @@ export function AudiobooksTab({
 
       <AudiobooksPanel
         {...audiobooksPanelProps}
+        reopenSetupRequest={reopenSetupRequest}
         audioSetup={{
           ...audioSetupProps,
           debugEnabled: ttsDiagnosticsEnabled,

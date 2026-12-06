@@ -72,7 +72,10 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: mocked.listen }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../../i18n', () => ({ currentAppLocale: () => 'en' }))
 
-import { SearchModelSetup } from './SearchModelSetup'
+import {
+  SearchModelDownloads,
+  SearchModelSetup,
+} from './SearchModelSetup'
 import type {
   ProviderStatus,
   SemanticSearchController,
@@ -83,9 +86,10 @@ let present: boolean
 let storedFiles: boolean
 let tree: ReactElement
 let semantic: SemanticSearchController
+let downloads: boolean
 function render() {
   mocked.cursor = 0
-  tree = SearchModelSetup({ semantic })
+  tree = downloads ? SearchModelDownloads({ semantic }) : SearchModelSetup({ semantic })
   for (const effect of mocked.effects.splice(0)) {
     effect()
   }
@@ -151,6 +155,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  downloads = true
   vi.useFakeTimers()
   vi.stubGlobal('window', {
     setInterval,
@@ -176,6 +181,7 @@ beforeEach(() => {
     error: '',
     statusError: '',
     downloadFailure: null,
+    getDownloadProgress: () => null,
     cancelling: false,
     provider: status,
     index: undefined,
@@ -247,10 +253,9 @@ it('selects Base and Large independently of precision without implicit work or s
     expect(select.props.disabled).toBe(false)
     ;(select.props.onChange as (event: unknown) => void)({ target: { value: format } })
     const html = render()
-    expect(semantic.setFormat).toHaveBeenLastCalledWith(format)
-    expect(semantic.format).toBe(format)
+    expect(semantic.setFormat).not.toHaveBeenCalled()
+    expect(semantic.format).toBe('float32')
     expect(html).toContain('settings.searchModel.largerWarning')
-    expect(html).toContain('settings.searchModel.switchHint')
     expect(control('select').props.disabled).toBe(true)
     expect(control('select').props.value).toBe(format)
     expect(control('input').props.checked).toBe(false)
@@ -277,7 +282,7 @@ it('uses the App-owned download diagnostic and selection without starting recove
   expect(render()).toContain('Native cache checksum failed')
   ;(control('select').props.onChange as (event: unknown) => void)({ target: { value: 'dynamic-int8' } })
   expect(render()).not.toContain('Native cache checksum failed')
-  expect(semantic.format).toBe('dynamic-int8')
+  expect(semantic.format).toBe('float32')
   expect(semantic.downloadFailure?.message).toBe('Native cache checksum failed')
   ;(control('select').props.onChange as (event: unknown) => void)({ target: { value: 'float32' } })
   expect(render()).toContain('Native cache checksum failed')
@@ -300,6 +305,7 @@ it('keeps normal builds unavailable and never starts downloads or activates on o
 })
 
 it('offers turning off a saved opt-in even when the current build has no provider', async () => {
+  downloads = false
   status.compiled = false
   semantic = {
     enabled: true,
@@ -309,6 +315,7 @@ it('offers turning off a saved opt-in even when the current build has no provide
     error: '',
     statusError: '',
     downloadFailure: null,
+    getDownloadProgress: () => null,
     cancelling: false,
     provider: {
       compiled: false,
@@ -424,7 +431,7 @@ it('reconnects to pending work, ignores unrelated progress and protects an activ
   expect(control('button', 'settings.searchModel.remove').props.disabled).toBe(true)
   expect(html).not.toContain('settings.searchModel.verify')
   expect(html).not.toContain('settings.searchModel.consent')
-  expect(control('select').props.disabled).toBe(true)
+  expect(control('select').props.disabled).toBe(false)
   status.activeFormat = null
   status.downloadingFormat = 'dynamic-int8'
   // Closing and reopening recovers native state, not a local persisted opt-in.
@@ -521,6 +528,7 @@ it('requires confirmation for cleanup, cancellation preserves files, and format 
 })
 
 it('keeps index removal behind confirmation and disables it for an empty index', async () => {
+  downloads = false
   semantic = {
     enabled: false,
     format: 'float32',
@@ -529,6 +537,7 @@ it('keeps index removal behind confirmation and disables it for an empty index',
     error: '',
     statusError: '',
     downloadFailure: null,
+    getDownloadProgress: () => null,
     cancelling: false,
     provider: {
       compiled: true,
@@ -559,8 +568,8 @@ it('keeps index removal behind confirmation and disables it for an empty index',
   render()
   await settle()
   const markup = render()
-  expect(markup.indexOf('settings.semantic.controlsTitle')).toBeLessThan(markup.indexOf('settings.searchModel.title'))
-  expect(markup.indexOf('settings.searchModel.title')).toBeLessThan(markup.indexOf('settings.semantic.libraryTitle'))
+  expect(markup.indexOf('settings.semantic.controlsTitle')).toBeLessThan(markup.indexOf('settings.searchModel.selection'))
+  expect(markup.indexOf('settings.searchModel.selection')).toBeLessThan(markup.indexOf('settings.semantic.libraryTitle'))
   expect(markup).not.toContain('settings.searchModel.closeHelp')
   expect(markup).not.toContain('settings.semantic.closeHelp')
   expect(markup).not.toContain('settings.semantic.refresh')
@@ -599,6 +608,7 @@ it('keeps progress and cancellation without background notices or starting work 
     error: '',
     statusError: '',
     downloadFailure: null,
+    getDownloadProgress: () => null,
     cancelling: false,
     provider: {
       compiled: true,
@@ -626,7 +636,10 @@ it('keeps progress and cancellation without background notices or starting work 
     activityNotice: null,
     dismissActivity: vi.fn(),
   }
-  await vi.advanceTimersByTimeAsync(1000)
+  unmount()
+  mocked.slots = []
+  downloads = false
+  render()
   await settle()
   expect(render()).not.toContain('settings.semantic.closeHelp')
   expect(render()).toContain('settings.semantic.stop')
@@ -803,6 +816,7 @@ it('shows active file work instead of recovery instructions and keeps cancellati
 })
 
 it('keeps conceptual scope and quoted-clause help in Technical Details', async () => {
+  downloads = false
   render()
   await settle()
   const details = controls().find(node => node.type === 'details'
@@ -811,4 +825,53 @@ it('keeps conceptual scope and quoted-clause help in Technical Details', async (
   expect(markup).toContain('search.conceptual.description')
   expect(markup).toContain('search.conceptual.matchingDetails')
   expect(markup).toContain('settings.searchModel.resources')
+})
+
+it('manages another model while the selected search model stays active', async () => {
+  semantic.enabled = true
+  status.activeFormat = 'float32'
+  render()
+  await settle()
+  expect(render()).toContain('settings.searchModel.inUse')
+  const model = controls().find(item => item.type === 'select' && item.props['aria-label'] === 'settings.searchModel.model')!
+  expect(model.props.disabled).toBe(false)
+  ;(model.props.onChange as (event: unknown) => void)({ target: { value: 'base-float32' } })
+  render()
+  consent()
+  render()
+  click('settings.searchModel.download')
+  await settle()
+  expect(mocked.invoke).toHaveBeenCalledWith('search_embedding_download', { format: 'base-float32' })
+  expect(semantic.setFormat).not.toHaveBeenCalled()
+  expect(semantic.setEnabled).not.toHaveBeenCalled()
+})
+
+it('changes the search preference without exposing file management in Search settings', async () => {
+  downloads = false
+  render()
+  await settle()
+  ;(control('select').props.onChange as (event: unknown) => void)({ target: { value: 'dynamic-int8' } })
+  expect(semantic.setFormat).toHaveBeenCalledWith('dynamic-int8')
+  const html = render()
+  expect(html).toContain('settings.searchModel.int8Warning')
+  expect(html).not.toContain('settings.searchModel.consent')
+  expect(html).not.toContain('settings.searchModel.download')
+  expect(html).not.toContain('settings.searchModel.remove')
+})
+
+it('restores transfer progress from the app controller when the manager reopens', async () => {
+  status.downloadingFormat = 'dynamic-int8'
+  semantic.getDownloadProgress = () => ({
+    jobId: 'running',
+    format: 'dynamic-int8',
+    phase: 'downloading',
+    downloadedBytes: 19,
+    totalBytes: 100,
+    error: null,
+  })
+  render()
+  const html = await settle()
+  expect(html).toContain('value="19"')
+  expect(control('button', 'settings.searchModel.cancel').props.disabled).toBe(false)
+  expect(mocked.invoke).not.toHaveBeenCalledWith('search_embedding_download', expect.anything())
 })

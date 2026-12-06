@@ -57,9 +57,10 @@ let manager: Manager
 const onClose = vi.fn()
 const onBack = vi.fn()
 
-async function render() {
+type Downloads = Pick<ComponentProps<typeof ManageModelsDialog>, 'initialSection' | 'searchDownloads' | 'voiceDownloads'>
+async function render(downloads: Downloads = {}) {
   await act(async () => {
-    root.render(<ManageModelsDialog translation={manager} onClose={onClose} onBack={onBack} />)
+    root.render(<ManageModelsDialog translation={manager} onClose={onClose} onBack={onBack} {...downloads} />)
   })
 }
 function button(selector: string) {
@@ -129,19 +130,19 @@ afterEach(async () => {
 
 it('shows a removable partial pack and confirms its actual stored size before removal', async () => {
   await render()
-  expect(container.querySelector('select')).toBeNull()
-  await click('.translation-model-remove-btn')
+  expect(container.querySelector('.manage-models-categories')).toBeNull()
+  await click('.manage-models-remove')
   expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1)
   expect(container.querySelector('.app-dialog-header p')?.textContent).toContain('0 MB')
   await click('.app-dialog-actions .app-dialog-cancel')
   expect(manager.onRemoveTranslationModel).not.toHaveBeenCalled()
-  expect(document.activeElement).toBe(button('.translation-model-remove-btn'))
-  await click('.translation-model-install-btn')
+  expect(document.activeElement).toBe(button('.manage-models-remove'))
+  await click('.manage-models-install')
   expect(manager.onInstallTranslationModel).toHaveBeenCalledExactlyOnceWith(model.id)
-  await click('.translation-model-remove-btn')
+  await click('.manage-models-remove')
   await click('.app-dialog-danger')
   expect(manager.onRemoveTranslationModel).toHaveBeenCalledExactlyOnceWith(model.id)
-  expect(container.querySelector('.translation-model-item')).not.toBeNull()
+  expect(container.querySelector('.manage-models-row')).not.toBeNull()
 })
 
 it('shows current download progress, guards model actions, and releases the retry after failure', async () => {
@@ -161,8 +162,8 @@ it('shows current download progress, guards model actions, and releases the retr
   await render()
   expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25')
   expect(container.textContent).toContain('30 MB 120 MB')
-  expect(button('.translation-model-install-btn').disabled).toBe(true)
-  expect(button('.translation-model-remove-btn').disabled).toBe(true)
+  expect(button('.manage-models-install').disabled).toBe(true)
+  expect(button('.manage-models-remove').disabled).toBe(true)
   manager.modelInstallState = {
     installingModelId: '',
     progress: null,
@@ -171,7 +172,7 @@ it('shows current download progress, guards model actions, and releases the retr
   }
   await render()
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Network interrupted')
-  expect(button('.translation-model-install-btn').disabled).toBe(false)
+  expect(button('.manage-models-install').disabled).toBe(false)
   await click('.app-dialog-back')
   expect(onBack).toHaveBeenCalledOnce()
   await click('.app-dialog-close')
@@ -189,7 +190,7 @@ it('keeps stored files removable on an unavailable runtime and guards confirmati
   }
   await render()
   expect(container.textContent).toContain('translation.status.unavailableReason')
-  await click('.translation-model-remove-btn')
+  await click('.manage-models-remove')
   manager.startState = {
     ...manager.startState,
     checking: true,
@@ -235,12 +236,12 @@ it('uses an indeterminate indicator while verifying and clears it after installa
   await render()
   expect(container.querySelector('.manage-models-progress')).toBeNull()
   expect(container.textContent).toContain('translation.models.installed')
-  expect(button('.translation-model-remove-btn').disabled).toBe(false)
+  expect(button('.manage-models-remove').disabled).toBe(false)
 })
 
 it('drops a removal confirmation if refreshed storage no longer contains the target', async () => {
   await render()
-  await click('.translation-model-remove-btn')
+  await click('.manage-models-remove')
   manager.modelStatuses = {}
   await render()
   expect(container.querySelector('.app-dialog-danger')).toBeNull()
@@ -257,7 +258,7 @@ it('shows a removal failure and reports the actual bytes freed after a successfu
   }
   await render()
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Storage busy')
-  expect(button('.translation-model-remove-btn').disabled).toBe(false)
+  expect(button('.manage-models-remove').disabled).toBe(false)
   manager.modelRemoveState = {
     removingModelId: '',
     result: {
@@ -269,4 +270,41 @@ it('shows a removal failure and reports the actual bytes freed after a successfu
   }
   await render()
   expect(container.querySelector('[role="status"]')?.textContent).toContain('2 MB')
+})
+
+it('opens the requested category and switches among available download controls', async () => {
+  await render({
+    initialSection: 'audio',
+    searchDownloads: <button>Search download</button>,
+    voiceDownloads: <button>Voice download</button>,
+  })
+  const categories = [...container.querySelectorAll<HTMLButtonElement>('.manage-models-categories button')]
+  expect(categories.map(button => button.textContent)).toEqual([
+    'common.modelCategories.search',
+    'common.modelCategories.translation',
+    'common.modelCategories.audio',
+  ])
+  expect(categories[2].getAttribute('aria-pressed')).toBe('true')
+  expect(container.textContent).toContain('Voice download')
+  expect(container.querySelector<HTMLElement>('.manage-models-group')?.hidden).toBe(true)
+  await act(async () => categories[0].click())
+  expect(container.textContent).toContain('Search download')
+  expect(container.textContent).not.toContain('Voice download')
+  await act(async () => categories[1].click())
+  expect(container.querySelector<HTMLElement>('.manage-models-group')?.hidden).toBe(false)
+  await click('.manage-models-remove')
+  expect(container.querySelector('.manage-models-categories')).toBeNull()
+  await click('.app-dialog-actions .app-dialog-cancel')
+  expect(document.activeElement).toBe(button('.manage-models-remove'))
+  await click('.app-dialog-back')
+  expect(onBack).toHaveBeenCalledOnce()
+})
+
+it('falls back to an available category if the requested category has no controls', async () => {
+  await render({
+    initialSection: 'audio',
+    searchDownloads: <button>Search download</button>,
+  })
+  expect(container.querySelectorAll('.manage-models-categories button')).toHaveLength(2)
+  expect(container.textContent).toContain('Search download')
 })

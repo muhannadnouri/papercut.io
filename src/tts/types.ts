@@ -33,6 +33,7 @@ export interface TextPreprocessorInfo {
 }
 
 export interface TtsModelInfo {
+  storageKey?: string
   id: TtsModelId
   name: string
   family: string
