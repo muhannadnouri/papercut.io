@@ -51,6 +51,18 @@ Both languages refused a decimal immediately followed by a verified superscript 
 
 Keep the unconditional intact attempt out of **Retry Originals** for current same-model formatting refusals. The three eligible cases give limited evidence about frequency, but none benefited. For the decimal cases, evaluate whether an unambiguous amount and its verified note can be validated together across decimal-comma and decimal-point notation. Include changed scale, changed units and a note moved to a second occurrence of the amount before considering any validation change.
 
+A decimal-footnote trial replayed the two saved decimal refusals above with Hy-MT3 7B Q4_K_M on Intel Vulkan. The experimental validator matched the verified note ID, digits on each side of the separator and the first unit or scale word following the note. It allowed one or two fractional digits and required a unique literal amount in each passage. No floating-point rounding or model prompt change was involved. Both passages reopened in English with the bold number, superscript, destination and backlink intact. Spanish preserved the combined cost of both buildings and the earlier budget’s narrower scope. French preserved the combined volume and the restriction to the first tank on the technical sheet, with a minor agreement error (“1.25 liter”).
+
+| Controlled draft change | Observed decision |
+|---|---|
+| Change decimal comma to point while preserving the unit | Accepted in both languages |
+| Change 1.25 to 1250, or replace the immediate unit with kilograms | Rejected in both languages |
+| Give two occurrences of 1.25 and move the note to the second | Rejected, but an unmoved note in the same repeated-value control was also rejected |
+| Keep the amount and unit but change the reporting actor | Accepted in both languages |
+| Change liters per minute to liters per hour, or million liters to million gallons | Both incorrect drafts accepted; their faithful counterparts also accepted |
+
+Keep this trial out of shipping validation. A matching scale word such as “million” gives no evidence about what is counted, and a matching unit such as “liters” leaves the denominator of a rate unchecked. Any narrower proposal should demonstrate that it can identify the end of the complete measurement and abstain on unsupported continuations and repeated values. The controls use constructed drafts to expose validator behavior; only the two saved refusals went through model generation.
+
 An end-of-quotation footnote experiment compared Hy-MT3 7B Q4_K_M saved retries on four fresh Spanish and four fresh French passages. For a whole quoted paragraph with one verified reciprocal numbered note at the end, the trial withheld the anchor from the model and restored the source element after the translated closing quote. English coverage went from 7/8 to 8/8. The two mid-sentence notes and two ordinary links used the existing path and kept their placement and wording. The candidate preserved emphasis on all four quotations and corrected a premature closing quote in French. The recovered Spanish quotation used “file” where the surrounding sentence meant an archive building. Structural acceptance alone cannot grade word sense.
 
 Running the same experiment only after unsuccessful saved recovery preserved the text, emphasis and links of all seven previously accepted controls and recovered the eighth. This also preserved the French baseline’s premature closing quote. In each language, injected controls with a missing or incorrect backlink, duplicate destination ID, ordinary numbered link, internal note or multiple references skipped the extra generation. A missing closing quote and a simple missing final sentence were rejected.
