@@ -1,0 +1,47 @@
+{
+  "notePlacement": "Append one reciprocal numbered footnote immediately after the closing quote. Verify the reference and backlink after reopening.",
+  "cases": [
+    {
+      "language": "es",
+      "quotationHtml": "“Marta recibió el mapa de Luis. <em>Ella lo revisó. Él</em> no lo corrigió.”",
+      "note": 1,
+      "meaning": "Luis supplied the map. Marta reviewed it. Luis did not correct it.",
+      "emphasis": "Italicize the review sentence and the subject of the final sentence."
+    },
+    {
+      "language": "es",
+      "quotationHtml": "“Elena llevó una lámpara al muelle. <strong>La dejó allí</strong>. El ferry no salió.”",
+      "note": 2,
+      "meaning": "Elena took a lamp to the pier and left the lamp there. The ferry did not depart.",
+      "emphasis": "Bold the clause about leaving the lamp."
+    },
+    {
+      "language": "es",
+      "quotationHtml": "“La campana sonó dos veces. Nadie abrió la puerta.”",
+      "note": 3,
+      "meaning": "The bell rang twice. Nobody opened the door.",
+      "emphasis": "No emphasis."
+    },
+    {
+      "language": "fr",
+      "quotationHtml": "« Luc a rendu la clé à Alice. <em>Elle l’a gardée. Il</em> ne l’a pas reprise. »",
+      "note": 1,
+      "meaning": "Luc returned the key to Alice. Alice kept it. Luc did not take it back.",
+      "emphasis": "Italicize the sentence about keeping the key and the subject of the final sentence."
+    },
+    {
+      "language": "fr",
+      "quotationHtml": "« Jeanne a posé une lettre sur la table. <strong>Elle y est restée</strong>. Le train est parti sans le courrier. »",
+      "note": 2,
+      "meaning": "Jeanne put a letter on the table. The letter remained there. The train left without the mail.",
+      "emphasis": "Bold the clause about the letter remaining there."
+    },
+    {
+      "language": "fr",
+      "quotationHtml": "« Le gardien a compté trois colis. Aucun colis ne manquait. »",
+      "note": 3,
+      "meaning": "The guard counted three packages. None was missing.",
+      "emphasis": "No emphasis."
+    }
+  ]
+}
