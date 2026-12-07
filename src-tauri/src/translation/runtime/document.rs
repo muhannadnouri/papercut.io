@@ -31,7 +31,7 @@ pub(super) fn start<R: tauri::Runtime>(
         .as_deref()
         .filter(|id| !id.is_empty())
         .unwrap_or(&key);
-    let job = lifecycle::Job::new(state, &key, id, manifest.directory_name)?;
+    let job = lifecycle::Job::new(state, id, manifest.directory_name)?;
     let live = state.start_live_draft(id)?;
     let source = crate::translation::source::load_reader_snapshot(app, &request.document_url)?;
     let retry = storage::load_retry(app, &request, &source)?;

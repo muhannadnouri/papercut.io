@@ -80,6 +80,22 @@ async function begin(modelId = request.modelId) {
 }
 
 describe('translation manager cancellation ownership', () => {
+  it('keeps the current job when start and resume arrive together or during cancellation', async () => {
+    let first!: Promise<void>
+    const resume = () => manager.onStartTranslationPreflight({ ...request, resume: true }, 'Another book')
+    await act(async () => {
+      first = manager.onStartTranslationPreflight(request, 'First book')
+      await resume()
+    })
+    await act(async () => { await manager.onCancelTranslation(); await resume() })
+    expect(mock.start).toHaveBeenCalledTimes(1)
+    expect(manager.startState.documentTitle).toBe('First book')
+    await act(async () => { rejectJob(new TranslationError('operation-cancelled', 'Cancelled')); await first })
+    const next = await begin()
+    expect(mock.start).toHaveBeenCalledTimes(2)
+    await act(async () => { rejectJob(new Error('Cleanup')); await next.running })
+  })
+
   it('reopens an interrupted translation and resumes its saved settings under a fresh job ID', async () => {
     const prior = { ...request, jobId: 'interrupted', hardwareAcceleration: false, twoPassages: false }
     mock.checkpoints.mockResolvedValue([{ request: prior, title: 'Interrupted book', completed: 2, total: 6 }])

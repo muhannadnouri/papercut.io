@@ -12,14 +12,13 @@ pub(super) struct Job<'a> {
 }
 
 impl<'a> Job<'a> {
-    /// Acquire the settings key first so a failed model load clears only this job’s cancellation.
+    /// Reserve the job slot first so a failed model load clears only this job’s cancellation.
     pub(super) fn new(
         state: &'a TranslationState,
-        settings_key: &str,
         job_id: &str,
         model: &str,
     ) -> Result<Self, String> {
-        let active = state.claim_job(settings_key, model)?;
+        let active = state.claim_job(model)?;
         let cleanup = CancellationCleanup {
             state,
             job_id: job_id.into(),
@@ -54,7 +53,7 @@ struct CancellationCleanup<'a> {
 }
 impl Drop for CancellationCleanup<'_> {
     fn drop(&mut self) {
-        // Clear before releasing the settings key, so retry cancellation cannot be erased by this job.
+        // Clear before releasing the job slot, so retry cancellation cannot be erased by this job.
         self.state.take_explicit_cancel(&self.job_id);
         let _ = clear_cancelled(&self.state.cancelled_jobs, &self.job_id);
     }

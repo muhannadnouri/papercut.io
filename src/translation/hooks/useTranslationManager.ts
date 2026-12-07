@@ -87,6 +87,7 @@ export function useTranslationManager({
   readerUrl,
   onDocumentLibraryChanged,
 }: TranslationManagerOptions): TranslationManagerState {
+  const jobPending = useRef(false)
   const finishedModelInstalls = useRef(new Set<string>())
   const [showModelInstalledNotice, setShowModelInstalledNotice] = useState(false)
   const dismissModelInstalledNotice = useCallback(() => setShowModelInstalledNotice(false), [])
@@ -370,7 +371,9 @@ export function useTranslationManager({
 
   // Assign the job ID before dispatch so progress and cancellation can identify it immediately.
   const onStartTranslationPreflight = useCallback(async (request: TranslationStartRequest, documentTitle: string) => {
+    if (jobPending.current) return
     const jobId = createTranslationJobId()
+    jobPending.current = true
     setStartState({
       retryingOriginals: Boolean(request.retryVariantId),
       documentTitle,
@@ -417,6 +420,8 @@ export function useTranslationManager({
         message: translationErrorMessage(err),
       }))
       await refresh()
+    } finally {
+      jobPending.current = false
     }
   }, [refresh, refreshGeneratedDocuments])
 

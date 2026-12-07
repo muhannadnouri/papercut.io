@@ -439,7 +439,7 @@ function App() {
   const selectedTitle = selectedDocument?.title
   const selectedFormat = selectedDocument?.format
   const canTranslateSelectedDocument =
-    !documentOpening && documentLoad.status !== 'error' &&
+    !translation.startState.checking && !documentOpening && documentLoad.status !== 'error' &&
     translation.readerIsOriginal && selectedDocument?.source === 'upload' &&
     supportsTranslation(selectedFormat)
 

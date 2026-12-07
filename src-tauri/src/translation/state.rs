@@ -19,7 +19,7 @@ enum ModelOperation {
 struct TranslationModelActivity {
     backgrounded: bool,
     live_drafts: HashMap<String, Vec<LiveDraftBlock>>,
-    active_jobs: HashSet<String>,
+    job_active: bool,
     next_review_id: usize,
     pending_reviews: HashMap<String, (usize, std::sync::mpsc::Sender<bool>)>,
     saving_jobs: HashSet<String>,
@@ -49,7 +49,7 @@ impl TranslationState {
     /// Hold job and model admission closed while reset removes their files.
     pub(crate) fn reserve_idle_for_reset(&self) -> Option<impl Drop + '_> {
         let activity = self.model_activity.try_lock().ok()?;
-        (activity.active_jobs.is_empty()
+        (!activity.job_active
             && activity.saving_jobs.is_empty()
             && activity.model_operations.is_empty())
         .then_some(activity)
@@ -211,33 +211,23 @@ impl TranslationState {
         })
     }
 
-    /// Claim one document/settings key until the returned guard drops.
-    ///
-    /// The UI normally starts one job at a time, but the command boundary can
-    /// receive concurrent calls. Keying this guard by document and settings prevents
-    /// those calls from replacing the same saved variant concurrently.
-    pub(crate) fn claim_job(
-        &self,
-        settings_key: &str,
-        model_id: &str,
-    ) -> Result<ActiveTranslationJob, String> {
+    /// Hold the single translation slot through cancellation cleanup and the final save.
+    pub(crate) fn claim_job(&self, model_id: &str) -> Result<ActiveTranslationJob, String> {
         let mut activity = self
             .model_activity
             .lock()
             .map_err(|_| "Translation active-job lock poisoned".to_string())?;
+        if activity.job_active {
+            return Err("A translation job is already in progress".into());
+        }
         if activity.model_operations.contains_key(model_id) {
             return Err(format!(
                 "An operation on translation model {model_id:?} is already in progress"
             ));
         }
-        if !activity.active_jobs.insert(settings_key.into()) {
-            return Err(
-                "This document is already being translated with the selected settings".into(),
-            );
-        }
+        activity.job_active = true;
         Ok(ActiveTranslationJob {
             model_activity: Arc::clone(&self.model_activity),
-            settings_key: settings_key.into(),
         })
     }
 
@@ -288,7 +278,7 @@ impl TranslationState {
             .model_activity
             .lock()
             .map_err(|_| "Translation model-operation lock poisoned".to_string())?;
-        if operation == ModelOperation::Remove && !activity.active_jobs.is_empty() {
+        if operation == ModelOperation::Remove && activity.job_active {
             return Err(
                 "A translation operation is already in progress; models cannot be removed".into(),
             );
@@ -359,13 +349,12 @@ impl Drop for TranslationSave {
 
 pub(crate) struct ActiveTranslationJob {
     model_activity: Arc<Mutex<TranslationModelActivity>>,
-    settings_key: String,
 }
 
 impl Drop for ActiveTranslationJob {
     fn drop(&mut self) {
         if let Ok(mut activity) = self.model_activity.lock() {
-            activity.active_jobs.remove(&self.settings_key);
+            activity.job_active = false;
         }
     }
 }
@@ -442,7 +431,7 @@ mod tests {
     #[test]
     fn reset_reserves_only_idle_translation_storage() {
         let state = TranslationState::default();
-        let job = state.claim_job("job", "model").unwrap();
+        let job = state.claim_job("model").unwrap();
         assert!(state.reserve_idle_for_reset().is_none());
         drop(job);
         let install = state.claim_model_install("model").unwrap();
@@ -451,20 +440,22 @@ mod tests {
         let reset = state.reserve_idle_for_reset().unwrap();
         assert!(state.reserve_idle_for_reset().is_none());
         drop(reset);
-        assert!(state.claim_job("job", "model").is_ok());
+        assert!(state.claim_job("model").is_ok());
     }
 
     #[test]
-    fn duplicate_job_claim_is_released_when_guard_drops() {
+    fn job_slot_stays_exclusive_across_models_until_cleanup() {
         let state = TranslationState::default();
         let guard = state
-            .claim_job("same-cache-key", "model")
+            .claim_job("model")
             .expect("first claim");
 
-        assert!(state.claim_job("same-cache-key", "model").is_err());
+        assert!(state.claim_job("model").is_err());
+        state.cancel("running").unwrap();
+        assert!(state.claim_job("other-model").is_err());
 
         drop(guard);
-        assert!(state.claim_job("same-cache-key", "model").is_ok());
+        assert!(state.claim_job("model").is_ok());
     }
 
     #[test]
@@ -480,16 +471,16 @@ mod tests {
     #[test]
     fn model_removal_and_jobs_cannot_overlap() {
         let state = TranslationState::default();
-        let job = state.claim_job("job", "model").expect("job");
+        let job = state.claim_job("model").expect("job");
 
         assert!(state.claim_model_removal("model").is_err());
         drop(job);
 
         let removal = state.claim_model_removal("model").expect("removal");
-        assert!(state.claim_job("next-job", "model").is_err());
+        assert!(state.claim_job("model").is_err());
         drop(removal);
 
-        assert!(state.claim_job("next-job", "model").is_ok());
+        assert!(state.claim_job("model").is_ok());
 
         let install = state.claim_model_install("other-model").expect("install");
         assert!(state.claim_model_removal("other-model").is_err());

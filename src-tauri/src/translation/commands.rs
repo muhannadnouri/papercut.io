@@ -173,10 +173,7 @@ pub fn discard_translation_checkpoint<R: tauri::Runtime>(
     state: tauri::State<'_, TranslationState>,
     request: TranslationStartRequest,
 ) -> Result<(), String> {
-    let _claim = state.claim_job(
-        &request.settings_id(&request.document_url),
-        &request.model_id,
-    )?;
+    let _claim = state.claim_job(&request.model_id)?;
     super::runtime::checkpoint::discard(&app, &request)
 }
 
