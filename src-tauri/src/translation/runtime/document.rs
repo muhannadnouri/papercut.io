@@ -6,7 +6,7 @@ use crate::translation::{
     html::parse_html_document,
     inference::{PassageDraft, Session},
     models::catalog::{TranslationModelManifest, SMALL_ID},
-    passage_markup::{plan_block, recovery, ParagraphPlan},
+    passage_markup::{self, recovery, Footnotes, ParagraphPlan},
     storage,
     types::LiveDraftBlock,
 };
@@ -49,7 +49,7 @@ pub(super) fn start<R: tauri::Runtime>(
         .as_ref()
         .is_some_and(|s| s.expands_checkpoint_candidates)
     {
-        digest.update(b"saved-retry-inline-v1");
+        digest.update(b"saved-retry-inline-v2");
     }
     let fingerprint = format!("v1:{:x}", digest.finalize());
     let checkpoint = Checkpoint::open(app, &request, &source.title, &fingerprint, request.resume)?;
@@ -109,6 +109,7 @@ pub(super) fn start<R: tauri::Runtime>(
                 passage,
             )
         };
+        let notes = Footnotes::from_reader(&parse_html_document(&source.view_html));
         let (html, coverage) = match &retry {
             Some(snapshot) => saved_retry::render(
                 Some(&checkpoint),
@@ -132,7 +133,8 @@ pub(super) fn start<R: tauri::Runtime>(
                 },
                 |target, done, total, counts| {
                     let mut announced = false;
-                    recovery::recover_paragraph(
+                    recovery::recover_with_notes(
+                        &notes,
                         target,
                         &request.source_language,
                         false,
@@ -244,6 +246,7 @@ fn render(
 ) -> Result<(String, Coverage), String> {
     let planning = parse_html_document(html);
     let saved = parse_html_document(html);
+    let notes = Footnotes::from_reader(&planning);
     let blocks = reader_block_nodes(&planning);
     let targets = reader_block_nodes(&saved);
     if blocks.len() != targets.len() || blocks.is_empty() {
@@ -316,7 +319,8 @@ fn render(
         .into_iter()
         .zip(targets)
         .map(|(block, target)| {
-            let plan = plan_block(&block, None)
+            let plan = passage_markup::source_emphasis(&block)
+                .and_then(|e| passage_markup::plan_block_with_emphasis(&block, None, e, &notes))
                 .map_err(|_| "unsupported-source")
                 .and_then(|plan| {
                     if plan.keeps_destinations(&target) {

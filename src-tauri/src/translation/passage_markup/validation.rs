@@ -360,7 +360,7 @@ fn linked_word_boundaries<'a>(
                 && word[..prefix_len].ends_with(char::is_alphabetic)
                 && word[prefix_len..] == right.text
                 && right.text.bytes().all(|c| c.is_ascii_digit())
-                && note.href.starts_with('#')
+                && marker.local_note
                 && marker.fixed_label.as_deref() == Some(right.text.as_str())
                 && marker
                     .element

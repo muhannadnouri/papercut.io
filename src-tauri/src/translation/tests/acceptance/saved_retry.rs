@@ -225,10 +225,10 @@ fn reopen_local_recovery_pair() {
         .select("[data-papercut-retention-reason]")
         .unwrap()
         .count();
-    assert_eq!(
-        reader_block_nodes(&parse_html_document(&source.view_html)).len(),
-        count
-    );
+    let translated = reader_block_nodes(&parse_html_document(&source.view_html))
+        .len()
+        .checked_sub(count)
+        .unwrap();
     let initial = storage::persist_rendered(
         handle,
         &req,
@@ -236,7 +236,7 @@ fn reopen_local_recovery_pair() {
         "old",
         "Test".into(),
         draft,
-        0,
+        translated,
         count,
         None,
     )

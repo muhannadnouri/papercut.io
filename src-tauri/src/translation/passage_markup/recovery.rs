@@ -1,6 +1,6 @@
 //! Stage smaller translations away from the saved reader until every group validates.
 use super::planning::{plan_block_with_emphasis, source_emphasis};
-use super::MAX_BYTES;
+use super::{Footnotes, MAX_BYTES};
 use crate::translation::inference::{GenerationLimit, PassageDraft};
 use kuchikiki::NodeRef;
 use std::ops::Range;
@@ -28,7 +28,7 @@ fn copy_tree(node: &NodeRef) -> NodeRef {
 }
 
 /// Recheck a legacy saved block without passing its review label to Hy.
-pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef) -> bool {
+pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef, notes: &Footnotes) -> bool {
     let node = copy_tree(saved);
     let Some(label) = node.first_child() else {
         return false;
@@ -54,12 +54,15 @@ pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef) -> bool {
         shell.append(root);
         root = shell;
     }
-    super::plan_block(&node, None).is_ok_and(|plan| plan.keeps_destinations(saved))
+    source_emphasis(&node)
+        .and_then(|e| plan_block_with_emphasis(&node, None, e, notes))
+        .is_ok_and(|plan| plan.keeps_destinations(saved))
 }
 
 /// Newly supported markup never reached inference in the original job. Plan
 /// from a copy because preparing an edge backlink detaches it from that DOM.
 pub(in crate::translation) fn first_supported_attempt(
+    notes: &Footnotes,
     target: &NodeRef,
     language: &str,
     generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
@@ -67,7 +70,7 @@ pub(in crate::translation) fn first_supported_attempt(
     let Ok(emphasis) = source_emphasis(target) else {
         return Ok(None);
     };
-    let Ok(plan) = plan_block_with_emphasis(&copy_tree(target), None, emphasis) else {
+    let Ok(plan) = plan_block_with_emphasis(&copy_tree(target), None, emphasis, notes) else {
         return Ok(None);
     };
     if !plan.keeps_destinations(target) {
@@ -153,6 +156,7 @@ fn ends_in_full_word(stem: &str, language: &str) -> bool {
 /// A linked note is transparent only for deciding whether the preceding word
 /// can end a sentence. Its subtree, label and period stay in the first group.
 fn ends_at_note(
+    notes: &Footnotes,
     sentence: &str,
     end: usize,
     children: &[(Range<usize>, NodeRef)],
@@ -197,10 +201,7 @@ fn ends_at_note(
     };
     let attrs = anchor.as_element().unwrap().attributes.borrow();
     (attrs.get("role") == Some("doc-noteref") || attrs.get("epub:type") == Some("noteref"))
-        && attrs
-            .get("href")
-            .and_then(|h| h.strip_prefix('#'))
-            .is_some_and(|f| !f.is_empty() && !f.chars().any(char::is_whitespace))
+        && attrs.get("href").is_some_and(|h| notes.recognizes(h))
 }
 
 // A parenthesis can introduce an inline aside. Only admit a new cut before
@@ -228,7 +229,7 @@ fn starts_sentence(text: &str, language: &str) -> bool {
         && (following.is_empty() || capitalized(following))
 }
 
-fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
+fn groups(notes: &Footnotes, target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
     // Existing planning flattens line breaks and editorial labels. They have
     // no reliable translated location within a recovered group.
     if target.select_first("br, span.linenum").is_ok() {
@@ -259,7 +260,7 @@ fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
             && !gap.is_empty()
             && (ends_sentence(before, language)
                 || ends_in_page_citation(&text[..gap.start], language)
-                || ends_at_note(before, gap.start, &children, language))
+                || ends_at_note(notes, before, gap.start, &children, language))
             && starts_sentence(&text[end..], language)
             && children
                 .iter()
@@ -332,6 +333,7 @@ fn groups(target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
 
 /// Use ordinary sentence cuts first. A recovery attempt can
 /// admit one indivisible run, with its actual prompt checked before generation.
+#[cfg(test)]
 pub(in crate::translation) fn retry_paragraph(
     target: &NodeRef,
     lang: &str,
@@ -341,27 +343,53 @@ pub(in crate::translation) fn retry_paragraph(
     let Ok(emphasis) = source_emphasis(target) else {
         return Ok(None);
     };
-    translate_groups(target, lang, emphasis, fits, &mut generate)
+    translate_groups(
+        &Footnotes::default(),
+        target,
+        lang,
+        emphasis,
+        fits,
+        &mut generate,
+    )
+}
+
+#[cfg(test)]
+pub(in crate::translation) fn recover_paragraph(
+    target: &NodeRef,
+    language: &str,
+    retry_invalid_whole: bool,
+    fits: &dyn Fn(&str) -> Result<bool, String>,
+    generate: impl FnMut(&str) -> Result<PassageDraft, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    recover_with_notes(
+        &Footnotes::default(),
+        target,
+        language,
+        retry_invalid_whole,
+        fits,
+        generate,
+    )
 }
 
 /// Preserve exact formatting whenever possible. A saved invalid draft may also
 /// qualify for the existing one-shot intact retry before loosening emphasis.
-pub(in crate::translation) fn recover_paragraph(
+pub(in crate::translation) fn recover_with_notes(
+    notes: &Footnotes,
     target: &NodeRef,
     language: &str,
     retry_invalid_whole: bool,
     fits: &dyn Fn(&str) -> Result<bool, String>,
     mut generate: impl FnMut(&str) -> Result<PassageDraft, String>,
 ) -> Result<Option<Result<(), &'static str>>, String> {
-    let mut exact = retry_paragraph(target, language, fits, &mut generate)?;
     let Ok(emphasis) = source_emphasis(target) else {
-        return Ok(exact);
+        return Ok(None);
     };
+    let mut exact = translate_groups(notes, target, language, emphasis, fits, &mut generate)?;
     if exact.is_none()
         && retry_invalid_whole
         && target.text_contents().split_whitespace().count() <= MAX_INTACT_WORDS
     {
-        if let Ok(plan) = plan_block_with_emphasis(&copy_tree(target), None, emphasis) {
+        if let Ok(plan) = plan_block_with_emphasis(&copy_tree(target), None, emphasis, notes) {
             if plan.keeps_destinations(target) && fits(plan.model_input())? {
                 exact = Some(translate_group(
                     target,
@@ -397,7 +425,7 @@ pub(in crate::translation) fn recover_paragraph(
     if candidate.text_contents() != target.text_contents() {
         return Ok(exact);
     }
-    let review = translate_groups(&candidate, language, emphasis, fits, &mut generate)?;
+    let review = translate_groups(notes, &candidate, language, emphasis, fits, &mut generate)?;
     if review != Some(Ok(())) {
         return Ok(review.or(exact));
     }
@@ -446,18 +474,19 @@ fn translate_group(
 
 // Preflight every group before changing the saved paragraph.
 fn translate_groups(
+    notes: &Footnotes,
     target: &NodeRef,
     language: &str,
     emphasis: (bool, bool),
     fits: &dyn Fn(&str) -> Result<bool, String>,
     generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
 ) -> Result<Option<Result<(), &'static str>>, String> {
-    let Some(groups) = groups(target, language) else {
+    let Some(groups) = groups(notes, target, language) else {
         return Ok(None);
     };
     let mut planned = Vec::new();
     for (group, separator) in groups {
-        let Ok(plan) = plan_block_with_emphasis(&copy_tree(&group), None, emphasis) else {
+        let Ok(plan) = plan_block_with_emphasis(&copy_tree(&group), None, emphasis, notes) else {
             return Ok(None);
         };
         if !plan.keeps_destinations(&group) {

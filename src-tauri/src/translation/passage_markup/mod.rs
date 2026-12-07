@@ -4,12 +4,16 @@ use kuchikiki::NodeRef;
 use serde::Serialize;
 
 mod century;
+mod footnotes;
+pub(super) use footnotes::Footnotes;
 mod planning;
 pub(super) mod recovery;
 mod restore;
 mod validation;
 
-pub(super) use planning::{plan, plan_block};
+#[cfg(test)]
+use planning::plan_block;
+pub(super) use planning::{plan, plan_block_with_emphasis, source_emphasis};
 
 const MAX_BYTES: usize = 32 * 1024;
 const BAD_OUTPUT: &str = "The model did not return a readable single-paragraph draft.";
@@ -54,6 +58,7 @@ struct Marker {
     direct_words: bool,
     style: RunStyle,
     fixed_label: Option<String>,
+    local_note: bool,
 }
 
 const BACKLINK: &str = "a[role='doc-backlink']";

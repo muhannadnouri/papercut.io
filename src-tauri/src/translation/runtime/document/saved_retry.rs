@@ -11,6 +11,7 @@ pub(super) fn render(
     mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
     progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
+    let notes = Footnotes::from_reader(&parse_html_document(source_html));
     repair(
         checkpoint,
         source_html,
@@ -23,7 +24,8 @@ pub(super) fn render(
         },
         |source, reason| {
             if reason == "unsupported-source" {
-                let result = recovery::first_supported_attempt(source, language, &mut translate)?;
+                let result =
+                    recovery::first_supported_attempt(&notes, source, language, &mut translate)?;
                 match result {
                     Some(Err(reason))
                         if storage::retryable_reason(reason) || reason.starts_with("format-") => {}
@@ -31,7 +33,14 @@ pub(super) fn render(
                 }
             }
             let invalid_draft = reason == "invalid-draft";
-            recovery::recover_paragraph(source, language, invalid_draft, &fits, &mut translate)
+            recovery::recover_with_notes(
+                &notes,
+                source,
+                language,
+                invalid_draft,
+                &fits,
+                &mut translate,
+            )
         },
         progress,
     )

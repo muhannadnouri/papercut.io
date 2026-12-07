@@ -1,4 +1,5 @@
 //! Build the model input and retain the source markup needed to restore it.
+use super::Footnotes;
 use super::{
     century, push_run, EdgeBacklink, Marker, ParagraphPlan, PreviewLink, RunStyle, BACKLINK,
     MAX_BYTES,
@@ -93,21 +94,33 @@ pub(in crate::translation) fn plan(
     }
     let node =
         found.ok_or("The selected paragraph could not be matched to the stored document.")?;
-    plan_block(&node, Some(&selected))
+    plan_block_with_emphasis(
+        &node,
+        Some(&selected),
+        source_emphasis(&node)?,
+        &Footnotes::from_reader(&document),
+    )
 }
 
 /// Mutates only the planning DOM. The saved source remains intact on refusal.
+#[cfg(test)]
 pub(in crate::translation) fn plan_block(
     node: &NodeRef,
     selected: Option<&str>,
 ) -> Result<ParagraphPlan, String> {
-    plan_block_with_emphasis(node, selected, source_emphasis(node)?)
+    plan_block_with_emphasis(
+        node,
+        selected,
+        source_emphasis(node)?,
+        &Footnotes::default(),
+    )
 }
 
-pub(super) fn plan_block_with_emphasis(
+pub(in crate::translation) fn plan_block_with_emphasis(
     node: &NodeRef,
     selected: Option<&str>,
     (bold, italic): (bool, bool),
+    notes: &Footnotes,
 ) -> Result<ParagraphPlan, String> {
     for line_break in node.select("br").expect("valid selector") {
         line_break.as_node().insert_before(NodeRef::new_text(" "));
@@ -116,7 +129,7 @@ pub(super) fn plan_block_with_emphasis(
     if text.len() > MAX_BYTES || text.is_empty() || selected.is_some_and(|s| s != text) {
         return Err(UNSUPPORTED.into());
     }
-    let full = ParagraphPlan::from_node(node, &text, bold, italic)?;
+    let full = ParagraphPlan::from_node(node, &text, bold, italic, notes)?;
     let labels: Vec<_> = node
         .select("span.linenum")
         .expect("valid selector")
@@ -130,7 +143,7 @@ pub(super) fn plan_block_with_emphasis(
         return Ok(full);
     }
     let backlink = backlink
-        .map(|link| full.take_edge_backlink(node, link.as_node(), &text))
+        .map(|link| full.take_edge_backlink(node, link.as_node(), &text, notes))
         .transpose()?;
     // Keep numeric editorial labels in the source projection only.
     for label in labels {
@@ -151,7 +164,7 @@ pub(super) fn plan_block_with_emphasis(
     if prose.is_empty() {
         return Err("This paragraph contains only editorial line labels.".into());
     }
-    let mut plan = ParagraphPlan::from_node(&node, &prose, bold, italic)?;
+    let mut plan = ParagraphPlan::from_node(&node, &prose, bold, italic, notes)?;
     plan.source = full.source;
     plan.backlink = backlink;
     Ok(plan)
@@ -197,7 +210,7 @@ fn underlined_url(node: &NodeRef) -> bool {
     label.is_some_and(|n| n.as_text().is_some_and(|text| external_url(&text.borrow())))
 }
 
-pub(super) fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
+pub(in crate::translation) fn source_emphasis(node: &NodeRef) -> Result<(bool, bool), String> {
     source_emphasis_with_literals(node, false)
 }
 
@@ -297,16 +310,13 @@ impl ParagraphPlan {
         node: &NodeRef,
         anchor: &NodeRef,
         text: &str,
+        notes: &Footnotes,
     ) -> Result<EdgeBacklink, String> {
         let label = anchor.text_contents();
         let attrs = anchor.as_element().ok_or(UNSUPPORTED)?.attributes.borrow();
         if anchor.parent().as_ref() != Some(node)
             || !matches!(label.as_str(), "↩" | "↩︎" | "↩️")
-            || !attrs.get("href").is_some_and(|href| {
-                href.strip_prefix('#').is_some_and(|fragment| {
-                    !fragment.is_empty() && !fragment.chars().any(char::is_whitespace)
-                })
-            })
+            || !attrs.get("href").is_some_and(|href| notes.recognizes(href))
             || attrs.get("epub:type").is_some()
             || anchor
                 .descendants()
@@ -356,7 +366,13 @@ impl ParagraphPlan {
         })
     }
 
-    fn from_node(node: &NodeRef, text: &str, bold: bool, italic: bool) -> Result<Self, String> {
+    fn from_node(
+        node: &NodeRef,
+        text: &str,
+        bold: bool,
+        italic: bool,
+        notes: &Footnotes,
+    ) -> Result<Self, String> {
         let mut plan = Self {
             french_source: false,
             century: None,
@@ -370,10 +386,10 @@ impl ParagraphPlan {
         };
         let mut open = Vec::new();
         if bold {
-            plan.open_mark("strong", &mut open, None)?;
+            plan.open_mark("strong", &mut open, None, notes)?;
         }
         if italic {
-            plan.open_mark("em", &mut open, None)?;
+            plan.open_mark("em", &mut open, None, notes)?;
         }
         let mut written = 0;
         let mut previous_space = true;
@@ -430,7 +446,7 @@ impl ParagraphPlan {
                     _ => continue,
                 };
                 if start {
-                    plan.open_mark(tag, &mut open, Some(&child))?;
+                    plan.open_mark(tag, &mut open, Some(&child), notes)?;
                 } else {
                     open.pop();
                     write!(plan.input, "</{tag}>").unwrap();
@@ -496,6 +512,7 @@ impl ParagraphPlan {
         tag: &'static str,
         open: &mut Vec<usize>,
         node: Option<&NodeRef>,
+        notes: &Footnotes,
     ) -> Result<(), String> {
         let id = self.markers.len();
         if id >= MAX_MARKERS {
@@ -546,6 +563,10 @@ impl ParagraphPlan {
             parent,
             element: node.cloned(),
             direct_words: false,
+            local_note: style
+                .link
+                .as_ref()
+                .is_some_and(|l| notes.recognizes(&l.href)),
             style,
             fixed_label,
         });

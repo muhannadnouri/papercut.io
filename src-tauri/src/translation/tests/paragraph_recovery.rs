@@ -19,14 +19,17 @@ fn recovery_cuts_after_a_parenthetical_page_citation() {
     ] {
         let first = format!("Première observation {ending}");
         let p = paragraph(&format!("<p>{first}  Deuxième observation.</p>"));
-        let groups = groups(&p, language).expect(ending);
+        let groups = groups(&Footnotes::default(), &p, language).expect(ending);
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].0.text_contents(), first);
         assert_eq!(groups[0].1, "  ");
     }
     for ending in ["12.", "(XYZ, 12).", "(p. A12).", "(p. 12-).", "p. 12)."] {
         let p = paragraph(&format!("<p>Une observation {ending} Une autre.</p>"));
-        assert!(groups(&p, "fr").is_none(), "{ending}");
+        assert!(
+            groups(&Footnotes::default(), &p, "fr").is_none(),
+            "{ending}"
+        );
     }
 }
 
@@ -81,14 +84,19 @@ fn review_never_unwraps_a_protected_passage() {
 fn exception_allows_one_indivisible_group_but_never_repeats_a_whole_paragraph() {
     let long = format!("Una {}verde.", "hoja ".repeat(140));
     for text in [long.clone(), format!("{long} {long}")] {
-        assert!(groups(&paragraph(&format!("<p>{text}</p>")), "es").is_none());
+        assert!(groups(
+            &Footnotes::default(),
+            &paragraph(&format!("<p>{text}</p>")),
+            "es"
+        )
+        .is_none());
     }
     for text in [
         format!("{long} Otra flor crece."),
         format!("Otra flor crece. {long}"),
     ] {
         let p = paragraph(&format!("<p>{text}</p>"));
-        let groups = groups(&p, "es").unwrap();
+        let groups = groups(&Footnotes::default(), &p, "es").unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(
             groups
@@ -237,6 +245,39 @@ fn linked_note_before_period_stays_with_its_sentence() {
 }
 
 #[test]
+fn recovery_keeps_a_verified_publisher_note_with_its_sentence() {
+    for (language, word, next) in [
+        ("es", "abierta", "La lluvia llega."),
+        ("fr", "ouverte", "La pluie arrive."),
+    ] {
+        let href = "https://example.org/news#note";
+        let html = format!("<p>{word}<a role='doc-noteref' id='r' href='{href}'><sup>12</sup></a>.  {next}</p><aside id='note'><a role='doc-backlink' href='https://example.org/news#r'>↩</a></aside>");
+        let reader = parse_html_document(html);
+        let notes = Footnotes::from_reader(&reader);
+        let p = reader.select_first("p").unwrap();
+        let mut calls = 0;
+        let result = recover_with_notes(
+            &notes,
+            p.as_node(),
+            language,
+            false,
+            &|_| Ok(false),
+            |input| {
+                calls += 1;
+                assert_eq!(input.contains(">12<"), calls == 1);
+                Ok(Ok(input.replace(word, "open").replace(next, "Rain comes.")))
+            },
+        )
+        .unwrap();
+        assert_eq!(result, Some(Ok(())));
+        assert_eq!(calls, 2);
+        assert_eq!(p.text_contents(), "open12.  Rain comes.");
+        let a = p.as_node().select_first("a").unwrap();
+        assert_eq!(a.attributes.borrow().get("href"), Some(href));
+    }
+}
+
+#[test]
 fn ordinary_numbers_exponents_and_abbreviations_cannot_supply_a_note_boundary() {
     for end in [
         "volume12",
@@ -246,10 +287,10 @@ fn ordinary_numbers_exponents_and_abbreviations_cannot_supply_a_note_boundary() 
         "«prof»<sup><a role='doc-noteref' href='#fn'>12</a></sup>",
     ] {
         let p = paragraph(&format!("<p>{end}.  La neige tombe.</p>"));
-        assert!(groups(&p, "fr").is_none(), "{end}");
+        assert!(groups(&Footnotes::default(), &p, "fr").is_none(), "{end}");
     }
     let spanning = paragraph("<p><em>volume<sup><a role='doc-noteref' href='#fn'>12</a></sup>.  La pluie</em> arrive.</p>");
-    assert!(groups(&spanning, "fr").is_none());
+    assert!(groups(&Footnotes::default(), &spanning, "fr").is_none());
 }
 
 #[test]

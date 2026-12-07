@@ -105,7 +105,7 @@ fn refresh_recovery_counts<R: Runtime>(
             "SELECT id, source_path, settings_json, updated_at_ms FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND json_type(settings_json,'$.recoveryRevision') IS NULL
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 2
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -131,7 +131,7 @@ fn refresh_recovery_counts<R: Runtime>(
         let count = retryable_originals(&doc).count();
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',1)
+             '$.retryableOriginals',?1,'$.recoveryRevision',2)
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
             params![count, id, previous, updated],
         )
@@ -143,19 +143,24 @@ fn refresh_recovery_counts<R: Runtime>(
 pub(super) fn retryable_originals(
     document: &kuchikiki::NodeRef,
 ) -> impl Iterator<Item = kuchikiki::NodeRef> + '_ {
+    let notes = super::passage_markup::Footnotes::from_reader(document);
     document
         .select("[data-papercut-translation-review='original']")
         .expect("static selector")
-        .filter(|el| {
+        .filter(move |el| {
             el.attributes
                 .borrow()
                 .get("data-papercut-retention-reason")
                 .is_some_and(|reason| {
                     retryable_reason(reason)
                         || (reason == "unsupported-source"
-                            && el.as_node().select_first("s, u a").is_ok()
+                            && el
+                                .as_node()
+                                .select_first("s, u a, a[role=doc-backlink]")
+                                .is_ok()
                             && super::passage_markup::recovery::supported_saved_inline(
                                 el.as_node(),
+                                &notes,
                             ))
                 })
         })
@@ -306,7 +311,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": 0, "recoveryRevision": 1, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": 0, "recoveryRevision": 2, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;
