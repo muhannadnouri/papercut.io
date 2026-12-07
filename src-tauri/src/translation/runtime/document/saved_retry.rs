@@ -218,14 +218,27 @@ fn same_original(source: &NodeRef, saved: &NodeRef, label: &str, body: bool) -> 
         }
         attrs.map
     };
-    (if body {
-        attributes(saved).is_empty()
-    } else {
-        attributes(source) == attributes(saved)
-    }) && source
+    if (body && !attributes(saved).is_empty()) || (!body && attributes(source) != attributes(saved))
+    {
+        return false;
+    }
+
+    // Compare opening and closing edges so emphasis boundaries and sibling order
+    // must match. Parsed attribute maps ignore the order in which HTML lists them.
+    use kuchikiki::iter::NodeEdge::{End, Start};
+    let mut left = source.traverse();
+    let mut right = saved
         .children()
-        .map(|n| n.to_string())
-        .eq(saved.children().skip(1).map(|n| n.to_string()))
+        .skip(1)
+        .flat_map(|n| n.traverse_inclusive());
+    loop {
+        match (left.next(), right.next()) {
+            (Some(Start(a)), Some(Start(b))) if a.data() == b.data() => {}
+            (Some(End(_)), Some(End(_))) => {}
+            (None, None) => return true,
+            _ => return false,
+        }
+    }
 }
 
 #[cfg(test)]

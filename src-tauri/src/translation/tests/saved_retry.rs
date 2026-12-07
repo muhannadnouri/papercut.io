@@ -136,3 +136,43 @@ fn a_resumed_retry_replays_only_verified_candidates_in_retry_order() {
         "Other."
     );
 }
+
+#[test]
+fn retry_accepts_reordered_link_attributes_and_rejects_edited_content() {
+    let link = "<a id='r2' role='doc-noteref' href='#n'><sup>2</sup></a>";
+    let reordered = "<a href='#n' id='r2' role='doc-noteref'><sup>2</sup></a>";
+    let source = format!("<p id='r'><em>Carte</em>{link} ici.</p>");
+    let saved = ORIGINAL.replace("Autre.", &format!("<em>Carte</em>{reordered} ici."));
+    for (draft, matches) in [
+        (saved.clone(), true),
+        (saved.replace("#n", "#other"), false),
+        (saved.replace("id='r2'", "id='other'"), false),
+        (saved.replace("<em>Carte</em>", "Carte"), false),
+        (
+            saved.replace("</em><a", "<a").replace("</a>", "</a></em>"),
+            false,
+        ),
+        (saved.replace(">2<", ">3<"), false),
+        (saved.replace(" ici.", " là."), false),
+    ] {
+        let mut calls = 0;
+        let (_, counts) = repair(
+            None,
+            &source,
+            &draft,
+            "fr",
+            Coverage {
+                retained: 1,
+                ..Default::default()
+            },
+            |_, _| {
+                calls += 1;
+                Ok(Some(Ok(())))
+            },
+            |_, _, _, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(calls, usize::from(matches));
+        assert_eq!(counts.translated, calls);
+    }
+}

@@ -45,11 +45,10 @@ pub(super) fn start<R: tauri::Runtime>(
         digest.update((input.len() as u64).to_le_bytes());
         digest.update(input);
     }
-    if retry
-        .as_ref()
-        .is_some_and(|s| s.expands_checkpoint_candidates)
-    {
-        digest.update(b"saved-retry-inline-v3");
+    // Retry checkpoints number only matched passages. An older matcher may have
+    // skipped an earlier passage, shifting every later checkpoint by one.
+    if retry.is_some() {
+        digest.update(b"saved-retry-dom-v4");
     }
     let fingerprint = format!("v1:{:x}", digest.finalize());
     let checkpoint = Checkpoint::open(app, &request, &source.title, &fingerprint, request.resume)?;

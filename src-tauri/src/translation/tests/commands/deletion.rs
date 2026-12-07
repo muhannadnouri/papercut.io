@@ -800,10 +800,9 @@ fn legacy_zero_count_is_refreshed_once_for_newly_supported_inline_content() {
     )
     .unwrap();
     let db = open_document_uploads_db(app).unwrap();
-    db.execute("UPDATE translated_documents SET settings_json=json_remove(settings_json, '$.recoveryRevision')", []).unwrap();
+    db.execute("UPDATE translated_documents SET settings_json=json_set(settings_json, '$.recoveryRevision', 3, '$.retryableOriginals', 0)", []).unwrap();
     // A retry command can arrive before the Library opens.
     let retry = load_retry(app, &request, &source).unwrap().unwrap();
-    assert!(retry.expands_checkpoint_candidates);
     assert_eq!(
         list_translated_documents(app).unwrap()[0].retryable_originals,
         Some(2)
@@ -823,7 +822,6 @@ fn exhausted_retry_changes_only_the_persisted_retry_count() {
     let app = app.handle();
     let (source, request) = seed_partial_translation(app);
     let previous = load_retry(app, &request, &source).unwrap().unwrap();
-    assert!(!previous.expands_checkpoint_candidates);
     let db = open_document_uploads_db(app).unwrap();
     let audio = dir.0.join("audiobooks/example");
     fs::create_dir_all(&audio).unwrap();

@@ -77,7 +77,6 @@ pub(super) fn list_translated_documents<R: Runtime>(
 
 pub(crate) struct RetrySnapshot {
     pub(crate) html: String,
-    pub(crate) expands_checkpoint_candidates: bool,
     title: String,
     pub(crate) translated: usize,
     pub(crate) retained: usize,
@@ -105,7 +104,7 @@ fn refresh_recovery_counts<R: Runtime>(
             "SELECT id, source_path, settings_json, updated_at_ms FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 3
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 4
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -131,7 +130,7 @@ fn refresh_recovery_counts<R: Runtime>(
         let count = retryable_originals(&doc).count();
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',3)
+             '$.retryableOriginals',?1,'$.recoveryRevision',4)
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
             params![count, id, previous, updated],
         )
@@ -212,21 +211,8 @@ pub(super) fn load_retry<R: Runtime>(
         return Err(stale.into());
     }
     let saved = super::source::load_paragraph_preview_source(app, &url)?;
-    // Legacy checkpoints number retry candidates consecutively. An added candidate
-    // before a completed one would otherwise replay its English onto the wrong block.
-    let saved_dom = super::html::parse_html_document(&saved.view_html);
-    let expands_checkpoint_candidates = retryable_originals(&saved_dom).any(|block| {
-        block
-            .as_element()
-            .unwrap()
-            .attributes
-            .borrow()
-            .get("data-papercut-retention-reason")
-            == Some("unsupported-source")
-    });
     Ok(Some(RetrySnapshot {
         html: saved.view_html,
-        expands_checkpoint_candidates,
         title: saved.title,
         translated: metadata["translatedPassages"].as_u64().ok_or(stale)? as usize,
         retained: metadata["retainedOriginals"].as_u64().ok_or(stale)? as usize,
@@ -311,7 +297,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": 0, "recoveryRevision": 3, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": 0, "recoveryRevision": 4, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;
