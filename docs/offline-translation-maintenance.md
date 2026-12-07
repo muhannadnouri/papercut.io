@@ -19,6 +19,8 @@ Jobs have an 8,192-token context with 1,024 tokens reserved for output. Prefligh
 
 A publisher can write a footnote link as a full URL even when both ends are present in the reader. Papercut verifies that the reference and its return arrow point to unique IDs on the same publisher page and that the arrow belongs to the target note. It saves the original URLs. If the forward reference has no role, a single superscript number or a bold bracketed number can verify the return arrow only. This lets the note body translate without guessing where to attach an ordinary link in English.
 
+A numbered footnote can touch a year, as in “en 2014³” or “en 2014.³”. Unicode groups those digits into one word. The validator compares the source-owned note, the four digits immediately before it and any intervening sentence period against the English draft. Signed values, decimal and grouped numbers, ordinary links and exponents do not qualify for this exception. It applies wherever the model draft is validated, including sentence recovery.
+
 When opening an older Library draft, Papercut refreshes its retry count once for the updated recovery rules. A saved retry verifies the source fingerprint and matches each retained block before changing the draft. A portable HTML export alone lacks this Library provenance.
 
 The runtime counts each paragraph once after recovery. Live events expose the same finalized blocks that feed the single save. A cancellation before save leaves the previous draft intact. When a rerun uses the same recorded source fingerprint and produces lower coverage, the save transaction preserves the better-covered draft. Equal coverage cannot tell which wording is better.

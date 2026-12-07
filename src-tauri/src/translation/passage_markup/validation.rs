@@ -284,6 +284,7 @@ enum LinkedWordBoundary<'a> {
     },
     Note {
         id: usize,
+        year: Option<&'a str>,
     },
 }
 
@@ -357,7 +358,6 @@ fn linked_word_boundaries<'a>(
         if let Some(note) = &right.style.link {
             let marker = &markers[note.id];
             if right.style.superscript
-                && word[..prefix_len].ends_with(char::is_alphabetic)
                 && word[prefix_len..] == right.text
                 && right.text.bytes().all(|c| c.is_ascii_digit())
                 && marker.local_note
@@ -372,7 +372,24 @@ fn linked_word_boundaries<'a>(
                             || attrs.get("epub:type") == Some("noteref")
                     })
             {
-                boundaries.push(LinkedWordBoundary::Note { id: note.id });
+                let prefix = &word[..prefix_len];
+                // Unicode joins a year, optional sentence period and note into one
+                // word. Keep that exact year and punctuation attached on both sides.
+                let year = if prefix.ends_with(char::is_alphabetic) {
+                    None
+                } else {
+                    let digits = prefix.strip_suffix('.').unwrap_or(prefix);
+                    let before = &text[..start];
+                    if digits.len() != 4
+                        || !digits.bytes().all(|b| b.is_ascii_digit())
+                        || !(before.is_empty() || before.ends_with(char::is_whitespace))
+                        || before.trim_end().ends_with(char::is_numeric)
+                    {
+                        return None;
+                    }
+                    Some(prefix)
+                };
+                boundaries.push(LinkedWordBoundary::Note { id: note.id, year });
                 continue;
             }
         }

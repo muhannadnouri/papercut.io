@@ -277,6 +277,37 @@ fn a_plain_fallback_never_attaches_a_guessed_link() {
 }
 
 #[test]
+fn a_numbered_note_preserves_the_exact_four_digit_value_and_period() {
+    let note = "<a href='#n' role='doc-noteref'><sup>3</sup></a>";
+    for (intro, year) in [("Abrió en", "2014"), ("Ouvert en", "2014.")] {
+        let doc = source(&format!("<p>{intro} {year}{note}</p>"));
+        let p = plan(&doc, &format!("{intro} {year}3"), None).unwrap();
+        let output = p.model_input().replace(intro, "Opened in");
+        assert!(p.finish(&output).unwrap().formatting_preserved);
+        let different_period = if year.ends_with('.') { "2014" } else { "2014." };
+        for changed in ["2015", "2014 ", "2014.0", "the town", different_period] {
+            assert!(!p
+                .finish(&output.replace(year, changed))
+                .is_ok_and(|draft| draft.formatting_preserved));
+        }
+    }
+    for (value, mark) in [
+        ("12,34", note),
+        ("1.234", note),
+        ("-2014", note),
+        ("1 2345", note),
+        ("2014", "<sup>3</sup>"),
+        ("2014", "<a href='https://example.org'><sup>3</sup></a>"),
+    ] {
+        let doc = source(&format!("<p>Vale {value}{mark}</p>"));
+        let p = plan(&doc, &format!("Vale {value}3"), None).unwrap();
+        assert!(!p
+            .finish(&p.model_input().replace("Vale", "Value"))
+            .is_ok_and(|draft| draft.formatting_preserved));
+    }
+}
+
+#[test]
 fn a_linked_symbol_may_split_only_the_same_technical_value() {
     let doc = source("<p>Entre <a href='#force'><small>W</small></a>110 et 150.</p>");
     let plan = plan(&doc, "Entre W110 et 150.", None).unwrap();
