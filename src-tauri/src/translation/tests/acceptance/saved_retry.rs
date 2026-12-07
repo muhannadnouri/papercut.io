@@ -191,6 +191,18 @@ fn replay_one_intact_save() {
 #[test]
 #[ignore = "requires local weights and a private saved-reader pair"]
 fn reopen_local_recovery_pair() {
+    reopen_pair(false);
+}
+
+/// Check the intact prompt independently of sentence recovery. Record only reason
+/// codes in the log and save accepted drafts privately for passage-level grading.
+#[test]
+#[ignore = "requires local weights and a private saved-reader pair"]
+fn diagnose_retained_formatting() {
+    reopen_pair(true);
+}
+
+fn reopen_pair(diagnose_intact: bool) {
     use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
     use crate::translation::{commands::tests::fixture, source::load_reader_snapshot};
     let dir = std::path::PathBuf::from(std::env::var_os("PAPERCUT_TEST_PAIR").unwrap());
@@ -246,18 +258,45 @@ fn reopen_local_recovery_pair() {
     eprintln!("queued {:?} of {count}", info[0].retryable_originals);
     req.retry_variant_id = Some(initial.id);
     let snapshot = storage::load_retry(handle, &req, &source).unwrap().unwrap();
-    let (html, coverage) = super::render(
-        None,
-        &source.view_html,
-        &snapshot,
-        &language,
-        |s| model.prompt_fits(s),
-        |s| model.generate(&language, s, || Ok(())),
-        |done, _, c, _| {
-            eprintln!("processed={done} accepted={}", c.translated);
-            Ok(())
-        },
-    )
+    let mut generate = |input: &str| model.generate(&language, input, || Ok(()));
+    let progress = |done, _, c: Coverage, _: Vec<LiveDraftBlock>| {
+        eprintln!("processed={done} accepted={}", c.translated);
+        Ok(())
+    };
+    let (html, coverage) = if diagnose_intact {
+        let notes = Footnotes::from_reader(&parse_html_document(&source.view_html));
+        repair(
+            None,
+            &source.view_html,
+            &snapshot.html,
+            &language,
+            Coverage {
+                retained: count,
+                translated,
+                ..Default::default()
+            },
+            |node, reason| {
+                if reason != "formatting" {
+                    return Ok(None);
+                }
+                let result =
+                    recovery::first_supported_attempt(&notes, node, &language, &mut generate)?;
+                eprintln!("intact_formatting={result:?}");
+                Ok(result)
+            },
+            progress,
+        )
+    } else {
+        super::render(
+            None,
+            &source.view_html,
+            &snapshot,
+            &language,
+            |s| model.prompt_fits(s),
+            generate,
+            progress,
+        )
+    }
     .unwrap();
     let result = storage::persist_rendered(
         handle,
@@ -272,5 +311,10 @@ fn reopen_local_recovery_pair() {
     )
     .unwrap();
     let reopened = load_reader_snapshot(handle, &result.document_url).unwrap();
-    std::fs::write(dir.join("reopened"), reopened.view_html).unwrap();
+    let filename = if diagnose_intact {
+        "reopened-intact"
+    } else {
+        "reopened"
+    };
+    std::fs::write(dir.join(filename), reopened.view_html).unwrap();
 }

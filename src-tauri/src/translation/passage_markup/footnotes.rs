@@ -17,9 +17,16 @@ impl Footnotes {
         // A repeated URL could belong to another note. Copied recovery groups
         // can use the URL as their identity only when it is unique in this reader.
         let mut occurrences = HashMap::new();
-        for link in reader.select("a[role][href]").unwrap() {
-            let href = link.attributes.borrow().get("href").unwrap().to_owned();
-            *occurrences.entry(href).or_insert(0usize) += 1;
+        let mut semantic_occurrences = HashMap::new();
+        for link in reader.select("a[href]").unwrap() {
+            let attrs = link.attributes.borrow();
+            let href = attrs.get("href").unwrap();
+            *occurrences.entry(href.to_owned()).or_insert(0usize) += 1;
+            if attrs.get("role").is_some() {
+                *semantic_occurrences
+                    .entry(href.to_owned())
+                    .or_insert(0usize) += 1;
+            }
         }
         let mut verified = HashSet::new();
         for back in reader.select("a[role=doc-backlink][href]").unwrap() {
@@ -38,7 +45,13 @@ impl Footnotes {
             };
             let reference = anchor.as_element().unwrap();
             let attrs = reference.attributes.borrow();
-            if reference.name.local.as_ref() != "a" || attrs.get("role") != Some("doc-noteref") {
+            let explicit = attrs.get("role") == Some("doc-noteref");
+            // A numbered citation can verify the return arrow without giving an
+            // unmarked forward link the placement privileges of a semantic note.
+            let unmarked = attrs.get("role").is_none()
+                && attrs.get("epub:type").is_none()
+                && numbered_reference(anchor);
+            if reference.name.local.as_ref() != "a" || !(explicit || unmarked) {
                 continue;
             }
             let Some(forward) = attrs.get("href") else {
@@ -47,8 +60,15 @@ impl Footnotes {
             let Some((target_page, note)) = forward.rsplit_once('#') else {
                 continue;
             };
-            if occurrences.get(href) == Some(&1)
-                && occurrences.get(forward) == Some(&1)
+            // Role-bearing references are distinguished from ordinary links by the
+            // validator. An unmarked reference needs uniqueness among all links.
+            let counts = if explicit {
+                &semantic_occurrences
+            } else {
+                &occurrences
+            };
+            if counts.get(href) == Some(&1)
+                && counts.get(forward) == Some(&1)
                 && !note.is_empty()
                 && !id.is_empty()
                 && page == target_page
@@ -62,7 +82,9 @@ impl Footnotes {
                     })
             {
                 verified.insert(href.to_owned());
-                verified.insert(forward.to_owned());
+                if explicit {
+                    verified.insert(forward.to_owned());
+                }
             }
         }
         Self(verified)
@@ -73,6 +95,31 @@ impl Footnotes {
             .is_some_and(|f| !f.is_empty() && !f.chars().any(char::is_whitespace))
             || self.0.contains(href)
     }
+}
+
+fn numbered_reference(anchor: &NodeRef) -> bool {
+    let Some(child) = anchor
+        .first_child()
+        .filter(|child| child.next_sibling().is_none())
+    else {
+        return false;
+    };
+    let Some(el) = child.as_element() else {
+        return false;
+    };
+    let Some(label) = child
+        .first_child()
+        .filter(|n| n.as_text().is_some() && n.next_sibling().is_none())
+    else {
+        return false;
+    };
+    let text = label.text_contents();
+    let digits = match el.name.local.as_ref() {
+        "sup" => Some(text.as_str()),
+        "b" | "strong" => text.strip_prefix('[').and_then(|s| s.strip_suffix(']')),
+        _ => None,
+    };
+    digits.is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -130,10 +177,29 @@ mod tests {
                     assert_eq!(target.as_node().text_contents(), "A house.↩");
                 }
             }
+            let cross_link = format!("{html}<a href='{page}#n'>See note</a>");
+            assert!(Footnotes::from_reader(&parse_html_document(cross_link))
+                .recognizes("https://example.org/article#r"));
+            for label in ["<sup>1</sup>", "<strong>[1]</strong>"] {
+                let unmarked = html
+                    .replace("role='doc-noteref'", "")
+                    .replace("<sup>1</sup>", label);
+                let verified = Footnotes::from_reader(&parse_html_document(&unmarked));
+                assert!(verified.recognizes("https://example.org/article#r"));
+                assert!(!verified.recognizes("https://example.org/article#n"));
+                for invalid in [
+                    unmarked.replace(label, "<sup>x</sup>"),
+                    format!("{unmarked}<a href='{page}#n'>elsewhere</a>"),
+                ] {
+                    assert!(Footnotes::from_reader(&parse_html_document(invalid))
+                        .0
+                        .is_empty());
+                }
+            }
             for broken in [
                 html.replace("id='n'", "id='absent'"),
                 format!("{html}<span id='n'></span>"),
-                html.replace("role='doc-noteref'", "class='exponent'"),
+                html.replace("role='doc-noteref'", "role='button'"),
                 html.replace(
                     "href='https://example.org/article#r'",
                     "href='https://example.org/article#other'",

@@ -96,6 +96,8 @@ impl ParagraphPlan {
             }
         })?;
         if let Some(issue) = issue {
+            #[cfg(test)]
+            eprintln!("draft_check={issue}");
             return Err(issue);
         }
         let fragment = NodeRef::new_document();

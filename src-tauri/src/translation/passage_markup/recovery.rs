@@ -482,6 +482,8 @@ fn translate_groups(
     generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
 ) -> Result<Option<Result<(), &'static str>>, String> {
     let Some(groups) = groups(notes, target, language) else {
+        #[cfg(test)]
+        eprintln!("recovery_check=no-safe-groups");
         return Ok(None);
     };
     let mut planned = Vec::new();

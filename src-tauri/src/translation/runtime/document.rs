@@ -49,7 +49,7 @@ pub(super) fn start<R: tauri::Runtime>(
         .as_ref()
         .is_some_and(|s| s.expands_checkpoint_candidates)
     {
-        digest.update(b"saved-retry-inline-v2");
+        digest.update(b"saved-retry-inline-v3");
     }
     let fingerprint = format!("v1:{:x}", digest.finalize());
     let checkpoint = Checkpoint::open(app, &request, &source.title, &fingerprint, request.resume)?;
