@@ -156,6 +156,16 @@ impl ParagraphPlan {
                 }
             }
         }
+        // Marker validation has already established the note identity. Use the
+        // original block while it still owns the publisher's emphasis boundary.
+        if let Some(link) = self
+            .markers
+            .iter()
+            .find(|m| m.tag == "a" && m.local_note)
+            .and_then(|m| m.style.link.as_ref())
+        {
+            super::quotation_emphasis::correct(target, &fragment, &link.href);
+        }
         for child in target.children() {
             child.detach();
         }

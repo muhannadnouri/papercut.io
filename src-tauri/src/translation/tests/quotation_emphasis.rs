@@ -1,116 +1,10 @@
-//! Trial on already-restored English. Only the nested closing character may change parent.
+//! Exercise the validated restore path with deterministic model output and real Library writes.
 use super::{Footnotes, NodeRef};
 use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
 use crate::translation::{
     commands::tests::fixture, html::parse_html_document, source::load_reader_snapshot,
     storage::persist_rendered, types::TranslationStartRequest,
 };
-
-const QUOTES: &[char] = &['«', '»', '“', '”', '‘', '’', '"', '\''];
-
-struct Edge {
-    text: NodeRef,
-    tail: NodeRef,
-    mark: char,
-    inside: bool,
-    tag: String,
-    reference: (String, String, String),
-}
-
-/// Require a single styled text run and a reciprocal endnote. Straight apostrophes
-/// inside the run make quote identity ambiguous, even when the final glyph looks right.
-fn edge(p: &NodeRef, notes: &Footnotes) -> Option<Edge> {
-    let [prefix, style, tail, note]: [NodeRef; 4] =
-        p.children().collect::<Vec<_>>().try_into().ok()?;
-    let tag = style.as_element()?.name.local.to_string();
-    let [text]: [NodeRef; 1] = style.children().collect::<Vec<_>>().try_into().ok()?;
-    let prefix = prefix.as_text()?.borrow();
-    let outer = match prefix.chars().next()? {
-        '«' => '»',
-        '“' => '”',
-        '"' => '"',
-        _ => return None,
-    };
-    let value = text.as_text()?.borrow();
-    let (opening, mark) = match value.chars().next()? {
-        '‘' => ('‘', '’'),
-        '\'' => ('\'', '\''),
-        _ => return None,
-    };
-    let inner = value.strip_prefix(opening)?;
-    let inside = inner.ends_with(mark);
-    let words = inner.strip_suffix(mark).unwrap_or(inner);
-    let suffix = tail.as_text()?.borrow();
-    let remaining = suffix.strip_suffix(outer)?.trim_end();
-    let element = note.as_element()?;
-    let attrs = element.attributes.borrow();
-    let label = note.text_contents();
-    let [sup]: [NodeRef; 1] = note.children().collect::<Vec<_>>().try_into().ok()?;
-    if !matches!(tag.as_str(), "em" | "strong")
-        || prefix.chars().skip(1).any(|c| QUOTES.contains(&c))
-        || words.contains(QUOTES)
-        || !words.ends_with(['.', '!', '?'])
-        || !(if inside {
-            remaining.is_empty()
-        } else {
-            remaining == mark.to_string()
-        })
-        || element.name.local.as_ref() != "a"
-        || attrs.get("role") != Some("doc-noteref")
-        || attrs.get("href")?.starts_with('#')
-        || !notes.recognizes(attrs.get("href")?)
-        || sup.as_element()?.name.local.as_ref() != "sup"
-        || label.is_empty()
-        || !label.bytes().all(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    Some(Edge {
-        text: text.clone(),
-        tail: tail.clone(),
-        mark,
-        inside,
-        tag,
-        reference: (
-            attrs.get("id")?.to_owned(),
-            attrs.get("href")?.to_owned(),
-            label,
-        ),
-    })
-}
-
-fn correct(
-    source: &NodeRef,
-    draft: &NodeRef,
-    source_notes: &Footnotes,
-    draft_notes: &Footnotes,
-) -> bool {
-    if !draft.as_element().is_some_and(|e| {
-        e.attributes.borrow().get("lang") == Some("en")
-            && e.attributes
-                .borrow()
-                .get("data-papercut-translation-review")
-                .is_none()
-    }) {
-        return false;
-    }
-    let (Some(s), Some(d)) = (edge(source, source_notes), edge(draft, draft_notes)) else {
-        return false;
-    };
-    if s.inside == d.inside || s.tag != d.tag || s.reference != d.reference {
-        return false;
-    }
-    let mut text = d.text.as_text().unwrap().borrow_mut();
-    let mut tail = d.tail.as_text().unwrap().borrow_mut();
-    if d.inside {
-        text.pop();
-        tail.insert(0, d.mark);
-    } else {
-        tail.remove(0);
-        text.push(d.mark);
-    }
-    true
-}
 
 #[test]
 fn nested_quote_emphasis_survives_two_library_saves() {
@@ -196,20 +90,49 @@ fn nested_quote_emphasis_survives_two_library_saves() {
         ));
         for pass in 1..=2 {
             let doc = parse_html_document(&english);
-            let notes = Footnotes::from_reader(&doc);
             let before = doc.text_contents();
-            let mut changed = Vec::new();
-            for (i, (s, d)) in src
-                .select("p")
-                .unwrap()
-                .zip(doc.select("p").unwrap())
-                .enumerate()
-            {
-                if correct(s.as_node(), d.as_node(), &src_notes, &notes) {
-                    changed.push(i);
+            let targets: Vec<_> = doc.select("p").unwrap().collect();
+            assert_eq!(targets.len(), 7);
+            for (s, d) in src.select("p").unwrap().zip(targets) {
+                let source_block = s.as_node();
+                let plan = super::plan_block_with_emphasis(
+                    source_block,
+                    None,
+                    super::source_emphasis(source_block).unwrap(),
+                    &src_notes,
+                )
+                .unwrap();
+                // Feed the reopened English back through the same marked-output
+                // contract on the second save. Source-owned tags come from the plan.
+                let source_tag = source_block.select_first("em,strong").unwrap();
+                let tag = source_tag.name.local.as_ref();
+                let draft_tag = d.as_node().select_first("em,strong").unwrap();
+                let prefix = d.as_node().first_child().unwrap().text_contents();
+                let tail = draft_tag.as_node().next_sibling().unwrap().text_contents();
+                let input = plan.model_input();
+                let note = input.find("<a data-pc=").unwrap();
+                let output = format!(
+                    "<p>{prefix}<{tag} data-pc=\"0\">{}</{tag}>{tail}{}",
+                    draft_tag.text_contents(),
+                    &input[note..]
+                );
+                let target = parse_html_document(source_block.to_string());
+                let target = target.select_first("p").unwrap();
+                if pass == 1 {
+                    let missing_note =
+                        format!("{}</p>", output.split_once("<a data-pc=").unwrap().0);
+                    let original = target.as_node().to_string();
+                    assert!(plan.replace_block(target.as_node(), &missing_note).is_err());
+                    assert_eq!(target.as_node().to_string(), original);
+                }
+                plan.replace_block(target.as_node(), &output).unwrap();
+                for child in d.as_node().children() {
+                    child.detach();
+                }
+                for child in target.as_node().children() {
+                    d.as_node().append(child);
                 }
             }
-            assert_eq!(changed, if pass == 1 { vec![0, 1] } else { vec![] });
             assert_eq!(doc.text_contents(), before);
             let saved = persist_rendered(
                 app,

@@ -8,6 +8,7 @@ mod footnotes;
 pub(super) use footnotes::Footnotes;
 mod planning;
 pub(super) mod recovery;
+mod quotation_emphasis;
 mod restore;
 mod validation;
 
@@ -119,4 +120,4 @@ mod tests;
 
 #[cfg(test)]
 #[path = "../tests/quotation_emphasis.rs"]
-mod quotation_emphasis;
+mod quotation_emphasis_tests;
