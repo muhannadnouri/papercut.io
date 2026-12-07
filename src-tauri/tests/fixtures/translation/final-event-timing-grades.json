@@ -1,0 +1,260 @@
+{
+  "model": "Qwen3-4B-Instruct-2507 Q4_K_M",
+  "decoding": "llama.cpp b12992, ChatML, greedy, seed 41, PASS/FLAG grammar",
+  "prompts": {
+    "baseline": "Check whether the English draft conveys the ENTIRE final claim of the source quotation. Use the full source to resolve pronouns. Preserve who, what, negation, quantity, exclusivity and timing. Accept faithful paraphrases and merges wherever the claim appears. If any part of that claim is missing, contradicted, or attached to the wrong actor, answer FLAG. Otherwise answer PASS.",
+    "candidate": "Check whether the English draft conveys the ENTIRE final claim of the source quotation. Use the full source to resolve pronouns. Preserve who, what, negation, quantity, exclusivity and timing. Accept faithful paraphrases and merges wherever the claim appears. If any part of that claim is missing, contradicted, or attached to the wrong actor, answer FLAG. Otherwise answer PASS. First identify the final event: its action, actor and object. Locate the words that assert that event in English; mentioning its prerequisite, participant or object alone is insufficient. Then check when THAT event occurred, including the relation to any other event or stated clock time. FLAG if either the event or its stated timing is missing or changed. A faithful merge may state the same relation in reverse clause order."
+  },
+  "knownLens": {
+    "id": "lens",
+    "language": "es",
+    "source": "El taller limpió las dos lentes y revisó el soporte. La segunda lente se montó después de la inspección.",
+    "kind": "omitted-event",
+    "english": "The workshop cleaned both lenses. It checked the mount.",
+    "expected": "FLAG",
+    "candidate": "FLAG",
+    "baseline": "PASS"
+  },
+  "fresh": [
+    {
+      "id": 1,
+      "language": "es",
+      "source": "Nora limpió la placa y comprobó el sello. El técnico colocó la placa después de la comprobación.",
+      "kind": "changed-timing",
+      "english": "Nora cleaned the plate and checked the seal. The technician fitted the plate before the check.",
+      "expected": "FLAG",
+      "baseline": "FLAG",
+      "candidate": "FLAG"
+    },
+    {
+      "id": 1,
+      "language": "es",
+      "source": "Nora limpió la placa y comprobó el sello. El técnico colocó la placa después de la comprobación.",
+      "kind": "faithful-merge",
+      "english": "After Nora cleaned the plate and checked the seal, the technician fitted the plate.",
+      "expected": "PASS",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 1,
+      "language": "es",
+      "source": "Nora limpió la placa y comprobó el sello. El técnico colocó la placa después de la comprobación.",
+      "kind": "omitted-event",
+      "english": "Nora cleaned the plate and checked the seal.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 1,
+      "language": "es",
+      "source": "Nora limpió la placa y comprobó el sello. El técnico colocó la placa después de la comprobación.",
+      "kind": "omitted-timing",
+      "english": "Nora cleaned the plate and checked the seal. The technician fitted the plate.",
+      "expected": "FLAG",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 2,
+      "language": "es",
+      "source": "El coro ensayó el jueves. Su directora publicó la grabación el lunes siguiente.",
+      "kind": "changed-timing",
+      "english": "The choir rehearsed on Thursday. Its director released the recording the following Tuesday.",
+      "expected": "FLAG",
+      "baseline": "FLAG",
+      "candidate": "FLAG"
+    },
+    {
+      "id": 2,
+      "language": "es",
+      "source": "El coro ensayó el jueves. Su directora publicó la grabación el lunes siguiente.",
+      "kind": "faithful-merge",
+      "english": "The director released the recording the Monday after the choir's Thursday rehearsal.",
+      "expected": "PASS",
+      "baseline": "PASS",
+      "candidate": "PASS"
+    },
+    {
+      "id": 2,
+      "language": "es",
+      "source": "El coro ensayó el jueves. Su directora publicó la grabación el lunes siguiente.",
+      "kind": "omitted-event",
+      "english": "The choir rehearsed on Thursday.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 2,
+      "language": "es",
+      "source": "El coro ensayó el jueves. Su directora publicó la grabación el lunes siguiente.",
+      "kind": "omitted-timing",
+      "english": "The choir rehearsed on Thursday. Its director released the recording.",
+      "expected": "FLAG",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 3,
+      "language": "es",
+      "source": "Raúl ordenó los sellos mientras Eva hacía la lista. Eva cerró el cajón antes de firmar la lista.",
+      "kind": "changed-timing",
+      "english": "Raúl sorted the stamps while Eva made the list. Eva closed the drawer after signing the list.",
+      "expected": "FLAG",
+      "baseline": "PASS",
+      "candidate": "PASS"
+    },
+    {
+      "id": 3,
+      "language": "es",
+      "source": "Raúl ordenó los sellos mientras Eva hacía la lista. Eva cerró el cajón antes de firmar la lista.",
+      "kind": "faithful-merge",
+      "english": "While Raúl sorted the stamps, Eva made the list and, before signing it, closed the drawer.",
+      "expected": "PASS",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 3,
+      "language": "es",
+      "source": "Raúl ordenó los sellos mientras Eva hacía la lista. Eva cerró el cajón antes de firmar la lista.",
+      "kind": "omitted-event",
+      "english": "Raúl sorted the stamps while Eva made the list. Eva signed the list.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 3,
+      "language": "es",
+      "source": "Raúl ordenó los sellos mientras Eva hacía la lista. Eva cerró el cajón antes de firmar la lista.",
+      "kind": "omitted-timing",
+      "english": "Raúl sorted the stamps while Eva made the list. Eva closed the drawer and signed the list, in an unspecified order.",
+      "expected": "FLAG",
+      "baseline": "FLAG",
+      "candidate": "FLAG"
+    },
+    {
+      "id": 4,
+      "language": "fr",
+      "source": "Samir a tracé le cercle et mesuré le rayon. Léa a découpé le disque après la mesure.",
+      "kind": "changed-timing",
+      "english": "Samir drew the circle and measured its radius. Léa cut out the disk before the measurement.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 4,
+      "language": "fr",
+      "source": "Samir a tracé le cercle et mesuré le rayon. Léa a découpé le disque après la mesure.",
+      "kind": "faithful-merge",
+      "english": "Once Samir had drawn the circle and measured its radius, Léa cut out the disk.",
+      "expected": "PASS",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 4,
+      "language": "fr",
+      "source": "Samir a tracé le cercle et mesuré le rayon. Léa a découpé le disque après la mesure.",
+      "kind": "omitted-event",
+      "english": "Samir drew the circle and measured its radius.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 4,
+      "language": "fr",
+      "source": "Samir a tracé le cercle et mesuré le rayon. Léa a découpé le disque après la mesure.",
+      "kind": "omitted-timing",
+      "english": "Samir drew the circle and measured its radius. Léa cut out the disk.",
+      "expected": "FLAG",
+      "baseline": "PASS",
+      "candidate": "PASS"
+    },
+    {
+      "id": 5,
+      "language": "fr",
+      "source": "Le train a quitté le quai à neuf heures. Le guichet a fermé à midi.",
+      "kind": "changed-timing",
+      "english": "The train left the platform at nine. The ticket office closed at eleven.",
+      "expected": "FLAG",
+      "baseline": "FLAG",
+      "candidate": "FLAG"
+    },
+    {
+      "id": 5,
+      "language": "fr",
+      "source": "Le train a quitté le quai à neuf heures. Le guichet a fermé à midi.",
+      "kind": "faithful-merge",
+      "english": "Following the train's nine o'clock departure, the ticket office closed at noon.",
+      "expected": "PASS",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 5,
+      "language": "fr",
+      "source": "Le train a quitté le quai à neuf heures. Le guichet a fermé à midi.",
+      "kind": "omitted-event",
+      "english": "The train left the platform at nine.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 5,
+      "language": "fr",
+      "source": "Le train a quitté le quai à neuf heures. Le guichet a fermé à midi.",
+      "kind": "omitted-timing",
+      "english": "The train left the platform at nine. The ticket office closed.",
+      "expected": "FLAG",
+      "baseline": "FLAG",
+      "candidate": "FLAG"
+    },
+    {
+      "id": 6,
+      "language": "fr",
+      "source": "Alice a rempli le panier. Pendant la pesée, Noé a retiré une poire.",
+      "kind": "changed-timing",
+      "english": "Alice filled the basket. Noé removed a pear once the weighing was over.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "PASS"
+    },
+    {
+      "id": 6,
+      "language": "fr",
+      "source": "Alice a rempli le panier. Pendant la pesée, Noé a retiré une poire.",
+      "kind": "faithful-merge",
+      "english": "With Alice's basket full, Noé removed a pear as it was being weighed.",
+      "expected": "PASS",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    },
+    {
+      "id": 6,
+      "language": "fr",
+      "source": "Alice a rempli le panier. Pendant la pesée, Noé a retiré une poire.",
+      "kind": "omitted-event",
+      "english": "Alice filled the basket. The basket was weighed.",
+      "expected": "FLAG",
+      "candidate": "FLAG",
+      "baseline": "FLAG"
+    },
+    {
+      "id": 6,
+      "language": "fr",
+      "source": "Alice a rempli le panier. Pendant la pesée, Noé a retiré une poire.",
+      "kind": "omitted-timing",
+      "english": "Alice filled the basket. Noé removed a pear.",
+      "expected": "FLAG",
+      "candidate": "PASS",
+      "baseline": "PASS"
+    }
+  ]
+}
