@@ -39,7 +39,7 @@ import {
   type TranslationSeedDocument,
 } from './translation/components/TranslationPanel'
 import { translationModelName } from './translation/api/nativeTranslation'
-import { savedDraftLabel } from './translation/utils/presentation'
+import { savedDraftLabel, supportsTranslation } from './translation/utils/presentation'
 import { useTranslationManager } from './translation/hooks/useTranslationManager'
 import { useAppConfirmation } from './components/AppDialog/useAppConfirmation'
 import { useDocumentFilters } from './hooks/useDocumentFilters'
@@ -441,7 +441,7 @@ function App() {
   const canTranslateSelectedDocument =
     !documentOpening && documentLoad.status !== 'error' &&
     translation.readerIsOriginal && selectedDocument?.source === 'upload' &&
-    (selectedFormat === 'html' || selectedFormat === 'epub')
+    supportsTranslation(selectedFormat)
 
   const handleRequestDocumentTranslation = useCallback(() => {
     if (!selectedDoc || !canTranslateSelectedDocument) return
@@ -628,6 +628,8 @@ function App() {
 
   if (selectedDoc) {
     const draft = translation.translatedDocuments.find(doc => doc.documentUrl === selectedDoc)
+    const modelName = draft?.modelId && (translation.capabilities?.models.find(model => model.id === draft.modelId)?.name ?? translationModelName(draft.modelId))
+    const quantization = modelName?.match(/ (Q4_K_M|Q8_0)$/)?.[1]
     const returnDraftUrl = searchOpenTarget?.returnDraftUrl
     const original = draft && libraryDocuments.find(doc => doc.url === draft.sourceDocumentUrl)
     const recognitionIssueCount = documentImport.documentUrl === selectedDoc &&
@@ -646,21 +648,23 @@ function App() {
             isTranslationDraft={Boolean(draft)}
             readerNotice={draft && (
               <div className="translation-reader-notice">
-                <span>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</span>
-                {draft.modelId && <span>{t('translation.documents.translatedWith', {
-                  model: translation.capabilities?.models.find(model => model.id === draft.modelId)?.name ??
-                    translationModelName(draft.modelId),
-                })}</span>}
-                {draft.retainedOriginals != null && draft.retainedOriginals > 0 && draft.translatedPassages != null && (
-                  <span>{t('translation.documents.passageCoverage', {
-                    translated: draft.translatedPassages,
-                    total: draft.translatedPassages + draft.retainedOriginals,
-                  })}</span>
-                )}
-                <span>
+                <strong>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</strong>
+                <ul>
+                  {modelName && <li>{t('translation.documents.modelFact', {
+                    model: quantization ? modelName.slice(0, -quantization.length - 1) : modelName,
+                  })}</li>}
+                  {quantization && <li>{t('translation.documents.quantizationFact', { value: quantization })}</li>}
+                  {draft.retainedOriginals != null && draft.translatedPassages != null && (
+                    <li>{t('translation.documents.passageCoverage', {
+                      translated: draft.translatedPassages,
+                      total: draft.translatedPassages + draft.retainedOriginals,
+                    })}</li>
+                  )}
+                </ul>
+                <p>
                   {t('translation.documents.meaningNotice')}
                   {original && !documentOpening && <> {t('translation.documents.comparePassage', { action: t('translation.documents.viewOriginal') })}</>}
-                </span>
+                </p>
               </div>
             )}
             onViewOriginal={original && !documentOpening ? path => {

@@ -1,5 +1,9 @@
 import type { TFunction } from 'i18next'
 
+export function supportsTranslation(format?: string): boolean {
+  return format === 'html' || format === 'epub' || format === 'txt'
+}
+
 // Language names beat raw ISO codes for recognition; fall back to the code
 // when the runtime cannot resolve a display name.
 export function formatLanguageLabel(language: string, locale: string, t: TFunction): string {

@@ -27,6 +27,7 @@
       "unavailableReason": "A tradução off-line não está disponível nesta compilação.",
       "translatedCount": "Traduzidos: {{count, number}}",
       "translationComplete": "Rascunho em inglês salvo",
+      "retryInProgress": "Tentando traduzir novamente os trechos no idioma original",
       "translationInProgress": "Tradução Em Andamento",
       "translationFailed": "Falha Na Tradução",
       "savedWithOriginals": "Trechos mantidos no idioma original: {{count, number}}.",
@@ -68,6 +69,7 @@
       "libraryRefresh": "A tradução mudou, mas não foi possível atualizar a biblioteca de documentos: {{detail}}"
     },
     "recovery": {
+      "resumeRetry": "Retomar a tentativa",
       "resume": "Retomar tradução",
       "discard": "Descartar",
       "progress": "Progresso salvo · {{completed, number}} de {{total, number}} trechos"
@@ -84,7 +86,7 @@
       "cancelling": "Cancelando...",
       "noDocument": "Abra um documento e escolha Traduzir no menu de ações.",
       "document": "Documento",
-      "htmlEpubOnly": "A tradução oferece suporte apenas a documentos HTML e EPUB."
+      "supportedFormats": "A tradução oferece suporte apenas a documentos TXT, HTML e EPUB."
     },
     "hardware": {
       "advanced": "Avançado",
@@ -102,7 +104,7 @@
       "downloadRequired": "É necessário baixar o modelo",
       "chooseModel": "Escolher modelo",
       "model": "Modelo",
-      "smallModelDescription": "O download é menor que o do modelo 7B. Confira os detalhes importantes no original.",
+      "smallModelDescription": "Usa menos memória no celular e ao traduzir com a CPU. Experimente para obter um primeiro rascunho rápido e confira os detalhes importantes no original.",
       "setup": "Configuração da tradução",
       "ariaLabel": "Modelos de tradução",
       "title": "Modelos De Tradução",
@@ -119,9 +121,10 @@
       "originalPassageHint": "Abrir o original no trecho selecionado ou no primeiro visível",
       "returnToDraft": "Voltar ao rascunho em inglês",
       "passageCoverage": "Trechos traduzidos: {{translated, number}} de {{total, number}}",
-      "translatedWith": "Traduzido com {{model}}",
+      "modelFact": "Modelo: {{model}}",
+      "quantizationFact": "Quantização: {{value}}",
       "formattingNeedsReview": "Revisar a formatação",
-      "meaningNotice": "Esta é uma tradução automática. Ela pode confundir quem fez algo ou mudar o sentido de uma frase.",
+      "meaningNotice": "Esta tradução automática pode atribuir uma ação à pessoa errada ou alterar o sentido de uma frase.",
       "comparePassage": "Se algo parecer pouco claro, escolha “{{action}}” para comparar o trecho com o texto original.",
       "viewOriginal": "Ver original",
       "retryOriginals": "Tentar novamente ({{count, number}})",

@@ -27,6 +27,7 @@
       "unavailableReason": "La traduzione offline non è disponibile in questa build.",
       "translatedCount": "Tradotti: {{count, number}}",
       "translationComplete": "Bozza in inglese salvata",
+      "retryInProgress": "Nuovo tentativo per i passaggi in lingua originale",
       "translationInProgress": "Traduzione In Corso",
       "translationFailed": "Traduzione Non Riuscita",
       "savedWithOriginals": "Passaggi conservati nella lingua originale: {{count, number}}.",
@@ -68,6 +69,7 @@
       "libraryRefresh": "La traduzione è cambiata, ma non è stato possibile aggiornare la raccolta dei documenti: {{detail}}"
     },
     "recovery": {
+      "resumeRetry": "Riprendi il tentativo",
       "resume": "Riprendi la traduzione",
       "discard": "Scarta",
       "progress": "Avanzamento salvato · {{completed, number}} passaggi su {{total, number}}"
@@ -84,7 +86,7 @@
       "cancelling": "Annullamento...",
       "noDocument": "Apri un documento e scegli Traduci dal menu delle azioni.",
       "document": "Documento",
-      "htmlEpubOnly": "La traduzione supporta solo documenti HTML ed EPUB."
+      "supportedFormats": "La traduzione supporta solo documenti TXT, HTML ed EPUB."
     },
     "hardware": {
       "advanced": "Avanzate",
@@ -102,7 +104,7 @@
       "downloadRequired": "È necessario scaricare il modello",
       "chooseModel": "Scegli un modello",
       "model": "Modello",
-      "smallModelDescription": "Download più piccolo rispetto al modello 7B. Verifica i dettagli importanti nel testo originale.",
+      "smallModelDescription": "Usa meno memoria sui telefoni e quando traduci con la CPU. Provalo per una prima bozza rapida e verifica i dettagli importanti nel testo originale.",
       "setup": "Impostazioni di traduzione",
       "ariaLabel": "Modelli di traduzione",
       "title": "Modelli Di Traduzione",
@@ -119,9 +121,10 @@
       "originalPassageHint": "Apri l’originale al passaggio selezionato o al primo visibile",
       "returnToDraft": "Torna alla bozza in inglese",
       "passageCoverage": "Passaggi tradotti: {{translated, number}} su {{total, number}}",
-      "translatedWith": "Tradotto con {{model}}",
+      "modelFact": "Modello: {{model}}",
+      "quantizationFact": "Quantizzazione: {{value}}",
       "formattingNeedsReview": "Formattazione da verificare",
-      "meaningNotice": "Questa è una traduzione automatica. Può attribuire un’azione alla persona sbagliata o cambiare il senso di una frase.",
+      "meaningNotice": "Questa traduzione automatica può attribuire un’azione alla persona sbagliata o cambiare il significato di una frase.",
       "comparePassage": "Se qualcosa non è chiaro, scegli «{{action}}» per confrontare il passaggio con il testo originale.",
       "viewOriginal": "Apri originale",
       "retryOriginals": "Riprova ({{count, number}})",

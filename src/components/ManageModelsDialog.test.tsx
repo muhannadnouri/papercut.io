@@ -128,6 +128,14 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+it('lists translation models by full download size before install status arrives', async () => {
+  const models = [515, 135, 873].map(size => ({ ...model, id: String(size), name: String(size), downloadBytes: size }))
+  manager.capabilities = { ...manager.capabilities!, models }
+  await render()
+  expect([...container.querySelectorAll('.manage-models-info strong')].map(el => el.textContent)).toEqual(['135', '515', '873'])
+  expect(models[0].id).toBe('515')
+})
+
 it('shows a removable partial pack and confirms its actual stored size before removal', async () => {
   await render()
   expect(container.querySelector('.manage-models-categories')).toBeNull()

@@ -241,7 +241,7 @@ it.each([
     title: 'Draft',
     sourceLanguage: 'es',
     targetLanguage: 'en',
-    modelId: 'hy-mt3',
+    modelId: 'hy-mt3-7b-q4-k-m',
     status: 'complete',
     createdAtMs: 1,
     updatedAtMs: 1,
@@ -253,10 +253,12 @@ it.each([
     const notice = host.querySelector('.translation-reader-notice')
     expect(Boolean(notice)).toBe(viewingDraft)
     if (viewingDraft) {
-      expect(notice?.textContent).toContain('This is a machine translation. It can mix up who did something or change what a sentence means.')
-      expect(notice?.textContent).toContain('hy-mt3')
+      expect(notice?.textContent).toContain('This machine translation may attribute an action to the wrong person or change the meaning of a sentence.')
+      expect(notice?.textContent).toContain('Model: Hy-MT3 7B')
+      expect(notice?.textContent).toContain('Quantization: Q4_K_M')
       expect(notice?.textContent?.includes('View Original')).toBe(sourceAvailable)
-      expect(notice?.textContent?.includes('Passages Translated: 3 of 5')).toBe(retainedOriginals > 0 && translatedPassages != null)
+      expect(notice?.textContent?.includes('Passages Translated:')).toBe(translatedPassages != null)
+      if (translatedPassages != null) expect(notice?.textContent).toContain(`Passages Translated: 3 of ${3 + retainedOriginals}`)
       if (retainedOriginals) {
         expect(notice?.textContent).toContain('2')
       }

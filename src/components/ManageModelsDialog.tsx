@@ -5,7 +5,7 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TranslationModelStatus } from '../translation/api/nativeTranslation'
+import type { TranslationModelInfo, TranslationModelStatus } from '../translation/api/nativeTranslation'
 import type { useTranslationManager } from '../translation/hooks/useTranslationManager'
 import { ModelInstallProgress } from './ModelInstallProgress'
 import { formatDownloadSize } from '../utils/formatDownloadSize'
@@ -54,7 +54,9 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
     section === 'translation' || (section === 'search' ? searchDownloads : voiceDownloads))
   const [selected, setSelected] = useState<ModelSection>(initialSection ?? sections[0])
   const activeSection = sections.includes(selected) ? selected : sections[0]
-  const models = capabilities?.models ?? []
+  const downloadSize = (model: TranslationModelInfo) =>
+    model.downloadBytes ?? modelStatuses[model.id]?.archiveBytes ?? Number.MAX_SAFE_INTEGER
+  const models = [...(capabilities?.models ?? [])].sort((a, b) => downloadSize(a) - downloadSize(b))
   const [confirmId, setConfirmId] = useState('')
   const confirmModel = models.find(model => model.id === confirmId &&
     (modelStatuses[model.id]?.installed || modelStatuses[model.id]?.hasStoredFiles))

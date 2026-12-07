@@ -96,8 +96,8 @@ export function TranslatedDocumentsPanel({
       {translatedDocuments.length > 0 ? (
         <div className="translation-document-list">
           {translatedDocuments.map((doc) => (
-            <div key={doc.id} className="translation-document-item">
-              <div>
+            <div key={doc.id} className="translation-document-item translation-saved-row">
+              <div className="translation-saved-info">
                 <strong>{doc.title}</strong>
                 <span>
                   {formatLanguageLabel(doc.sourceLanguage, locale, t)}
@@ -110,7 +110,7 @@ export function TranslatedDocumentsPanel({
                   <small>{t('translation.documents.retryUnavailable')}</small>
                 )}
               </div>
-              <div className="translation-document-actions">
+              <div className="translation-document-actions translation-saved-actions">
                 <button
                   type="button"
                   className="translation-document-view-btn"

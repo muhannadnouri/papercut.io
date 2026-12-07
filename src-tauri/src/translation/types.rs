@@ -98,6 +98,7 @@ pub(crate) struct TranslationModelInfo {
     pub(crate) default_quality_mode: String,
     pub(crate) recommended_platforms: Vec<String>,
     pub(crate) license_notes: String,
+    pub(crate) download_bytes: u64,
     pub(crate) size_notes: String,
     pub(crate) notes: String,
 }

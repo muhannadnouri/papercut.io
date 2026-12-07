@@ -12,7 +12,7 @@ import { AppDialog } from '../../components/AppDialog/AppDialog'
 import { SettingsIcon } from '../../components/SettingsIcon/SettingsIcon'
 import { Panel } from '../../components/Panel/Panel'
 import { TranslatedDocumentsPanel } from './TranslatedDocumentsPanel'
-import { formatLanguageLabel, formatStatusLabel } from '../utils/presentation'
+import { formatLanguageLabel, formatStatusLabel, supportsTranslation } from '../utils/presentation'
 import { useTranslationHardware } from '../hooks/useTranslationHardware'
 import './TranslationPanel.css'
 import { decidePassageReview, type PassageReview } from '../api/nativeTranslation'
@@ -139,7 +139,7 @@ export function TranslationPanel({
     !request.retryVariantId && request.documentUrl === selectedDocument?.url && request.modelId === activeModelId &&
     request.sourceLanguage === activeSourceLanguage && request.targetLanguage === activeTargetLanguage &&
     request.qualityMode === activeQualityMode)
-  const supportedDocument = Boolean(selectedDocument && ['html', 'epub'].includes(selectedDocument.format ?? ''))
+  const supportedDocument = supportsTranslation(selectedDocument?.format)
   const modelNameById = new Map(modelOptions.map(model => [model.id, model.name]))
   const jobStatusKey = 'job:' + startState.jobId + ':' + startState.message
   // Dismiss this specific result so a later operation can display a different message.
@@ -220,7 +220,7 @@ export function TranslationPanel({
                   {startState.result
                     ? t(unchanged ? 'translation.documents.unchanged' : partial ? 'translation.status.partialTranslationSaved' : 'translation.status.translationComplete')
                     : jobCancelled ? t('translation.progress.status.cancelled')
-                      : jobFailed ? t('translation.status.translationFailed') : t('translation.status.translationInProgress')}
+                      : jobFailed ? t('translation.status.translationFailed') : t(startState.retryingOriginals ? 'translation.status.retryInProgress' : 'translation.status.translationInProgress')}
                 </strong>
                 {startState.checking && <strong className="translation-job-title">{startState.documentTitle ?? selectedDocument?.title}</strong>}
                 {startState.result && (
@@ -275,15 +275,17 @@ export function TranslationPanel({
       )}
 
       {!startState.checking && checkpoints.map(({ request, title, completed, total }) => (
-        <div className="translation-selected-document" key={JSON.stringify([request.documentUrl, request.modelId, request.sourceLanguage, request.targetLanguage, request.qualityMode, request.retryVariantId])}>
-          <strong>{title}</strong>
-          <span>{formatLanguageLabel(request.sourceLanguage, locale, t)} → {formatLanguageLabel(request.targetLanguage, locale, t)} · {modelNameById.get(request.modelId) ?? request.modelId}</span>
-          <span>{t('translation.recovery.progress', { completed, total })}</span>
-          <div className="translation-action-row">
+        <div className="translation-selected-document translation-saved-row" key={JSON.stringify([request.documentUrl, request.modelId, request.sourceLanguage, request.targetLanguage, request.qualityMode, request.retryVariantId])}>
+          <div className="translation-saved-info">
+            <strong>{title}</strong>
+            <span>{formatLanguageLabel(request.sourceLanguage, locale, t)} → {formatLanguageLabel(request.targetLanguage, locale, t)} · {modelNameById.get(request.modelId) ?? request.modelId}</span>
+            <span>{t('translation.recovery.progress', { completed, total })}</span>
+          </div>
+          <div className="translation-action-row translation-saved-actions">
             <button type="button" disabled={loading || !capabilities?.available || !installedModels.some(m => m.id === request.modelId) ||
               modelOperationBusy || (hasHardwareSettings && hardware.loading)}
               onClick={() => { void onStartTranslationPreflight({ ...request, resume: true }, title) }}>
-              {t('translation.recovery.resume')}
+              {t(request.retryVariantId ? 'translation.recovery.resumeRetry' : 'translation.recovery.resume')}
             </button>
             <button type="button" disabled={loading || modelOperationBusy}
               onClick={() => { void onDiscardCheckpoint(request) }}>
@@ -336,7 +338,7 @@ export function TranslationPanel({
             </label>
           </div>
           {!supportedDocument ? (
-            <p role="status">{t('translation.workbench.htmlEpubOnly')}</p>
+            <p role="status">{t('translation.workbench.supportedFormats')}</p>
           ) : !modelStatuses[activeModelId]?.installed && (
             <p role="status">{t('translation.errors.modelNotInstalled')}</p>
           )}

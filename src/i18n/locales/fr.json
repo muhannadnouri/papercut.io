@@ -27,6 +27,7 @@
       "unavailableReason": "La traduction hors ligne est indisponible dans cette version.",
       "translatedCount": "Traduits : {{count, number}}",
       "translationComplete": "Brouillon en anglais enregistré",
+      "retryInProgress": "Nouvel essai pour les passages en langue originale",
       "translationInProgress": "Traduction En Cours",
       "translationFailed": "Échec De La Traduction",
       "savedWithOriginals": "Passages conservés dans la langue d’origine : {{count, number}}.",
@@ -68,6 +69,7 @@
       "libraryRefresh": "La traduction a changé, mais la bibliothèque de documents n’a pas pu être actualisée : {{detail}}"
     },
     "recovery": {
+      "resumeRetry": "Reprendre la tentative",
       "resume": "Reprendre la traduction",
       "discard": "Abandonner",
       "progress": "Progression enregistrée · {{completed, number}} passages sur {{total, number}}"
@@ -84,7 +86,7 @@
       "cancelling": "Annulation...",
       "noDocument": "Ouvrez un document et choisissez Traduire dans son menu d’actions.",
       "document": "Document",
-      "htmlEpubOnly": "La traduction prend uniquement en charge les documents HTML et EPUB."
+      "supportedFormats": "La traduction prend uniquement en charge les documents TXT, HTML et EPUB."
     },
     "hardware": {
       "advanced": "Options avancées",
@@ -102,7 +104,7 @@
       "downloadRequired": "Téléchargement du modèle requis",
       "chooseModel": "Choisir un modèle",
       "model": "Modèle",
-      "smallModelDescription": "Téléchargement plus léger que celui du modèle 7B. Vérifiez les détails importants dans l’original.",
+      "smallModelDescription": "Utilise moins de mémoire sur téléphone et lors des traductions sur processeur. Essayez-le pour un premier brouillon rapide et vérifiez les détails importants dans l’original.",
       "setup": "Réglages de traduction",
       "ariaLabel": "Modèles de traduction",
       "title": "Modèles De Traduction",
@@ -119,9 +121,10 @@
       "originalPassageHint": "Ouvrir l’original au passage sélectionné ou au premier passage visible",
       "returnToDraft": "Revenir au brouillon en anglais",
       "passageCoverage": "Passages traduits : {{translated, number}} sur {{total, number}}",
-      "translatedWith": "Traduit avec {{model}}",
+      "modelFact": "Modèle : {{model}}",
+      "quantizationFact": "Quantification : {{value}}",
       "formattingNeedsReview": "Mise en forme à vérifier",
-      "meaningNotice": "Ce texte a été traduit automatiquement. La traduction peut attribuer une action à la mauvaise personne ou changer le sens d’une phrase.",
+      "meaningNotice": "Cette traduction automatique peut attribuer une action à la mauvaise personne ou changer le sens d’une phrase.",
       "comparePassage": "Si un passage vous semble peu clair, choisissez « {{action}} » pour le comparer au texte original.",
       "viewOriginal": "Voir l’original",
       "retryOriginals": "Réessayer ({{count, number}})",

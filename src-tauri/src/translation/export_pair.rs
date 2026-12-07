@@ -82,12 +82,6 @@ fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String>
     let source_id = source_id.ok_or(original::UNAVAILABLE)?;
     validate_upload_id(&source_id)?;
     let format = format.as_deref().ok_or(original::UNAVAILABLE)?;
-    let original = original::read(&upload_dir(app, &source_id)?, &source_id, format)?;
-    let original_name = if format == "epub" {
-        "original.epub"
-    } else {
-        "original.html"
-    };
     let reader = |id: &str| {
         get_source_locked(
             app,
@@ -98,6 +92,40 @@ fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String>
         )
     };
     let source = reader(&source_id)?;
+    // Text imports (including older pastes) retain the reader, not the original
+    // encoding or line endings. Export its readable text and identify it as a copy.
+    let (original_name, original) = if format == "txt" {
+        let doc = parse_html_document(&source.html);
+        let mut paragraphs = Vec::new();
+        for paragraph in doc.select("body p").expect("static selector") {
+            let mut text = String::new();
+            for node in paragraph.as_node().descendants() {
+                if let Some(contents) = node.as_text() {
+                    text.push_str(&contents.borrow());
+                } else if node
+                    .as_element()
+                    .is_some_and(|el| el.name.local.as_ref() == "br")
+                {
+                    text.push('\n');
+                }
+            }
+            paragraphs.push(text);
+        }
+        (
+            "source-reading-copy.txt",
+            paragraphs.join("\n\n").into_bytes(),
+        )
+    } else {
+        let name = if format == "epub" {
+            "original.epub"
+        } else {
+            "original.html"
+        };
+        (
+            name,
+            original::read(&upload_dir(app, &source_id)?, &source_id, format)?,
+        )
+    };
     let saved = reader(id)?;
     let settings: serde_json::Value = serde_json::from_str(&settings)
         .map_err(|_| "The saved translation metadata is unreadable.")?;
@@ -159,7 +187,7 @@ fn add_export_note(
             .formatting-review, .translation-note { border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }
             .formatting-review summary { cursor: pointer }
         </style></head>
-        <body><aside class="translation-note" aria-label="Translation note" lang="en"><p></p><a>Open Complete Original</a></aside>"#,
+        <body><aside class="translation-note" aria-label="Translation note" lang="en"><ul></ul><p></p><a>Open Complete Original</a></aside>"#,
     );
     let note = first(&template, "aside");
     let model = if model == super::models::catalog::HY_MT3_ID {
@@ -171,15 +199,35 @@ fn add_export_note(
     } else {
         model
     };
-    let mut text = format!("Papercut translated this document into English using the {model} translation model. It may mix up who did what. Compare unclear passages with the original.");
-    if let (Some(translated), Some(retained)) = (translated, retained) {
-        text.push_str(&format!(" Passages translated: {translated}. Passages kept in the original language: {retained}."));
-    } else if retained.is_some_and(|n| n > 0)
-        || doc
-            .select_first("[data-papercut-translation-review='original']")
-            .is_ok()
+    let facts = first(&note, "ul");
+    let add_fact = |fact: String| {
+        let item = first(&parse_html_document("<ul><li></li></ul>"), "li");
+        item.append(NodeRef::new_text(fact));
+        facts.append(item);
+    };
+    if let Some((name, quantization)) = model
+        .rsplit_once(' ')
+        .filter(|(_, q)| matches!(*q, "Q4_K_M" | "Q8_0"))
     {
-        text.push_str(" Some passages remain in the original language.");
+        add_fact(format!("Model: {name}"));
+        add_fact(format!("Quantization: {quantization}"));
+    } else {
+        add_fact(format!("Model: {model}"));
+    }
+    if let Some(n) = translated {
+        add_fact(format!("Passages translated: {n}"));
+    }
+    if let Some(n) = retained {
+        add_fact(format!("Passages kept in the original language: {n}"));
+    } else if doc
+        .select_first("[data-papercut-translation-review='original']")
+        .is_ok()
+    {
+        add_fact("Some passages remain in the original language.".into());
+    }
+    let mut text = String::from("This machine translation may attribute an action to the wrong person or change the meaning of a sentence. Compare unclear passages with the original.");
+    if original_name == "source-reading-copy.txt" {
+        text.push_str(" The source text is a reading copy with normalized line breaks.");
     }
     first(&note, "p").append(NodeRef::new_text(text));
     first(&note, "a")
@@ -295,6 +343,56 @@ mod tests {
     };
 
     #[test]
+    fn pasted_and_imported_text_save_reopen_and_export_the_same_readable_source() {
+        let (_fixture, app, window) = fixture();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.txt");
+        let text = "Un chat <b>\r\nprès du lac.\r\n\r\nIl dort.";
+        fs::write(&path, text).unwrap();
+        let imported = invoke(
+            &window,
+            "document_uploads_import_paths",
+            json!({"request":{"paths":[path]}}),
+        )
+        .unwrap();
+        let pasted = invoke(
+            &window,
+            "document_uploads_import_pasted_text",
+            json!({"request":{"title":"Notes", "text":text}}),
+        )
+        .unwrap();
+        for doc in [&imported["imported"][0], &pasted] {
+            let url = doc["url"].as_str().unwrap();
+            let source = load_reader_snapshot(app.handle(), url).unwrap();
+            assert_eq!(source.format, "txt");
+            let request = serde_json::from_value(json!({"documentUrl":url, "sourceLanguage":"fr","targetLanguage":"en","qualityMode":"balanced","modelId":"test"})).unwrap();
+            let english = source
+                .view_html
+                .replace("Un chat", "A cat")
+                .replace("près du lac.", "near the lake.")
+                .replace("Il dort.", "It sleeps.");
+            let saved = persist_rendered(
+                app.handle(),
+                &request,
+                &source,
+                "test",
+                "Draft".into(),
+                english,
+                2,
+                0,
+                None,
+            )
+            .unwrap();
+            let pair = load(app.handle(), &saved.id).unwrap();
+            assert_eq!(pair.original_name, "source-reading-copy.txt");
+            assert_eq!(pair.original, text.replace("\r\n", "\n").as_bytes());
+            assert!(pair.english.contains("A cat &lt;b&gt;"));
+            assert!(pair.english.contains("It sleeps."));
+            assert!(pair.english.contains("href=\"source-reading-copy.txt\""));
+        }
+    }
+
+    #[test]
     fn imported_pair_keeps_exact_bytes_provenance_review_sections_and_link_targets() {
         let (_fixture, app, window) = fixture();
         let input = tempfile::tempdir().unwrap();
@@ -355,7 +453,7 @@ mod tests {
         let doc = parse_html_document(html);
         let note = first(&doc, "body > :first-child");
         assert!(note.text_contents().contains("historic <model>"));
-        assert!(note.text_contents().contains("who did what"));
+        assert!(note.text_contents().contains("wrong person"));
         assert!(note.text_contents().contains("original language: 1"));
         assert_eq!(
             first(&note, "a")
@@ -544,9 +642,13 @@ mod tests {
             .text_contents()
             .contains("Search sentinel:"));
         assert!(doc.select_first("aside a[href='original.epub']").is_ok());
-        assert!(first(&doc, "aside")
-            .text_contents()
-            .contains("Hy-MT3 7B Q4_K_M"));
+        let facts: Vec<_> = doc
+            .select("aside li")
+            .unwrap()
+            .map(|li| li.text_contents())
+            .collect();
+        assert!(facts.contains(&"Model: Hy-MT3 7B".into()));
+        assert!(facts.contains(&"Quantization: Q4_K_M".into()));
         assert_eq!(pair.assets.as_slice(), source.assets.as_slice());
         for img in doc.select("img[data-papercut-asset]").unwrap() {
             let attrs = img.attributes.borrow();

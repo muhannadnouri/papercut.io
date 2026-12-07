@@ -307,7 +307,8 @@
   color: var(--text-heading);
 }
 
-.translation-selected-document > span:not(.translation-kicker) {
+.translation-selected-document > span:not(.translation-kicker),
+.translation-selected-document .translation-saved-info > span {
   color: var(--text-muted);
   font-size: 0.8rem;
 }
@@ -426,8 +427,31 @@
 
 /* Flat divider rows, matching Library/Audiobook list density, instead of
    nested bordered cards. */
-.translation-document-item {
+.translation-saved-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.translation-saved-info {
   display: grid;
+  flex: 1 1 17rem;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.translation-saved-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+
+.translation-saved-actions.translation-action-row {
+  margin-top: 0;
+}
+
+.translation-document-item {
   min-width: 0;
   gap: 0.5rem;
   overflow-wrap: anywhere;
@@ -447,12 +471,6 @@
 .translation-document-item strong {
   font-size: 0.88rem;
   font-weight: 650;
-}
-
-.translation-document-item div {
-  display: grid;
-  gap: 0.15rem;
-  min-width: 0;
 }
 
 .translation-document-item span {
@@ -523,6 +541,7 @@
 
 @container (max-width: 25rem) {
   .translation-document-item .translation-document-actions {
+    width: 100%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -559,15 +578,16 @@
 }
 
 .translation-reader-notice {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: .75rem;
-  padding: .5rem 1rem;
+  display: grid;
+  gap: .4rem;
+  padding: .75rem 1rem;
   background: var(--reader-surface);
   color: var(--text-body);
 }
+
+.translation-reader-notice ul,
+.translation-reader-notice p { margin: 0; }
+.translation-reader-notice ul { padding-inline-start: 1.25rem; }
 
 .translation-review-columns {
   display: grid;

@@ -44,6 +44,7 @@ pub(super) fn translation_capabilities() -> TranslationCapabilities {
                     },
                     license_notes: "See Tencent’s model card and license at the pinned revision."
                         .into(),
+                    download_bytes: manifest.total_bytes(),
                     size_notes: format!("{:.2} GB GGUF.", manifest.total_bytes() as f64 / 1e9),
                     notes: "Paragraph-based Spanish and French to English translation.".into(),
                 })

@@ -36,6 +36,7 @@ pub(in crate::translation) fn fixture() -> (
             paragraph_translation_preview_enabled,
             preview_translation_paragraph,
             crate::document_uploads::commands::document_uploads_import_paths,
+            crate::document_uploads::commands::document_uploads_import_pasted_text,
             translation_capabilities,
             get_translation_hardware,
             list_translation_checkpoints,

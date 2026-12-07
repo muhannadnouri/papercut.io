@@ -27,6 +27,7 @@
       "unavailableReason": "الترجمة دون اتصال غير متاحة في هذا الإصدار.",
       "translatedCount": "المترجمة: {{count, number}}",
       "translationComplete": "حُفظت المسودة الإنجليزية",
+      "retryInProgress": "جارٍ إعادة محاولة ترجمة المقاطع بلغتها الأصلية",
       "translationInProgress": "الترجمة قيد التنفيذ",
       "translationFailed": "فشلت الترجمة",
       "savedWithOriginals": "عدد المقاطع التي بقيت بلغتها الأصلية: {{count, number}}.",
@@ -68,6 +69,7 @@
       "libraryRefresh": "تغيّرت الترجمة، لكن تعذر تحديث مكتبة المستندات: {{detail}}"
     },
     "recovery": {
+      "resumeRetry": "استئناف المحاولة",
       "resume": "استئناف الترجمة",
       "discard": "تجاهل",
       "progress": "التقدّم المحفوظ · {{completed, number}} من {{total, number}} مقطعًا"
@@ -84,7 +86,7 @@
       "cancelling": "جارٍ الإلغاء...",
       "noDocument": "افتح مستندًا واختر الترجمة من قائمة إجراءاته.",
       "document": "مستند",
-      "htmlEpubOnly": "الترجمة تدعم مستندات HTML وEPUB فقط."
+      "supportedFormats": "الترجمة تدعم مستندات TXT وHTML وEPUB فقط."
     },
     "hardware": {
       "advanced": "خيارات متقدمة",
@@ -102,7 +104,7 @@
       "downloadRequired": "يلزم تنزيل النموذج",
       "chooseModel": "اختيار نموذج",
       "model": "النموذج",
-      "smallModelDescription": "حجم التنزيل أصغر من نموذج 7B. راجع التفاصيل المهمة في النص الأصلي.",
+      "smallModelDescription": "يستخدم ذاكرة أقل على الهواتف وعند الترجمة باستخدام المعالج المركزي. جرّبه للحصول على مسودة أولية سريعة، وراجع التفاصيل المهمة في النص الأصلي.",
       "setup": "إعدادات الترجمة",
       "ariaLabel": "نماذج الترجمة",
       "title": "نماذج الترجمة",
@@ -119,9 +121,10 @@
       "originalPassageHint": "افتح الأصل عند المقطع المحدد أو أول مقطع ظاهر",
       "returnToDraft": "العودة إلى المسودة الإنجليزية",
       "passageCoverage": "المقاطع المترجمة: {{translated, number}} من {{total, number}}",
-      "translatedWith": "تُرجم باستخدام {{model}}",
+      "modelFact": "النموذج: {{model}}",
+      "quantizationFact": "التكميم: {{value}}",
       "formattingNeedsReview": "التنسيق يحتاج إلى مراجعة",
-      "meaningNotice": "هذا النص مترجم آليًا. قد تنسب الترجمة فعلًا إلى الشخص الخطأ أو تغيّر معنى الجملة.",
+      "meaningNotice": "قد تنسب هذه الترجمة الآلية فعلاً إلى الشخص الخطأ أو تغيّر معنى جملة.",
       "comparePassage": "إذا بدا لك المقطع غير واضح، فاختر «{{action}}» لمقارنته بالنص الأصلي.",
       "viewOriginal": "عرض الأصل",
       "retryOriginals": "إعادة المحاولة ({{count, number}})",

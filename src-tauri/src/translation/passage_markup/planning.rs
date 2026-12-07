@@ -59,8 +59,8 @@ pub(in crate::translation) fn plan(
     paragraph_text: &str,
     section_ordinal: Option<usize>,
 ) -> Result<ParagraphPlan, String> {
-    if !matches!(source.format.as_str(), "html" | "epub") {
-        return Err("Paragraph preview requires an HTML or EPUB document.".into());
+    if !crate::translation::source::supports_translation(&source.format) {
+        return Err("Paragraph preview requires a TXT, HTML or EPUB document.".into());
     }
     if paragraph_text.len() > MAX_BYTES || paragraph_text.trim().is_empty() {
         return Err("Choose a nonempty paragraph within the preview limit.".into());

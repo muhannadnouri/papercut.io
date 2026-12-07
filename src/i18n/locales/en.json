@@ -27,6 +27,7 @@
       "unavailableReason": "Offline translation is unavailable in this build.",
       "translatedCount": "Translated: {{count, number}}",
       "translationComplete": "English Draft Saved",
+      "retryInProgress": "Retrying Original Passages",
       "translationInProgress": "Translation in Progress",
       "translationFailed": "Translation Failed",
       "savedWithOriginals": "Passages kept in the original language: {{count, number}}.",
@@ -68,6 +69,7 @@
       "libraryRefresh": "Translation changed, but the document library could not refresh: {{detail}}"
     },
     "recovery": {
+      "resumeRetry": "Resume Retry",
       "resume": "Resume Translation",
       "discard": "Discard",
       "progress": "Saved progress · {{completed, number}} of {{total, number}} passages"
@@ -84,7 +86,7 @@
       "cancelling": "Cancelling...",
       "noDocument": "Open a document and choose Translate from its actions menu.",
       "document": "Document",
-      "htmlEpubOnly": "Translation supports HTML and EPUB documents only."
+      "supportedFormats": "Translation supports TXT, HTML and EPUB documents only."
     },
     "hardware": {
       "advanced": "Advanced",
@@ -102,7 +104,7 @@
       "downloadRequired": "Model Download Required",
       "chooseModel": "Choose Model",
       "model": "Model",
-      "smallModelDescription": "Smaller download than the 7B model. Check important details against the original.",
+      "smallModelDescription": "Uses less memory on phones and when translating on the CPU. Try it for a quick first draft, and check important details against the original.",
       "setup": "Translation Setup",
       "ariaLabel": "Translation Models",
       "title": "Translation Models",
@@ -119,9 +121,10 @@
       "originalPassageHint": "Open the original at the selected or first visible passage",
       "returnToDraft": "Return to English Draft",
       "passageCoverage": "Passages Translated: {{translated, number}} of {{total, number}}",
-      "translatedWith": "Translated with {{model}}",
+      "modelFact": "Model: {{model}}",
+      "quantizationFact": "Quantization: {{value}}",
       "formattingNeedsReview": "Formatting Needs Review",
-      "meaningNotice": "This is a machine translation. It can mix up who did something or change what a sentence means.",
+      "meaningNotice": "This machine translation may attribute an action to the wrong person or change the meaning of a sentence.",
       "comparePassage": "If something seems unclear, choose “{{action}}” to compare this passage with the original text.",
       "viewOriginal": "View Original",
       "retryOriginals": "Retry ({{count, number}})",

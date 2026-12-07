@@ -55,6 +55,10 @@ pub(super) fn load_paragraph_preview_source<R: Runtime>(
     Ok(source)
 }
 
+pub(super) fn supports_translation(format: &str) -> bool {
+    matches!(format, "html" | "epub" | "txt")
+}
+
 fn query_translation_source_document(
     db: &rusqlite::Connection,
     document_url: &str,
@@ -78,9 +82,9 @@ fn query_translation_source_document(
     let Some((document_id, document_url, title, format, source_formatting)) = metadata else {
         return Err("Source document was not found for translation".into());
     };
-    if !matches!(format.as_str(), "html" | "epub") {
+    if !supports_translation(&format) {
         return Err(
-            "Translation does not support this document format; choose HTML or EPUB".into(),
+            "Translation does not support this document format; choose TXT, HTML or EPUB".into(),
         );
     }
     let source_formatting = source_formatting
@@ -166,9 +170,9 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_html_and_epub_before_loading_reader_files() {
+    fn accepts_only_txt_html_and_epub_before_loading_reader_files() {
         let db = test_db();
-        for format in ["html", "epub"] {
+        for format in ["html", "epub", "txt"] {
             db.execute(
                 "UPDATE uploaded_documents SET format=?1 WHERE id='doc1'",
                 [format],
@@ -176,7 +180,7 @@ mod tests {
             .unwrap();
             assert!(query_translation_source_document(&db, "/user-uploads/book.html").is_ok());
         }
-        for format in ["pdf", "txt", "docx", "", "unknown"] {
+        for format in ["pdf", "markdown", "docx", "", "unknown"] {
             db.execute(
                 "UPDATE uploaded_documents SET format=?1 WHERE id='doc1'",
                 [format],
@@ -184,7 +188,7 @@ mod tests {
             .unwrap();
             let error =
                 query_translation_source_document(&db, "/user-uploads/book.html").unwrap_err();
-            assert!(error.contains("choose HTML or EPUB"));
+            assert!(error.contains("choose TXT, HTML or EPUB"));
             assert_eq!(
                 crate::translation::types::TranslationCommandError::new(error).code,
                 "unsupported-translation-option"

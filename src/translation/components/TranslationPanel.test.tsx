@@ -408,6 +408,18 @@ describe('Hy-MT3 desktop workbench', () => {
     }, 'Book')
   })
 
+  it('offers translation for a plain-text reader with installed weights', async () => {
+    await render({ modelStatuses: { [hy.id]: installed }, selectedDocument: { title: 'Notes', url: '/uploads/notes.html', format: 'txt' } })
+    await click('translation.workbench.run')
+    expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({ documentUrl: '/uploads/notes.html' }), 'Notes')
+  })
+
+  it('identifies a running retry before the first passage finishes', async () => {
+    await render({ startState: { ...props.startState, checking: true, retryingOriginals: true, jobId: 'retry' } })
+    expect(container.querySelector('.translation-job-summary strong')?.textContent).toBe('translation.status.retryInProgress')
+    expect(container.textContent).not.toContain('translation.recovery.resume')
+  })
+
   it('keeps unsupported documents out of the queue even when weights are installed', async () => {
     await render({ modelStatuses: { [hy.id]: installed }, selectedDocument: { title: 'PDF', url: 'file.pdf', format: 'pdf' } })
     expect(button('translation.workbench.run').disabled).toBe(true)

@@ -27,6 +27,7 @@
       "unavailableReason": "此版本不支持离线翻译。",
       "translatedCount": "已翻译：{{count, number}}",
       "translationComplete": "英文草稿已保存",
+      "retryInProgress": "正在重试原文段落",
       "translationInProgress": "正在翻译",
       "translationFailed": "翻译失败",
       "savedWithOriginals": "保留原文的段落数：{{count, number}}。",
@@ -68,6 +69,7 @@
       "libraryRefresh": "翻译已更改，但无法刷新文档库：{{detail}}"
     },
     "recovery": {
+      "resumeRetry": "继续重试",
       "resume": "继续翻译",
       "discard": "丢弃",
       "progress": "已保存进度 · 共 {{total, number}} 段，已完成 {{completed, number}} 段"
@@ -84,7 +86,7 @@
       "cancelling": "正在取消...",
       "noDocument": "打开文档，在操作菜单中选择翻译。",
       "document": "文档",
-      "htmlEpubOnly": "翻译仅支持 HTML 和 EPUB 文档。"
+      "supportedFormats": "翻译仅支持 TXT、HTML 和 EPUB 文档。"
     },
     "hardware": {
       "advanced": "高级",
@@ -102,7 +104,7 @@
       "downloadRequired": "需下载模型",
       "chooseModel": "选择模型",
       "model": "模型",
-      "smallModelDescription": "下载体积比 7B 模型小。请对照原文核实重要细节。",
+      "smallModelDescription": "在手机上或使用 CPU 翻译时，占用的内存更少。适合快速生成初稿，请对照原文核实重要细节。",
       "setup": "翻译设置",
       "ariaLabel": "翻译模型",
       "title": "翻译模型",
@@ -119,9 +121,10 @@
       "originalPassageHint": "在所选段落或首个可见段落处打开原文",
       "returnToDraft": "返回英文草稿",
       "passageCoverage": "已翻译 {{translated, number}} 段，共 {{total, number}} 段",
-      "translatedWith": "使用 {{model}} 翻译",
+      "modelFact": "模型：{{model}}",
+      "quantizationFact": "量化格式：{{value}}",
       "formattingNeedsReview": "格式待检查",
-      "meaningNotice": "这是机器翻译的文本。译文有时会弄错是谁做了某件事，也可能改变句子的意思。",
+      "meaningNotice": "机器翻译可能会弄错是谁做了某件事，也可能改变句子的意思。",
       "comparePassage": "如果某段读起来不清楚，可以选择“{{action}}”，对照原文阅读。",
       "viewOriginal": "查看原文",
       "retryOriginals": "重试（{{count, number}}）",

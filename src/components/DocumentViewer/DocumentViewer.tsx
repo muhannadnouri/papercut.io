@@ -1,3 +1,4 @@
+import { supportsTranslation } from '../../translation/utils/presentation'
 import { BookIcon, DocumentIcon, SearchIcon } from '../icons'
 import {
   useState,
@@ -155,7 +156,7 @@ export function DocumentViewer({
   const [pdfToolbarVisible, setPdfToolbarVisible] = useState(true)
   const [showScrollTop, setShowScrollTop] = useState(false)
   const canPreviewParagraph = !loading && !loadError && isUploadedHtmlDocumentUrl(url) &&
-    plugin.id === 'html' && (!format || format === 'html' || format === 'epub')
+    plugin.id === 'html' && (!format || supportsTranslation(format))
   const canViewOriginal = Boolean(onViewOriginal)
   const openReviewOriginal = useEffectEvent((body: Element, block: Element) => {
     onViewOriginal?.(readerBlockPath(body, block))

@@ -36,6 +36,7 @@ export interface TranslationModelInfo {
   defaultQualityMode: string
   recommendedPlatforms: string[]
   licenseNotes: string
+  downloadBytes?: number
   sizeNotes: string
   notes: string
 }

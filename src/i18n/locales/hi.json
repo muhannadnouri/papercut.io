@@ -27,6 +27,7 @@
       "unavailableReason": "इस बिल्ड में ऑफ़लाइन अनुवाद उपलब्ध नहीं है।",
       "translatedCount": "अनुवादित: {{count, number}}",
       "translationComplete": "अंग्रेज़ी मसौदा सहेजा गया",
+      "retryInProgress": "मूल भाषा में बचे अंशों के अनुवाद की फिर से कोशिश जारी है",
       "translationInProgress": "अनुवाद जारी है",
       "translationFailed": "अनुवाद विफल हुआ",
       "savedWithOriginals": "मूल भाषा में रखे गए अंश: {{count, number}}।",
@@ -68,6 +69,7 @@
       "libraryRefresh": "अनुवाद बदल गया, लेकिन दस्तावेज़ लाइब्रेरी रीफ़्रेश नहीं हो सकी: {{detail}}"
     },
     "recovery": {
+      "resumeRetry": "दोबारा कोशिश जारी रखें",
       "resume": "अनुवाद फिर से शुरू करें",
       "discard": "प्रगति हटाएँ",
       "progress": "सहेजी गई प्रगति · {{total, number}} में से {{completed, number}} अंश"
@@ -84,7 +86,7 @@
       "cancelling": "रद्द किया जा रहा है...",
       "noDocument": "कोई दस्तावेज़ खोलें और उसके कार्रवाई मेन्यू से अनुवाद चुनें।",
       "document": "दस्तावेज़",
-      "htmlEpubOnly": "अनुवाद केवल HTML और EPUB दस्तावेज़ों का समर्थन करता है।"
+      "supportedFormats": "अनुवाद केवल TXT, HTML और EPUB दस्तावेज़ों का समर्थन करता है।"
     },
     "hardware": {
       "advanced": "उन्नत",
@@ -102,7 +104,7 @@
       "downloadRequired": "मॉडल डाउनलोड करना आवश्यक है",
       "chooseModel": "मॉडल चुनें",
       "model": "मॉडल",
-      "smallModelDescription": "इसका डाउनलोड 7B मॉडल से छोटा है। ज़रूरी जानकारी मूल पाठ से मिलाएँ।",
+      "smallModelDescription": "फ़ोन पर और CPU से अनुवाद करते समय कम मेमोरी इस्तेमाल करता है। जल्दी पहला मसौदा बनाने के लिए इसे आज़माएँ और ज़रूरी जानकारी मूल पाठ से मिलाएँ।",
       "setup": "अनुवाद सेटअप",
       "ariaLabel": "अनुवाद मॉडल",
       "title": "अनुवाद मॉडल",
@@ -119,9 +121,10 @@
       "originalPassageHint": "चुने हुए या पहले दिखाई देने वाले अंश पर मूल दस्तावेज़ खोलें",
       "returnToDraft": "अंग्रेज़ी ड्राफ़्ट पर लौटें",
       "passageCoverage": "{{total, number}} में से {{translated, number}} अंश अनूदित",
-      "translatedWith": "{{model}} से अनुवादित",
+      "modelFact": "मॉडल: {{model}}",
+      "quantizationFact": "क्वांटाइज़ेशन: {{value}}",
       "formattingNeedsReview": "स्वरूप की समीक्षा आवश्यक है",
-      "meaningNotice": "यह मशीनी अनुवाद है। इसमें यह ग़लत हो सकता है कि कोई काम किसने किया, या किसी वाक्य का अर्थ बदल सकता है।",
+      "meaningNotice": "इस मशीनी अनुवाद में किसी काम का श्रेय गलत व्यक्ति को दिया जा सकता है या किसी वाक्य का अर्थ बदल सकता है।",
       "comparePassage": "अगर कोई अंश समझ में न आए, तो “{{action}}” चुनकर उसकी तुलना मूल पाठ से करें।",
       "viewOriginal": "मूल दस्तावेज़ देखें",
       "retryOriginals": "फिर प्रयास करें ({{count, number}})",
