@@ -121,3 +121,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../tests/quotation_emphasis.rs"]
 mod quotation_emphasis_tests;
+
+#[cfg(test)]
+#[path = "../tests/footnote_opener.rs"]
+mod footnote_opener_tests;
