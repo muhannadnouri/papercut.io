@@ -1,46 +1,10 @@
-//! Candidate replay only. All repaired drafts still go through production restoration.
+//! Replay captured model output through production restoration and Library storage.
 use super::*;
 use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
 use crate::translation::{
     commands::tests::fixture, html::parse_html_document, source::load_reader_snapshot,
     storage::persist_rendered, types::TranslationStartRequest,
 };
-
-/// The source owns the complete terminal note. A matching suffix makes the
-/// missing opening tag unambiguous without interpreting malformed HTML.
-fn repaired(plan: &ParagraphPlan, draft: &str) -> Option<String> {
-    if !matches!(plan.finish_prose(draft), Err("xml-unclosed-tag")) {
-        return None;
-    }
-    let mut anchors = plan
-        .markers
-        .iter()
-        .enumerate()
-        .filter(|(_, m)| m.tag == "a");
-    let (id, marker) = anchors.next()?;
-    let el = marker.element.as_ref()?.as_element()?;
-    let attrs = el.attributes.borrow();
-    if anchors.next().is_some()
-        || !marker.local_note
-        || attrs.get("role") != Some("doc-noteref")
-        || attrs.get("href")?.starts_with('#')
-    {
-        return None;
-    }
-    let label = marker.fixed_label.as_ref()?;
-    if label.is_empty() || !label.bytes().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    let suffix = format!(
-        "a data-pc=\"{id}\"><sup data-pc=\"{}\">{label}</sup></a></p>",
-        id + 1
-    );
-    if !plan.model_input().ends_with(&format!("<{suffix}")) {
-        return None;
-    }
-    let prefix = draft.strip_suffix(&format!("</{suffix}"))?;
-    Some(format!("{prefix}<{suffix}"))
-}
 
 #[test]
 fn replay_terminal_footnote_opener_through_library() {
@@ -119,9 +83,7 @@ fn replay_terminal_footnote_opener_through_library() {
                 _ => (),
             }
             let original = target.to_string();
-            assert!(plan.replace_block(target, &draft).is_err());
-            let accepted =
-                repaired(&plan, &draft).is_some_and(|s| plan.replace_block(target, &s).is_ok());
+            let accepted = plan.replace_block(target, &draft).is_ok();
             assert_eq!(accepted, case == "captured", "{lang}/{case}");
             if !accepted {
                 assert_eq!(target.to_string(), original);

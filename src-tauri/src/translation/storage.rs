@@ -104,7 +104,7 @@ fn refresh_recovery_counts<R: Runtime>(
             "SELECT id, source_path, settings_json, updated_at_ms FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 5
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 6
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -130,7 +130,7 @@ fn refresh_recovery_counts<R: Runtime>(
         let count = retryable_originals(&doc).count();
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',5)
+             '$.retryableOriginals',?1,'$.recoveryRevision',6)
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
             params![count, id, previous, updated],
         )
@@ -297,7 +297,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": 0, "recoveryRevision": 5, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": 0, "recoveryRevision": 6, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;

@@ -23,6 +23,39 @@ fn label_separator(label: &NodeRef) -> Option<NodeRef> {
 }
 
 impl ParagraphPlan {
+    /// The source owns the complete terminal note. A matching suffix makes the
+    /// missing opening tag unambiguous without interpreting malformed HTML.
+    fn repair_terminal_note_opener(&self, draft: &str) -> Option<String> {
+        let mut anchors = self
+            .markers
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.tag == "a");
+        let (id, marker) = anchors.next()?;
+        let el = marker.element.as_ref()?.as_element()?;
+        let attrs = el.attributes.borrow();
+        if anchors.next().is_some()
+            || !marker.local_note
+            || attrs.get("role") != Some("doc-noteref")
+            || attrs.get("href")?.starts_with('#')
+        {
+            return None;
+        }
+        let label = marker.fixed_label.as_ref()?;
+        if label.is_empty() || !label.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let suffix = format!(
+            "a data-pc=\"{id}\"><sup data-pc=\"{}\">{label}</sup></a></p>",
+            id + 1
+        );
+        if !self.model_input().ends_with(&format!("<{suffix}")) {
+            return None;
+        }
+        let prefix = draft.strip_suffix(&format!("</{suffix}"))?;
+        Some(format!("{prefix}<{suffix}"))
+    }
+
     /// IDs on flattened spans, page anchors or French ordinal suffixes can
     /// be cross-reference destinations. Keep the original if any would vanish.
     pub(in crate::translation) fn keeps_destinations(&self, target: &NodeRef) -> bool {
@@ -69,7 +102,6 @@ impl ParagraphPlan {
         let strict = self.finish_prose(output);
         // Hy can put prose immediately after "<p ". Only replace that one ASCII
         // space, then run the entire strict parser and marker validation again.
-        let repaired;
         let prose_opener = || {
             let body = output.strip_prefix("<p ")?.strip_suffix("</p>")?;
             let (word, _) = body.split_once(' ')?;
@@ -78,13 +110,17 @@ impl ParagraphPlan {
                 && !body.split('<').next()?.contains(['=', '>']))
             .then_some(())
         };
-        let (output, checked) =
-            if matches!(strict, Err("xml-missing-equals")) && prose_opener().is_some() {
-                repaired = output.replacen("<p ", "<p>", 1);
-                (repaired.as_str(), self.finish_prose(&repaired))
-            } else {
-                (output, strict)
-            };
+        let repaired = match strict {
+            Err("xml-missing-equals") if prose_opener().is_some() => {
+                Some(output.replacen("<p ", "<p>", 1))
+            }
+            Err("xml-unclosed-tag") => self.repair_terminal_note_opener(output),
+            _ => None,
+        };
+        let (output, checked) = match repaired.as_deref() {
+            Some(text) => (text, self.finish_prose(text)),
+            None => (output, strict),
+        };
         let (preview, issue) = checked.map_err(|reason| {
             if reason == "reference-label" {
                 "reference-label"
