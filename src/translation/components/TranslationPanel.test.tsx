@@ -471,6 +471,11 @@ describe('saved-document presentation lifecycle', () => {
       capabilities: { ...props.capabilities!, models: [hy, small] },
       translatedDocuments: [doc], modelStatuses: { [hy.id]: installed, [small.id]: { ...installed, modelId: small.id } } })
     expect(container.textContent).not.toContain('translation.workbench.run')
+    const actions = Array.from(container.querySelectorAll('.translation-document-actions button'))
+    expect(actions.map(action => action.textContent)).toEqual([
+      'common.view', 'translation.documents.retryOriginals', 'translation.documents.exportPair', 'common.delete',
+    ])
+    expect(actions.at(-1)?.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
     await click('translation.documents.retryOriginals')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       documentUrl: doc.sourceDocumentUrl, retryVariantId: doc.id, sourceLanguage: doc.sourceLanguage,

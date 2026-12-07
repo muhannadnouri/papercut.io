@@ -1,3 +1,4 @@
+import { TrashIcon } from '../../components/TrashIcon/TrashIcon'
 import { ExportIcon, RetryIcon } from '../../components/icons'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -110,13 +111,6 @@ export function TranslatedDocumentsPanel({
                 )}
               </div>
               <div className="translation-document-actions">
-                {(doc.retryableOriginals ?? 0) > 0 && (
-                  <button type="button" className="translation-document-view-btn"
-                    disabled={retryDisabled(doc)} onClick={() => onRetry(doc)}>
-                    <RetryIcon className="translation-action-icon" />
-                    {t('translation.documents.retryOriginals', { count: doc.retryableOriginals ?? 0 })}
-                  </button>
-                )}
                 <button
                   type="button"
                   className="translation-document-view-btn"
@@ -125,6 +119,14 @@ export function TranslatedDocumentsPanel({
                 >
                   {t('common.view')}
                 </button>
+                {(doc.retryableOriginals ?? 0) > 0 && (
+                  <button type="button" className="translation-document-view-btn"
+                    title={t('translation.documents.retryOriginalsHint')}
+                    disabled={retryDisabled(doc)} onClick={() => onRetry(doc)}>
+                    <RetryIcon className="translation-action-icon" />
+                    {t('translation.documents.retryOriginals', { count: doc.retryableOriginals ?? 0 })}
+                  </button>
+                )}
                 {canExport && (
                   <button type="button" className="translation-document-view-btn"
                     disabled={Boolean(exportingId)}
@@ -141,6 +143,7 @@ export function TranslatedDocumentsPanel({
                   aria-label={t('translation.documents.deleteLabel', { title: doc.title })}
                   onClick={() => setConfirmingDeleteId(doc.id)}
                 >
+                  <TrashIcon className="translation-action-icon" />
                   {t('common.delete')}
                 </button>
               </div>
