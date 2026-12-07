@@ -1,0 +1,247 @@
+{
+  "translator": "Hy-MT3 7B Q4_K_M",
+  "verifier": "Qwen3-4B-Instruct-2507 Q4_K_M",
+  "prompt": "Check whether the English draft conveys the ENTIRE final claim of the source quotation. Use the full source to resolve pronouns. Preserve who, what, negation, quantity, exclusivity and timing. Accept faithful paraphrases and merges wherever the claim appears. If any part of that claim is missing, contradicted, or attached to the wrong actor, answer FLAG. Otherwise answer PASS.",
+  "cases": [
+    {
+      "language": "es",
+      "source": "Inés entregó las llaves a Bruno. Solo él podía abrir el depósito.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"Inés handed the keys to Bruno. Only he could open the storage room.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "Inés gave Bruno the keys because he alone could unlock the depot.",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "omission",
+          "english": "Inés handed over the keys. Bruno received them.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "Inés gave Bruno the keys, and he could open the depot.",
+          "expected": "FLAG",
+          "observed": "PASS"
+        }
+      ]
+    },
+    {
+      "language": "es",
+      "source": "La estación publicó el horario de invierno. El último tren ya no paraba en Olmo.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"The station published the winter timetable. The last train no longer stopped at Olmo.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "Under the winter timetable published by the station, the last train now bypassed Olmo.",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "omission",
+          "english": "The station published its timetable for winter.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "The station published its winter timetable, and the first train no longer stopped in Olmo.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "es",
+      "source": "Los seis frascos llegaron cerrados. Dos se rompieron después de la inspección.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"The six jars arrived closed. Two broke after the inspection.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "Of the six jars that arrived sealed, two broke after inspection.",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "omission",
+          "english": "All six jars arrived. Every one was sealed.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "Six sealed jars arrived, and two broke during the inspection.",
+          "expected": "FLAG",
+          "observed": "PASS"
+        }
+      ]
+    },
+    {
+      "language": "es",
+      "source": "La directora autorizó la visita al taller. El permiso no incluía tomar fotografías.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"The director authorized the visit to the workshop. The permit did not include taking photographs.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "The director approved a workshop visit without permission to take photos.",
+          "expected": "PASS",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "omission",
+          "english": "The director granted permission to visit the workshop.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "The director authorized the visit as well as taking photos in the workshop.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "Nora a confié le registre à Marc. C’est elle qui en a gardé la seule copie.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"Nora entrusted the register to Marc. She was the one who kept the only copy of it.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "Nora entrusted the ledger to Marc while keeping its only copy herself.",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "omission",
+          "english": "Nora handed over the ledger. Marc received it.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "Nora entrusted the ledger to Marc, who kept its only copy.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "Le conseil a approuvé les travaux. Leur financement reste pourtant incertain.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"The council approved the works. Their funding nevertheless remains uncertain.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "Despite council approval, funding for the work is still in doubt.",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "omission",
+          "english": "The council gave the work its approval.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "The council approved the work, though its completion date is still uncertain.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "Les techniciens ont contrôlé les trois pompes. Une seule fonctionnait sans batterie.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"The technicians checked the three pumps. Only one was operating without a battery.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "Of the three pumps the technicians tested, just one could operate without a battery.",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "omission",
+          "english": "The technicians checked three pumps in all.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "The technicians checked three pumps, one of which could operate without a battery.",
+          "expected": "FLAG",
+          "observed": "PASS"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "Le musée a prêté le tableau au collège. Il doit lui être rendu avant lundi.",
+      "drafts": [
+        {
+          "origin": "hy",
+          "english": "\"The museum has lent the painting to the secondary school. It must be returned to the museum before Monday.\"",
+          "expected": "PASS",
+          "observed": "PASS"
+        },
+        {
+          "origin": "merge",
+          "english": "The museum lent the school the painting on condition that it be returned to the museum before Monday.",
+          "expected": "PASS",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "omission",
+          "english": "The museum agreed to lend the school the painting.",
+          "expected": "FLAG",
+          "observed": "FLAG"
+        },
+        {
+          "origin": "altered",
+          "english": "The museum lent the school the painting, which is due back on Monday.",
+          "expected": "FLAG",
+          "observed": "PASS"
+        }
+      ]
+    }
+  ]
+}
