@@ -1,3 +1,4 @@
+import { ChevronIcon } from '../../components/ChevronIcon/ChevronIcon'
 import {
   ModelsIcon,
   RetryIcon,
@@ -85,11 +86,6 @@ export function TranslationPanel({
 }: TranslationPanelProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? i18n.language
-  const statusLabel = loading
-    ? t('translation.status.checking')
-    : capabilities?.available
-      ? t('translation.status.available')
-      : t('translation.status.unavailable')
   const modelOptions = capabilities?.models ?? []
   const [preferredModel, setPreferredModel] = useState(() => {
     try { return localStorage.getItem('papercut.translationModel') } catch { return null }
@@ -100,7 +96,8 @@ export function TranslationPanel({
     : undefined
   const setupSummary = installedModels.length > 0 && selectedModel
     ? selectedModel.name
-    : capabilities?.available ? t('translation.errors.modelNotInstalled') : statusLabel
+    : capabilities?.available ? t('translation.models.downloadRequired')
+      : t(loading ? 'translation.status.checking' : 'translation.status.unavailable')
   const activeModelId = selectedModel?.id ?? ''
   const desktop = ['linux', 'macos', 'windows'].includes(capabilities?.platform ?? '')
   const hasHardwareSettings = Boolean(selectedModel?.available)
@@ -178,10 +175,7 @@ export function TranslationPanel({
       className="translation-panel"
       ariaLabel={t('translation.documents.ariaLabel')}
       title={t('translation.documents.title')}
-      meta={[
-        !startState.checking && statusLabel,
-        t('translation.documents.savedCount', { count: translatedDocuments.length }),
-      ].filter(Boolean).join(' · ') || undefined}
+      meta={t('translation.documents.savedCount', { count: translatedDocuments.length })}
       defaultOpen
     >
       <div className="translation-body">
@@ -294,7 +288,7 @@ export function TranslationPanel({
         </div>
       ))}
 
-      {!selectedModel || startState.checking ? null : selectedDocument ? (
+      {selectedModel && !startState.checking && selectedDocument && (
         <div className="translation-selected-document">
           <span className="translation-kicker">{t('translation.workbench.selectedDocument')}</span>
           <strong>{selectedDocument.title}</strong>
@@ -369,10 +363,6 @@ export function TranslationPanel({
             {!setupOpen && hardwareSummary}
           </div>
         </div>
-      ) : (
-        <div className="translation-empty-state">
-          <p>{t('translation.workbench.noDocument')}</p>
-        </div>
       )}
 
       {setupOpen && modelOptions.length > 0 && (
@@ -402,19 +392,28 @@ export function TranslationPanel({
             {hasHardwareSettings && <>
               {hardwareSummary}
               <details className="audio-setup-group audio-setup-advanced translation-hardware-options">
-                <summary className="setup-advanced-summary"><span className="audio-setup-group-title">{t('translation.hardware.advanced')}</span></summary>
+                <summary className="setup-advanced-summary">
+                  <ChevronIcon direction="end" />
+                  <span className="audio-setup-group-title">{t('translation.hardware.advanced')}</span>
+                </summary>
                 <label>
-                  <input type="checkbox" checked={!hardware.noGpu && hardware.preferences.hardwareAcceleration}
-                    disabled={hardware.noGpu} aria-describedby={hardware.noGpu ? 'translation-no-gpu' : undefined}
-                    onChange={event => hardware.changePreference('hardwareAcceleration', event.target.checked)} />
-                  {t('translation.hardware.acceleration')}
+                  <span>{t('translation.hardware.acceleration')}</span>
+                  <span className="app-switch">
+                    <input type="checkbox" role="switch" checked={!hardware.noGpu && hardware.preferences.hardwareAcceleration}
+                      disabled={hardware.noGpu} aria-describedby={hardware.noGpu ? 'translation-no-gpu' : undefined}
+                      onChange={event => hardware.changePreference('hardwareAcceleration', event.target.checked)} />
+                    <span aria-hidden="true" />
+                  </span>
                 </label>
                 {hardware.noGpu && <small id="translation-no-gpu">{t('translation.hardware.noGpu')}</small>}
                 <label>
-                  <input type="checkbox" checked={hardware.twoPassages} disabled={!hardware.parallelAvailable}
-                    aria-describedby="translation-parallel-help"
-                    onChange={event => hardware.changePreference('twoPassages', event.target.checked)} />
-                  {t('translation.hardware.twoPassages')}
+                  <span>{t('translation.hardware.twoPassages')}</span>
+                  <span className="app-switch">
+                    <input type="checkbox" role="switch" checked={hardware.twoPassages} disabled={!hardware.parallelAvailable}
+                      aria-describedby="translation-parallel-help"
+                      onChange={event => hardware.changePreference('twoPassages', event.target.checked)} />
+                    <span aria-hidden="true" />
+                  </span>
                 </label>
                 <small id="translation-parallel-help">
                   {t(hardware.parallelAvailable ? 'translation.hardware.memoryFallback' : 'translation.hardware.parallelRequiresGpu')}
@@ -426,6 +425,7 @@ export function TranslationPanel({
       )}
 
       <TranslatedDocumentsPanel
+        showEmptyHint={!!selectedModel && !selectedDocument && !startState.checking && !checkpoints.length}
         canExport={desktop}
         translatedDocuments={translatedDocuments}
         modelNameById={modelNameById}

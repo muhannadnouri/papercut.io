@@ -155,7 +155,7 @@ fn compare_public_reader_drafts() {
 fn replay_archive_ferry_clocks() {
     use crate::translation::{
         commands::tests::{fixture, invoke},
-        models::catalog::{manifest_by_id, verified::verify_local_model, HY_MT3_ID, SMALL_ID},
+        models::catalog::{manifest_by_id, verified::verify_local_model, SMALL_ID},
         source::load_reader_snapshot,
     };
     use serde_json::json;
@@ -163,7 +163,6 @@ fn replay_archive_ferry_clocks() {
 
     let weights = std::env::var("PAPERCUT_HY_TEST_MODEL").unwrap();
     let id = std::env::var("PAPERCUT_HY_MODEL_ID").unwrap();
-    assert!(matches!(id.as_str(), SMALL_ID | HY_MT3_ID));
     let pin = manifest_by_id(&id).unwrap().files[0];
     verify_local_model(Path::new(&weights), pin.bytes, pin.sha256)
         .expect("model must match its catalog ID");

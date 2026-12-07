@@ -164,6 +164,8 @@ fn add_export_note(
     let note = first(&template, "aside");
     let model = if model == super::models::catalog::HY_MT3_ID {
         super::models::catalog::HY_MT3_NAME
+    } else if model == super::models::catalog::Q8_ID {
+        super::models::catalog::Q8_NAME
     } else if model == super::models::catalog::SMALL_ID {
         super::models::catalog::SMALL_NAME
     } else {

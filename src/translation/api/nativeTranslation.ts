@@ -3,6 +3,7 @@ import { isMobileUserAgent } from '../../utils/platform'
 export const HY_MT3_MODEL_ID = 'hy-mt3-7b-q4-k-m'
 const modelNames = new Map<string, string>([
   [HY_MT3_MODEL_ID, 'Hy-MT3 7B Q4_K_M'],
+  ['hy-mt3-7b-q8-0', 'Hy-MT3 7B Q8_0'],
   ['hy-mt3-1.8b-q4-k-m', 'Hy-MT3 1.8B Q4_K_M'],
 ])
 

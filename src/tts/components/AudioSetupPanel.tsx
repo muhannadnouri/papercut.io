@@ -1,3 +1,4 @@
+import { ChevronIcon } from '../../components/ChevronIcon/ChevronIcon'
 import {
   useCallback,
   useEffect,
@@ -383,6 +384,7 @@ export function AudioSetupPanel({
 
       <details ref={advancedDetailsRef} className="audio-setup-group audio-setup-advanced">
         <summary className="setup-advanced-summary">
+          <ChevronIcon direction="end" />
           <span className="audio-setup-group-title">{t('tts.setup.advanced')}</span>
           {advancedSummary && (
             <span className="audio-setup-advanced-state" dir="auto">{advancedSummary}</span>

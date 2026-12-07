@@ -297,7 +297,18 @@ html:has(.app-dialog-backdrop) {
   padding-inline: 0.5rem;
   border-radius: var(--radius-compact);
   cursor: pointer;
-  list-style-position: inside;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  list-style: none;
+}
+
+.setup-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > .setup-advanced-summary > .chevron-icon[data-direction="end"] {
+  transform: rotate(90deg);
 }
 
 .setup-advanced-summary:focus-visible {

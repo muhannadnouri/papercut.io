@@ -1,5 +1,7 @@
 # Maintaining offline translation
 
+The desktop catalog includes Hy-MT3 7B Q8_0 as an experimental 8.73 GB download. It shares the 7B prompt and recovery rules with Q4_K_M. To compare them, translate the same Spanish and French documents with the same device and passage settings. Record elapsed time, offloaded layers and peak GPU memory, then reopen both drafts and compare coverage, meaning, emphasis and links. The mobile catalog retains its two Q4_K_M choices.
+
 ## Follow one job
 
 Start at the [translation module guide](../src-tauri/src/translation/mod.rs).

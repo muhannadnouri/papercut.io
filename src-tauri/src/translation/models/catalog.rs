@@ -110,12 +110,37 @@ pub(in crate::translation) const SMALL_MANIFEST: TranslationModelManifest = Tran
     }],
 };
 
+pub(in crate::translation) const Q8_ID: &str = "hy-mt3-7b-q8-0";
+pub(in crate::translation) const Q8_NAME: &str = "Hy-MT3 7B Q8_0";
+const Q8_MANIFEST: TranslationModelManifest = TranslationModelManifest {
+    model_id: Q8_ID,
+    directory_name: Q8_ID,
+    files: &[TranslationModelFile {
+        path: "Hy-MT3-7B-Q8_0.gguf",
+        download_url: None,
+        bytes: 8_725_748_608,
+        sha256: "f116ef733c802630375183ba5f6c8f92506f2d354ed708f5b2b9efb7cf621849",
+    }],
+    ..HY_MT3_MANIFEST
+};
+
+pub(in crate::translation) fn catalog(
+) -> impl Iterator<Item = (TranslationModelManifest, &'static str, &'static str)> {
+    [
+        (HY_MT3_MANIFEST, HY_MT3_NAME, "quality"),
+        (SMALL_MANIFEST, SMALL_NAME, "compact"),
+        (Q8_MANIFEST, Q8_NAME, "experimental"),
+    ]
+    .into_iter()
+    .filter(|(manifest, _, _)| !cfg!(mobile) || manifest.model_id != Q8_ID)
+}
+
 pub(in crate::translation) fn manifest_by_id(id: &str) -> Option<TranslationModelManifest> {
     if cfg!(mobile) && !crate::translation::inference::COMPILED {
         return None;
     }
-    [HY_MT3_MANIFEST, SMALL_MANIFEST]
-        .into_iter()
+    catalog()
+        .map(|(manifest, _, _)| manifest)
         .find(|m| m.model_id == id)
 }
 

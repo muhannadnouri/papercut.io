@@ -1,3 +1,4 @@
+import { ChevronIcon } from '../../components/ChevronIcon/ChevronIcon'
 import {
   useEffect,
   useState,
@@ -122,7 +123,7 @@ export function VoiceDownloads({
     {available && selectedPack && renderPack(selectedPack)}
     {available && (selectedPack
       ? otherPacks.length > 0 && <details className="manage-models-other" key={'other-' + contextModelId}>
-        <summary>{t('settings.otherModels')}</summary>
+        <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('settings.otherModels')}</summary>
         {otherPacks.map(renderPack)}
       </details>
       : packs.map(renderPack))}

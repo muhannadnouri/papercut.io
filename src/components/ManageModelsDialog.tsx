@@ -142,6 +142,7 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
             <div className="manage-models-info">
               <strong title={model.notes}>{model.name}</strong>
               <small>{languages(model.sourceLanguages)} → {languages(model.targetLanguages)}{size && ' · ' + size}</small>
+              {model.tier === 'experimental' && <small>{t('settings.experimental')}</small>}
               {model.tier === 'compact' && <small>{t('translation.models.smallModelDescription')}</small>}
               {stored && <small>{t(status?.installed ? 'translation.models.installed' : 'translation.models.filesStored')}</small>}
             </div>

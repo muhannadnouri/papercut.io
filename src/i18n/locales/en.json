@@ -75,26 +75,27 @@
       "run": "Run Translation",
       "translating": "Translating...",
       "cancelling": "Cancelling...",
-      "noDocument": "No document selected. Open a document and choose Translate from its actions menu.",
+      "noDocument": "Open a document and choose Translate from its actions menu.",
       "document": "Document",
       "htmlEpubOnly": "Translation supports HTML and EPUB documents only."
     },
     "hardware": {
       "advanced": "Advanced",
       "acceleration": "Hardware Acceleration",
-      "twoPassages": "Translate Two Passages at Once",
-      "memoryFallback": "When available memory is low, Papercut translates one passage at a time.",
+      "twoPassages": "Translate in Pairs",
+      "memoryFallback": "Translates two passages at a time when enough memory is available.",
       "parallelRequiresGpu": "Requires a supported GPU with hardware acceleration enabled.",
       "checking": "Checking translation hardware…",
-      "onePassageSummary": "Device: {{device}} · 1 passage at a time",
-      "twoPassageSummary": "Device: {{device}} · Up to 2 passages at a time",
+      "onePassageSummary": "Device: {{device}} · One Passage at a Time",
+      "twoPassageSummary": "Device: {{device}} · Up to Two Passages at a Time",
       "noGpu": "No compatible GPU detected.",
       "probeFailed": "Couldn’t check GPU availability. CPU selected."
     },
     "models": {
+      "downloadRequired": "Model Download Required",
       "chooseModel": "Choose Model",
       "model": "Model",
-      "smallModelDescription": "Smaller download and faster on tested Pixel hardware. Check important details against the original.",
+      "smallModelDescription": "Smaller download than the 7B model. Check important details against the original.",
       "setup": "Translation Setup",
       "ariaLabel": "Translation Models",
       "title": "Translation Models",
@@ -128,7 +129,7 @@
       "savedCount": "Saved: {{count, number}}",
       "viewLabel": "View {{title}}",
       "deleteLabel": "Delete {{title}}",
-      "empty": "No translated documents yet."
+      "empty": "No saved translations yet"
     },
     "confirmDelete": {
       "title": "Delete Translated Document?",

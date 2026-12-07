@@ -75,15 +75,15 @@
       "run": "Avvia Traduzione",
       "translating": "Traduzione...",
       "cancelling": "Annullamento...",
-      "noDocument": "Nessun documento selezionato. Apri un documento e scegli Traduci dal menu delle azioni.",
+      "noDocument": "Apri un documento e scegli Traduci dal menu delle azioni.",
       "document": "Documento",
       "htmlEpubOnly": "La traduzione supporta solo documenti HTML ed EPUB."
     },
     "hardware": {
       "advanced": "Avanzate",
       "acceleration": "Accelerazione hardware",
-      "twoPassages": "Traduci due passaggi alla volta",
-      "memoryFallback": "Quando la memoria disponibile è insufficiente, Papercut traduce un passaggio alla volta.",
+      "twoPassages": "Traduci a coppie",
+      "memoryFallback": "Traduce due passaggi alla volta se la memoria disponibile è sufficiente.",
       "parallelRequiresGpu": "Richiede una GPU compatibile con l’accelerazione hardware attiva.",
       "checking": "Verifica dell’hardware per la traduzione…",
       "onePassageSummary": "Dispositivo: {{device}} · 1 passaggio alla volta",
@@ -92,9 +92,10 @@
       "probeFailed": "Impossibile verificare la disponibilità della GPU. È stata selezionata la CPU."
     },
     "models": {
+      "downloadRequired": "È necessario scaricare il modello",
       "chooseModel": "Scegli un modello",
       "model": "Modello",
-      "smallModelDescription": "Download più piccolo e traduzione più veloce sul Pixel testato. Verifica i dettagli importanti nel testo originale.",
+      "smallModelDescription": "Download più piccolo rispetto al modello 7B. Verifica i dettagli importanti nel testo originale.",
       "setup": "Impostazioni di traduzione",
       "ariaLabel": "Modelli di traduzione",
       "title": "Modelli Di Traduzione",

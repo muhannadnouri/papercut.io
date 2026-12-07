@@ -50,13 +50,24 @@ fn unknown_models_cannot_install_run_or_remove_files() {
 }
 
 #[test]
-fn catalog_exposes_both_verified_sizes_on_supported_builds() {
+fn catalog_exposes_verified_models_for_the_platform() {
     let capabilities = translation_capabilities();
     if cfg!(mobile) && !crate::translation::inference::COMPILED {
         assert!(capabilities.models.is_empty());
         assert!(!capabilities.available);
     } else {
-        assert_eq!(capabilities.models.len(), 2);
+        assert_eq!(capabilities.models.len(), if cfg!(mobile) { 2 } else { 3 });
+        let q8 = crate::translation::models::catalog::manifest_by_id(
+            crate::translation::models::catalog::Q8_ID,
+        );
+        assert_eq!(
+            q8.map(|m| m.total_bytes()),
+            (!cfg!(mobile)).then_some(8_725_748_608)
+        );
+        if !cfg!(mobile) {
+            assert_eq!(capabilities.models[2].tier, "experimental");
+            assert!(capabilities.models[2].recommended_platforms.is_empty());
+        }
         let small = &capabilities.models[1];
         let manifest = crate::translation::models::catalog::manifest_by_id(&small.id).unwrap();
         assert_eq!(manifest.total_bytes(), 1_348_432_160);

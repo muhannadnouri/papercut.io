@@ -23,8 +23,8 @@ vi.mock('react-i18next', async original => ({
       if (key === 'translation.documents.partialDraft') return `Partial draft · ${options?.count} in ${options?.language}`
       if (key === 'translation.progress.extraFragments') return options?.count + ' additional fragments'
       if (key === 'translation.progress.coverage') return `${options?.translated} translated, ${options?.retained} kept`
-      if (key === 'translation.hardware.onePassageSummary') return options?.device + ' · 1 passage at a time'
-      if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to 2 passages at a time'
+      if (key === 'translation.hardware.onePassageSummary') return options?.device + ' · One Passage at a Time'
+      if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to Two Passages at a Time'
       if (key === 'translation.progress.retainedPassage') return 'Kept in the original language (' + options?.language + ')'
       if (key === 'translation.progress.device') return 'Using ' + options?.device
       if (key === 'translation.confirmDelete.description') return `${key} ${options?.title ?? ''}`
@@ -76,6 +76,15 @@ beforeEach(async () => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() })
 
 describe('Hy-MT3 desktop workbench', () => {
+  it('shows the start instruction only in an idle empty list', async () => {
+    expect(container.textContent).not.toContain('translation.workbench.noDocument')
+    await render({ selectedDocument: null })
+    expect(container.querySelector('.saved-media-empty h2')?.textContent).toBe('translation.documents.empty')
+    expect(container.querySelector('.saved-media-empty p')?.textContent).toBe('translation.workbench.noDocument')
+    await render({ startState: { ...props.startState, checking: true } })
+    expect(container.textContent).not.toContain('translation.workbench.noDocument')
+  })
+
   it('uses the sole installed size and dispatches the chosen model when both are installed', async () => {
     const small = { ...hy, id: 'hy-mt3-1.8b-q4-k-m', name: 'Hy-MT3 1.8B', tier: 'compact' }
     const statuses = { [small.id]: { ...installed, modelId: small.id } }
@@ -98,10 +107,10 @@ describe('Hy-MT3 desktop workbench', () => {
   })
 
   it('shows the effective device and limit and remembers advanced settings across remounts', async () => {
-    expect(container.textContent).toContain('Intel Arc (GPU) · 1 passage at a time')
+    expect(container.textContent).toContain('Intel Arc (GPU) · One Passage at a Time')
     await click('translation.models.setup')
     const dialog = container.querySelector('[role="dialog"]')!
-    expect(dialog.textContent).toContain('Intel Arc (GPU) · 1 passage at a time')
+    expect(dialog.textContent).toContain('Intel Arc (GPU) · One Passage at a Time')
     const details = dialog.querySelector('details')!
     expect(details.open).toBe(false)
     details.querySelector('summary')!.click()
@@ -111,14 +120,14 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(acceleration.checked).toBe(true)
     expect(parallel.checked).toBe(false)
     await act(async () => parallel.click())
-    expect(dialog.textContent).toContain('Intel Arc (GPU) · Up to 2 passages at a time')
+    expect(dialog.textContent).toContain('Intel Arc (GPU) · Up to Two Passages at a Time')
     await act(async () => acceleration.click())
     expect(parallel.disabled).toBe(true)
-    expect(dialog.textContent).toContain('CPU · 1 passage at a time')
+    expect(dialog.textContent).toContain('CPU · One Passage at a Time')
     await act(async () => root.unmount())
     root = createRoot(container)
     await render({ modelStatuses: { [hy.id]: installed } })
-    expect(container.textContent).toContain('CPU · 1 passage at a time')
+    expect(container.textContent).toContain('CPU · One Passage at a Time')
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({
       hardwareAcceleration: false, twoPassages: false,
@@ -127,7 +136,7 @@ describe('Hy-MT3 desktop workbench', () => {
     const reopened = container.querySelector('[role="dialog"]')!
     reopened.querySelector('summary')!.click()
     await act(async () => reopened.querySelector<HTMLInputElement>('input')!.click())
-    expect(reopened.textContent).toContain('Intel Arc (GPU) · Up to 2 passages at a time')
+    expect(reopened.textContent).toContain('Intel Arc (GPU) · Up to Two Passages at a Time')
     await act(async () => reopened.querySelector<HTMLButtonElement>('.app-dialog-close')!.click())
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -145,7 +154,7 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(container.querySelector('.translation-hardware-summary[role="status"]')?.textContent)
       .toBe('translation.hardware.checking')
     await act(async () => fail())
-    expect(container.textContent).toContain('CPU · 1 passage at a time')
+    expect(container.textContent).toContain('CPU · One Passage at a Time')
     expect(container.textContent).toContain('translation.hardware.probeFailed')
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({
@@ -160,7 +169,7 @@ describe('Hy-MT3 desktop workbench', () => {
     await render()
     await click('translation.models.setup')
     const dialog = container.querySelector('[role="dialog"]')!
-    expect(dialog.textContent).toContain('CPU · 1 passage at a time')
+    expect(dialog.textContent).toContain('CPU · One Passage at a Time')
     const [acceleration, parallel] = dialog.querySelectorAll<HTMLInputElement>('input')
     expect(acceleration.disabled).toBe(true)
     expect(acceleration.checked).toBe(false)
@@ -177,7 +186,7 @@ describe('Hy-MT3 desktop workbench', () => {
     }))
     probeHardware.mockResolvedValue({ gpuName: 'Discrete GPU', supportsTwoPassages: false })
     await render({ modelStatuses: { [hy.id]: installed } })
-    expect(container.textContent).toContain('Discrete GPU (GPU) · 1 passage at a time')
+    expect(container.textContent).toContain('Discrete GPU (GPU) · One Passage at a Time')
     await click('translation.workbench.run')
     expect(props.onStartTranslationPreflight).toHaveBeenCalledWith(expect.objectContaining({
       hardwareAcceleration: true, twoPassages: false,

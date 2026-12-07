@@ -526,25 +526,6 @@ html[dir="rtl"] .audiobooks-setup-button-summary {
   cursor: not-allowed;
 }
 
-.audiobooks-empty {
-  display: grid;
-  gap: 0.35rem;
-  padding: 2.25rem 1.25rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.audiobooks-empty h2 {
-  color: var(--text);
-  font-size: 1.1rem;
-}
-
-.audiobooks-empty p {
-  margin: 0 auto;
-  max-width: 28rem;
-  line-height: 1.45;
-}
-
 .audiobooks-section {
   display: grid;
   gap: 0.5rem;

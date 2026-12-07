@@ -184,7 +184,7 @@ export function AudiobooksPanel({
           )}
 
           {!hasAudiobooks && (
-            <div className="audiobooks-empty">
+            <div className="saved-media-empty">
               <h2>{t('tts.audiobooks.emptyTitle')}</h2>
               <p>{t('tts.audiobooks.emptyDescription')}</p>
             </div>

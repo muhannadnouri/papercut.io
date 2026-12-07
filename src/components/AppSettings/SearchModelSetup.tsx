@@ -22,6 +22,7 @@ import {
   ModelActionIcon,
   ModelsIcon,
 } from '../icons'
+import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import './SearchModelSetup.css'
 
 interface CacheStatus {
@@ -370,7 +371,7 @@ export function SearchModelDownloads({ semantic }: { semantic: SemanticSearchCon
     {ready && !status?.compiled && <p>{t('settings.searchModel.unavailable')}</p>}
     {ready && status?.compiled && <details className="search-model-panel search-model-management" open={operation !== null || !!downloading || !!error || (modelExpanded ?? (semantic.downloadFailure?.format === format || (!loaded && !cache?.filesPresent)))}
       onToggle={(event) => setModelExpanded(event.currentTarget.open)}>
-      <summary>{t(loaded || cache?.hasStoredFiles ? 'settings.searchModel.manage' : 'settings.searchModel.title')}
+      <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t(loaded || cache?.hasStoredFiles ? 'settings.searchModel.manage' : 'settings.searchModel.title')}
         {(loaded || cache?.filesPresent) && <span className="search-model-summary-status" role="status">{formatLabel(format, t)} · {t(loaded ? 'settings.searchModel.loaded' : 'settings.searchModel.stored')}</span>}
       </summary>
       {modelSelectionFields(format, canSelect, selectFormat, t)}
@@ -444,7 +445,7 @@ export function SearchModelSetup({ semantic, onManageModels }: { semantic: Seman
   const canRemoveIndex = !busy && !semantic.statusError && !!semantic.provider?.compiled && !!semantic.index?.hasStoredIndex
 
   const modelControls = ready && status?.compiled && <details className="search-model-panel search-model-management" open={loadingModel || (!loaded && !cache?.filesPresent)}>
-    <summary>{t('settings.searchModel.selection')}
+    <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('settings.searchModel.selection')}
       {loadingModel && <span className="search-model-phase" role="status" aria-live="polite">
         <span className="spinner" aria-hidden="true" />{t('settings.searchModel.loadingModel')}
       </span>}
@@ -477,7 +478,7 @@ export function SearchModelSetup({ semantic, onManageModels }: { semantic: Seman
         </SemanticSearchSetup>
         : modelControls}
       {ready && status?.compiled && <details className="search-model-panel">
-        <summary>{t('settings.searchModel.details')}</summary>
+        <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('settings.searchModel.details')}</summary>
         <h4>{t('settings.searchModel.matchingTitle')}</h4>
         <p>{t('search.conceptual.description')} {t('search.conceptual.matchingDetails')}</p>
         <h4>{t('settings.searchModel.resourcesTitle')}</h4>

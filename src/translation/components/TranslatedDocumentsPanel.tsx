@@ -7,6 +7,7 @@ import { translationErrorMessage } from '../utils/errors'
 import { formatLanguageLabel, savedDraftLabel } from '../utils/presentation'
 
 interface TranslatedDocumentsPanelProps {
+  showEmptyHint: boolean
   canExport: boolean
   translatedDocuments: TranslatedDocumentInfo[]
   modelNameById: ReadonlyMap<string, string>
@@ -19,6 +20,7 @@ interface TranslatedDocumentsPanelProps {
 
 /** Own saved-list presentation only; native deletion and Library refresh stay in the manager. */
 export function TranslatedDocumentsPanel({
+  showEmptyHint,
   canExport,
   translatedDocuments,
   modelNameById,
@@ -146,7 +148,10 @@ export function TranslatedDocumentsPanel({
           ))}
         </div>
       ) : (
-        <p className="translation-section-empty">{t('translation.documents.empty')}</p>
+        <div className="saved-media-empty">
+          <h2>{t('translation.documents.empty')}</h2>
+          {showEmptyHint && <p>{t('translation.workbench.noDocument')}</p>}
+        </div>
       )}
       {confirmingDocument && (
         <AppDialog
