@@ -57,6 +57,17 @@ The standard Linux Vulkan executable requires the Vulkan loader at startup even 
 
 In a small Hy-MT3 7B Q4_K_M saved-retry control, six Spanish and six French sentences each had one numbered note. All twelve reopened in English with the original link. In both languages the model translated an emphasized adjective before its noun but kept the note beside the adjective: for example, “the *technical*² inspection” when the source cited the complete inspection. All four such cases missed the intended end of the phrase. The eight controls placed the note correctly: an unstyled noun phrase, a note specifically on a styled noun, a clause before a comma, and a report followed by another action, in each language. The styled-noun controls also showed awkward or over-specific English. Grade wording separately from placement. A rule that moves every note to the end of a noun phrase would damage the noun-specific controls.
 
+### Grouped numbers touching a footnote
+
+Keep ambiguous three-place numbers out of automatic numeric recovery. In twelve synthetic Hy-MT3 7B Q4_K_M controls on Intel Vulkan (six Spanish and six French), the raw English preserved the intended cited value in five Spanish and three French passages. All twelve kept the superscript marker at the cited number. The shipping validator retained all twelve originals on reopening. A correct marker alone cannot establish the magnitude.
+
+| Source-only decision tested before generation | Correct | Wrong | Abstained |
+| --- | ---: | ---: | ---: |
+| Interpret a repeated separator in two three-place numbers as grouping | 2 | 2 | 8 |
+| Require an immediately preceding multiplication or division whose exact result resolves the cited number | 4 | 0 | 8 |
+
+Each language used an explicit product, an explicit quotient, a visitor-count range, a three-decimal sensor range, and two controls with an unrelated calculation. For example, the equations `15 × 500 = 7,500` and `15 ÷ 2 = 7,500` resolve to different English values. The experimental check compared the English result and the source-owned note marker at that result. All four equation drafts passed. Changing the magnitude by a factor of 1,000, substituting a different link marker, or moving the marker off the number was rejected in each case. These constructed equations demonstrate feasibility for that notation only. Keep both rules out of the shipping pipeline until representative passages establish a coverage gain.
+
 ## What the evidence supports
 
 Ship the feature as a reviewable English draft. In one twelve-passage published-reference panel, eleven passages were saved in English and eight passed the combined meaning and formatting grade. The grades were bilingual AI reviews. One article changed “have requested” to “have ordered.” In a technical passage the model changed a statement about what methods *display* into one about what they *return*. A structural check can catch a damaged reference or misplaced marker while still accepting a fluent meaning error. Coverage is measurable; sentence accuracy has no calibrated percentage here. [Archived published-reference evidence](https://github.com/muhannadnouri/papercut.io/blob/202a70339d4cc9eaf0f6818b728a2be09e32c606/docs/offline-translation-published-release.md)
