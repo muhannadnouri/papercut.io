@@ -48,6 +48,17 @@ A follow-up planner trial checked quote scope before accepting a cut. Its fresh 
 
 For an end-to-end grade, inspect the first referring expression in each reopened group. A trial restored English and preserved the emphasized spans and reciprocal notes, yet left a Spanish pronoun in the English where its antecedent was in the preceding group. Grade that as a meaning defect even when the paragraph passes structural validation. Keep the boundary change experimental pending independent bilingual trials with dependent and self-contained group openings.
 
+A paired saved-retry trial used [eight generic Spanish and French passages with grading criteria](../src-tauri/tests/fixtures/translation/pronoun-cut-grades.json). Each started as a constructed formatting refusal. Both arms used Hy-MT3 7B Q4_K_M on Intel Vulkan and excluded cuts inside double quotations. When the usual cut put *Ella* or *Elle* first in a group, the candidate chose an already eligible cut within 12 words of that position, nearest the usual target group size. Four cuts moved. Both arms saved and reopened six English passages; two quotations with no eligible cut stayed in the source language.
+
+| Reopened case | Usual cut | Nearby cut |
+|---|---|---|
+| Spanish pump | “Ella” appeared as a name. | “It” correctly referred to the pump. |
+| Spanish door attendant | “Doorman” and “Ella” obscured who spoke. | “She” referred back correctly, but “landlady” changed the occupation. |
+| French valve | “It” referred to the valve. | Same meaning. |
+| French stage manager | Correct role and pronoun; the visit became a performance. | Restored the visit, but the stage manager became a director. |
+
+The two independent controls had identical English text across arms. The two quoted announcements preserved their content. All eight notes kept their labels, destinations, backlinks and attachment to the marked noun in both arms. Emphasis stayed in place even when the noun itself was mistranslated. Keep the usual cut: pronoun errors fell from two to zero in the four targeted passages, but the role substitutions and unchanged coverage give insufficient evidence for enabling a general rule. Measure how often split pronouns cause material errors in naturally occurring saved retries before broadening the experiment.
+
 A fresh same-model trial generated and saved the first drafts before identifying eligible refusals. Hy-MT3 7B Q4_K_M ran one passage at a time on Intel Vulkan. Each language contributed nine hash-selected local manual sentences with test markup, six additional short quotations with trailing notes and four authored controls covering decimals, years, quotations and noun phrases. The 38 passages were new to the trial. Their note markup was constructed for evaluation. Only the three actual formatting refusals without a safe cut received a token-checked intact retry.
 
 | Language | First drafts in English | Eligible retries | Additional English after reopening |

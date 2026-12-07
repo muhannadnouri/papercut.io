@@ -1,0 +1,46 @@
+{
+  "es": [
+    {
+      "paragraph": "<p>Durante el invierno revisamos el inventario. Cerca del puente encontramos una <strong>bomba</strong><a href=\"https://example.org/article#n1\" id=\"r1\" role=\"doc-noteref\"><sup>1</sup></a> averiada. Ella suministraba agua al jardín. Los técnicos repararon el motor después del almuerzo.</p>",
+      "note": "<aside id=\"n1\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r1\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The pump supplied the garden with water. Technicians repaired its motor after lunch."
+    },
+    {
+      "paragraph": "<p>Antes de la reunión todos guardaron silencio. La <em>portera</em><a href=\"https://example.org/article#n2\" id=\"r2\" role=\"doc-noteref\"><sup>2</sup></a> cerró la puerta principal. Ella anunció: «Las obras terminan mañana». Los vecinos aplaudieron al escuchar la noticia.</p>",
+      "note": "<aside id=\"n2\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r2\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The door attendant announced that work would finish tomorrow. Preserve her quoted announcement."
+    },
+    {
+      "paragraph": "<p>«La biblioteca recibió una <strong>carta</strong><a href=\"https://example.org/article#n3\" id=\"r3\" role=\"doc-noteref\"><sup>3</sup></a> urgente. Ella contenía los horarios nuevos. Después enviamos una respuesta», explicó la directora.</p>",
+      "note": "<aside id=\"n3\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r3\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The letter contained the new schedules. Keep the full quotation attributed to the director."
+    },
+    {
+      "paragraph": "<p>Durante la noche bajó la temperatura. El personal revisó la <em>caldera</em><a href=\"https://example.org/article#n4\" id=\"r4\" role=\"doc-noteref\"><sup>4</sup></a> del edificio. Los radiadores seguían fríos al amanecer. La escuela abrió después del mediodía.</p>",
+      "note": "<aside id=\"n4\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r4\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The radiators were still cold at dawn and the school opened after noon."
+    }
+  ],
+  "fr": [
+    {
+      "paragraph": "<p>Avant la saison sèche nous avons inspecté le canal. Une <strong>vanne</strong><a href=\"https://example.org/article#n1\" id=\"r1\" role=\"doc-noteref\"><sup>1</sup></a> bloquait le passage. Elle retenait toute l’eau du bassin. Les ouvriers ont remplacé le joint le lendemain.</p>",
+      "note": "<aside id=\"n1\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r1\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The valve held back the water. The workers replaced the seal the next day."
+    },
+    {
+      "paragraph": "<p>Pendant la visite chacun regardait la scène. La <em>régisseuse</em><a href=\"https://example.org/article#n2\" id=\"r2\" role=\"doc-noteref\"><sup>2</sup></a> a ouvert le rideau. Elle a précisé : « Le concert commence demain. » Le public a applaudi cette annonce.</p>",
+      "note": "<aside id=\"n2\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r2\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The stage manager said the concert starts tomorrow. Preserve her quoted announcement."
+    },
+    {
+      "paragraph": "<p>« Le laboratoire a reçu une <strong>boîte</strong><a href=\"https://example.org/article#n3\" id=\"r3\" role=\"doc-noteref\"><sup>3</sup></a> scellée. Elle contenait les échantillons attendus. Ensuite nous avons signé le reçu », a expliqué le gardien.</p>",
+      "note": "<aside id=\"n3\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r3\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The box contained the expected samples. Attribute the full quotation to the guard."
+    },
+    {
+      "paragraph": "<p>Avant le départ chacun préparait ses bagages. Le guide a vérifié la <em>carte</em><a href=\"https://example.org/article#n4\" id=\"r4\" role=\"doc-noteref\"><sup>4</sup></a> du port. Le bateau attendait près du quai. Les voyageurs sont montés à bord.</p>",
+      "note": "<aside id=\"n4\"><p lang=\"en\">Record. <a href=\"https://example.org/article#r4\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The boat waited near the quay and the passengers boarded."
+    }
+  ]
+}
