@@ -562,7 +562,7 @@ fn wider_plan_requires_budget_and_a_reader_choice_before_replacement() {
         let original = node.to_string();
         let mut calls = 0;
         let mut reviews = 0;
-        let result = size_review(
+        let result = review_original(
             &Footnotes::default(),
             &node,
             "es",
@@ -596,5 +596,41 @@ fn wider_plan_requires_budget_and_a_reader_choice_before_replacement() {
             node.to_string() == original,
             !(eligible && decision == Some(true))
         );
+    }
+}
+
+#[test]
+fn terminal_note_review_rejects_ambiguous_repairs_before_asking() {
+    for (language, claim) in [("es", "El patio abre."), ("fr", "La cour ouvre.")] {
+        let source = format!("<p>{claim}<a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a></p><aside id='n'><p><a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>");
+        let output = "<p>The courtyard opens.</a><sup data-pc=\"1\">17</sup></a></p>";
+        for (page, draft) in [
+            (source.clone(), output.replace(">17<", ">18<")),
+            (source.clone(), output.replace("pc=\"1\"", "pc=\"9\"")),
+            (
+                source.clone(),
+                output.replace("</a><sup", "<a data-pc=\"0\">17</a></a><sup"),
+            ),
+            (
+                source.replace("<aside", "<span id='n'></span><aside"),
+                output.to_owned(),
+            ),
+            (source.replace("role='doc-noteref'", ""), output.to_owned()),
+        ] {
+            let doc = parse_html_document(&page);
+            let target = doc.select_first("p").unwrap();
+            let original = target.as_node().to_string();
+            let result = review_original(
+                &Footnotes::from_reader(&doc),
+                target.as_node(),
+                language,
+                &|_| Ok(true),
+                &mut |_| Ok(Ok(draft.clone())),
+                &mut |_, _| panic!("ambiguous note reached manual review"),
+            )
+            .unwrap();
+            assert_ne!(result, Some(Ok(())));
+            assert_eq!(target.as_node().to_string(), original);
+        }
     }
 }

@@ -12,8 +12,10 @@
   "translation": {
     "passageReview": {
       "title": "Vérifier le passage",
-      "hint": "Comparez les deux passages et choisissez celui à enregistrer dans le brouillon.",
-      "use": "Utiliser l’anglais",
+      "original": "Original ({{language}})",
+      "english": "Traduction anglaise",
+      "hint": "Comparez les passages, en particulier la fin. Vérifiez qui a fait quoi et si la note se rapporte toujours à la même affirmation.",
+      "use": "Accepter la traduction",
       "keep": "Garder l’original",
       "failed": "Impossible d’enregistrer votre choix. Réessayez."
     },

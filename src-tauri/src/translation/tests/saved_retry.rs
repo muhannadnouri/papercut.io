@@ -7,7 +7,7 @@ fn verifies_the_wrapper_for_a_body_only_reader() {
         .replace("<p id='r'", "<div")
         .replace("</p>", "</div>");
     let (html, counts) = repair(
-        false,
+        crate::translation::storage::RetryScope::All,
         None,
         "Autre.",
         &saved,
@@ -36,7 +36,7 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         "<article><p>Déjà traduit.</p><p id='r' data-papercut-section='1'>Autre.</p></article>";
     let mut calls = Vec::new();
     let (html, counts) = repair(
-        false,
+        crate::translation::storage::RetryScope::All,
         None,
         source,
         &saved,
@@ -67,7 +67,7 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         source.replace("id='r'", "id='wrong'"),
     ] {
         let (_, counts) = repair(
-            false,
+            crate::translation::storage::RetryScope::All,
             None,
             &altered,
             &saved,
@@ -99,7 +99,7 @@ fn a_resumed_retry_replays_only_verified_candidates_in_retry_order() {
         ..Coverage::default()
     };
     let first = repair(
-        false,
+        crate::translation::storage::RetryScope::All,
         Some(&cp),
         source,
         &saved,
@@ -122,7 +122,7 @@ fn a_resumed_retry_replays_only_verified_candidates_in_retry_order() {
     );
     assert_eq!(first.unwrap_err(), "interrupted");
     let (result, coverage) = repair(
-        false,
+        crate::translation::storage::RetryScope::All,
         Some(&cp),
         source,
         &saved,
@@ -162,7 +162,7 @@ fn retry_accepts_reordered_link_attributes_and_rejects_edited_content() {
     ] {
         let mut calls = 0;
         let (_, counts) = repair(
-            false,
+            crate::translation::storage::RetryScope::All,
             None,
             &source,
             &draft,
@@ -180,5 +180,139 @@ fn retry_accepts_reordered_link_attributes_and_rejects_edited_content() {
         .unwrap();
         assert_eq!(calls, usize::from(matches));
         assert_eq!(counts.translated, calls);
+    }
+}
+
+#[test]
+fn terminal_note_decisions_survive_library_reopen() {
+    use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
+    use crate::translation::{commands::tests::fixture, source::load_reader_snapshot};
+
+    for (lang, claim, label) in [
+        (
+            "es",
+            "El patio sigue cerrado.",
+            "Original Spanish (untranslated)",
+        ),
+        (
+            "fr",
+            "La cour reste fermée.",
+            "Original French (untranslated)",
+        ),
+    ] {
+        for accept in [false, true] {
+            let (_dir, app, _) = fixture();
+            let app = app.handle();
+            let url = "/uploads/abc123.html";
+            let html = format!("<p><em>{claim}</em><a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a></p><aside id='n'><p>17. <a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>");
+            let mut db = open_document_uploads_db(app).unwrap();
+            persist_derived_document(
+                app,
+                &mut db,
+                "abc123",
+                url,
+                "Guide",
+                "html",
+                html,
+                &[],
+                1,
+                |_| Ok(()),
+            )
+            .unwrap();
+            let source = load_reader_snapshot(app, url).unwrap();
+            let doc = parse_html_document(&source.view_html);
+            mark_original(
+                doc.select_first("p").unwrap().as_node(),
+                label,
+                lang,
+                "invalid-draft",
+            );
+            let mut req: TranslationStartRequest = serde_json::from_value(serde_json::json!({"documentUrl": url, "modelId":"hy-mt3-7b-q4-k-m", "sourceLanguage":lang, "targetLanguage":"en","qualityMode":"balanced"})).unwrap();
+            let initial = storage::persist_rendered(
+                app,
+                &req,
+                &source,
+                "initial",
+                "Guide".into(),
+                doc.to_string(),
+                1,
+                1,
+                None,
+            )
+            .unwrap();
+            req.retry_variant_id = Some(initial.id.clone());
+            // Previously exhausted drafts should offer just the newly eligible repair.
+            db.execute("UPDATE translated_documents SET settings_json=json_set(settings_json,'$.recoveryRevision',7,'$.retryableOriginals',0) WHERE id=?1", [&initial.id]).unwrap();
+            let saved = storage::load_retry(app, &req, &source).unwrap().unwrap();
+            assert_eq!(saved.scope, RetryScope::TerminalNote);
+            let mut choices = 0;
+            let english = if accept {
+                "The courtyard remains closed."
+            } else {
+                "The courtyard opens."
+            };
+            let (html, coverage) = render(
+                None,
+                &source.view_html,
+                &saved,
+                lang,
+                |_| Ok(true),
+                |input| {
+                    Ok(Ok(input
+                        .replace(claim, english)
+                        .replace("<a data-pc=\"1\">", "</a>")))
+                },
+                Some(&mut |original, candidate| {
+                    choices += 1;
+                    assert_eq!(original.select_first("em").unwrap().text_contents(), claim);
+                    assert_eq!(
+                        candidate.select_first("em").unwrap().text_contents(),
+                        english
+                    );
+                    Ok(accept)
+                }),
+                |_, _, _, _| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(choices, 1);
+            assert_eq!(coverage.retained, usize::from(!accept));
+            let result = storage::persist_rendered(
+                app,
+                &req,
+                &source,
+                "review",
+                "Guide".into(),
+                html,
+                coverage.translated,
+                coverage.retained,
+                Some(&saved),
+            )
+            .unwrap();
+            let reopened = parse_html_document(
+                load_reader_snapshot(app, &result.document_url)
+                    .unwrap()
+                    .view_html,
+            );
+            assert_eq!(
+                reopened.select_first("em").unwrap().text_contents(),
+                if accept { english } else { claim }
+            );
+            assert_eq!(
+                reopened
+                    .select_first("p")
+                    .unwrap()
+                    .attributes
+                    .borrow()
+                    .get("lang"),
+                Some(if accept { "en" } else { lang })
+            );
+            let original = parse_html_document(&source.view_html);
+            for selector in ["a[role=doc-noteref]", "a[role=doc-backlink]"] {
+                let a = original.select_first(selector).unwrap();
+                let b = reopened.select_first(selector).unwrap();
+                assert_eq!(*a.attributes.borrow(), *b.attributes.borrow());
+                assert_eq!(a.text_contents(), b.text_contents());
+            }
+        }
     }
 }

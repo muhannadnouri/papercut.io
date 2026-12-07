@@ -75,9 +75,16 @@ pub(super) fn list_translated_documents<R: Runtime>(
     rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::translation) enum RetryScope {
+    All,
+    Manual,
+    TerminalNote,
+}
+
 pub(crate) struct RetrySnapshot {
     pub(crate) html: String,
-    pub(super) size_only: bool,
+    pub(super) scope: RetryScope,
     title: String,
     pub(crate) translated: usize,
     pub(crate) retained: usize,
@@ -105,7 +112,7 @@ fn refresh_recovery_counts<R: Runtime>(
             "SELECT id, source_path, settings_json, updated_at_ms, model_id, source_language FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 7
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 8
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -132,38 +139,48 @@ fn refresh_recovery_counts<R: Runtime>(
         let doc = super::html::parse_html_document(saved.view_html);
         let settings: serde_json::Value =
             serde_json::from_str(&previous).map_err(|e| e.to_string())?;
-        let size_only = settings["recoveryRevision"].as_u64() == Some(6)
-            && settings["retryableOriginals"].as_u64() == Some(0);
-        let count = if size_only {
-            size_candidate_count(&doc, &language, &model)
+        let exhausted = settings["retryableOriginals"].as_u64() == Some(0);
+        let revision = settings["recoveryRevision"].as_u64();
+        let terminal_only = revision == Some(7) && exhausted;
+        let manual = terminal_only
+            || (revision == Some(7) && settings["sizeReviewOnly"].as_u64() == Some(1))
+            || (revision == Some(6) && exhausted);
+        let count = if manual {
+            review_candidate_count(&doc, &language, &model, terminal_only)
         } else {
             retryable_originals(&doc).count()
         };
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',7,'$.sizeReviewOnly',?5)
+             '$.retryableOriginals',?1,'$.recoveryRevision',8,'$.manualReviewOnly',?5,'$.terminalNoteOnly',?6)
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
-            params![count, id, previous, updated, size_only as i32],
+            params![count, id, previous, updated, manual as i32, terminal_only as i32],
         )
         .map_err(db_err)?;
     }
     Ok(())
 }
 
-fn size_candidate_count(doc: &kuchikiki::NodeRef, language: &str, model: &str) -> usize {
+fn review_candidate_count(
+    doc: &kuchikiki::NodeRef,
+    language: &str,
+    model: &str,
+    terminal_only: bool,
+) -> usize {
     if model != super::models::catalog::HY_MT3_ID {
         return 0;
     }
     let notes = super::passage_markup::Footnotes::from_reader(doc);
     retryable_originals(doc)
-        .filter(|el| size_candidate(&notes, el, language))
+        .filter(|el| review_candidate(&notes, el, language, terminal_only))
         .count()
 }
 
-pub(super) fn size_candidate(
+pub(super) fn review_candidate(
     notes: &super::passage_markup::Footnotes,
     el: &kuchikiki::NodeRef,
     language: &str,
+    terminal_only: bool,
 ) -> bool {
     el.as_element()
         .unwrap()
@@ -171,7 +188,12 @@ pub(super) fn size_candidate(
         .borrow()
         .get("data-papercut-retention-reason")
         != Some("unsupported-source")
-        && super::passage_markup::recovery::saved_size_candidate(notes, el, language)
+        && super::passage_markup::recovery::saved_review_candidate(
+            notes,
+            el,
+            language,
+            terminal_only,
+        )
 }
 
 pub(super) fn retryable_originals(
@@ -248,7 +270,13 @@ pub(super) fn load_retry<R: Runtime>(
     let saved = super::source::load_paragraph_preview_source(app, &url)?;
     Ok(Some(RetrySnapshot {
         html: saved.view_html,
-        size_only: metadata["sizeReviewOnly"].as_u64() == Some(1),
+        scope: if metadata["terminalNoteOnly"].as_u64() == Some(1) {
+            RetryScope::TerminalNote
+        } else if metadata["manualReviewOnly"].as_u64() == Some(1) {
+            RetryScope::Manual
+        } else {
+            RetryScope::All
+        },
         title: saved.title,
         translated: metadata["translatedPassages"].as_u64().ok_or(stale)? as usize,
         retained: metadata["retainedOriginals"].as_u64().ok_or(stale)? as usize,
@@ -331,10 +359,11 @@ pub(super) fn persist_rendered<R: Runtime>(
     let review_count =
         if retry.is_none() && retained > 0 && request.model_id == super::models::catalog::HY_MT3_ID
         {
-            size_candidate_count(
+            review_candidate_count(
                 &super::html::parse_html_document(&view_html),
                 &request.source_language,
                 &request.model_id,
+                false,
             )
         } else {
             0
@@ -344,7 +373,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": review_count, "sizeReviewOnly": 1, "recoveryRevision": 7, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": review_count, "manualReviewOnly": 1, "recoveryRevision": 8, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;

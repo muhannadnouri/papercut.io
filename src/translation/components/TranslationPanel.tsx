@@ -524,7 +524,9 @@ function ReviewPassage({ jobId, review }: { jobId: string; review: PassageReview
     <p>{t('translation.passageReview.hint')}</p>
     <div className="translation-review-columns">
       {[review.original, review.english].map(block => <div key={block.language}>
-        <strong>{formatLanguageLabel(block.language, i18n.resolvedLanguage ?? i18n.language, t)}</strong>
+        <strong>{block === review.original
+          ? t('translation.passageReview.original', { language: formatLanguageLabel(block.language, i18n.resolvedLanguage ?? i18n.language, t) })
+          : t('translation.passageReview.english')}</strong>
         <DraftPassage block={block} reveal={false} />
       </div>)}
     </div>

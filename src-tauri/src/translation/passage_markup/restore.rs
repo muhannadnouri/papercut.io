@@ -25,7 +25,7 @@ fn label_separator(label: &NodeRef) -> Option<NodeRef> {
 impl ParagraphPlan {
     /// The source owns the complete terminal note. A matching suffix makes the
     /// missing opening tag unambiguous without interpreting malformed HTML.
-    fn repair_terminal_note_opener(&self, draft: &str) -> Option<String> {
+    pub(super) fn terminal_note_suffix(&self) -> Option<String> {
         let mut anchors = self
             .markers
             .iter()
@@ -52,7 +52,27 @@ impl ParagraphPlan {
         if !self.model_input().ends_with(&format!("<{suffix}")) {
             return None;
         }
+        Some(suffix)
+    }
+
+    fn repair_terminal_note_opener(&self, draft: &str) -> Option<String> {
+        let suffix = self.terminal_note_suffix()?;
         let prefix = draft.strip_suffix(&format!("</{suffix}"))?;
+        Some(format!("{prefix}<{suffix}"))
+    }
+
+    /// A bare closing anchor loses its marker ID. Only a reader may approve
+    /// this reconstruction: a valid reference cannot establish claim fidelity.
+    pub(super) fn terminal_note_for_review(&self, draft: &str) -> Option<String> {
+        let suffix = self.terminal_note_suffix()?;
+        let (_, tail) = suffix.split_once('>')?;
+        let prefix = draft.trim().strip_suffix(&format!("</a>{tail}"))?;
+        if prefix.contains("<a")
+            || prefix.contains("</a")
+            || self.finish_prose(draft).err() != Some("xml-mismatched-tags")
+        {
+            return None;
+        }
         Some(format!("{prefix}<{suffix}"))
     }
 

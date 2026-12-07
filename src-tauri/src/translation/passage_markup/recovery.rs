@@ -582,20 +582,38 @@ fn review_groups(
     groups_with_limit(notes, target, language, 200)
 }
 
-pub(in crate::translation) fn saved_size_candidate(
+fn terminal_review_plan(
+    notes: &Footnotes,
+    node: &NodeRef,
+    emphasis: (bool, bool),
+) -> Option<super::ParagraphPlan> {
+    if node.text_contents().split_whitespace().count() > MAX_INTACT_WORDS {
+        return None;
+    }
+    let plan = plan_block_with_emphasis(&copy_tree(node), None, emphasis, notes).ok()?;
+    plan.terminal_note_suffix()?;
+    plan.keeps_destinations(node).then_some(plan)
+}
+
+pub(in crate::translation) fn saved_review_candidate(
     notes: &Footnotes,
     saved: &NodeRef,
     language: &str,
+    terminal_only: bool,
 ) -> bool {
     let Some((node, _ancestors)) = saved_source_copy(saved) else {
         return false;
     };
-    source_emphasis(&node).is_ok() && review_groups(notes, &node, language).is_some()
+    let Ok(emphasis) = source_emphasis(&node) else {
+        return false;
+    };
+    terminal_review_plan(notes, &node, emphasis).is_some()
+        || (!terminal_only && review_groups(notes, &node, language).is_some())
 }
 
 /// Translate a detached candidate, leaving the verified original available for
 /// comparison. Only the reader's affirmative choice may replace its children.
-pub(in crate::translation) fn size_review(
+pub(in crate::translation) fn review_original(
     notes: &Footnotes,
     target: &NodeRef,
     language: &str,
@@ -603,16 +621,29 @@ pub(in crate::translation) fn size_review(
     generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
     decide: &mut dyn FnMut(&NodeRef, &NodeRef) -> Result<bool, String>,
 ) -> Result<Option<Result<(), &'static str>>, String> {
-    let Some(groups) = review_groups(notes, target, language) else {
-        return Ok(None);
-    };
     let Ok(emphasis) = source_emphasis(target) else {
         return Ok(None);
     };
     let candidate = copy_tree(target);
-    let result = translate_group_plan(
-        notes, &candidate, language, emphasis, fits, generate, groups,
-    )?;
+    let result = if let Some(plan) = terminal_review_plan(notes, target, emphasis) {
+        let plan = plan.with_source_language(language);
+        if !fits(plan.model_input())? {
+            return Ok(None);
+        }
+        let Ok(draft) = generate(plan.model_input())? else {
+            return Ok(None);
+        };
+        let Some(fixed) = plan.terminal_note_for_review(&draft) else {
+            return Ok(None);
+        };
+        Some(plan.replace_block(&candidate, &fixed))
+    } else if let Some(groups) = review_groups(notes, target, language) {
+        translate_group_plan(
+            notes, &candidate, language, emphasis, fits, generate, groups,
+        )?
+    } else {
+        return Ok(None);
+    };
     if result != Some(Ok(())) {
         return Ok(result);
     }

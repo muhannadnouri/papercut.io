@@ -1,6 +1,6 @@
 //! Recover only labeled originals whose position and markup match the verified source.
 use super::*;
-use crate::translation::storage::{retryable_originals, RetrySnapshot};
+use crate::translation::storage::{retryable_originals, RetryScope, RetrySnapshot};
 
 pub(super) fn render(
     checkpoint: Option<&Checkpoint>,
@@ -14,7 +14,7 @@ pub(super) fn render(
 ) -> Result<(String, Coverage), String> {
     let notes = Footnotes::from_reader(&parse_html_document(source_html));
     repair(
-        snapshot.size_only,
+        snapshot.scope,
         checkpoint,
         source_html,
         &snapshot.html,
@@ -27,7 +27,7 @@ pub(super) fn render(
         |source, reason| {
             if reason != "unsupported-source" {
                 if let Some(decide) = review.as_deref_mut() {
-                    let result = recovery::size_review(
+                    let result = recovery::review_original(
                         &notes,
                         source,
                         language,
@@ -40,7 +40,7 @@ pub(super) fn render(
                     }
                 }
             }
-            if snapshot.size_only {
+            if snapshot.scope != RetryScope::All {
                 return Ok(None);
             }
             if reason == "unsupported-source" {
@@ -67,7 +67,7 @@ pub(super) fn render(
 }
 
 fn repair(
-    size_only: bool,
+    scope: RetryScope,
     checkpoint: Option<&Checkpoint>,
     source_html: &str,
     saved_html: &str,
@@ -87,12 +87,12 @@ fn repair(
         .enumerate()
         .map(|(i, n)| (std::rc::Rc::as_ptr(&n.0), i))
         .collect();
-    let size_notes = size_only.then(|| Footnotes::from_reader(&saved));
+    let review_notes = (scope != RetryScope::All).then(|| Footnotes::from_reader(&saved));
     let candidates: HashSet<_> = retryable_originals(&saved)
         .filter(|el| {
-            size_notes
-                .as_ref()
-                .is_none_or(|notes| storage::size_candidate(notes, el, language))
+            review_notes.as_ref().is_none_or(|notes| {
+                storage::review_candidate(notes, el, language, scope == RetryScope::TerminalNote)
+            })
         })
         .map(|n| std::rc::Rc::as_ptr(&n.0))
         .collect();

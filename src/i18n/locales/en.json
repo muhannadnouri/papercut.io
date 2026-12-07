@@ -12,8 +12,10 @@
   "translation": {
     "passageReview": {
       "title": "Review Passage",
-      "hint": "Compare both passages and choose which one to save in your draft.",
-      "use": "Use English",
+      "original": "Original ({{language}})",
+      "english": "English Translation",
+      "hint": "Compare the passages, especially the ending. Check who did what and whether any footnote still belongs to the same statement.",
+      "use": "Accept Translation",
       "keep": "Keep Original",
       "failed": "Your choice could not be saved. Please try again."
     },

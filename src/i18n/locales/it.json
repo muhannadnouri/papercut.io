@@ -12,8 +12,10 @@
   "translation": {
     "passageReview": {
       "title": "Rivedi il passaggio",
-      "hint": "Confronta i due passaggi e scegli quale salvare nella bozza.",
-      "use": "Usa la versione inglese",
+      "original": "Originale ({{language}})",
+      "english": "Traduzione inglese",
+      "hint": "Confronta i passaggi, soprattutto la parte finale. Verifica chi ha fatto cosa e se la nota si riferisce ancora alla stessa affermazione.",
+      "use": "Accetta traduzione",
       "keep": "Mantieni l’originale",
       "failed": "Impossibile salvare la scelta. Riprova."
     },
