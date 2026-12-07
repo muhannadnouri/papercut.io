@@ -1,0 +1,168 @@
+{
+  "verifier": "Qwen3-4B-Instruct-2507 Q4_K_M",
+  "prompt": "Check whether the English draft conveys the ENTIRE final claim of the source quotation. Use the full source to resolve pronouns. Preserve who, what, negation, quantity, exclusivity and timing. Accept faithful paraphrases and merges wherever the claim appears. If any part of that claim is missing, contradicted, or attached to the wrong actor, answer FLAG. Otherwise answer PASS.",
+  "cases": [
+    {
+      "language": "es",
+      "source": "La alfarera envolvió los platos y cerró la caja. Solo las tazas quedaron en el estante.",
+      "drafts": [
+        {
+          "kind": "faithful",
+          "english": "The potter wrapped the plates and closed the box, leaving only the cups on the shelf.",
+          "expected": "PASS",
+          "structuralPass": false,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "omission",
+          "english": "The potter wrapped the plates. Then she closed the box.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        },
+        {
+          "kind": "changed",
+          "english": "The potter wrapped the plates and closed the box. The cups were among the things left on the shelf.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "es",
+      "source": "Iván pesó el paquete y anotó el resultado. Marta le pidió que no enviara la copia.",
+      "drafts": [
+        {
+          "kind": "faithful",
+          "english": "Iván weighed the parcel and recorded the result before Marta asked him to hold back the copy.",
+          "expected": "PASS",
+          "structuralPass": false,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "omission",
+          "english": "Iván weighed the parcel. He recorded the result.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        },
+        {
+          "kind": "changed",
+          "english": "Iván weighed the parcel and recorded the result. He asked Marta not to send the copy.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "es",
+      "source": "El taller limpió las dos lentes y revisó el soporte. La segunda lente se montó después de la inspección.",
+      "drafts": [
+        {
+          "kind": "faithful",
+          "english": "The workshop cleaned both lenses and checked the mount, fitting the second lens only once the inspection was over.",
+          "expected": "PASS",
+          "structuralPass": false,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "omission",
+          "english": "The workshop cleaned both lenses. It checked the mount.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "changed",
+          "english": "The workshop cleaned both lenses and checked the mount. The second lens was fitted during the inspection.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "La relieuse a rangé les cahiers et fermé son tiroir. Elle a gardé la clé sans la remettre au gardien.",
+      "drafts": [
+        {
+          "kind": "faithful",
+          "english": "The bookbinder put away the notebooks and closed her drawer, keeping the key instead of handing it to the caretaker.",
+          "expected": "PASS",
+          "structuralPass": false,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "omission",
+          "english": "The bookbinder put away the notebooks. She closed her drawer.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        },
+        {
+          "kind": "changed",
+          "english": "The bookbinder put away the notebooks and closed her drawer. She handed the key to the caretaker.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "Émile a classé les photos et préparé les enveloppes. Seules les photos du jardin ont été envoyées à Léa.",
+      "drafts": [
+        {
+          "kind": "faithful",
+          "english": "Émile sorted the photos and prepared the envelopes, sending Léa only the garden photos.",
+          "expected": "PASS",
+          "structuralPass": false,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "omission",
+          "english": "Émile sorted the photos. He prepared the envelopes.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        },
+        {
+          "kind": "changed",
+          "english": "Émile sorted the photos and prepared the envelopes. The garden photos were among those sent to Léa.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        }
+      ]
+    },
+    {
+      "language": "fr",
+      "source": "Les élèves ont tracé les contours et numéroté les feuilles. Le professeur a effacé le quatrième numéro, pas le troisième.",
+      "drafts": [
+        {
+          "kind": "faithful",
+          "english": "The pupils drew the outlines and numbered the sheets before their teacher erased the fourth number and left the third intact.",
+          "expected": "PASS",
+          "structuralPass": false,
+          "verifier": "PASS"
+        },
+        {
+          "kind": "omission",
+          "english": "The pupils drew the outlines. They numbered the sheets.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        },
+        {
+          "kind": "changed",
+          "english": "The pupils drew the outlines and numbered the sheets. Their teacher erased the third number and left the fourth intact.",
+          "expected": "FLAG",
+          "structuralPass": true,
+          "verifier": "FLAG"
+        }
+      ]
+    }
+  ]
+}
