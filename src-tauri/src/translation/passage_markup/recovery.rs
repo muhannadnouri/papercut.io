@@ -371,6 +371,39 @@ pub(in crate::translation) fn recover_paragraph(
     )
 }
 
+// A plain-text emphasis span may end partway through a word. Leave that
+// whole word plain for review while keeping any preceding styled words.
+fn relax_split_word(node: &NodeRef) -> bool {
+    let Some(next) = node.next_sibling() else {
+        return false;
+    };
+    if !next
+        .as_text()
+        .is_some_and(|s| s.borrow().starts_with(char::is_alphabetic))
+    {
+        return false;
+    }
+    let Some(child) = node.first_child().filter(|n| n.next_sibling().is_none()) else {
+        return false;
+    };
+    let Some(text) = child.as_text() else {
+        return false;
+    };
+    let mut text = text.borrow_mut();
+    let Some((start, tail)) = text.split_word_bound_indices().next_back() else {
+        return false;
+    };
+    if !tail.chars().all(char::is_alphabetic) {
+        return false;
+    }
+    let tail = text.split_off(start);
+    node.insert_after(NodeRef::new_text(tail));
+    if text.is_empty() {
+        node.detach();
+    }
+    true
+}
+
 /// Preserve exact formatting whenever possible. A saved invalid draft may also
 /// qualify for the existing one-shot intact retry before loosening emphasis.
 pub(in crate::translation) fn recover_with_notes(
@@ -406,29 +439,59 @@ pub(in crate::translation) fn recover_with_notes(
     {
         return Ok(exact);
     }
-    let candidate = copy_tree(target);
-    let removable: Vec<_> = candidate
-        .select("em,strong,i,b")
-        .expect("static selector")
-        .filter(|el| el.attributes.borrow().map.is_empty())
-        .collect();
-    if removable.is_empty() {
-        return Ok(exact);
-    }
-    for mark in removable {
-        let node = mark.as_node();
-        for child in node.children() {
-            node.insert_before(child);
+    // Only a rejected source boundary can benefit from moving an emphasis edge.
+    // Keep the broader review available if the narrower attempt cannot be saved.
+    let split_boundary = exact == Some(Err("format-source-word-boundary"));
+    for selective in [true, false] {
+        if selective && !split_boundary {
+            continue;
         }
-        node.detach();
+        let candidate = copy_tree(target);
+        let removable: Vec<_> = candidate
+            .select("em,strong,i,b")
+            .expect("static selector")
+            .filter(|el| el.attributes.borrow().map.is_empty())
+            .collect();
+        if removable.is_empty() {
+            break;
+        }
+        if selective {
+            let mut changed = false;
+            for mark in removable {
+                changed |= relax_split_word(mark.as_node());
+            }
+            if !changed || candidate.select_first("em,strong,i,b").is_err() {
+                continue;
+            }
+        } else {
+            for mark in removable {
+                let node = mark.as_node();
+                for child in node.children() {
+                    node.insert_before(child);
+                }
+                node.detach();
+            }
+        }
+        if candidate.text_contents() != target.text_contents() {
+            return Ok(exact);
+        }
+        let review = translate_groups(notes, &candidate, language, emphasis, fits, &mut generate)?;
+        match review {
+            Some(Ok(())) => {
+                let result = publish_formatting_review(target, &candidate);
+                if result.is_ok() || !selective {
+                    return Ok(Some(result));
+                }
+            }
+            Some(Err("timed-out")) => return Ok(review),
+            _ if !selective => return Ok(review.or(exact)),
+            _ => {}
+        }
     }
-    if candidate.text_contents() != target.text_contents() {
-        return Ok(exact);
-    }
-    let review = translate_groups(notes, &candidate, language, emphasis, fits, &mut generate)?;
-    if review != Some(Ok(())) {
-        return Ok(review.or(exact));
-    }
+    Ok(exact)
+}
+
+fn publish_formatting_review(target: &NodeRef, candidate: &NodeRef) -> Result<(), &'static str> {
     // Keep links in source order, with original attributes and fixed numeric labels.
     let links = |node: &NodeRef| {
         node.select("a[href]")
@@ -444,8 +507,8 @@ pub(in crate::translation) fn recover_with_notes(
             })
             .collect::<Vec<_>>()
     };
-    if links(target) != links(&candidate) {
-        return Ok(Some(Err("reference-label")));
+    if links(target) != links(candidate) {
+        return Err("reference-label");
     }
     for child in target.children() {
         child.detach();
@@ -459,7 +522,7 @@ pub(in crate::translation) fn recover_with_notes(
         .attributes
         .borrow_mut()
         .insert("data-papercut-formatting-review", "true".into());
-    Ok(Some(Ok(())))
+    Ok(())
 }
 
 fn translate_group(

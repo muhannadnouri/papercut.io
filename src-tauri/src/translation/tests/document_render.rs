@@ -337,6 +337,70 @@ fn formatting_review_publishes_only_complete_paragraphs_and_quotes() {
     }
 }
 
+#[test]
+fn split_word_review_keeps_other_emphasis_and_can_fall_back_atomically() {
+    for disposition in ["preserve", "broader", "cancel", "changed note"] {
+        let doc = parse_html_document("<p>Les <em>grandes table</em>s restent au <strong>musée</strong>. Le rapport<a href='#n' role='doc-noteref'><sup>1</sup></a> confirme.</p>");
+        let p = doc.select_first("p").unwrap();
+        let node = p.as_node();
+        let original = node.to_string();
+        let mut selective = false;
+        let result = recovery::recover_paragraph(node, "fr", false, &|_| Ok(true), |input| {
+            if input.contains("tables") && input.contains("<strong") {
+                selective = true;
+                if disposition == "cancel" {
+                    return Err("cancelled".into());
+                }
+                if disposition == "broader" {
+                    return Ok(Err(GenerationLimit::InvalidOutput));
+                }
+            }
+            let output = if disposition == "changed note" {
+                input.replace(">1<", ">2<")
+            } else {
+                input.to_owned()
+            };
+            Ok(Ok(output))
+        });
+        assert!(selective);
+        if disposition == "cancel" {
+            assert_eq!(result.unwrap_err(), "cancelled");
+            assert_eq!(node.to_string(), original);
+        } else if disposition == "changed note" {
+            assert_ne!(result.unwrap(), Some(Ok(())));
+            assert_eq!(node.to_string(), original);
+        } else {
+            assert_eq!(result.unwrap(), Some(Ok(())));
+            assert_eq!(
+                node.text_contents(),
+                "Les grandes tables restent au musée. Le rapport1 confirme."
+            );
+            assert_eq!(
+                p.attributes.borrow().get("data-papercut-formatting-review"),
+                Some("true")
+            );
+            assert_eq!(
+                node.select_first("a[href='#n'] > sup")
+                    .unwrap()
+                    .text_contents(),
+                "1"
+            );
+            if disposition == "preserve" {
+                assert_eq!(
+                    node.select_first("em").unwrap().text_contents().trim(),
+                    "grandes"
+                );
+                assert_eq!(
+                    node.select_first("strong").unwrap().text_contents(),
+                    "musée"
+                );
+            } else {
+                assert!(node.select_first("em,strong").is_err());
+            }
+        }
+    }
+}
+
 fn check_formatting_review(tag: &str) {
     let source = format!("<{tag} id='station'><em>Une porte reste ouverte. Une note<a id='ref' href='#fn' role='doc-noteref'><sup>1</sup></a> reste.</em></{tag}>");
     for disposition in ["accept", "changed note", "cancel"] {
