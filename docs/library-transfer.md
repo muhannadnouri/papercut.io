@@ -485,7 +485,7 @@ model, coverage, settings, source reference and owned reader images. Selecting
 the draft alone leaves the source document on the sending device. When both
 are selected and exact import bytes are available, the package also includes
 `documents/<source-id>/original`. The receiver checks the bytes against the
-source document’s SHA-256 before storing them. This enables **Export Review ZIP**
+source document’s SHA-256 before storing them. This enables **Export**
 on the receiving device. The sender must have the original for this to work.
 Receivers that only understand versions 1–5 reject version 6. Transfers without
 drafts continue to use the earlier format appropriate to their contents.

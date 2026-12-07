@@ -141,6 +141,7 @@ pub fn run() {
             translation::commands::translation_start,
             translation::commands::translation_cancel,
             translation::commands::translation_live_draft_page,
+            translation::commands::translation_review_decide,
             translation::commands::translation_list_documents,
             translation::commands::translation_delete_document,
             translation::commands::translation_export_pair,

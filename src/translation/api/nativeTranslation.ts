@@ -116,7 +116,18 @@ export interface TranslationStartResult {
   message: string
 }
 
+export interface PassageReview {
+  id: number
+  original: LiveDraftBlock
+  english: LiveDraftBlock
+}
+
+export function decidePassageReview(jobId: string, reviewId: number, useEnglish: boolean) {
+  return invokeTranslation<void>('translation_review_decide', { jobId, reviewId, useEnglish })
+}
+
 export interface TranslationJobProgress {
+  review?: PassageReview
   liveDraftBlocks?: number
   preKeptFragments?: number
   translatedPassages?: number
@@ -303,7 +314,7 @@ export async function listenTranslationProgress(
   const mod = await import('@tauri-apps/api/event')
   return mod.listen<TranslationJobProgress>(TRANSLATION_PROGRESS_EVENT, (event) => {
     handler(event.payload)
-  })
+  }, { target: 'main' })
 }
 
 // The native runner owns the model and chooses its execution device.

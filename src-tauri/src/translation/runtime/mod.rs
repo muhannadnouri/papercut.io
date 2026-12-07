@@ -45,8 +45,12 @@ fn emit_translation_progress<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     progress: TranslationJobProgress,
 ) -> Result<(), String> {
-    app.emit("translation-progress", progress)
-        .map_err(|err| format!("Failed to emit translation progress: {err}"))
+    if progress.review.is_some() {
+        app.emit_to("main", "translation-progress", progress)
+    } else {
+        app.emit("translation-progress", progress)
+    }
+    .map_err(|err| format!("Failed to emit translation progress: {err}"))
 }
 
 /// Check the cooperative cancellation set without exposing the lock shape.

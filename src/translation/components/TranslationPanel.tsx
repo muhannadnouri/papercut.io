@@ -5,7 +5,7 @@ import {
 } from '../../components/icons'
 import { useState } from 'react'
 import type { SearchOpenTarget } from '../../types/search'
-import { LiveDraftDialog } from './LiveDraftDialog'
+import { DraftPassage, LiveDraftDialog } from './LiveDraftDialog'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
@@ -15,6 +15,7 @@ import { TranslatedDocumentsPanel } from './TranslatedDocumentsPanel'
 import { formatLanguageLabel, formatStatusLabel } from '../utils/presentation'
 import { useTranslationHardware } from '../hooks/useTranslationHardware'
 import './TranslationPanel.css'
+import { decidePassageReview, type PassageReview } from '../api/nativeTranslation'
 import type {
   TranslatedDocumentInfo,
   TranslationCapabilities,
@@ -244,6 +245,10 @@ export function TranslationPanel({
                 {startState.checking && coverageMessage && <small>{coverageMessage}</small>}
                 {preKept > 0 && <small>{t('translation.progress.extraFragments', { count: preKept })}</small>}
               </div>
+              {startState.checking && !startState.cancelling && startState.progress?.review && (
+                <ReviewPassage key={startState.jobId + ':' + startState.progress.review.id}
+                  jobId={startState.jobId} review={startState.progress.review} />
+              )}
               <div className="translation-action-row">
                 {((startState.checking && !startState.cancelling) || startState.result?.documentUrl) &&
                   startState.jobId && startState.progress?.liveDraftBlocks !== undefined && (
@@ -502,4 +507,35 @@ function TranslationProgressMeter({
 function formatDocumentFormat(format: string | undefined, t: TFunction): string {
   if (!format) return t('translation.workbench.document')
   return format.toUpperCase()
+}
+
+
+function ReviewPassage({ jobId, review }: { jobId: string; review: PassageReview }) {
+  const { t, i18n } = useTranslation()
+  const [sending, setSending] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function choose(useEnglish: boolean) {
+    setSending(true)
+    setFailed(false)
+    try {
+      await decidePassageReview(jobId, review.id, useEnglish)
+    } catch {
+      setFailed(true)
+      setSending(false)
+    }
+  }
+  return <section aria-label={t('translation.passageReview.title')} className="translation-passage-review">
+    <p>{t('translation.passageReview.hint')}</p>
+    <div className="translation-review-columns">
+      {[review.original, review.english].map(block => <div key={block.language}>
+        <strong>{formatLanguageLabel(block.language, i18n.resolvedLanguage ?? i18n.language, t)}</strong>
+        <DraftPassage block={block} reveal={false} />
+      </div>)}
+    </div>
+    {failed && <p role="alert">{t('translation.passageReview.failed')}</p>}
+    <div className="translation-action-row">
+      <button type="button" className="translation-retry-btn" disabled={sending} onClick={() => void choose(true)}>{t('translation.passageReview.use')}</button>
+      <button type="button" className="translation-retry-btn" disabled={sending} onClick={() => void choose(false)}>{t('translation.passageReview.keep')}</button>
+    </div>
+  </section>
 }

@@ -217,7 +217,17 @@ pub(crate) struct TranslationStartResponse {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct PassageReview {
+    pub(super) id: usize,
+    pub(super) original: LiveDraftBlock,
+    pub(super) english: LiveDraftBlock,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct TranslationJobProgress {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) review: Option<PassageReview>,
     pub(crate) live_draft_blocks: usize,
     pub(crate) pre_kept_fragments: usize,
     pub(crate) translated_passages: usize,

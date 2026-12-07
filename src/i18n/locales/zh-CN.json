@@ -10,6 +10,13 @@
     "audiobooks": "有声读物"
   },
   "translation": {
+    "passageReview": {
+      "title": "审阅段落",
+      "hint": "对比两个段落，选择要保存到草稿中的版本。",
+      "use": "使用英文",
+      "keep": "保留原文",
+      "failed": "无法保存您的选择，请重试。"
+    },
     "ariaLabel": "离线翻译",
     "title": "离线翻译",
     "retry": "重试",
@@ -118,7 +125,7 @@
       "comparePassage": "如果某段读起来不清楚，可以选择“{{action}}”，对照原文阅读。",
       "viewOriginal": "查看原文",
       "retryOriginals": "重试原文段落（{{count, number}}）",
-      "exportPair": "导出审阅压缩包",
+      "exportPair": "导出",
       "exportLabel": "将《{{title}}》的英文草稿和完整原文导出为 ZIP 压缩包",
       "exportSaved": "已将《{{title}}》的英文草稿和完整原文保存至 ZIP 压缩包。",
       "exportFailed": "无法导出《{{title}}》。{{detail}}",

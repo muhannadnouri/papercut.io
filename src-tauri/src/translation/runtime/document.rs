@@ -48,7 +48,7 @@ pub(super) fn start<R: tauri::Runtime>(
     // Retry checkpoints number only matched passages. An older matcher may have
     // skipped an earlier passage, shifting every later checkpoint by one.
     if retry.is_some() {
-        digest.update(b"saved-retry-dom-v4");
+        digest.update(b"saved-retry-dom-v5");
     }
     let fingerprint = format!("v1:{:x}", digest.finalize());
     let checkpoint = Checkpoint::open(app, &request, &source.title, &fingerprint, request.resume)?;
@@ -56,19 +56,23 @@ pub(super) fn start<R: tauri::Runtime>(
         let dir = resolve_translation_model_dir(app, manifest)?;
         let started = Instant::now();
         let live_count = std::cell::Cell::new(0);
+        let last_progress = std::cell::Cell::new((0, 0, Coverage::default()));
         let report = |status: &str,
                       done: usize,
                       total: usize,
                       device: Option<&str>,
                       coverage: Coverage,
-                      batch: Vec<LiveDraftBlock>| {
+                      batch: Vec<LiveDraftBlock>,
+                      review| {
             job.check_cancelled()?;
+            last_progress.set((done, total, coverage));
             if !batch.is_empty() {
                 live_count.set(live.append(batch)?);
             }
             emit_translation_progress(
                 app,
                 TranslationJobProgress {
+                    review,
                     job_id: id.into(),
                     live_draft_blocks: live_count.get(),
                     pre_kept_fragments: coverage.pre_kept_fragments,
@@ -85,7 +89,15 @@ pub(super) fn start<R: tauri::Runtime>(
                 },
             )
         };
-        report("loading-model", 0, 0, None, Coverage::default(), Vec::new())?;
+        report(
+            "loading-model",
+            0,
+            0,
+            None,
+            Coverage::default(),
+            Vec::new(),
+            None,
+        )?;
         manifest.verify_files(&dir)?;
         job.check_cancelled()?;
         let mut model = Session::load(
@@ -106,9 +118,45 @@ pub(super) fn start<R: tauri::Runtime>(
                 Some(&model.device),
                 counts,
                 passage,
+                None,
             )
         };
         let notes = Footnotes::from_reader(&parse_html_document(&source.view_html));
+        let mut decide = |source: &NodeRef, candidate: &NodeRef| {
+            let (review_id, reply) = state.request_review(id)?;
+            let review = crate::translation::types::PassageReview {
+                id: review_id,
+                original: live_draft::finalized(
+                    source,
+                    None,
+                    String::new(),
+                    &request.source_language,
+                    None,
+                ),
+                english: live_draft::finalized(candidate, None, String::new(), "en", None),
+            };
+            let (done, total, counts) = last_progress.get();
+            loop {
+                // Republish while waiting so a remounted listener can recover the pending choice.
+                report(
+                    "awaiting-review",
+                    done,
+                    total,
+                    Some(&model.device),
+                    counts,
+                    Vec::new(),
+                    Some(review.clone()),
+                )?;
+                match reply.recv_timeout(std::time::Duration::from_secs(2)) {
+                    Ok(answer) => {
+                        job.check_cancelled()?;
+                        return Ok(answer);
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(_) => return Err("Translation cancelled".into()),
+                }
+            }
+        };
         let (html, coverage) = match &retry {
             Some(snapshot) => saved_retry::render(
                 Some(&checkpoint),
@@ -117,6 +165,11 @@ pub(super) fn start<R: tauri::Runtime>(
                 &request.source_language,
                 |input| model.prompt_fits(input),
                 generate,
+                if request.model_id == crate::translation::models::catalog::HY_MT3_ID {
+                    Some(&mut decide)
+                } else {
+                    None
+                },
                 progress,
             )?,
             None => render(
@@ -147,6 +200,7 @@ pub(super) fn start<R: tauri::Runtime>(
                                     Some(&model.device),
                                     counts,
                                     Vec::new(),
+                                    None,
                                 )?;
                                 announced = true;
                             }

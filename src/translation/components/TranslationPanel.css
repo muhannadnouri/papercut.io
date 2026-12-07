@@ -421,15 +421,16 @@
 
 .translation-document-list {
   display: grid;
+  container-type: inline-size;
 }
 
 /* Flat divider rows, matching Library/Audiobook list density, instead of
    nested bordered cards. */
 .translation-document-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--border);
 }
@@ -458,12 +459,9 @@
   font-size: 0.78rem;
 }
 
-/* Action cluster stays one right-aligned unit; without this wrapper the row's
-   space-between spread View and Delete apart from each other. */
 .translation-document-item .translation-document-actions {
   display: flex;
   flex-wrap: wrap;
-  flex: 0 1 auto;
   align-items: center;
   gap: 0.4rem;
 }
@@ -521,15 +519,12 @@
   .translation-preflight-controls {
     grid-template-columns: 1fr;
   }
+}
 
-  .translation-document-item {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .translation-document-item button {
-    align-self: flex-start;
+@container (max-width: 25rem) {
+  .translation-document-item .translation-document-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -573,3 +568,12 @@
   background: var(--reader-surface);
   color: var(--text-body);
 }
+
+.translation-review-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin-block: .75rem;
+  overflow-wrap: anywhere;
+}
+.translation-review-columns article p { white-space: pre-wrap; }

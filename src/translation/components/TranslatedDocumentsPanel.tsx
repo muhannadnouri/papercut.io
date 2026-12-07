@@ -128,7 +128,7 @@ export function TranslatedDocumentsPanel({
                 {canExport && (
                   <button type="button" className="translation-document-view-btn"
                     disabled={Boolean(exportingId)}
-                    aria-label={`${t('translation.documents.exportPair')} — ${doc.title}`}
+                    aria-label={t('translation.documents.exportLabel', { title: doc.title })}
                     title={t('translation.documents.exportLabel', { title: doc.title })}
                     onClick={() => { void exportDocument(doc) }}>
                     <ExportIcon className="translation-action-icon" />

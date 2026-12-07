@@ -20,6 +20,8 @@ struct TranslationModelActivity {
     backgrounded: bool,
     live_drafts: HashMap<String, Vec<LiveDraftBlock>>,
     active_jobs: HashSet<String>,
+    next_review_id: usize,
+    pending_reviews: HashMap<String, (usize, std::sync::mpsc::Sender<bool>)>,
     saving_jobs: HashSet<String>,
     explicit_cancellations: HashSet<String>,
     model_operations: HashMap<String, ModelOperation>,
@@ -68,6 +70,43 @@ impl TranslationState {
         activity.explicit_cancellations.insert(job_id.into());
         activity.live_drafts.remove(job_id);
         cancelled.insert(job_id.into());
+        Ok(())
+    }
+
+    /// Bind each reply to the exact candidate. A delayed double-click cannot
+    /// authorize the next passage, even within the same job.
+    pub(super) fn request_review(
+        &self,
+        job: &str,
+    ) -> Result<(usize, std::sync::mpsc::Receiver<bool>), String> {
+        let mut activity = self
+            .model_activity
+            .lock()
+            .map_err(|_| "Translation activity lock poisoned")?;
+        if !activity.live_drafts.contains_key(job) {
+            return Err("Translation cancelled".into());
+        }
+        let id = activity.next_review_id;
+        activity.next_review_id += 1;
+        let (tx, rx) = std::sync::mpsc::channel();
+        activity.pending_reviews.insert(job.into(), (id, tx));
+        Ok((id, rx))
+    }
+
+    pub(super) fn decide_review(&self, job: &str, id: usize, english: bool) -> Result<(), String> {
+        let mut activity = self
+            .model_activity
+            .lock()
+            .map_err(|_| "Translation activity lock poisoned")?;
+        let Some((pending, tx)) = activity.pending_reviews.get(job) else {
+            return Err("This passage is no longer awaiting review.".into());
+        };
+        if *pending != id {
+            return Err("This passage is no longer awaiting review.".into());
+        }
+        tx.send(english)
+            .map_err(|_| "This translation has ended.")?;
+        activity.pending_reviews.remove(job);
         Ok(())
     }
 
@@ -301,6 +340,7 @@ impl Drop for LiveDraft<'_> {
     fn drop(&mut self) {
         if let Ok(mut activity) = self.state.model_activity.lock() {
             activity.live_drafts.remove(&self.job_id);
+            activity.pending_reviews.remove(&self.job_id);
         }
     }
 }
@@ -346,6 +386,21 @@ impl Drop for TranslationModelOperation {
 #[cfg(test)]
 mod tests {
     use super::TranslationState;
+
+    #[test]
+    fn stale_review_clicks_cannot_accept_the_next_passage() {
+        let state = TranslationState::default();
+        let live = state.start_live_draft("retry").unwrap();
+        let (first, answer) = state.request_review("retry").unwrap();
+        state.decide_review("retry", first, false).unwrap();
+        assert!(!answer.recv().unwrap());
+        let (second, answer) = state.request_review("retry").unwrap();
+        assert!(state.decide_review("retry", first, true).is_err());
+        assert!(answer.try_recv().is_err());
+        drop(live);
+        assert!(answer.recv().is_err());
+        assert!(state.decide_review("retry", second, true).is_err());
+    }
 
     #[test]
     fn backgrounding_cancels_active_passages_and_respects_the_save_boundary() {

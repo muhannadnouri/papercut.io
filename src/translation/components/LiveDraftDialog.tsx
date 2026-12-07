@@ -73,7 +73,7 @@ function typedText(text: string, cursor: { characters: number;
   return pieces
 }
 
-const DraftPassage = memo(function DraftPassage({ block, reveal }: { block: LiveDraftBlock;
+export const DraftPassage = memo(function DraftPassage({ block, reveal }: { block: LiveDraftBlock;
   reveal: boolean }) {
   const length = reveal ? block.runs.reduce((sum, run) => sum + run.text.length, 0) : 0
   const cursor = {

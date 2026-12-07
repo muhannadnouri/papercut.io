@@ -94,6 +94,7 @@ fn replay_one_intact_save() {
         let mut calls = 0;
         let mut result = None;
         let (html, counts) = repair(
+            false,
             None,
             disk.as_ref().map_or(&source, |d| &d.2.view_html),
             disk.as_ref().map_or(&before, |d| &d.4.html),
@@ -266,6 +267,7 @@ fn reopen_pair(diagnose_intact: bool) {
     let (html, coverage) = if diagnose_intact {
         let notes = Footnotes::from_reader(&parse_html_document(&source.view_html));
         repair(
+            false,
             None,
             &source.view_html,
             &snapshot.html,
@@ -294,6 +296,7 @@ fn reopen_pair(diagnose_intact: bool) {
             &language,
             |s| model.prompt_fits(s),
             generate,
+            None,
             progress,
         )
     }

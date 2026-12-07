@@ -7,6 +7,7 @@ fn verifies_the_wrapper_for_a_body_only_reader() {
         .replace("<p id='r'", "<div")
         .replace("</p>", "</div>");
     let (html, counts) = repair(
+        false,
         None,
         "Autre.",
         &saved,
@@ -35,6 +36,7 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         "<article><p>Déjà traduit.</p><p id='r' data-papercut-section='1'>Autre.</p></article>";
     let mut calls = Vec::new();
     let (html, counts) = repair(
+        false,
         None,
         source,
         &saved,
@@ -65,6 +67,7 @@ fn only_verified_source_is_submitted_and_accepted_english_is_untouched() {
         source.replace("id='r'", "id='wrong'"),
     ] {
         let (_, counts) = repair(
+            false,
             None,
             &altered,
             &saved,
@@ -96,6 +99,7 @@ fn a_resumed_retry_replays_only_verified_candidates_in_retry_order() {
         ..Coverage::default()
     };
     let first = repair(
+        false,
         Some(&cp),
         source,
         &saved,
@@ -118,6 +122,7 @@ fn a_resumed_retry_replays_only_verified_candidates_in_retry_order() {
     );
     assert_eq!(first.unwrap_err(), "interrupted");
     let (result, coverage) = repair(
+        false,
         Some(&cp),
         source,
         &saved,
@@ -157,6 +162,7 @@ fn retry_accepts_reordered_link_attributes_and_rejects_edited_content() {
     ] {
         let mut calls = 0;
         let (_, counts) = repair(
+            false,
             None,
             &source,
             &draft,

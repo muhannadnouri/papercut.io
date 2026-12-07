@@ -544,3 +544,57 @@ fn skips_unsafe_or_unbounded_splits_without_inference() {
         Ok(None)
     );
 }
+
+#[test]
+fn wider_plan_requires_budget_and_a_reader_choice_before_replacement() {
+    for (words, fits, decision) in [
+        (190, true, Some(true)),
+        (191, true, Some(false)),
+        (200, true, Some(true)),
+        (201, true, Some(true)),
+        (195, false, Some(true)),
+        (195, true, None),
+    ] {
+        let node = paragraph(&format!(
+            "<p>Una {}verde. Otra flor crece.</p>",
+            "hoja ".repeat(words - 2)
+        ));
+        let original = node.to_string();
+        let mut calls = 0;
+        let mut reviews = 0;
+        let result = size_review(
+            &Footnotes::default(),
+            &node,
+            "es",
+            &|_| Ok(fits),
+            &mut |_| {
+                calls += 1;
+                Ok(Ok("A leaf grows.".into()))
+            },
+            &mut |source, english| {
+                reviews += 1;
+                assert_eq!(source.to_string(), original);
+                assert_eq!(english.text_contents(), "A leaf grows. A leaf grows.");
+                decision.ok_or_else(|| "cancelled".to_string())
+            },
+        );
+        let eligible = (191..=200).contains(&words) && fits;
+        assert_eq!((calls, reviews), if eligible { (2, 1) } else { (0, 0) });
+        assert_eq!(
+            result,
+            if !eligible {
+                Ok(None)
+            } else {
+                match decision {
+                    Some(true) => Ok(Some(Ok(()))),
+                    Some(false) => Ok(Some(Err("original"))),
+                    None => Err("cancelled".into()),
+                }
+            }
+        );
+        assert_eq!(
+            node.to_string() == original,
+            !(eligible && decision == Some(true))
+        );
+    }
+}

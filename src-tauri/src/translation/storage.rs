@@ -77,6 +77,7 @@ pub(super) fn list_translated_documents<R: Runtime>(
 
 pub(crate) struct RetrySnapshot {
     pub(crate) html: String,
+    pub(super) size_only: bool,
     title: String,
     pub(crate) translated: usize,
     pub(crate) retained: usize,
@@ -101,10 +102,10 @@ fn refresh_recovery_counts<R: Runtime>(
 ) -> Result<(), String> {
     let mut stmt = db
         .prepare(
-            "SELECT id, source_path, settings_json, updated_at_ms FROM translated_documents
+            "SELECT id, source_path, settings_json, updated_at_ms, model_id, source_language FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 6
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 7
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -117,26 +118,60 @@ fn refresh_recovery_counts<R: Runtime>(
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
             ))
         })
         .map_err(db_err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(db_err)?;
-    for (id, url, previous, updated) in rows {
+    for (id, url, previous, updated, model, language) in rows {
         let Ok(saved) = super::source::load_paragraph_preview_source(app, &url) else {
             continue;
         };
         let doc = super::html::parse_html_document(saved.view_html);
-        let count = retryable_originals(&doc).count();
+        let settings: serde_json::Value =
+            serde_json::from_str(&previous).map_err(|e| e.to_string())?;
+        let size_only = settings["recoveryRevision"].as_u64() == Some(6)
+            && settings["retryableOriginals"].as_u64() == Some(0);
+        let count = if size_only {
+            size_candidate_count(&doc, &language, &model)
+        } else {
+            retryable_originals(&doc).count()
+        };
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',6)
+             '$.retryableOriginals',?1,'$.recoveryRevision',7,'$.sizeReviewOnly',?5)
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
-            params![count, id, previous, updated],
+            params![count, id, previous, updated, size_only as i32],
         )
         .map_err(db_err)?;
     }
     Ok(())
+}
+
+fn size_candidate_count(doc: &kuchikiki::NodeRef, language: &str, model: &str) -> usize {
+    if model != super::models::catalog::HY_MT3_ID {
+        return 0;
+    }
+    let notes = super::passage_markup::Footnotes::from_reader(doc);
+    retryable_originals(doc)
+        .filter(|el| size_candidate(&notes, el, language))
+        .count()
+}
+
+pub(super) fn size_candidate(
+    notes: &super::passage_markup::Footnotes,
+    el: &kuchikiki::NodeRef,
+    language: &str,
+) -> bool {
+    el.as_element()
+        .unwrap()
+        .attributes
+        .borrow()
+        .get("data-papercut-retention-reason")
+        != Some("unsupported-source")
+        && super::passage_markup::recovery::saved_size_candidate(notes, el, language)
 }
 
 pub(super) fn retryable_originals(
@@ -213,6 +248,7 @@ pub(super) fn load_retry<R: Runtime>(
     let saved = super::source::load_paragraph_preview_source(app, &url)?;
     Ok(Some(RetrySnapshot {
         html: saved.view_html,
+        size_only: metadata["sizeReviewOnly"].as_u64() == Some(1),
         title: saved.title,
         translated: metadata["translatedPassages"].as_u64().ok_or(stale)? as usize,
         retained: metadata["retainedOriginals"].as_u64().ok_or(stale)? as usize,
@@ -291,13 +327,24 @@ pub(super) fn persist_rendered<R: Runtime>(
         .unwrap_or(title);
     let id = request.settings_id(&source.document_id);
     let document_url = format!("/uploads/{id}.html");
-    // This generation has already exhausted the current recovery rules.
+    // Automatic recovery stops at 190. Only an explicit retry may offer the wider plan.
+    let review_count =
+        if retry.is_none() && retained > 0 && request.model_id == super::models::catalog::HY_MT3_ID
+        {
+            size_candidate_count(
+                &super::html::parse_html_document(&view_html),
+                &request.source_language,
+                &request.model_id,
+            )
+        } else {
+            0
+        };
     let fingerprint = format!("{:x}", Sha256::digest(source.view_html.as_bytes()));
     let settings_json = serde_json::json!({
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": 0, "recoveryRevision": 6, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": review_count, "sizeReviewOnly": 1, "recoveryRevision": 7, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;
@@ -360,7 +407,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         quality_mode: request.quality_mode.clone(),
         translated_passages: Some(translated),
         retained_originals: retained,
-        retryable_originals: Some(0),
+        retryable_originals: Some(review_count),
         document_url,
         source_document_url: source.document_url.clone(),
         title,

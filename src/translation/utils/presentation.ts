@@ -19,6 +19,7 @@ export function formatStatusLabel(status: string, t: TFunction): string {
     'loading-model': t('translation.progress.status.loadingModel'),
     starting: t('translation.progress.status.starting'),
     translating: t('translation.progress.status.translating'),
+    'awaiting-review': t('translation.passageReview.title'),
     recovering: t('translation.progress.status.recovering'),
     validating: t('translation.progress.status.validating'),
     storing: t('translation.progress.status.storing'),

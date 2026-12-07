@@ -9,10 +9,12 @@ pub(super) fn render(
     language: &str,
     fits: impl Fn(&str) -> Result<bool, String>,
     mut translate: impl FnMut(&str) -> Result<PassageDraft, String>,
+    mut review: Option<&mut dyn FnMut(&NodeRef, &NodeRef) -> Result<bool, String>>,
     progress: impl FnMut(usize, usize, Coverage, Vec<LiveDraftBlock>) -> Result<(), String>,
 ) -> Result<(String, Coverage), String> {
     let notes = Footnotes::from_reader(&parse_html_document(source_html));
     repair(
+        snapshot.size_only,
         checkpoint,
         source_html,
         &snapshot.html,
@@ -23,6 +25,24 @@ pub(super) fn render(
             retained: snapshot.retained,
         },
         |source, reason| {
+            if reason != "unsupported-source" {
+                if let Some(decide) = review.as_deref_mut() {
+                    let result = recovery::size_review(
+                        &notes,
+                        source,
+                        language,
+                        &fits,
+                        &mut translate,
+                        decide,
+                    )?;
+                    if result.is_some() {
+                        return Ok(result);
+                    }
+                }
+            }
+            if snapshot.size_only {
+                return Ok(None);
+            }
             if reason == "unsupported-source" {
                 let result =
                     recovery::first_supported_attempt(&notes, source, language, &mut translate)?;
@@ -47,6 +67,7 @@ pub(super) fn render(
 }
 
 fn repair(
+    size_only: bool,
     checkpoint: Option<&Checkpoint>,
     source_html: &str,
     saved_html: &str,
@@ -66,7 +87,13 @@ fn repair(
         .enumerate()
         .map(|(i, n)| (std::rc::Rc::as_ptr(&n.0), i))
         .collect();
+    let size_notes = size_only.then(|| Footnotes::from_reader(&saved));
     let candidates: HashSet<_> = retryable_originals(&saved)
+        .filter(|el| {
+            size_notes
+                .as_ref()
+                .is_none_or(|notes| storage::size_candidate(notes, el, language))
+        })
         .map(|n| std::rc::Rc::as_ptr(&n.0))
         .collect();
     let total = candidates.len();

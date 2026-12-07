@@ -29,9 +29,19 @@ fn copy_tree(node: &NodeRef) -> NodeRef {
 
 /// Recheck a legacy saved block without passing its review label to Hy.
 pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef, notes: &Footnotes) -> bool {
+    let Some((node, _ancestors)) = saved_source_copy(saved) else {
+        return false;
+    };
+    source_emphasis(&node)
+        .and_then(|e| plan_block_with_emphasis(&node, None, e, notes))
+        .is_ok_and(|plan| plan.keeps_destinations(saved))
+}
+
+// Keep the ancestor shells alive while checking inherited reader restrictions.
+fn saved_source_copy(saved: &NodeRef) -> Option<(NodeRef, NodeRef)> {
     let node = copy_tree(saved);
     let Some(label) = node.first_child() else {
-        return false;
+        return None;
     };
     if !label.as_element().is_some_and(|e| {
         e.attributes
@@ -39,7 +49,7 @@ pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef, notes: &Fo
             .get("data-papercut-translation-review")
             == Some("label")
     }) {
-        return false;
+        return None;
     }
     label.detach();
     node.as_element()
@@ -54,9 +64,7 @@ pub(in crate::translation) fn supported_saved_inline(saved: &NodeRef, notes: &Fo
         shell.append(root);
         root = shell;
     }
-    source_emphasis(&node)
-        .and_then(|e| plan_block_with_emphasis(&node, None, e, notes))
-        .is_ok_and(|plan| plan.keeps_destinations(saved))
+    Some((node, root))
 }
 
 /// Newly supported markup never reached inference in the original job. Plan
@@ -230,6 +238,15 @@ fn starts_sentence(text: &str, language: &str) -> bool {
 }
 
 fn groups(notes: &Footnotes, target: &NodeRef, language: &str) -> Option<Vec<(NodeRef, String)>> {
+    groups_with_limit(notes, target, language, MAX_INTACT_WORDS)
+}
+
+fn groups_with_limit(
+    notes: &Footnotes,
+    target: &NodeRef,
+    language: &str,
+    ceiling: usize,
+) -> Option<Vec<(NodeRef, String)>> {
     // Existing planning flattens line breaks and editorial labels. They have
     // no reliable translated location within a recovered group.
     if target.select_first("br, span.linenum").is_ok() {
@@ -291,14 +308,14 @@ fn groups(notes: &Footnotes, target: &NodeRef, language: &str) -> Option<Vec<(No
             used_intact = true;
             match cuts.iter().find(|gap| gap.start > start) {
                 Some(gap) => Some((gap, text[start..gap.start].split_whitespace().count())),
-                None if start > 0 && remaining <= MAX_INTACT_WORDS => break,
+                None if start > 0 && remaining <= ceiling => break,
                 None => return None, // identical to the original whole-paragraph request
             }
         } else {
             selected
         };
         let (cut, count) = selected?;
-        if count > MAX_INTACT_WORDS {
+        if count > ceiling {
             return None;
         }
         ranges.push((start..cut.start, &text[cut.clone()]));
@@ -549,6 +566,77 @@ fn translate_groups(
         eprintln!("recovery_check=no-safe-groups");
         return Ok(None);
     };
+    translate_group_plan(notes, target, language, emphasis, fits, generate, groups)
+}
+
+/// Admit only a plan made possible by the wider ceiling. A formatting refusal
+/// alone does not distinguish a size failure from a damaged marker.
+fn review_groups(
+    notes: &Footnotes,
+    target: &NodeRef,
+    language: &str,
+) -> Option<Vec<(NodeRef, String)>> {
+    if groups(notes, target, language).is_some() {
+        return None;
+    }
+    groups_with_limit(notes, target, language, 200)
+}
+
+pub(in crate::translation) fn saved_size_candidate(
+    notes: &Footnotes,
+    saved: &NodeRef,
+    language: &str,
+) -> bool {
+    let Some((node, _ancestors)) = saved_source_copy(saved) else {
+        return false;
+    };
+    source_emphasis(&node).is_ok() && review_groups(notes, &node, language).is_some()
+}
+
+/// Translate a detached candidate, leaving the verified original available for
+/// comparison. Only the reader's affirmative choice may replace its children.
+pub(in crate::translation) fn size_review(
+    notes: &Footnotes,
+    target: &NodeRef,
+    language: &str,
+    fits: &dyn Fn(&str) -> Result<bool, String>,
+    generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
+    decide: &mut dyn FnMut(&NodeRef, &NodeRef) -> Result<bool, String>,
+) -> Result<Option<Result<(), &'static str>>, String> {
+    let Some(groups) = review_groups(notes, target, language) else {
+        return Ok(None);
+    };
+    let Ok(emphasis) = source_emphasis(target) else {
+        return Ok(None);
+    };
+    let candidate = copy_tree(target);
+    let result = translate_group_plan(
+        notes, &candidate, language, emphasis, fits, generate, groups,
+    )?;
+    if result != Some(Ok(())) {
+        return Ok(result);
+    }
+    if !decide(target, &candidate)? {
+        return Ok(Some(Err("original")));
+    }
+    for child in target.children() {
+        child.detach();
+    }
+    for child in candidate.children() {
+        target.append(child);
+    }
+    Ok(Some(Ok(())))
+}
+
+fn translate_group_plan(
+    notes: &Footnotes,
+    target: &NodeRef,
+    language: &str,
+    emphasis: (bool, bool),
+    fits: &dyn Fn(&str) -> Result<bool, String>,
+    generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
+    groups: Vec<(NodeRef, String)>,
+) -> Result<Option<Result<(), &'static str>>, String> {
     let mut planned = Vec::new();
     for (group, separator) in groups {
         let Ok(plan) = plan_block_with_emphasis(&copy_tree(&group), None, emphasis, notes) else {

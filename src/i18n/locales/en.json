@@ -10,6 +10,13 @@
     "audiobooks": "Audiobooks"
   },
   "translation": {
+    "passageReview": {
+      "title": "Review Passage",
+      "hint": "Compare both passages and choose which one to save in your draft.",
+      "use": "Use English",
+      "keep": "Keep Original",
+      "failed": "Your choice could not be saved. Please try again."
+    },
     "ariaLabel": "Offline Translation",
     "title": "Offline Translation",
     "retry": "Retry",
@@ -118,7 +125,7 @@
       "comparePassage": "If something seems unclear, choose “{{action}}” to compare this passage with the original text.",
       "viewOriginal": "View Original",
       "retryOriginals": "Retry Originals ({{count, number}})",
-      "exportPair": "Export Review ZIP",
+      "exportPair": "Export",
       "exportLabel": "Export the English draft and full original of “{{title}}” as a ZIP",
       "exportSaved": "Saved the English draft and full original of “{{title}}” in a ZIP.",
       "exportFailed": "Could not export “{{title}}”. {{detail}}",

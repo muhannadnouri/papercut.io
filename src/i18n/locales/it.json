@@ -10,6 +10,13 @@
     "audiobooks": "Audiolibri"
   },
   "translation": {
+    "passageReview": {
+      "title": "Rivedi il passaggio",
+      "hint": "Confronta i due passaggi e scegli quale salvare nella bozza.",
+      "use": "Usa la versione inglese",
+      "keep": "Mantieni l’originale",
+      "failed": "Impossibile salvare la scelta. Riprova."
+    },
     "ariaLabel": "Traduzione offline",
     "title": "Traduzione Offline",
     "retry": "Riprova",
@@ -118,7 +125,7 @@
       "comparePassage": "Se qualcosa non è chiaro, scegli «{{action}}» per confrontare il passaggio con il testo originale.",
       "viewOriginal": "Apri originale",
       "retryOriginals": "Riprova i passaggi originali ({{count, number}})",
-      "exportPair": "Esporta ZIP per la revisione",
+      "exportPair": "Esporta",
       "exportLabel": "Esporta la bozza inglese e l’originale integrale di «{{title}}» in un file ZIP",
       "exportSaved": "La bozza inglese e l’originale integrale di «{{title}}» sono stati salvati in un file ZIP.",
       "exportFailed": "Impossibile esportare «{{title}}». {{detail}}",

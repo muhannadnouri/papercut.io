@@ -199,6 +199,21 @@ pub fn translation_live_draft_page<R: tauri::Runtime>(
         .map_err(TranslationCommandError::from)
 }
 
+/// The WebView sends only the choice; the worker owns the validated English DOM.
+#[tauri::command]
+pub fn translation_review_decide<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    state: tauri::State<'_, TranslationState>,
+    job_id: String,
+    review_id: usize,
+    use_english: bool,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Passage review requires the main reader window.".into());
+    }
+    state.decide_review(&job_id, review_id, use_english)
+}
+
 /// Request cancellation for a translation job.
 #[tauri::command]
 pub fn translation_cancel<R: tauri::Runtime>(

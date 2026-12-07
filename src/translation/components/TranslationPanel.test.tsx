@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TranslationPanel } from './TranslationPanel'
 import type { TranslatedDocumentInfo, TranslationModelInfo, TranslationModelStatus } from '../api/nativeTranslation'
 
+const decideReview = vi.hoisted(() => vi.fn())
 const getPage = vi.hoisted(() => vi.fn())
 const exportPair = vi.hoisted(() => vi.fn())
 const probeHardware = vi.hoisted(() => vi.fn())
 vi.mock('../api/nativeTranslation', async original => ({
   ...await original<typeof import('../api/nativeTranslation')>(),
   getTranslationHardware: probeHardware,
+  decidePassageReview: decideReview,
   getLiveDraftPage: getPage,
   exportTranslationPair: exportPair,
 }))
@@ -27,7 +29,7 @@ vi.mock('react-i18next', async original => ({
       if (key === 'translation.hardware.twoPassageSummary') return options?.device + ' · Up to Two Passages at a Time'
       if (key === 'translation.progress.retainedPassage') return 'Kept in the original language (' + options?.language + ')'
       if (key === 'translation.progress.device') return 'Using ' + options?.device
-      if (key === 'translation.confirmDelete.description') return `${key} ${options?.title ?? ''}`
+      if (key === 'translation.documents.exportLabel' || key === 'translation.confirmDelete.description') return `${key} ${options?.title ?? ''}`
       return key
     },
     i18n: { language: 'en' },
@@ -218,12 +220,24 @@ describe('Hy-MT3 desktop workbench', () => {
   function draftBlock(index: number) {
     return {
       sectionOrdinal: index, language: index === 1 ? 'fr' : 'en', retained: index === 1,
-      retentionReason: index === 1 ? 'protected-destination' : undefined, formattingReview: index === 0,
+      retentionReason: index === 1 ? 'protected-destination' as const : undefined, formattingReview: index === 0,
       headingLevel: index === 0 ? 2 : undefined, readerPassagePath: `p:nth-of-type(${index + 1})`,
       runs: [{ text: 'Full passage ' + index + ' <script>', bold: true, italic: true, small: true,
         superscript: true, code: true, href: 'javascript:throw 1' }],
     }
   }
+  it.each([['use', true], ['keep', false]] as const)('submits the %s choice for the displayed pair', async (label, english) => {
+    const review = { id: 7, original: draftBlock(1), english: draftBlock(0) }
+    await render({ startState: { ...props.startState, jobId: 'hy', checking: true, progress: {
+      ...runningProgress, status: 'awaiting-review', review,
+    } } })
+    const columns = container.querySelectorAll('.translation-review-columns > div')
+    expect(columns[0].textContent).toContain('Full passage 1')
+    expect(columns[1].textContent).toContain('Full passage 0')
+    await click('translation.passageReview.' + label)
+    expect(decideReview).toHaveBeenLastCalledWith('hy', 7, english)
+    expect(button('translation.passageReview.keep').disabled).toBe(true)
+  })
   it('fetches complete pages only when opened, appends in place, and continues at the visible passage', async () => {
     getPage.mockResolvedValueOnce({ total: 1, blocks: [draftBlock(0)] })
       .mockResolvedValueOnce({ total: 2, blocks: [draftBlock(1)] })
@@ -432,7 +446,7 @@ describe('saved-document presentation lifecycle', () => {
       translatedDocuments: [first, second],
       capabilities: { ...props.capabilities!, available: false, models: [] },
     })
-    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="translation.documents.exportPair — Second translation"]')!
+    const trigger = container.querySelector<HTMLButtonElement>('[aria-label="translation.documents.exportLabel Second translation"]')!
     let finish!: (saved: boolean) => void
     exportPair.mockImplementationOnce(() => new Promise<boolean>(resolve => { finish = resolve }))
     await act(async () => trigger.click())
