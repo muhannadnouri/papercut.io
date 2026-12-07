@@ -77,3 +77,111 @@
   max-width: 28rem;
   line-height: 1.45;
 }
+
+.panel-setup-button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--text-body);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.panel-setup-button:focus-visible {
+  border-color: transparent;
+  background: var(--surface-accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--shadow-focus);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .panel-setup-button:hover {
+    border-color: transparent;
+    background: var(--surface-accent);
+    box-shadow: 0 8px 18px var(--shadow-soft);
+    outline: none;
+  }
+}
+
+.panel-setup-button:disabled {
+  border-color: transparent;
+  background: var(--surface-muted);
+  color: var(--text-soft);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.panel-setup-button-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  color: var(--accent-text);
+}
+
+.panel-setup-button-main {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.panel-setup-button-title {
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.panel-setup-button-summary {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+html[dir="rtl"] .panel-setup-button-summary {
+  text-align: right;
+}
+
+.panel-section-title {
+  color: var(--text-body);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+@media (pointer: coarse) {
+  .panel-setup-button {
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .panel-setup-button {
+    padding: 0.65rem;
+  }
+}
+
+.saved-media-card {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--text-body);
+  text-align: start;
+}

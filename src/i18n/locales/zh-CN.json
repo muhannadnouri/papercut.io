@@ -208,6 +208,8 @@
     }
   },
   "common": {
+    "exporting": "出口",
+    "savedSection": "已保存",
     "manageModels": "管理模型",
     "modelCategories": {
       "label": "模型类别",
@@ -1153,7 +1155,6 @@
       "savingAria": "保存有声读物",
       "queueSection": "队列",
       "queueAria": "有声读物队列",
-      "savedSection": "已保存",
       "savedAria": "已保存的有声读物",
       "pause": "暂停",
       "retry": "重试",
@@ -1161,7 +1162,6 @@
       "remove": "消除",
       "export": "出口",
       "moreActions": "更多操作",
-      "exporting": "出口",
       "deleting": "正在删除",
       "delete": "删除",
       "dismissNotice": "关闭有声读物通知",

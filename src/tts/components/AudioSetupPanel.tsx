@@ -273,9 +273,9 @@ export function AudioSetupPanel({
   }
 
   return (
-    <div className="audio-setup-panel">
-      <section className="audio-setup-group" aria-label={t('tts.setup.voiceSettings')}>
-        <h4 className="audio-setup-group-title">{t('tts.setup.voiceSection')}</h4>
+    <div className="model-setup-panel">
+      <section className="model-setup-group" aria-label={t('tts.setup.voiceSettings')}>
+        <h4 className="model-setup-group-title">{t('tts.setup.voiceSection')}</h4>
         <div className="audio-settings-grid audio-settings-grid-main">
           <SelectField
             className="audio-field-language"
@@ -382,10 +382,10 @@ export function AudioSetupPanel({
         </div>
       </section>
 
-      <details ref={advancedDetailsRef} className="audio-setup-group audio-setup-advanced">
+      <details ref={advancedDetailsRef} className="model-setup-group model-setup-advanced">
         <summary className="setup-advanced-summary">
           <ChevronIcon direction="end" />
-          <span className="audio-setup-group-title">{t('tts.setup.advanced')}</span>
+          <span className="model-setup-group-title">{t('tts.setup.advanced')}</span>
           {advancedSummary && (
             <span className="audio-setup-advanced-state" dir="auto">{advancedSummary}</span>
           )}

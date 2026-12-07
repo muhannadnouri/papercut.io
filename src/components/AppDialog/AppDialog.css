@@ -328,3 +328,37 @@ details[open] > .setup-advanced-summary > .chevron-icon[data-direction="end"] {
     padding-block: 0.75rem;
   }
 }
+
+.model-setup-panel {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.model-setup-group {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.model-setup-group-title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.app-dialog.model-setup-dialog {
+  width: min(100%, 38.75rem);
+}
+
+.model-setup-advanced {
+  align-items: start;
+}
+
+/* Grid children otherwise override the browser's closed-details display rule. */
+.model-setup-advanced:not([open]) > :not(summary) {
+  display: none;
+}

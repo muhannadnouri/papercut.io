@@ -208,6 +208,8 @@
     }
   },
   "common": {
+    "exporting": "Exporting",
+    "savedSection": "Saved",
     "manageModels": "Manage Models",
     "modelCategories": {
       "label": "Model categories",
@@ -1162,7 +1164,6 @@
       "savingAria": "Saving audiobook",
       "queueSection": "Queue",
       "queueAria": "Audiobook queue",
-      "savedSection": "Saved",
       "savedAria": "Saved audiobooks",
       "pause": "Pause",
       "retry": "Retry",
@@ -1170,7 +1171,6 @@
       "remove": "Remove",
       "export": "Export",
       "moreActions": "More Actions",
-      "exporting": "Exporting",
       "deleting": "Deleting",
       "delete": "Delete",
       "dismissNotice": "Dismiss audiobook notice",

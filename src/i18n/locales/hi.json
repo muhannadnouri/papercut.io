@@ -208,6 +208,8 @@
     }
   },
   "common": {
+    "exporting": "निर्यात",
+    "savedSection": "सहेजा गया",
     "manageModels": "मॉडल प्रबंधित करें",
     "modelCategories": {
       "label": "मॉडल श्रेणियाँ",
@@ -1162,7 +1164,6 @@
       "savingAria": "ऑडियोबुक सहेजा जा रहा है",
       "queueSection": "कतार",
       "queueAria": "ऑडियोबुक कतार",
-      "savedSection": "सहेजा गया",
       "savedAria": "ऑडियो पुस्तकें सहेजी गईं",
       "pause": "विराम",
       "retry": "पुन: प्रयास करें",
@@ -1170,7 +1171,6 @@
       "remove": "निकालना",
       "export": "निर्यात",
       "moreActions": "अधिक कार्रवाइयाँ",
-      "exporting": "निर्यात",
       "deleting": "हटाया जा रहा है",
       "delete": "मिटाना",
       "dismissNotice": "ऑडियोबुक नोटिस खारिज करें",

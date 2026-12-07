@@ -454,11 +454,6 @@
   min-width: 0;
   gap: 0.5rem;
   overflow-wrap: anywhere;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
-  color: var(--text-body);
 }
 
 .translation-document-item strong {

@@ -95,9 +95,9 @@ export function TranslatedDocumentsPanel({
       )}
       {translatedDocuments.length > 0 ? (
         <section className="translation-document-list">
-          <h3 className="audiobooks-section-title">{t('tts.audiobooks.savedSection')}</h3>
+          <h3 className="panel-section-title">{t('common.savedSection')}</h3>
           {translatedDocuments.map((doc) => (
-            <div key={doc.id} className="translation-document-item translation-saved-row">
+            <div key={doc.id} className="saved-media-card translation-document-item translation-saved-row">
               <div className="translation-saved-info">
                 <strong>{doc.title}</strong>
                 <span>
@@ -135,7 +135,7 @@ export function TranslatedDocumentsPanel({
                     title={t('translation.documents.exportLabel', { title: doc.title })}
                     onClick={() => { void exportDocument(doc) }}>
                     <ExportIcon className="translation-action-icon" />
-                    {exportingId === doc.id ? t('tts.audiobooks.exporting') : t('translation.documents.exportPair')}
+                    {exportingId === doc.id ? t('common.exporting') : t('translation.documents.exportPair')}
                   </button>
                 )}
                 <button

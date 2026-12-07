@@ -9,7 +9,7 @@ import { DraftPassage, LiveDraftDialog } from './LiveDraftDialog'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
-import { SettingsIcon } from '../../components/SettingsIcon/SettingsIcon'
+import { PanelSetupButton } from '../../components/Panel/PanelSetupButton'
 import { Panel } from '../../components/Panel/Panel'
 import { TranslatedDocumentsPanel } from './TranslatedDocumentsPanel'
 import { formatLanguageLabel, formatStatusLabel, supportsTranslation } from '../utils/presentation'
@@ -181,14 +181,8 @@ export function TranslationPanel({
     >
       <div className="translation-body">
       {modelOptions.length > 0 && !startState.checking && (
-        <button type="button" className="audiobooks-setup-button" aria-haspopup="dialog"
-          onClick={() => setManuallyOpened(true)}>
-          <span className="audiobooks-setup-button-icon"><SettingsIcon /></span>
-          <span className="audiobooks-setup-button-main">
-            <strong className="audiobooks-setup-button-title">{t('translation.models.setup')}</strong>
-            <small className="audiobooks-setup-button-summary" dir="auto">{setupSummary}</small>
-          </span>
-        </button>
+        <PanelSetupButton title={t('translation.models.setup')} summary={setupSummary}
+          onClick={() => setManuallyOpened(true)} />
       )}
       {(error || backendUnavailable || showJobStatus) && (
         <div className="translation-status-stack">
@@ -373,11 +367,11 @@ export function TranslationPanel({
       )}
 
       {setupOpen && modelOptions.length > 0 && (
-        <AppDialog title={t('translation.models.setup')} className="audiobooks-setup-dialog"
+        <AppDialog title={t('translation.models.setup')} className="model-setup-dialog"
           showCloseButton onCancel={closeSetup}>
-          <div className="audio-setup-panel">
-            <section className="audio-setup-group">
-              <h4 id="translation-setup-model-label" className="audio-setup-group-title">{t('translation.models.model')}</h4>
+          <div className="model-setup-panel">
+            <section className="model-setup-group">
+              <h4 id="translation-setup-model-label" className="model-setup-group-title">{t('translation.models.model')}</h4>
               {capabilities?.available && installedModels.length > 1 && (
                 <select className="translation-setup-model" aria-labelledby="translation-setup-model-label" value={activeModelId}
                   onChange={event => {
@@ -398,10 +392,10 @@ export function TranslationPanel({
             </section>
             {hasHardwareSettings && <>
               {hardwareSummary}
-              <details className="audio-setup-group audio-setup-advanced translation-hardware-options">
+              <details className="model-setup-group model-setup-advanced translation-hardware-options">
                 <summary className="setup-advanced-summary">
                   <ChevronIcon direction="end" />
-                  <span className="audio-setup-group-title">{t('translation.hardware.advanced')}</span>
+                  <span className="model-setup-group-title">{t('translation.hardware.advanced')}</span>
                 </summary>
                 <label>
                   <span>{t('translation.hardware.acceleration')}</span>

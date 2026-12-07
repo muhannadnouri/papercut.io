@@ -144,7 +144,7 @@ describe('AudioSetupPanel Advanced disclosure', () => {
   it('starts collapsed while keeping the advanced controls in the document', () => {
     const html = renderPanel()
 
-    expect(html).toContain('<details class="audio-setup-group audio-setup-advanced">')
+    expect(html).toContain('<details class="model-setup-group model-setup-advanced">')
     expect(html).toContain('<summary class="setup-advanced-summary">')
     expect(html).toContain('<div class="audio-setup-advanced-grid">')
     expect(html).toContain('tts.setup.threads')
@@ -160,7 +160,7 @@ describe('AudioSetupPanel Advanced disclosure', () => {
     expect(html).toContain('audio-setup-advanced-state')
     expect(html).toContain('⚠ tts.setup.threadCount')
     expect(html).toContain('tts.setup.diagnostics: tts.setup.on')
-    expect(html).not.toContain('<details class="audio-setup-group audio-setup-advanced" open="">')
+    expect(html).not.toContain('<details class="model-setup-group model-setup-advanced" open="">')
   })
 })
 

@@ -14,7 +14,7 @@ interface AudioSetupDialogProps {
 export function AudioSetupDialog({ audioSetup, onClose, title }: AudioSetupDialogProps) {
   return (
     <AppDialog
-      className="audiobooks-setup-dialog"
+      className="model-setup-dialog"
       title={title}
       showCloseButton
       onCancel={onClose}

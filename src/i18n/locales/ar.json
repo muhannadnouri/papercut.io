@@ -208,6 +208,8 @@
     }
   },
   "common": {
+    "exporting": "جارٍ التصدير",
+    "savedSection": "المحفوظة",
     "manageModels": "إدارة النماذج",
     "modelCategories": {
       "label": "فئات النماذج",
@@ -1198,7 +1200,6 @@
       "savingAria": "جارٍ حفظ كتاب صوتي",
       "queueSection": "قائمة الانتظار",
       "queueAria": "قائمة انتظار الكتب الصوتية",
-      "savedSection": "المحفوظة",
       "savedAria": "الكتب الصوتية المحفوظة",
       "pause": "إيقاف مؤقت",
       "retry": "إعادة المحاولة",
@@ -1206,7 +1207,6 @@
       "remove": "إزالة",
       "export": "تصدير",
       "moreActions": "المزيد من الإجراءات",
-      "exporting": "جارٍ التصدير",
       "deleting": "جارٍ الحذف",
       "delete": "حذف",
       "dismissNotice": "إغلاق إشعار الكتاب الصوتي",

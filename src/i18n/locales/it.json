@@ -208,6 +208,8 @@
     }
   },
   "common": {
+    "exporting": "Esportazione",
+    "savedSection": "Salvato",
     "manageModels": "Gestisci modelli",
     "modelCategories": {
       "label": "Categorie di modelli",
@@ -1171,7 +1173,6 @@
       "savingAria": "Salvataggio dell'audiolibro",
       "queueSection": "Coda",
       "queueAria": "Coda di audiolibri",
-      "savedSection": "Salvato",
       "savedAria": "Audiolibri salvati",
       "pause": "Pausa",
       "retry": "Riprova",
@@ -1179,7 +1180,6 @@
       "remove": "Rimuovere",
       "export": "Esportare",
       "moreActions": "Altre azioni",
-      "exporting": "Esportazione",
       "deleting": "Eliminazione",
       "delete": "Eliminare",
       "dismissNotice": "Ignora l'avviso sull'audiolibro",

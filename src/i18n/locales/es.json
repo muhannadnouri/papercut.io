@@ -208,6 +208,8 @@
     }
   },
   "common": {
+    "exporting": "Exportador",
+    "savedSection": "Guardado",
     "manageModels": "Gestionar modelos",
     "modelCategories": {
       "label": "Categorías de modelos",
@@ -1171,7 +1173,6 @@
       "savingAria": "Guardar audiolibro",
       "queueSection": "Cola",
       "queueAria": "Cola de audiolibros",
-      "savedSection": "Guardado",
       "savedAria": "audiolibros guardados",
       "pause": "Pausa",
       "retry": "Rever",
@@ -1179,7 +1180,6 @@
       "remove": "Eliminar",
       "export": "Exportar",
       "moreActions": "Más acciones",
-      "exporting": "Exportador",
       "deleting": "Eliminando",
       "delete": "Borrar",
       "dismissNotice": "Descartar aviso de audiolibro",
