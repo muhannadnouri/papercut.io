@@ -422,11 +422,10 @@
 
 .translation-document-list {
   display: grid;
+  gap: 0.5rem;
   container-type: inline-size;
 }
 
-/* Flat divider rows, matching Library/Audiobook list density, instead of
-   nested bordered cards. */
 .translation-saved-row {
   display: flex;
   align-items: center;
@@ -455,22 +454,16 @@
   min-width: 0;
   gap: 0.5rem;
   overflow-wrap: anywhere;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.translation-document-item:first-child {
-  padding-top: 0;
-}
-
-.translation-document-item:last-of-type {
-  padding-bottom: 0;
-  border-bottom: none;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--text-body);
 }
 
 .translation-document-item strong {
-  font-size: 0.88rem;
-  font-weight: 650;
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 
 .translation-document-item span {

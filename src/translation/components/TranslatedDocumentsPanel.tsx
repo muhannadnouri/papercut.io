@@ -94,7 +94,8 @@ export function TranslatedDocumentsPanel({
         </div>
       )}
       {translatedDocuments.length > 0 ? (
-        <div className="translation-document-list">
+        <section className="translation-document-list">
+          <h3 className="audiobooks-section-title">{t('tts.audiobooks.savedSection')}</h3>
           {translatedDocuments.map((doc) => (
             <div key={doc.id} className="translation-document-item translation-saved-row">
               <div className="translation-saved-info">
@@ -149,7 +150,7 @@ export function TranslatedDocumentsPanel({
               </div>
             </div>
           ))}
-        </div>
+        </section>
       ) : (
         <div className="saved-media-empty">
           <h2>{t('translation.documents.empty')}</h2>
