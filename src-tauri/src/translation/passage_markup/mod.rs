@@ -116,3 +116,7 @@ fn marker_id(n: roxmltree::Node<'_, '_>) -> Option<usize> {
 #[cfg(test)]
 #[path = "../tests/markup_preservation.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../tests/quotation_emphasis.rs"]
+mod quotation_emphasis;
