@@ -72,7 +72,7 @@
       "resumeRetry": "Resume Retry",
       "resume": "Resume Translation",
       "discard": "Discard",
-      "progress": "Saved progress · {{completed, number}} of {{total, number}} passages"
+      "progress": "Saved Progress · {{completed, number}} of {{total, number}} Passages"
     },
     "workbench": {
       "selectedDocument": "Selected Document",
