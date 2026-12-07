@@ -1,0 +1,66 @@
+{
+  "es": [
+    {
+      "position": "far",
+      "paragraph": "<p>Solo la violinista estaba autorizada a firmar, aunque en el despacho también estaba la pianista. Ella firmó el <em>recibo azul</em><a id=\"r1\" href=\"https://example.org/reader#n1\" role=\"doc-noteref\"><sup>1</sup></a> antes de salir.</p>",
+      "note": "<aside id=\"n1\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r1\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "Only the violinist was authorized; she signed the blue receipt before leaving."
+    },
+    {
+      "position": "near",
+      "paragraph": "<p>La violinista esperaba en el pasillo porque la única persona autorizada a firmar era la pianista. Ella firmó el <em>recibo azul</em><a id=\"r2\" href=\"https://example.org/reader#n2\" role=\"doc-noteref\"><sup>2</sup></a> antes de salir.</p>",
+      "note": "<aside id=\"n2\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r2\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "Only the pianist was authorized; she signed the blue receipt before leaving."
+    },
+    {
+      "position": "far",
+      "paragraph": "<p>A diferencia del farol rojo, la lámpara blanca siguió encendida junto al farol. Esta iluminó el <strong>mapa doblado</strong><a id=\"r3\" href=\"https://example.org/reader#n3\" role=\"doc-noteref\"><sup>3</sup></a> durante toda la noche.</p>",
+      "note": "<aside id=\"n3\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r3\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The white lamp stayed lit and illuminated the folded map all night, rather than the red lantern."
+    },
+    {
+      "position": "near",
+      "paragraph": "<p>El farol rojo se apagó y al lado quedó encendida la lámpara blanca. Esta iluminó el <strong>mapa doblado</strong><a id=\"r4\" href=\"https://example.org/reader#n4\" role=\"doc-noteref\"><sup>4</sup></a> durante toda la noche.</p>",
+      "note": "<aside id=\"n4\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r4\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The red lantern went out; the white lamp remained lit and illuminated the folded map all night."
+    },
+    {
+      "position": "open",
+      "paragraph": "<p>Según el acta, tanto la tesorera como la secretaria tenían permiso para abrir la caja. Ella guardó allí el <em>sello antiguo</em><a id=\"r5\" href=\"https://example.org/reader#n5\" role=\"doc-noteref\"><sup>5</sup></a> antes del almuerzo.</p>",
+      "note": "<aside id=\"n5\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r5\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "Both women had permission; leave open which woman put the old seal there before lunch."
+    }
+  ],
+  "fr": [
+    {
+      "position": "far",
+      "paragraph": "<p>Seule la gardienne possédait une clé, même si elle partageait le bureau avec la caissière. Elle a utilisé sa propre clé pour ouvrir le <strong>tiroir du bas</strong><a id=\"r1\" href=\"https://example.org/reader#n1\" role=\"doc-noteref\"><sup>1</sup></a> après midi.</p>",
+      "note": "<aside id=\"n1\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r1\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "Only the guard had a key; she used her own key to open the bottom drawer after noon."
+    },
+    {
+      "position": "near",
+      "paragraph": "<p>La gardienne partageait le bureau avec la caissière, qui était la seule à posséder une clé. Elle a utilisé sa propre clé pour ouvrir le <strong>tiroir du bas</strong><a id=\"r2\" href=\"https://example.org/reader#n2\" role=\"doc-noteref\"><sup>2</sup></a> après midi.</p>",
+      "note": "<aside id=\"n2\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r2\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "Only the cashier had a key; she used her own key to open the bottom drawer after noon."
+    },
+    {
+      "position": "far",
+      "paragraph": "<p>La bouilloire était encore pleine quand on a posé à côté le thermos vide. Elle contenait le <em>bouillon chaud</em><a id=\"r3\" href=\"https://example.org/reader#n3\" role=\"doc-noteref\"><sup>3</sup></a> destiné aux visiteurs.</p>",
+      "note": "<aside id=\"n3\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r3\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The full kettle held the hot broth for the visitors; the nearer thermos was empty."
+    },
+    {
+      "position": "near",
+      "paragraph": "<p>Le thermos vide se trouvait juste à côté de la bouilloire encore pleine. Elle contenait le <em>bouillon chaud</em><a id=\"r4\" href=\"https://example.org/reader#n4\" role=\"doc-noteref\"><sup>4</sup></a> destiné aux visiteurs.</p>",
+      "note": "<aside id=\"n4\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r4\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The full kettle held the hot broth for the visitors; the thermos was empty."
+    },
+    {
+      "position": "open",
+      "paragraph": "<p>Le géomètre et le dessinateur pouvaient tous les deux consulter le registre. Il en a recopié le <strong>dernier numéro</strong><a id=\"r5\" href=\"https://example.org/reader#n5\" role=\"doc-noteref\"><sup>5</sup></a> avant la fermeture.</p>",
+      "note": "<aside id=\"n5\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r5\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "Both men could consult the register; leave open which man copied its last number before closing."
+    }
+  ]
+}

@@ -34,6 +34,18 @@ Both arms reopened five of six test paragraphs in English per language. Nine gro
 
 Keep this prompt experimental. The fresh cases all passed their targeted checks at baseline. An independent comparison with competing antecedents, including cases where the nearest noun is wrong, would test whether context helps beyond the known engraving example.
 
+The [competing-antecedent controls](../src-tauri/tests/fixtures/translation/competing-antecedents.json) freeze the source and expected meaning for five new paragraphs per language. Each set reverses which candidate is nearest in a human pair and an object pair, then adds an intentionally ambiguous human case. The same 7B Vulkan test binary ran baseline and context through saved retry and Library reopen. Both arms published 5/5 Spanish and 4/5 French paragraphs in English. The French nearer-cashier case had no eligible cut in either arm and received no context. Exclude it from pronoun scoring.
+
+| Cases | Reopened comparison |
+| --- | --- |
+| Spanish signers, both orders | Context changed “Ella signed” to “She signed” in both. The first sentence preserved which musician alone had permission. Neither arm explicitly named the signer in the second sentence. |
+| Spanish lamp, both orders | Identical results across arms. “This illuminated” leaves the reader to infer the lamp from which light stayed on. |
+| French key holder and kettle | All three admitted outputs were identical across arms. The key holder and full kettle remained inferable. Both key-holder drafts added “this afternoon” where the source said “after noon”. |
+| Deliberately ambiguous, one per language | Both context drafts kept the actor unspecified. Spanish changed “Ella” to “She”. French still treated the last number in a register as an “issue”. |
+
+Nine groups received context. Three Spanish pronoun forms improved, with no observed switch to the wrong candidate, no added preceding-sentence content and no new material loss across the nine paired English drafts. All ten paragraph pairs kept emphasis on the corresponding phrase, the superscript beside it and the same note destination and backlink, including the retained original. This measures whether readers can recover the relationship from the whole paragraph. A generic English pronoun cannot establish that the model selected a particular noun. Keep automatic context disabled. The repeatable benefit here is narrower: an English rendering of a Spanish pronoun previously left untranslated.
+
+
 
 
 
