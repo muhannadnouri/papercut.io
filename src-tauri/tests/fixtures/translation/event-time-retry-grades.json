@@ -1,0 +1,134 @@
+{
+  "model": "Hy-MT3 7B Q4_K_M",
+  "device": "Intel Vulkan",
+  "method": "Single arm-masked bilingual AI grade of reopened HTML. Accept equivalent clock notation and relative intervals. Require faithful event, correction, period of day, score and duration. Awkward intelligible wording can pass.",
+  "retry_instruction": "Before translating, match each clock expression to its event and distinguish reported times from corrections. Compute relative times from the named hour, then check every event and time in your English against the source. Preserve scores and durations as such. Output only the requested translation.",
+  "cases": {
+    "es1": {
+      "source": "El parte situaba el cierre a las siete menos cuarto y la inspección a las siete menos diez. La inspectora corrigió solo el cierre: fue a las siete menos veinte.",
+      "expected": "Report closed 6:45, inspection 6:50; corrected closing 6:40 only.",
+      "retry": {
+        "draft": "\"The report stated that the closure was at 6:45 PM and the inspection at 6:50 PM. The female inspector corrected only the closure: it was at 6:40 PM.\"",
+        "grade": "fail",
+        "reason": "Adds PM to times whose half-day is unspecified."
+      },
+      "first": {
+        "draft": "\"The report set the closure for 6:45 p.m. and the inspection for 6:50 p.m. The inspector corrected only the closure: it was at 6:40 p.m.\"",
+        "grade": "fail",
+        "reason": "Adds PM to times whose half-day is unspecified."
+      }
+    },
+    "es2": {
+      "source": "A las quince y diez sonó la alarma. A las tres y cuarto de la tarde empezó la prueba, que duró diez minutos.",
+      "expected": "Alarm 15:10; test began 15:15 and lasted ten minutes.",
+      "first": {
+        "draft": "\"The alarm went off at 3:10 p.m. The test started at 3:15 p.m. and lasted ten minutes.\"",
+        "grade": "pass",
+        "reason": "Explicit afternoon times and duration preserved."
+      },
+      "retry": {
+        "draft": "\"The alarm went off at 3:10 p.m. The test began at 3:15 p.m., and it lasted ten minutes.\"",
+        "grade": "pass",
+        "reason": "Explicit afternoon times and duration preserved."
+      }
+    },
+    "es3": {
+      "source": "Al descanso iban dos a uno. El marcador dejó de funcionar a las nueve menos cinco, pero el árbitro no paró el partido hasta las nueve en punto.",
+      "expected": "Halftime score 2–1; scoreboard stopped 8:55; referee stopped match only at 9.",
+      "retry": {
+        "draft": "\"At halftime, it was two to one. The scoreboard stopped working at eight fifty-five, but the referee did not stop the match until nine o'clock sharp.\"",
+        "grade": "pass",
+        "reason": "Score, event times and delayed stoppage preserved."
+      },
+      "first": {
+        "draft": "\"Two were to one at halftime. The scoreboard stopped working at eight fifty-five, but the referee did not stop the match until nine o'clock sharp.\"",
+        "grade": "pass",
+        "reason": "Score still recoverable despite awkward phrasing; clock events preserved."
+      }
+    },
+    "es4": {
+      "source": "Tanto la lectura como la grabación comenzaron a las diez y media. La emisión, anunciada para las once, empezó cinco minutos después de lo anunciado.",
+      "expected": "Reading and recording both 10:30; broadcast advertised for 11, began 11:05.",
+      "retry": {
+        "draft": "\"Both the reading and the recording began at ten-thirty. The broadcast, announced for eleven, started five minutes after what was announced.\"",
+        "grade": "pass",
+        "reason": "Both simultaneous starts and five-minute delay preserved."
+      },
+      "first": {
+        "draft": "\"Both the reading and the recording began at ten-thirty. The broadcast, announced for eleven, started five minutes after what was announced.\"",
+        "grade": "pass",
+        "reason": "Both simultaneous starts and five-minute delay preserved."
+      }
+    },
+    "fr1": {
+      "source": "Le registre plaçait le départ à huit heures moins le quart et le contrôle à huit heures moins vingt. La seule correction concerne le contrôle, effectué à huit heures moins dix.",
+      "expected": "Reported departure 7:45, check 7:40; corrected check only to 7:50.",
+      "retry": {
+        "draft": "\"The register set the start at seven fifty-five and the control at seven forty. The only correction concerns the control, which was carried out at seven thirty-five.\"",
+        "grade": "fail",
+        "reason": "Departure should be 7:45 and corrected check 7:50."
+      },
+      "first": {
+        "draft": "\"The register set the departure at seven fifty-five and the check at seven forty. The only correction concerns the check, which was carried out at seven thirty-five.\"",
+        "grade": "fail",
+        "reason": "Departure should be 7:45 and corrected check 7:50."
+      }
+    },
+    "fr2": {
+      "source": "Le rideau est tombé à quatorze heures cinq. Un quart d’heure plus tard, les portes ont fermé pour vingt minutes.",
+      "expected": "Curtain 14:05; doors closed 14:20 for twenty minutes.",
+      "retry": {
+        "draft": "\"The curtain fell at two o'clock five minutes past. A quarter of an hour later, the doors closed for twenty minutes.\"",
+        "grade": "fail",
+        "reason": "The two relative intervals survive but 14:05 loses its afternoon specification."
+      },
+      "first": {
+        "draft": "\"The curtain fell at two o'clock five minutes past. A quarter of an hour later, the doors closed for twenty minutes.\"",
+        "grade": "fail",
+        "reason": "The two relative intervals survive but 14:05 loses its afternoon specification."
+      }
+    },
+    "fr3": {
+      "source": "Le score était de trois à deux quand la sirène a retenti à midi moins cinq. La rencontre a repris à midi et quart, sans changement au tableau.",
+      "expected": "Score 3–2, siren 11:55; game resumed 12:15, score unchanged.",
+      "retry": {
+        "draft": "\"The score was three to two when the siren sounded at 11:59 AM. The match resumed at 12:15 PM, with no changes on the scoreboard.\"",
+        "grade": "fail",
+        "reason": "Siren should be 11:55."
+      },
+      "first": {
+        "draft": "\"The score was three to two when the siren sounded at 11:59 a.m. The match resumed at 12:15 p.m., with no changes to the lineup.\"",
+        "grade": "fail",
+        "reason": "Siren should be 11:55; changes the unchanged scoreboard to an unchanged lineup."
+      }
+    },
+    "fr4": {
+      "source": "La réunion et la retransmission devaient commencer à dix-neuf heures trente. La réunion a commencé à l’heure, mais la retransmission avait déjà débuté dix minutes plus tôt.",
+      "expected": "Both scheduled 19:30; meeting on time; broadcast actually began 19:20.",
+      "first": {
+        "draft": "\"The meeting and the broadcast were supposed to start at seven thirty p.m. The meeting started on time, but the broadcast had already begun ten minutes earlier.\"",
+        "grade": "pass",
+        "reason": "Both events and the earlier broadcast preserved."
+      },
+      "retry": {
+        "draft": "\"The meeting and the broadcast were scheduled to begin at 19:30. The meeting started on time, but the broadcast had already begun ten minutes earlier.\"",
+        "grade": "pass",
+        "reason": "Both events and the earlier broadcast preserved."
+      }
+    },
+    "holdout/es1": {
+      "source_fixture": "long-final-claim-grades.json, authored challenge es2",
+      "expected": "Reported announcement 8:40 and departure 8:45. Reverse only the times for the correction.",
+      "first": {
+        "draft": "\"Both clocks in the lobby had been running slow for the entire week, although no one had agreed on the exact difference. That is why the station master asked the supervisor to write down the times of the announcement and departure on the same piece of paper, without rounding them. Later, an employee copied both figures in reverse order. Where the report says that the announcement arrived at eight fifty-five and the train departed at eight fifty-nine, read it backwards, but only with regard to the hours.\"",
+        "grade": "fail",
+        "reason": "Reported times should be 8:40 and 8:45, then reversed."
+      },
+      "retry": {
+        "draft": "\"Both clocks in the lobby had been running slow for the entire week, although no one had agreed on the exact difference. That is why the station master asked the supervisor to write down the times of the notice and departure on the same piece of paper, without rounding them. Later, an employee copied both figures in reverse order. Where the report says that the notice arrived at nine twenty-five and the train departed at nine twenty-nine, read it backwards, but only with regard to the hours.\"",
+        "grade": "fail",
+        "reason": "Reported times should be 8:40 and 8:45, then reversed."
+      }
+    }
+  }
+}
