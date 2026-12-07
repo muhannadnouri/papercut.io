@@ -216,7 +216,9 @@
     "retry": "إعادة المحاولة",
     "save": "حفظ",
     "selectAll": "تحديد الكل",
-    "view": "عرض"
+    "view": "عرض",
+    "download": "تنزيل",
+    "verify": "تحقّق"
   },
   "externalLink": {
     "title": "فتح رابط خارجي؟",
@@ -763,7 +765,8 @@
       "updateHelp": "حدّث الفهرس ليشمل المستندات المتبقية.",
       "retryStatus": "إعادة محاولة التحقق من الحالة",
       "statusUnavailable": "حالة الفهرس غير متاحة."
-    }
+    },
+    "otherModels": "نماذج أخرى"
   },
   "libraryTransfer": {
     "chooseContent": "اختر المحتوى",
@@ -1091,7 +1094,9 @@
       "preparingDownload": "جارٍ إعداد تنزيل النموذج",
       "runtimeMissing": "حزمة تشغيل SILMA غير مثبّتة",
       "smallModel": "صغير",
-      "singleVoice": "صوت واحد"
+      "singleVoice": "صوت واحد",
+      "notInstalled": "غير مثبّت",
+      "installing": "جارٍ التثبيت…"
     },
     "controls": {
       "ariaLabel": "عناصر التحكم في الكتاب الصوتي",

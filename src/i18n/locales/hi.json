@@ -216,7 +216,9 @@
     "retry": "पुन: प्रयास करें",
     "save": "सहेजें",
     "selectAll": "सबका चयन करें",
-    "view": "देखें"
+    "view": "देखें",
+    "download": "डाउनलोड करें",
+    "verify": "सत्यापित करें"
   },
   "externalLink": {
     "title": "बाहरी लिंक खोलें?",
@@ -735,7 +737,8 @@
       "updateHelp": "बाकी दस्तावेज़ शामिल करने के लिए इंडेक्स अपडेट करें।",
       "retryStatus": "स्थिति जांच फिर से करें",
       "statusUnavailable": "इंडेक्स की स्थिति उपलब्ध नहीं है।"
-    }
+    },
+    "otherModels": "अन्य मॉडल"
   },
   "libraryTransfer": {
     "chooseContent": "सामग्री चुनें",
@@ -1059,7 +1062,9 @@
       "threadCount_one": "{{count, number}} धागा",
       "threadCount_other": "{{count, number}} धागे",
       "smallModel": "छोटा",
-      "singleVoice": "एक आवाज़"
+      "singleVoice": "एक आवाज़",
+      "notInstalled": "इंस्टॉल नहीं है",
+      "installing": "इंस्टॉल हो रहा है…"
     },
     "controls": {
       "ariaLabel": "ऑडियोबुक नियंत्रण",

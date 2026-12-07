@@ -216,7 +216,9 @@
     "retry": "重试",
     "save": "保存",
     "selectAll": "选择全部",
-    "view": "查看"
+    "view": "查看",
+    "download": "下载",
+    "verify": "验证"
   },
   "externalLink": {
     "title": "打开外部链接？",
@@ -728,7 +730,8 @@
       "updateHelp": "更新索引以包含其余文档。",
       "retryStatus": "重试状态查询",
       "statusUnavailable": "索引状态不可用。"
-    }
+    },
+    "otherModels": "其他模型"
   },
   "libraryTransfer": {
     "chooseContent": "选择内容",
@@ -1051,7 +1054,9 @@
       "runtimeMissing": "SILMA运行时包未安装",
       "threadCount_other": "{{count, number}} 螺纹",
       "smallModel": "小型",
-      "singleVoice": "单一音色"
+      "singleVoice": "单一音色",
+      "notInstalled": "未安装",
+      "installing": "正在安装…"
     },
     "controls": {
       "ariaLabel": "有声读物控件",

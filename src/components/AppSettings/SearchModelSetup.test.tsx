@@ -118,7 +118,7 @@ function click(key: string) {
 }
 function confirmRemoval(kind: 'model' | 'index' = 'model') {
   const confirmation = controls().find(node => node.props.className === 'search-removal-confirmation')!
-  const label = kind === 'model' ? 'settings.searchModel.remove' : 'settings.semantic.remove'
+  const label = kind === 'model' ? 'translation.models.remove' : 'settings.semantic.remove'
   const button = controls(confirmation.props.children as ReactNode).find(node => node.type === 'button' && buttonText(node) === label)!
   expect(button.props.disabled).not.toBe(true)
   ;(button.props.onClick as () => void)()
@@ -259,11 +259,11 @@ it('selects Base and Large independently of precision without implicit work or s
     expect(control('select').props.disabled).toBe(true)
     expect(control('select').props.value).toBe(format)
     expect(control('input').props.checked).toBe(false)
-    expect(control('button', 'settings.searchModel.download').props.disabled).toBe(true)
+    expect(control('button', 'common.download').props.disabled).toBe(true)
     expect(mocked.invoke.mock.calls.some(([cmd]) => cmd === 'search_embedding_configure' || cmd === 'search_semantic_index_build')).toBe(false)
     consent()
     render()
-    click('settings.searchModel.download')
+    click('common.download')
     await settle()
   }
   expect(mocked.invoke.mock.calls.filter(([cmd]) => cmd === 'search_embedding_download')).toEqual([
@@ -286,7 +286,7 @@ it('uses the App-owned download diagnostic and selection without starting recove
   expect(semantic.downloadFailure?.message).toBe('Native cache checksum failed')
   ;(control('select').props.onChange as (event: unknown) => void)({ target: { value: 'float32' } })
   expect(render()).toContain('Native cache checksum failed')
-  expect(control('button', 'settings.searchModel.download').props.disabled).toBe(true)
+  expect(control('button', 'common.download').props.disabled).toBe(true)
   expect(mocked.invoke.mock.calls.every(([command]) => ['search_embedding_status', 'search_embedding_cache_status'].includes(command))).toBe(true)
   expect(semantic.setEnabled).not.toHaveBeenCalled()
   expect(semantic.build).not.toHaveBeenCalled()
@@ -344,12 +344,12 @@ it('offers turning off a saved opt-in even when the current build has no provide
 it('requires fresh consent after changing format and keeps cancellation busy through cleanup', async () => {
   render()
   await settle()
-  expect(control('button', 'settings.searchModel.download').props.disabled).toBe(true)
+  expect(control('button', 'common.download').props.disabled).toBe(true)
   consent()
   render()
   ;(control('select').props.onChange as (event: unknown) => void)({ target: { value: 'dynamic-int8' } })
   expect(render()).toContain('settings.searchModel.int8Warning')
-  expect(control('button', 'settings.searchModel.download').props.disabled).toBe(true)
+  expect(control('button', 'common.download').props.disabled).toBe(true)
   consent()
   render()
   const download = deferred<unknown>()
@@ -359,9 +359,9 @@ it('requires fresh consent after changing format and keeps cancellation busy thr
     status.downloadingFormat = 'dynamic-int8'
     return download.promise
   })
-  click('settings.searchModel.download')
+  click('common.download')
   // A second click before React renders must not enqueue a second native job.
-  ;(control('button', 'settings.searchModel.download').props.onClick as () => void)()
+  ;(control('button', 'common.download').props.onClick as () => void)()
   render()
   await vi.advanceTimersByTimeAsync(1000)
   await settle()
@@ -375,20 +375,20 @@ it('requires fresh consent after changing format and keeps cancellation busy thr
     },
   })
   expect(render()).toContain('value="50"')
-  click('settings.searchModel.cancel')
+  click('common.cancel')
   await settle()
-  expect(control('button', 'settings.searchModel.remove').props.disabled).toBe(true)
-  expect(control('button', 'settings.searchModel.cancel').props.disabled).toBe(true)
+  expect(control('button', 'translation.models.remove').props.disabled).toBe(true)
+  expect(control('button', 'common.cancel').props.disabled).toBe(true)
   status.downloadingFormat = null
   storedFiles = true // Partial cache cleanup stays available after cancellation.
   download.reject('Embedding download cancelled')
   const cancelled = await settle()
   expect(cancelled).toContain('settings.searchModel.cancelled')
   expect(cancelled).not.toContain('role="alert"')
-  expect(control('button', 'settings.searchModel.remove').props.disabled).toBe(false)
+  expect(control('button', 'translation.models.remove').props.disabled).toBe(false)
   expect(control('input').props.checked).toBe(false)
   expect(mocked.invoke.mock.calls.some(([command]) => command === 'search_embedding_configure')).toBe(false)
-  click('settings.searchModel.remove')
+  click('translation.models.remove')
   render()
   confirmRemoval()
   expect(await settle()).toContain('settings.searchModel.removed')
@@ -408,7 +408,7 @@ it('reconnects to pending work, ignores unrelated progress and protects an activ
   })
   await settle()
   expect(control('select').props.disabled).toBe(true)
-  expect(control('button', 'settings.searchModel.cancel').props.disabled).toBe(false)
+  expect(control('button', 'common.cancel').props.disabled).toBe(false)
   expect(render()).toContain('multilingual-e5-small · settings.searchModel.int8')
   mocked.listen.mock.calls[0][1]({
     payload: {
@@ -428,8 +428,8 @@ it('reconnects to pending work, ignores unrelated progress and protects an activ
   expect(html).toContain('settings.searchModel.loaded')
   expect(html).not.toContain('settings.searchModel.present')
   expect(html).toContain('settings.searchModel.inUse')
-  expect(control('button', 'settings.searchModel.remove').props.disabled).toBe(true)
-  expect(html).not.toContain('settings.searchModel.verify')
+  expect(control('button', 'translation.models.remove').props.disabled).toBe(true)
+  expect(html).not.toContain('common.verify')
   expect(html).not.toContain('settings.searchModel.consent')
   expect(control('select').props.disabled).toBe(false)
   status.activeFormat = null
@@ -439,7 +439,7 @@ it('reconnects to pending work, ignores unrelated progress and protects an activ
   mocked.slots = []
   render()
   await settle()
-  click('settings.searchModel.cancel')
+  click('common.cancel')
   await settle()
   status.downloadingFormat = null
   mocked.listen.mock.calls.at(-1)![1]({
@@ -462,12 +462,12 @@ it('checks an existing cache explicitly and recovers a download failure without 
   consent()
   render()
   mocked.invoke.mockRejectedValueOnce('Checksum mismatch')
-  click('settings.searchModel.verify')
+  click('common.verify')
   expect(await settle()).toContain('Checksum mismatch')
   expect(control('input').props.checked).toBe(false)
   consent()
   render()
-  click('settings.searchModel.verify')
+  click('common.verify')
   const html = await settle()
   expect(html).toContain('settings.searchModel.verified')
   expect(html).not.toContain('Checksum mismatch')
@@ -486,7 +486,7 @@ it('recovers failed subscriptions and releases listeners even if they arrive aft
   click('common.retry')
   render()
   await settle()
-  expect(control('button', 'settings.searchModel.download').props.disabled).toBe(true)
+  expect(control('button', 'common.download').props.disabled).toBe(true)
   unmount()
   expect(mocked.stop).toHaveBeenCalledTimes(1)
   mocked.slots = []
@@ -503,22 +503,24 @@ it('requires confirmation for cleanup, cancellation preserves files, and format 
   storedFiles = true
   render()
   await settle()
-  click('settings.searchModel.remove')
+  click('translation.models.remove')
   render()
   expect(mocked.invoke.mock.calls.some(([cmd]) => cmd === 'search_embedding_remove')).toBe(false)
   expect(render()).toContain('settings.searchModel.confirmRemove')
-  const removals = controls().filter(node => node.type === 'button' && buttonText(node) === 'settings.searchModel.remove')
+  const removals = controls().filter(node => node.type === 'button' && buttonText(node) === 'translation.models.remove')
   expect(removals.filter(node => !node.props.hidden)).toHaveLength(1)
   expect(removals.filter(node => node.props.hidden)).toHaveLength(1)
-  expect(render()).toContain('class="app-settings-data-icon"')
+  for (const removal of removals) {
+    expect(renderToStaticMarkup(removal)).toContain('<svg class="model-action-icon"')
+  }
   click('common.cancel')
   render()
   expect(render()).not.toContain('settings.searchModel.confirmRemove')
-  click('settings.searchModel.remove')
+  click('translation.models.remove')
   render()
   ;(control('select').props.onChange as (event: unknown) => void)({ target: { value: 'dynamic-int8' } })
   expect(render()).not.toContain('settings.searchModel.confirmRemove')
-  click('settings.searchModel.remove')
+  click('translation.models.remove')
   render()
   confirmRemoval()
   await settle()
@@ -595,7 +597,7 @@ it('keeps progress and cancellation without background notices or starting work 
   render()
   await settle()
   expect(render()).not.toContain('settings.searchModel.closeHelp')
-  expect(render()).toContain('settings.searchModel.cancel')
+  expect(render()).toContain('common.cancel')
   expect(render()).toContain('<progress')
   expect(render()).not.toContain('settings.semantic.closeHelp')
   expect(mocked.invoke.mock.calls.some(([cmd]) => cmd === 'search_embedding_download')).toBe(false)
@@ -669,7 +671,7 @@ it('keeps model preparation expanded through completion and restores preparation
   expect(downloadCalls()).toHaveLength(0)
   consent()
   render()
-  click('settings.searchModel.verify')
+  click('common.verify')
   expect(await settle()).toContain('settings.searchModel.verified')
   expect(render()).not.toContain('settings.searchModel.present')
   status.activeFormat = 'float32'
@@ -691,7 +693,7 @@ it('keeps model preparation expanded through completion and restores preparation
     },
   })
   expect(await settle()).toContain('settings.searchModel.consent')
-  expect(control('button', 'settings.searchModel.verify').props.disabled).toBe(true)
+  expect(control('button', 'common.verify').props.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(1)
 })
 
@@ -700,12 +702,12 @@ it('blocks repeated removal after cleanup, but permits incomplete-file cleanup',
   render()
   await settle()
   expect(render()).toContain('settings.searchModel.incomplete')
-  click('settings.searchModel.remove')
+  click('translation.models.remove')
   render()
   confirmRemoval()
   await settle()
-  expect(control('button', 'settings.searchModel.remove').props.disabled).toBe(true)
-  ;(control('button', 'settings.searchModel.remove').props.onClick as () => void)()
+  expect(control('button', 'translation.models.remove').props.disabled).toBe(true)
+  ;(control('button', 'translation.models.remove').props.onClick as () => void)()
   expect(render()).not.toContain('settings.searchModel.confirmRemove')
   expect(mocked.invoke.mock.calls.filter(([cmd]) => cmd === 'search_embedding_remove')).toHaveLength(1)
   expect(render()).toContain('settings.searchModel.absent')
@@ -747,7 +749,7 @@ it('collapses installed files while off, keeps model removal in its section, and
   await settle()
   const model = controls().find(node => node.type === 'details' && node.props.className === 'search-model-panel search-model-management')!
   expect(model.props.open).toBe(false)
-  expect(controls(model.props.children as ReactNode).some(node => buttonText(node) === 'settings.searchModel.remove')).toBe(true)
+  expect(controls(model.props.children as ReactNode).some(node => buttonText(node) === 'translation.models.remove')).toBe(true)
   expect(render()).not.toContain('settings.searchModel.storage')
 })
 
@@ -761,7 +763,7 @@ it('shows active file work instead of recovery instructions and keeps cancellati
   expect(start).toContain('settings.searchModel.working')
   expect(start).not.toContain('settings.searchModel.incomplete')
   expect(start).not.toContain('settings.searchModel.absent')
-  expect(control('button', 'settings.searchModel.remove').props.disabled).toBe(true)
+  expect(control('button', 'translation.models.remove').props.disabled).toBe(true)
   event({
     payload: {
       format: 'float32',
@@ -772,7 +774,7 @@ it('shows active file work instead of recovery instructions and keeps cancellati
   })
   expect(render()).toContain('settings.searchModel.transferring')
   expect(render()).toContain('value="20"')
-  expect(control('button', 'settings.searchModel.cancel').props.className).not.toContain('search-remove-confirm')
+  expect(control('button', 'common.cancel').props.className).not.toContain('search-remove-confirm')
   event({
     payload: {
       format: 'float32',
@@ -808,7 +810,7 @@ it('shows active file work instead of recovery instructions and keeps cancellati
   render()
   const verification = deferred<unknown>()
   mocked.invoke.mockImplementationOnce(() => verification.promise)
-  click('settings.searchModel.verify')
+  click('common.verify')
   expect(render()).toContain('settings.searchModel.verifying')
   expect(render()).not.toContain('settings.searchModel.present')
   verification.resolve(null)
@@ -839,7 +841,7 @@ it('manages another model while the selected search model stays active', async (
   render()
   consent()
   render()
-  click('settings.searchModel.download')
+  click('common.download')
   await settle()
   expect(mocked.invoke).toHaveBeenCalledWith('search_embedding_download', { format: 'base-float32' })
   expect(semantic.setFormat).not.toHaveBeenCalled()
@@ -855,8 +857,8 @@ it('changes the search preference without exposing file management in Search set
   const html = render()
   expect(html).toContain('settings.searchModel.int8Warning')
   expect(html).not.toContain('settings.searchModel.consent')
-  expect(html).not.toContain('settings.searchModel.download')
-  expect(html).not.toContain('settings.searchModel.remove')
+  expect(html).not.toContain('common.download')
+  expect(html).not.toContain('translation.models.remove')
 })
 
 it('restores transfer progress from the app controller when the manager reopens', async () => {
@@ -872,6 +874,6 @@ it('restores transfer progress from the app controller when the manager reopens'
   render()
   const html = await settle()
   expect(html).toContain('value="19"')
-  expect(control('button', 'settings.searchModel.cancel').props.disabled).toBe(false)
+  expect(control('button', 'common.cancel').props.disabled).toBe(false)
   expect(mocked.invoke).not.toHaveBeenCalledWith('search_embedding_download', expect.anything())
 })

@@ -294,9 +294,9 @@ async function startDownload() {
   filesPresent = false
   storedFiles = false
   await reopen()
-  expect(button('settings.searchModel.download')?.disabled).toBe(true)
+  expect(button('common.download')?.disabled).toBe(true)
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('settings.searchModel.download')!.click())
+  await act(() => button('common.download')!.click())
 }
 function downloadCalls() {
   return vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_download')
@@ -305,7 +305,7 @@ function downloadCalls() {
 it.each([true, false])('keeps cancellation local and guarded through cleanup (terminal event: %s)', async (withEvent) => {
   vi.useFakeTimers()
   await startDownload()
-  const cancel = button('settings.searchModel.cancel')!
+  const cancel = button('common.cancel')!
   expect(cancel.classList.contains('search-remove-confirm')).toBe(false)
   expect(cancel.firstElementChild?.tagName.toLowerCase()).toBe('svg')
   expect(cancel.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
@@ -314,7 +314,7 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   await act(() => cancel.click())
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_cancel_download')).toHaveLength(1)
   expect(container.querySelector('.search-removal-confirmation')).toBeNull()
-  expect(button('settings.searchModel.cancel')?.disabled).toBe(true)
+  expect(button('common.cancel')?.disabled).toBe(true)
   expect(container.querySelector('[role="switch"]')).toBeNull()
   expect(container.querySelector('.search-model-management')?.textContent).not.toContain('settings.searchModel.cancelled')
   expect(downloadCalls()).toHaveLength(1)
@@ -338,8 +338,8 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   expect(container.querySelector('[role="alert"]')).toBeNull()
   expect(button('common.retry')).toBeUndefined()
   expect(panel.querySelector<HTMLInputElement>('.search-model-consent input')?.checked).toBe(false)
-  expect(button('settings.searchModel.download')?.disabled).toBe(true)
-  expect(button('settings.searchModel.remove')?.disabled).toBe(false)
+  expect(button('common.download')?.disabled).toBe(true)
+  expect(button('translation.models.remove')?.disabled).toBe(false)
   expect(downloadCalls()).toHaveLength(1)
   expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'search_embedding_configure')).toBe(false)
 })
@@ -359,11 +359,11 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
   const fileStatus = () => container.querySelector('.search-model-file-status')
   expect(fileStatus()?.textContent).toBe('settings.searchModel.present')
   expect(fileStatus()?.querySelector('svg')).toBeNull()
-  expect(button('settings.searchModel.verify')?.disabled).toBe(true)
+  expect(button('common.verify')?.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(0)
 
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('settings.searchModel.verify')!.click())
+  await act(() => button('common.verify')!.click())
   expect(fileStatus()).toBeNull()
   expect(container.querySelector('.search-model-verified')).toBeNull()
   await act(() => {
@@ -383,7 +383,7 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
   expect(semantic.enabled).toBe(false)
   expect(semantic.provider?.activeFormat).toBeNull()
   expect(vi.mocked(invoke).mock.calls.some(([command]) => ['search_embedding_configure', 'search_semantic_index_build'].includes(command))).toBe(false)
-  expect(button('settings.searchModel.verify')?.disabled).toBe(true)
+  expect(button('common.verify')?.disabled).toBe(true)
 
   const format = container.querySelectorAll<HTMLSelectElement>('select')[1]
   await act(() => {
@@ -404,7 +404,7 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
 
 it('keeps real download failure and Retry in the model panel, even after a cancellation request', async () => {
   await startDownload()
-  await act(() => button('settings.searchModel.cancel')!.click())
+  await act(() => button('common.cancel')!.click())
   const diagnostic = 'Embedding download unavailable: connection cancelled by proxy'
   await act(() => {
     provider = {
@@ -423,10 +423,10 @@ it('keeps real download failure and Retry in the model panel, even after a cance
   expect(panel.textContent).not.toContain('settings.searchModel.cancelled')
   await act(() => button('common.retry')!.click())
   expect(container.querySelector('.search-model-management [role="alert"]')?.textContent).toBe(diagnostic)
-  expect(button('settings.searchModel.download')?.disabled).toBe(true)
+  expect(button('common.download')?.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(1)
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('settings.searchModel.download')!.click())
+  await act(() => button('common.download')!.click())
   expect(downloadCalls()).toHaveLength(2)
   expect(container.querySelector('[role="alert"]')).toBeNull()
   await act(() => {

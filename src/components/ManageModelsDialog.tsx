@@ -7,9 +7,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { TranslationModelStatus } from '../translation/api/nativeTranslation'
 import type { useTranslationManager } from '../translation/hooks/useTranslationManager'
-import { ModelInstallProgress } from '../translation/components/ModelInstallProgress'
+import { ModelInstallProgress } from './ModelInstallProgress'
 import { formatDownloadSize } from '../utils/formatDownloadSize'
 import { formatLanguageLabel } from '../translation/utils/presentation'
+import { ModelActionIcon } from './icons'
 import { AppDialog } from './AppDialog/AppDialog'
 import './ManageModelsDialog.css'
 
@@ -97,13 +98,13 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
       onCancel={confirmModel ? () => setConfirmId('') : onClose}
       actions={confirmModel && <>
         <button type="button" ref={cancelButton} className="app-dialog-cancel" onClick={() => setConfirmId('')}>
-          {t('common.cancel')}
+          <ModelActionIcon action="cancel" />{t('common.cancel')}
         </button>
         <button type="button" className="app-dialog-danger" disabled={busy || modelStatuses[confirmModel.id]?.installing}
           onClick={() => {
             setConfirmId('')
             void translation.onRemoveTranslationModel(confirmModel.id)
-          }}>{t('translation.models.remove')}</button>
+          }}><ModelActionIcon action="remove" />{t('translation.models.remove')}</button>
       </>}
     >
       {!confirming && sections.length > 1 && <div className="manage-models-categories" role="group"
@@ -125,7 +126,7 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
           <button type="button" className="translation-retry-btn" disabled={loading}
             onClick={() => {
               void translation.refresh()
-            }}>{t('translation.retry')}</button>
+            }}><ModelActionIcon action="retry" />{t('common.retry')}</button>
         </div>}
         {((capabilities && !capabilities.available) || (!loading && !error && !models.length)) &&
           <p>{t('translation.status.unavailableReason')}</p>}
@@ -147,18 +148,18 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
             <div className="manage-models-actions">
               {!status?.installed && (available || !stored) &&
                 <button type="button" className="manage-models-install"
-                  aria-label={t('translation.models.install') + ': ' + model.name} disabled={locked || !available}
+                  aria-label={t('common.download') + ': ' + model.name} disabled={locked || !available}
                   onClick={() => {
                     void translation.onInstallTranslationModel(model.id)
                   }}>
-                  {t('translation.models.install')}
+                  <ModelActionIcon action="download" />{t('common.download')}
                 </button>}
               {stored && <button type="button" className="manage-models-remove"
                 aria-label={t('translation.models.removeLabel', { name: model.name })} disabled={locked}
                 onClick={event => {
                   removeButton.current = event.currentTarget
                   setConfirmId(model.id)
-                }}>{t('translation.models.remove')}</button>}
+                }}><ModelActionIcon action="remove" />{t('translation.models.remove')}</button>}
             </div>
             {active && <div className="manage-models-progress" role="status">
               <ModelInstallProgress progress={install.progress} locale={locale} t={t} />

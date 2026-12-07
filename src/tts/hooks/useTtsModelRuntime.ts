@@ -231,6 +231,7 @@ export function useTtsModelRuntime({ initialModelId, preload }: UseTtsModelRunti
     modelId,
     models,
     modelStatus,
+    modelStatusError: errors[selectedKey] || (capabilities?.available === false && capabilities.reason) || undefined,
     onThreadCountChange: changeThreadCount,
     probeSilmaSidecar,
     setModelId: setModelIdState,

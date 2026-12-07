@@ -216,7 +216,9 @@
     "retry": "Réessayer",
     "save": "Sauvegarder",
     "selectAll": "Sélectionner tout",
-    "view": "Voir"
+    "view": "Voir",
+    "download": "Télécharger",
+    "verify": "Vérifier"
   },
   "externalLink": {
     "title": "Ouvrir un lien externe ?",
@@ -742,7 +744,8 @@
       "updateHelp": "Mettez à jour l’index pour inclure les documents restants.",
       "retryStatus": "Réessayer le Statut",
       "statusUnavailable": "Le statut de l’index est indisponible."
-    }
+    },
+    "otherModels": "Autres modèles"
   },
   "libraryTransfer": {
     "chooseContent": "Choisir le contenu",
@@ -1067,7 +1070,9 @@
       "threadCount_many": "Fils {{count, number}}",
       "threadCount_other": "Fils {{count, number}}",
       "smallModel": "Petit",
-      "singleVoice": "Voix unique"
+      "singleVoice": "Voix unique",
+      "notInstalled": "Non installé",
+      "installing": "Installation…"
     },
     "controls": {
       "ariaLabel": "Commandes de livres audio",

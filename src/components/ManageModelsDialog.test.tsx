@@ -131,6 +131,12 @@ afterEach(async () => {
 it('shows a removable partial pack and confirms its actual stored size before removal', async () => {
   await render()
   expect(container.querySelector('.manage-models-categories')).toBeNull()
+  for (const [selector, label] of [['.manage-models-install', 'common.download'], ['.manage-models-remove', 'translation.models.remove']]) {
+    const action = button(selector)
+    expect(action.textContent).toBe(label)
+    expect(action.getAttribute('aria-label')).toContain(model.name)
+    expect(action.firstElementChild?.matches('svg[aria-hidden="true"][focusable="false"]')).toBe(true)
+  }
   await click('.manage-models-remove')
   expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1)
   expect(container.querySelector('.app-dialog-header p')?.textContent).toContain('0 MB')

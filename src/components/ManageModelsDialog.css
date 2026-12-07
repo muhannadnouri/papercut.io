@@ -116,3 +116,30 @@
     grid-template-columns: 1fr;
   }
 }
+
+.model-action-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.12em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.translation-manage-models .app-settings-data-icon {
+  vertical-align: middle;
+  margin-inline-end: 0.35em;
+}
+
+.manage-models-other > summary {
+  padding-block: 0.5rem;
+  cursor: pointer;
+}
+
+.manage-models-other > .manage-models-row + .manage-models-row {
+  margin-block-start: 0.35rem;
+}

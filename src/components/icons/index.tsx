@@ -1,3 +1,5 @@
+import { TrashIcon } from '../TrashIcon/TrashIcon'
+
 type IconProps = { className?: string }
 
 export function SearchIcon({ className }: IconProps) {
@@ -95,4 +97,28 @@ export function HeadphonesIcon() {
       <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h4v7H6a2 2 0 0 1-2-2zm16 0h-4v7h2a2 2 0 0 0 2-2z" />
     </svg>
   )
+}
+
+export function ModelsIcon({ className }: IconProps) {
+  return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" />
+  </svg>
+}
+
+export function ModelActionIcon({ action }: { action: 'download' | 'remove' | 'verify' | 'cancel' | 'retry' | 'busy' }) {
+  if (action === 'busy') {
+    return <span className="spinner model-action-icon" aria-hidden="true" />
+  }
+  if (action === 'download') {
+    return <ExportIcon className="model-action-icon" />
+  }
+  if (action === 'retry') {
+    return <RetryIcon className="model-action-icon" />
+  }
+  if (action === 'remove') {
+    return <TrashIcon className="model-action-icon" />
+  }
+  return <svg className="model-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d={action === 'verify' ? 'm4 12 5 5L20 6' : 'm6 6 12 12M18 6 6 18'} />
+  </svg>
 }

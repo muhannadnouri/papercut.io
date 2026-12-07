@@ -18,7 +18,10 @@ import type {
   ProviderStatus,
   SemanticSearchController,
 } from '../../search-semantic/useSemanticSearch'
-import { TrashIcon } from '../TrashIcon/TrashIcon'
+import {
+  ModelActionIcon,
+  ModelsIcon,
+} from '../icons'
 import './SearchModelSetup.css'
 
 interface CacheStatus {
@@ -149,7 +152,7 @@ function useSearchCache(semantic: SemanticSearchController, operationPending = f
       setError('')
       setReady(false)
       setConnecting((value) => value + 1)
-    }}>{t('common.retry')}</button>
+    }}><ModelActionIcon action="retry" />{t('common.retry')}</button>
   </>
 
   return {
@@ -211,7 +214,7 @@ function useRemovalControls() {
 
   /** Share the action row, but keep confirmation outside it and removal apart from preparation. */
   function removalControls(kind: 'model' | 'index', allowed: boolean, onConfirm: () => void, preparation?: ReactNode) {
-    const label = t(kind === 'model' ? 'settings.searchModel.remove' : 'settings.semantic.remove')
+    const label = t(kind === 'model' ? 'translation.models.remove' : 'settings.semantic.remove')
     return <div className="search-removal-controls">
       <div className="search-model-actions search-removal-actions">
         {preparation}
@@ -220,7 +223,7 @@ function useRemovalControls() {
             if (allowed) {
               setRemoval(kind)
             }
-          }}><TrashIcon className="app-settings-data-icon" />{label}</button>
+          }}><ModelActionIcon action="remove" />{label}</button>
       </div>
       {removal === kind && <div className="search-removal-confirmation" aria-live="polite" role="group" aria-label={label}>
         <p>{t(kind === 'model' ? 'settings.searchModel.confirmRemove' : 'settings.semantic.confirmRemove')}</p>
@@ -228,7 +231,7 @@ function useRemovalControls() {
           <button type="button" className="app-settings-data-action" onClick={(event) => {
             removalReturnFocus.current = event.currentTarget.closest('.search-removal-controls')?.querySelector<HTMLButtonElement>('.search-removal-actions .search-remove-confirm') ?? null
             setRemoval(null)
-          }}>{t('common.cancel')}</button>
+          }}><ModelActionIcon action="cancel" />{t('common.cancel')}</button>
           <button type="button" className="app-settings-data-action search-remove-confirm" disabled={!allowed}
             onClick={() => {
               // Keep confirmation in its owning section, without a nested modal/focus trap.
@@ -241,7 +244,7 @@ function useRemovalControls() {
                 : '.search-model-management > summary')?.focus()
               onConfirm()
               setRemoval(null)
-            }}><TrashIcon className="app-settings-data-icon" />{label}</button>
+            }}><ModelActionIcon action="remove" />{label}</button>
         </div>
       </div>}
     </div>
@@ -380,9 +383,7 @@ export function SearchModelDownloads({ semantic }: { semantic: SemanticSearchCon
       {!small && <p>{t('settings.searchModel.largerWarning')}</p>}
       {format === 'dynamic-int8' && <p>{t('settings.searchModel.int8Warning')}</p>}
       {!loaded && !preparingFiles && operation !== 'remove' && <p className={`search-model-file-status${filesVerified ? ' search-model-verified' : ''}`} role="status">
-        {filesVerified && <svg className="app-settings-data-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" />
-        </svg>}
+        {filesVerified && <ModelActionIcon action="verify" />}
         <span>{t(cache?.filesPresent
           ? filesVerified ? 'settings.searchModel.verified' : 'settings.searchModel.present'
           : cache?.hasStoredFiles ? 'settings.searchModel.incomplete' : 'settings.searchModel.absent')}</span>
@@ -399,7 +400,8 @@ export function SearchModelDownloads({ semantic }: { semantic: SemanticSearchCon
           onClick={() => {
             void run('download')
           }}>
-          {t(cache?.filesPresent ? 'settings.searchModel.verify' : 'settings.searchModel.download')}
+          <ModelActionIcon action={cache?.filesPresent ? 'verify' : 'download'} />
+          {t(cache?.filesPresent ? 'common.verify' : 'common.download')}
         </button>)}
 
       {(operation !== null || downloading) && <div className="search-download-progress">
@@ -414,9 +416,7 @@ export function SearchModelDownloads({ semantic }: { semantic: SemanticSearchCon
               onClick={() => {
                 void cancel()
               }}>
-              <svg className="app-settings-data-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" />
-              </svg>{t('settings.searchModel.cancel')}
+              <ModelActionIcon action="cancel" />{t('common.cancel')}
             </button>
           </div>
         </>}
@@ -459,7 +459,9 @@ export function SearchModelSetup({ semantic, onManageModels }: { semantic: Seman
       <span>{t('settings.searchModel.switchHint')}</span>
     </p>
     {format === 'dynamic-int8' && <p>{t('settings.searchModel.int8Warning')}</p>}
-    {onManageModels && <button type="button" className="app-settings-data-action" onClick={onManageModels}>{t('common.manageModels')}</button>}
+    {onManageModels && <button type="button" className="app-settings-data-action" onClick={onManageModels}>
+      <ModelsIcon className="app-settings-data-icon" />{t('common.manageModels')}
+    </button>}
   </details>
 
   return (

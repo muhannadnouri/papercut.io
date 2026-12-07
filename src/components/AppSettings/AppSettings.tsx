@@ -6,6 +6,10 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import {
+  ConceptualIcon,
+  ModelsIcon,
+} from '../icons'
 import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import { useTranslation } from 'react-i18next'
 import { getVersion } from '@tauri-apps/api/app'
@@ -331,7 +335,7 @@ export function AppSettings({
                   onManageModels()
                 }}
               >
-                <span>{t('common.manageModels')}</span>
+                <span className="app-settings-row-label"><ModelsIcon className="app-settings-data-icon" />{t('common.manageModels')}</span>
                 <ChevronIcon direction="end" />
               </button>
             )}
@@ -348,7 +352,7 @@ export function AppSettings({
                 onClick={() => setSearchOpen(true)}
               >
                 <span className="app-settings-row-copy">
-                  <span id="app-settings-search-title">{t('settings.semantic.title')}</span>
+                  <span id="app-settings-search-title" className="app-settings-row-label"><ConceptualIcon className="app-settings-data-icon" />{t('settings.semantic.title')}</span>
                   <span id="app-settings-search-status" className="app-settings-search-summary">
                     {t(`settings.semantic.summary.${semanticSearchStatus(semanticSearch)}`)}
                   </span>

@@ -1,4 +1,7 @@
-import { RetryIcon } from '../../components/icons'
+import {
+  ModelsIcon,
+  RetryIcon,
+} from '../../components/icons'
 import { useState } from 'react'
 import type { SearchOpenTarget } from '../../types/search'
 import { LiveDraftDialog } from './LiveDraftDialog'
@@ -393,7 +396,7 @@ export function TranslationPanel({
                 closeSetup()
                 onManageModels()
               }}>
-                {t(capabilities?.available && installedModels.length === 0 ? 'translation.models.chooseModel' : 'common.manageModels')}
+                <ModelsIcon className="app-settings-data-icon" />{t(capabilities?.available && installedModels.length === 0 ? 'translation.models.chooseModel' : 'common.manageModels')}
               </button>
             </section>
             {hasHardwareSettings && <>

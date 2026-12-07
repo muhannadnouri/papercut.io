@@ -214,3 +214,54 @@ it('opens the shared manager for a missing voice while keeping voice settings av
     await act(async () => root.unmount())
   }
 })
+
+describe('selected model availability', () => {
+  const installed = {
+    modelId: model.id,
+    installed: true,
+    installing: false,
+    installSupported: true,
+    runtimeInstalled: true,
+    sourceUrl: '',
+    sourceLabel: '',
+    archiveBytes: 0,
+    installedBytes: 0,
+    sha256: '',
+    message: '',
+    runtimeMessage: '',
+  }
+
+  it.each([
+    [model.id, installed, undefined, 'tts.setup.installed', null],
+    [model.id, null, undefined, 'settings.searchModel.loading', 'settings.searchModel.loading'],
+    [model.id, null, 'Status lookup failed', 'library.documentInfo.unavailable', 'Status lookup failed'],
+    [model.id, {
+      ...installed,
+      installed: false,
+    }, undefined, 'tts.setup.notInstalled', 'tts.setup.previewModelRequired'],
+    [model.id, {
+      ...installed,
+      installing: true,
+    }, undefined, 'tts.setup.installing', 'tts.setup.installing'],
+    [SILMA_MODEL_ID, {
+      ...installed,
+      modelId: SILMA_MODEL_ID,
+      runtimeInstalled: false,
+    }, undefined,
+    'tts.audiobooks.runtimeMissing', 'tts.setup.runtimeMissing'],
+  ] as const)('shows %s model state and explains preview availability (%s)', (modelId, modelStatus, modelStatusError, state, reason) => {
+    const element = document.createElement('div')
+    element.innerHTML = renderPanel({
+      modelId,
+      models: FALLBACK_TTS_MODELS,
+      modelStatus,
+      modelStatusError,
+    })
+    expect(element.querySelector('.audio-field-model [role="status"]')?.textContent).toBe(state)
+    const button = element.querySelector<HTMLButtonElement>('.audio-preview-button')!
+    expect(button.disabled).toBe(Boolean(reason))
+    const descriptionId = button.getAttribute('aria-describedby')
+    const description = Array.from(element.querySelectorAll('[id]')).find(node => node.id === descriptionId)
+    expect(description?.textContent ?? null).toBe(reason)
+  })
+})

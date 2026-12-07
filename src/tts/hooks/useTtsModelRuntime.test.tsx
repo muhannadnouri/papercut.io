@@ -109,7 +109,7 @@ it('keeps a download across manager visits and only checks each shared archive o
     }))
     expect(api.getNativeTtsModelStatus).toHaveBeenCalledTimes(2)
     await act(async () => root.render(<Harness open />))
-    expect(element.querySelector('progress')?.value).toBe(27)
+    expect(element.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('27')
     await act(async () => finish())
     await act(async () => current.setModelId(b.id))
     expect(current.modelId).toBe(b.id)

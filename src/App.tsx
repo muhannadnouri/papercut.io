@@ -356,7 +356,7 @@ function App() {
       translation={translation}
       initialSection={modelsOrigin === 'settings' ? undefined : modelsOrigin}
       searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
-      voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} />}
+      voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
       onClose={() => setModelsOrigin(null)}
       onBack={() => {
         switch (modelsOrigin) {

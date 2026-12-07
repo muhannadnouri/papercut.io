@@ -216,7 +216,9 @@
     "retry": "Retry",
     "save": "Save",
     "selectAll": "Select All",
-    "view": "View"
+    "view": "View",
+    "download": "Download",
+    "verify": "Verify"
   },
   "externalLink": {
     "title": "Open External Link?",
@@ -735,7 +737,8 @@
       "updateHelp": "Update the index to include the remaining documents.",
       "retryStatus": "Retry Status",
       "statusUnavailable": "Index status is unavailable."
-    }
+    },
+    "otherModels": "Other Models"
   },
   "libraryTransfer": {
     "chooseContent": "Choose Content",
@@ -993,7 +996,7 @@
       "speechLanguage": "Speech language",
       "model": "Model",
       "installed": "Installed",
-      "speechModel": "Speech model",
+      "speechModel": "Speech Model",
       "voice": "Voice",
       "recommended": "Recommended",
       "recommendedVoice": "Recommended: {{voice}}",
@@ -1059,7 +1062,9 @@
       "preparingDownload": "Preparing model download",
       "runtimeMissing": "SILMA runtime pack is not installed",
       "smallModel": "Small",
-      "singleVoice": "Single voice"
+      "singleVoice": "Single voice",
+      "notInstalled": "Not Installed",
+      "installing": "Installing…"
     },
     "controls": {
       "ariaLabel": "Audiobook controls",

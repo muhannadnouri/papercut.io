@@ -207,14 +207,23 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  width: max-content;
+  max-width: 100%;
   min-width: 0;
   padding: 0.05rem 0.35rem;
   border-radius: var(--radius-full);
   color: var(--text-soft);
   font-size: 0.62rem;
   font-weight: 700;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.audio-manage-models-icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
 }
 
 .audio-model-state .audio-icon {
@@ -227,6 +236,7 @@
 }
 
 .audio-thread-meta {
+  overflow-wrap: anywhere;
   color: var(--text-soft);
   font-size: 0.62rem;
   font-weight: 500;
