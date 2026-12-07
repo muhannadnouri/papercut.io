@@ -1037,6 +1037,15 @@ jobs:
           "CUDAToolkit_ROOT=$cuda" >> $env:GITHUB_ENV
           "CUDACXX=$cuda\bin\nvcc.exe" >> $env:GITHUB_ENV
           "$cuda\bin" >> $env:GITHUB_PATH
+          # The CUDA builder appends "cuda" to the short Cargo target root.
+          $target = [IO.Path]::GetRelativePath("$env:GITHUB_WORKSPACE/src-tauri", "$env:CARGO_TARGET_DIR/cuda")
+          "CUDA_CACHE_TARGET=$target" >> $env:GITHUB_ENV
+      - name: Cache Windows CUDA build dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> ${{ env.CUDA_CACHE_TARGET }}
+          key: windows-cuda-12.8.1
+          env-vars: CUDAARCHS VCToolsInstallDir WindowsSDKVersion
       - run: npm run desktop:cuda -- --bundles msi,nsis
       - uses: actions/upload-artifact@v7
         with:
