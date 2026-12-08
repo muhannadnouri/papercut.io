@@ -690,7 +690,8 @@ the device's remote debugger on port 9222, which registered test devices expose)
 - Note: connecting to a device that already runs the receiver reuses that page,
   so after a receiver deploy, stop the app on the TV once to load the new
   version.
-- Still owner-only: legibility from across the room in English and Arabic.
+- Owner check passed (2026-12-08): legibility from across the room in English
+  and Arabic.
 
 Pre-registration evidence: fallback page renders with no console errors; the
 TV layout (paused state, Arabic current chunk, English neighbours) checked by
