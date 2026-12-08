@@ -199,6 +199,17 @@ One paragraph reopened in English with all four notes on the intended claims and
 
 Two deterministic checks isolated the refusals using the saved responses. Separating a sentence-final grouped quantity from its superscript on both sides cleared the source boundary refusal. Rephrasing an English possessive so its suffix no longer touched a bold name cleared the target boundary refusal. These edits were diagnostic. Keep multiple-note retry out of the product for now. Test the possessive boundary with generic positive and negative controls first. Treat localized quantities separately, since a changed digit or separator can alter the cited claim.
 
+**Grouped quantities immediately before a numbered note (validator experiment).** Compare the current intact validator with a rule that keeps the reference ID, integer digits and terminal period together. The trial interprets groups of exactly three digits separated by Spanish periods or French spaces as thousands, and compares them with comma-grouped English. Hy-MT3 7B Q4_K_M on Linux Vulkan generated one fresh answer per language. Both sources reported the same total in the north and south and cited only the northern total. Both model drafts and both authored faithful controls reopened with 24,600, italic emphasis on “north” and the note on the intended occurrence. Baseline retained all four.
+
+| Deliberate change | Trial result after reopen |
+| --- | --- |
+| Change a digit, reinterpret the integer as a decimal, or change the note label | All six rejected |
+| Move the note to the identical southern total | Both accepted incorrectly |
+| Change the emphasized region while keeping the cited value | Both accepted incorrectly |
+| Source explicitly states three decimal places | Both faithful decimals rejected. The trial accepted the 1,000-fold Spanish error and rejected the French one. |
+
+The decimal control used 12.375 in Spanish and 12,375 in French. The words specifying precision establish the intended value even where separator conventions are ambiguous. Number equality also cannot distinguish two occurrences that cite different facts. Across 38 Library readbacks, the note labels, destinations and backlinks survived. These were paired validator checks, independent of retry eligibility or the 190-word limit. Keep the rule out of automatic recovery. Before considering manual review, test abstention on ambiguous punctuation and repeated quantities, measuring how many faithful cases remain eligible.
+
 **English possessives after an emphasized name (experiment only).** Four fresh two-person passages, two Spanish and two French, covered a stopped watch, notebook colors, a returned map and a found key. Hy-MT3 7B Q4_K_M generated one English answer per passage on Linux Vulkan. The same answer and four deliberately authored controls per passage went through both versions of the Rust validator. Each result was saved in an isolated Library and reopened to check the text and emphasized name. These are intact first attempts. Later automatic recovery and the multi-footnote workflow were outside the experiment.
 
 The trial allowed a straight or curly apostrophe followed by a lowercase s in plain text immediately after a single bold or italic name. It required the entire emphasized word to match the source name exactly. Counts below are passages that reopened in English, including incorrect English in the last three rows.
