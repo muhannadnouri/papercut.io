@@ -220,6 +220,20 @@ The decimal control used 12.375 in Spanish and 12,375 in French. The words speci
 
 The narrow rule withheld both notes moved to another occurrence of the same total and the Spanish 1,000-fold decimal error. It also withheld faithful single-dot Spanish and repeated-value translations. The three remaining false offers changed what or where the count described while retaining the correct number and citation. Both eligible model drafts preserved the amounts, emphasis and citation position; their wording for the location still needed review. The large French model answer had already failed the broad target-boundary check. Keep this rule experimental. A more informative next measurement is coverage on unseen documents with naturally occurring numbered citations. Grade the cited claim as well as the quantity before considering any product change.
 
+**Grouped quantities in published articles.** Six previously unseen Spanish and French Wikipedia articles covered transport, population and energy. The table counts prose paragraphs outside tables, lists, figures and navigation. A numbered citation is a reference superscript with a numeric label and a link to a citation target. The numeric screen includes an optional full stop and whitespace before the reference. It retains the visible words in ordinary links. The narrow rule above requires a unique grouped integer immediately before the citation.
+
+| Article revision | Paragraphs | With citations | Numbered citations | After a number | Narrow matches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Metro de Bilbao](https://es.wikipedia.org/w/index.php?oldid=175837972) | 93 | 58 | 151 | 13 | 0 |
+| [Demografía de Uruguay](https://es.wikipedia.org/w/index.php?oldid=176531510) | 37 | 18 | 35 | 2 | 0 |
+| [Energía en España](https://es.wikipedia.org/w/index.php?oldid=176143625) | 31 | 12 | 21 | 2 | 0 |
+| [Métro de Lyon](https://fr.wikipedia.org/w/index.php?oldid=239666261) | 123 | 53 | 89 | 9 | 0 |
+| [Démographie de la Belgique](https://fr.wikipedia.org/w/index.php?oldid=241899581) | 33 | 8 | 18 | 1 | 0 |
+| [Énergie au Portugal](https://fr.wikipedia.org/w/index.php?oldid=232301352) | 82 | 65 | 75 | 13 | 0 |
+| **Total** | **399** | **214** | **389** | **40** | **0** |
+
+No source paragraph qualified for generation or grading. This measures opportunities in one publisher’s prose and gives no estimate for tables, EPUBs or the proportion of translations that fail. Keep grouped-number recovery experimental. Review also found that the earlier offline evaluation discarded the text of ordinary links preceding a footnote. A linked unit or noun could therefore make a separated number appear adjacent. Future evaluations should preserve that text, as this survey does.
+
 **English possessives after an emphasized name (experiment only).** Four fresh two-person passages, two Spanish and two French, covered a stopped watch, notebook colors, a returned map and a found key. Hy-MT3 7B Q4_K_M generated one English answer per passage on Linux Vulkan. The same answer and four deliberately authored controls per passage went through both versions of the Rust validator. Each result was saved in an isolated Library and reopened to check the text and emphasized name. These are intact first attempts. Later automatic recovery and the multi-footnote workflow were outside the experiment.
 
 The trial allowed a straight or curly apostrophe followed by a lowercase s in plain text immediately after a single bold or italic name. It required the entire emphasized word to match the source name exactly. Counts below are passages that reopened in English, including incorrect English in the last three rows.
