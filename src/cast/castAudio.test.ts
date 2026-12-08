@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import {
   beforeEach,
   describe,
@@ -145,6 +146,33 @@ describe('cast audio', () => {
     }
     await castAudio.getState()
     expect(castApi.send).toHaveBeenCalledTimes(2)
+  })
+
+  it('resends the window when the app theme changes, so the TV follows it', async () => {
+    castAudio.setReader(playback, chunks)
+    await castAudio.setSource({ src: playback.audioUrl })
+    await castAudio.play()
+    device = {
+      ...device,
+      status: 'playing',
+      isPlaying: true,
+      currentTime: 14,
+      reader: true,
+    }
+    await castAudio.getState()
+    expect(JSON.parse(vi.mocked(castApi.send).mock.calls[0][0]).theme).toBe('dark')
+    document.documentElement.dataset.theme = 'light'
+    try {
+      await castAudio.getState()
+      await castAudio.getState()
+      expect(castApi.send).toHaveBeenCalledTimes(2)
+      expect(JSON.parse(vi.mocked(castApi.send).mock.calls[1][0])).toMatchObject({
+        theme: 'light',
+        from: 1,
+      })
+    } finally {
+      delete document.documentElement.dataset.theme
+    }
   })
 
   it('treats stop after the session ended as done', async () => {

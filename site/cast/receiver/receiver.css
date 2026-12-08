@@ -13,7 +13,22 @@
   --muted: #94a3b8;
   --accent: #818cf8;
   --error: #fca5a5;
+  --scrim: 15 23 42;
+  --wave: url("wave-dark.webp");
   color-scheme: dark;
+}
+
+/* The app's light theme (src/index.css tokens): same layout, colours only.
+   The sender puts the app's theme in every window; see receiver.js. */
+body[data-theme="light"] {
+  --bg: #f8fafc;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #4f46e5;
+  --error: #b91c1c;
+  --scrim: 248 250 252;
+  --wave: url("wave-light.webp");
+  color-scheme: light;
 }
 
 html,
@@ -26,8 +41,8 @@ body {
   /* Scrim first: fades the dots out behind the passage so they show only at
      the edges. Static layers, painted once per text change, no animation. */
   background:
-    radial-gradient(ellipse 52% 44% at 50% 50%, rgb(15 23 42 / 0.9) 45%, rgb(15 23 42 / 0) 100%),
-    url("wave.webp") center bottom / 100% auto no-repeat,
+    radial-gradient(ellipse 52% 44% at 50% 50%, rgb(var(--scrim) / 0.9) 45%, rgb(var(--scrim) / 0) 100%),
+    var(--wave) center bottom / 100% auto no-repeat,
     var(--bg);
   color: var(--text);
   font-family: "Readex Pro", system-ui, sans-serif;

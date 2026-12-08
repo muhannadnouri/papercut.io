@@ -91,6 +91,7 @@ function isWindow(message) {
     && message.session.length <= 64
     && (session === null || message.session === session)
     && isCount(message.total, 1_000_000)
+    && (message.theme === undefined || message.theme === 'light' || message.theme === 'dark')
     && Array.isArray(message.chunks)
     && message.chunks.length <= MAX_CHUNKS_PER_WINDOW
     && message.chunks.every((chunk) => chunk !== null
@@ -101,8 +102,9 @@ function isWindow(message) {
       && typeof chunk.text === 'string')
 }
 
-/** Merges a window, then drops chunks far from what is playing (≈3 windows kept). */
+/** Applies the window's theme (the app's light/dark), merges its chunks, then drops chunks far from what is playing (≈3 windows kept). */
 function acceptWindow(message) {
+  document.body.dataset.theme = message.theme ?? 'dark'
   session = message.session
   total = message.total
   for (const chunk of message.chunks) {

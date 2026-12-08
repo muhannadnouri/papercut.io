@@ -16,6 +16,9 @@ export interface ReaderBook {
   chunks: readonly ReaderChunk[]
 }
 
+/** The app theme the TV mirrors: same layout, light or dark colours. */
+export type ReaderTheme = 'light' | 'dark'
+
 const WINDOW_CHUNKS = 30
 // Headroom under the Cast 64 KB message limit for the envelope and JSON escaping.
 const WINDOW_BYTES = 48 * 1024
@@ -45,11 +48,12 @@ export function chunkIndexAt(book: ReaderBook, seconds: number): number {
 /**
  * Serializes the window of up to 30 chunks starting at `from`, stopping early so
  * the message stays under 48 KB. Always includes at least the first chunk.
+ * Carries the app's `theme` so the TV matches it.
  *
  * Example: `readerWindow(book, 120)` →
- * `{"v":1,"type":"window","session":"…","total":412,"from":120,"chunks":[{"i":120,…}]}`
+ * `{"v":1,"type":"window","session":"…","total":412,"from":120,"theme":"dark","chunks":[{"i":120,…}]}`
  */
-export function readerWindow(book: ReaderBook, from: number): string {
+export function readerWindow(book: ReaderBook, from: number, theme: ReaderTheme = 'dark'): string {
   const start = Math.min(Math.max(0, Math.floor(from)), Math.max(0, book.chunks.length - 1))
   const envelope = {
     v: 1,
@@ -57,6 +61,7 @@ export function readerWindow(book: ReaderBook, from: number): string {
     session: book.session,
     total: book.chunks.length,
     from: start,
+    theme,
   }
   const chunks: ReaderChunk[] = []
   let size = bytes(JSON.stringify({

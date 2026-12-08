@@ -9,7 +9,8 @@
 // - The device rejects rate changes until media is loaded, so the wanted rate is
 //   kept and applied from getState once the device reports a different one.
 // - getState also feeds the TV its text: the first window once the receiver is
-//   ready, then one window per `need` the receiver sends.
+//   ready, then one window per `need` the receiver sends, and a fresh window
+//   when the app theme changes so the TV follows light/dark within a poll.
 import type {
   NativeAudioSetSourcePayload,
   NativeAudioState,
@@ -27,6 +28,7 @@ import {
   chunkIndexAt,
   readerWindow,
   type ReaderBook,
+  type ReaderTheme,
 } from './readerWindow'
 
 const IDLE: NativeAudioState = {
@@ -46,6 +48,7 @@ let rateInFlight = false
 let book: ReaderBook | null = null
 let firstWindowSent = false
 let answered = 0
+let sentTheme: ReaderTheme | null = null
 
 /** Strips the cast-only fields; the player only knows `NativeAudioState`. */
 function toNative(state: CastState | null): NativeAudioState {
@@ -67,11 +70,18 @@ function toNative(state: CastState | null): NativeAudioState {
   }
 }
 
+/** The theme the app resolved (useTheme sets it on <html>); dark when unset. */
+function appTheme(): ReaderTheme {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+}
+
+/** Sends the window starting at chunk `from`, in the app's current theme. */
 function send(from: number) {
   if (!book) {
     return
   }
-  void castApi.send(readerWindow(book, from)).catch((err: unknown) => {
+  sentTheme = appTheme()
+  void castApi.send(readerWindow(book, from, sentTheme)).catch((err: unknown) => {
     logTtsDiagnostic('[cast] text window failed', { error: String(err) }, 'warn')
   })
 }
@@ -87,6 +97,8 @@ function reconcile(state: CastState) {
     if (need && need.seq > answered && need.session === book.session) {
       answered = need.seq
       send(need.from ?? chunkIndexAt(book, need.atSec ?? 0))
+    } else if (firstWindowSent && sentTheme !== appTheme()) {
+      send(chunkIndexAt(book, state.currentTime))
     }
   }
   const hasMedia = state.status === 'playing' || (state.status === 'idle' && state.duration > 0)
