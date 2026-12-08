@@ -638,12 +638,12 @@ fn terminal_note_review_rejects_ambiguous_repairs_before_asking() {
 }
 
 #[test]
-fn plain_terminal_retry_keeps_protected_prose_and_interior_notes_out_of_inference() {
+fn plain_terminal_retry_keeps_protected_prose_and_trailing_punctuation_out_of_inference() {
     for (prose, tail) in [
         ("<em id='place'>Le jardin</em>", ""),
         ("<code>Le jardin</code>", ""),
         ("<a href='https://example.org'>Le jardin</a>", ""),
-        ("Le jardin", " ouvre demain."),
+        ("Le jardin", "."),
     ] {
         let page = format!("<p>{prose}<a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a>{tail}</p><aside id='n'><p><a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>");
         let doc = parse_html_document(&page);
@@ -659,5 +659,49 @@ fn plain_terminal_retry_keeps_protected_prose_and_interior_notes_out_of_inferenc
         )
         .unwrap();
         assert_eq!(result, None);
+    }
+}
+
+#[test]
+fn interior_retry_requires_one_verified_note_and_a_valid_intact_answer() {
+    let source = "<p>El plano<a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a> sigue aquí.</p><aside id='n'><p><a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>";
+    for (page, fits, expected_calls) in [
+        (source.to_owned(), true, 1),
+        (source.to_owned(), false, 0),
+        (source.replace("role='doc-noteref'", ""), true, 0),
+        (
+            source.replace("<aside", "<div id='n'></div><aside"),
+            true,
+            0,
+        ),
+        (
+            source.replace(" sigue", " <a href='#other'>otro</a> sigue"),
+            true,
+            0,
+        ),
+        (source.replace("El plano", &"plano ".repeat(191)), true, 0),
+    ] {
+        let doc = parse_html_document(&page);
+        let p = doc.select_first("p").unwrap();
+        let original = p.as_node().to_string();
+        let mut calls = 0;
+        let result = review_original(
+            &Footnotes::from_reader(&doc),
+            p.as_node(),
+            "es",
+            RetryScope::InteriorNote,
+            &|_| Ok(fits),
+            &mut |input| {
+                calls += 1;
+                Ok(Ok(input
+                    .replace("El plano", "The map is still here")
+                    .replace(" sigue aquí.", "")))
+            },
+            &mut |_, _| panic!("missing or relocated reference offered"),
+        )
+        .unwrap();
+        assert_ne!(result, Some(Ok(())));
+        assert_eq!(calls, expected_calls);
+        assert_eq!(p.as_node().to_string(), original);
     }
 }

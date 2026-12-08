@@ -23,9 +23,7 @@ fn label_separator(label: &NodeRef) -> Option<NodeRef> {
 }
 
 impl ParagraphPlan {
-    /// The source owns the complete terminal note. A matching suffix makes the
-    /// missing opening tag unambiguous without interpreting malformed HTML.
-    pub(super) fn terminal_note_suffix(&self) -> Option<String> {
+    pub(super) fn verified_note_markup(&self) -> Option<String> {
         let mut anchors = self
             .markers
             .iter()
@@ -45,14 +43,19 @@ impl ParagraphPlan {
         if label.is_empty() || !label.bytes().all(|c| c.is_ascii_digit()) {
             return None;
         }
-        let suffix = format!(
-            "a data-pc=\"{id}\"><sup data-pc=\"{}\">{label}</sup></a></p>",
+        Some(format!(
+            "<a data-pc=\"{id}\"><sup data-pc=\"{}\">{label}</sup></a>",
             id + 1
-        );
-        if !self.model_input().ends_with(&format!("<{suffix}")) {
-            return None;
-        }
-        Some(suffix)
+        ))
+    }
+
+    /// A matching terminal suffix makes the damaged opener unambiguous.
+    pub(super) fn terminal_note_suffix(&self) -> Option<String> {
+        let markup = self.verified_note_markup()?;
+        let suffix = format!("{}</p>", markup.strip_prefix('<')?);
+        self.model_input()
+            .ends_with(&format!("<{suffix}"))
+            .then_some(suffix)
     }
 
     fn repair_terminal_note_opener(&self, draft: &str) -> Option<String> {

@@ -583,17 +583,51 @@ fn review_groups(
     groups_with_limit(notes, target, language, 200)
 }
 
-fn terminal_review_plan(
+/// Require prose on both sides of a direct paragraph reference. Its position
+/// relative to the *same claim* still needs the reader's judgment in English.
+fn interior_reference(node: &NodeRef) -> bool {
+    if !node
+        .as_element()
+        .is_some_and(|e| e.name.local.as_ref() == "p")
+    {
+        return false;
+    }
+    let mut anchors = node.select("a").expect("static selector");
+    let Some(note) = anchors.next() else {
+        return false;
+    };
+    let note = note.as_node();
+    let prose = |n: NodeRef| n.text_contents().chars().any(char::is_alphanumeric);
+    anchors.next().is_none()
+        && note.parent().as_ref() == Some(node)
+        && note.preceding_siblings().any(prose)
+        && note.following_siblings().any(prose)
+}
+
+fn note_review_plan(
     notes: &Footnotes,
     node: &NodeRef,
     emphasis: (bool, bool),
-) -> Option<super::ParagraphPlan> {
+    scope: RetryScope,
+) -> Option<(super::ParagraphPlan, bool)> {
     if node.text_contents().split_whitespace().count() > MAX_INTACT_WORDS {
         return None;
     }
     let plan = plan_block_with_emphasis(&copy_tree(node), None, emphasis, notes).ok()?;
-    plan.terminal_note_suffix()?;
-    plan.keeps_destinations(node).then_some(plan)
+    let interior = interior_reference(node);
+    if interior {
+        if !plan.model_input().contains(&plan.verified_note_markup()?) {
+            return None;
+        }
+    } else {
+        if scope == RetryScope::InteriorNote
+            || (scope == RetryScope::PlainTerminal && detachable_note(node).is_none())
+        {
+            return None;
+        }
+        plan.terminal_note_suffix()?;
+    }
+    plan.keeps_destinations(node).then_some((plan, interior))
 }
 
 /// The caller has verified the reciprocal note. Only unadorned prose and
@@ -631,8 +665,7 @@ pub(in crate::translation) fn saved_review_candidate(
     let Ok(emphasis) = source_emphasis(&node) else {
         return false;
     };
-    (terminal_review_plan(notes, &node, emphasis).is_some()
-        && (scope != RetryScope::PlainTerminal || detachable_note(&node).is_some()))
+    note_review_plan(notes, &node, emphasis, scope).is_some()
         || (matches!(scope, RetryScope::Manual | RetryScope::All)
             && review_groups(notes, &node, language).is_some())
 }
@@ -652,55 +685,67 @@ pub(in crate::translation) fn review_original(
         return Ok(None);
     };
     let candidate = copy_tree(target);
-    let result = if let Some(plan) = terminal_review_plan(notes, target, emphasis) {
+    let result = if let Some((plan, interior)) = note_review_plan(notes, target, emphasis, scope) {
         let plan = plan.with_source_language(language);
-        let mut exact = None;
-        if scope != RetryScope::PlainTerminal && fits(plan.model_input())? {
-            match generate(plan.model_input())? {
-                Ok(output) => {
-                    let fixed = plan.terminal_note_for_review(&output);
-                    exact =
-                        Some(plan.replace_block(&candidate, fixed.as_deref().unwrap_or(&output)));
-                }
-                Err(GenerationLimit::TimedOut) => return Ok(Some(Err("timed-out"))),
-                Err(_) => {}
-            }
-        }
-        if exact == Some(Ok(())) {
-            exact
-        } else {
-            let Some(note) = detachable_note(&candidate) else {
-                return Ok(exact);
-            };
-            let simplified = candidate.select_first("em,strong,i,b").is_ok();
-            note.detach();
-            let prose = candidate.text_contents();
-            for child in candidate.children() {
-                child.detach();
-            }
-            candidate.append(NodeRef::new_text(prose));
-            let Ok(plain) = plan_block_with_emphasis(&candidate, None, emphasis, notes) else {
-                return Ok(None);
-            };
-            let plain = plain.with_source_language(language);
-            if !fits(plain.model_input())? {
+        if interior {
+            if !fits(plan.model_input())? {
                 return Ok(None);
             }
-            let checked = translate_group(&candidate, &plain, generate)?;
-            if checked.is_ok() {
-                candidate.append(note);
-                if simplified {
-                    candidate
-                        .as_element()
-                        .unwrap()
-                        .attributes
-                        .borrow_mut()
-                        .insert("data-papercut-formatting-review", "simplified".into());
-                }
+            let checked = translate_group(&candidate, &plan, generate)?;
+            if checked.is_ok() && !interior_reference(&candidate) {
+                return Ok(Some(Err("formatting")));
             }
             Some(checked)
+        } else {
+            let mut exact = None;
+            if scope != RetryScope::PlainTerminal && fits(plan.model_input())? {
+                match generate(plan.model_input())? {
+                    Ok(output) => {
+                        let fixed = plan.terminal_note_for_review(&output);
+                        exact = Some(
+                            plan.replace_block(&candidate, fixed.as_deref().unwrap_or(&output)),
+                        );
+                    }
+                    Err(GenerationLimit::TimedOut) => return Ok(Some(Err("timed-out"))),
+                    Err(_) => {}
+                }
+            }
+            if exact == Some(Ok(())) {
+                exact
+            } else {
+                let Some(note) = detachable_note(&candidate) else {
+                    return Ok(exact);
+                };
+                let simplified = candidate.select_first("em,strong,i,b").is_ok();
+                note.detach();
+                let prose = candidate.text_contents();
+                for child in candidate.children() {
+                    child.detach();
+                }
+                candidate.append(NodeRef::new_text(prose));
+                let Ok(plain) = plan_block_with_emphasis(&candidate, None, emphasis, notes) else {
+                    return Ok(None);
+                };
+                let plain = plain.with_source_language(language);
+                if !fits(plain.model_input())? {
+                    return Ok(None);
+                }
+                let checked = translate_group(&candidate, &plain, generate)?;
+                if checked.is_ok() {
+                    candidate.append(note);
+                    if simplified {
+                        candidate
+                            .as_element()
+                            .unwrap()
+                            .attributes
+                            .borrow_mut()
+                            .insert("data-papercut-formatting-review", "simplified".into());
+                    }
+                }
+                Some(checked)
+            }
         }
-    } else if matches!(scope, RetryScope::PlainTerminal | RetryScope::TerminalNote) {
+    } else if !matches!(scope, RetryScope::Manual | RetryScope::All) {
         return Ok(None);
     } else if let Some(groups) = review_groups(notes, target, language) {
         translate_group_plan(

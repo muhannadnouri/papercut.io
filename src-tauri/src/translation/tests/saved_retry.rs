@@ -184,7 +184,7 @@ fn retry_accepts_reordered_link_attributes_and_rejects_edited_content() {
 }
 
 #[test]
-fn terminal_note_decisions_survive_library_reopen() {
+fn single_note_decisions_survive_library_reopen() {
     use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
     use crate::translation::{commands::tests::fixture, source::load_reader_snapshot};
 
@@ -200,11 +200,28 @@ fn terminal_note_decisions_survive_library_reopen() {
             "Original French (untranslated)",
         ),
     ] {
-        for (revision, accept) in [(7, false), (7, true), (8, false), (8, true)] {
+        for (revision, accept) in [
+            (7, false),
+            (7, true),
+            (8, false),
+            (8, true),
+            (9, false),
+            (9, true),
+        ] {
             let (_dir, app, _) = fixture();
             let app = app.handle();
             let url = "/uploads/abc123.html";
-            let html = format!("<p><em>{claim}</em><a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a></p><aside id='n'><p>17. <a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>");
+            let tail = match (revision, lang) {
+                (9, "es") => " Hasta mañana.",
+                (9, _) => " À demain.",
+                _ => "",
+            };
+            let english_tail = if tail.is_empty() {
+                ""
+            } else {
+                " Until tomorrow."
+            };
+            let html = format!("<p><em>{claim}</em><a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a>{tail}</p><aside id='n'><p>17. <a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>");
             let mut db = open_document_uploads_db(app).unwrap();
             persist_derived_document(
                 app,
@@ -247,7 +264,9 @@ fn terminal_note_decisions_survive_library_reopen() {
             let plain = revision == 8;
             assert_eq!(
                 saved.scope,
-                if plain {
+                if revision == 9 {
+                    RetryScope::InteriorNote
+                } else if plain {
                     RetryScope::PlainTerminal
                 } else {
                     RetryScope::TerminalNote
@@ -267,14 +286,20 @@ fn terminal_note_decisions_survive_library_reopen() {
                 |_| Ok(true),
                 |input| {
                     assert_eq!(input.contains("<a "), !plain);
-                    Ok(Ok(input
-                        .replace(claim, english)
-                        .replace("<a data-pc=\"1\">", "</a>")))
+                    let output = input.replace(claim, english);
+                    Ok(Ok(if revision == 9 {
+                        output.replace(tail, english_tail)
+                    } else {
+                        output.replace("<a data-pc=\"1\">", "</a>")
+                    }))
                 },
                 Some(&mut |original, candidate| {
                     choices += 1;
                     assert_eq!(original.select_first("em").unwrap().text_contents(), claim);
-                    assert_eq!(candidate.text_contents(), format!("{english}17"));
+                    assert_eq!(
+                        candidate.text_contents(),
+                        format!("{english}17{english_tail}")
+                    );
                     assert_eq!(candidate.select_first("em").is_err(), plain);
                     Ok(accept)
                 }),
@@ -304,7 +329,11 @@ fn terminal_note_decisions_survive_library_reopen() {
                 .select_first("p")
                 .unwrap()
                 .text_contents()
-                .ends_with(&format!("{}17", if accept { english } else { claim })));
+                .ends_with(&format!(
+                    "{}17{}",
+                    if accept { english } else { claim },
+                    if accept { english_tail } else { tail }
+                )));
             assert_eq!(
                 reopened
                     .select_first("p")
