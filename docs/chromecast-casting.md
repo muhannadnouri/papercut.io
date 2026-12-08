@@ -396,17 +396,17 @@ changes. Claude does not begin the next stage without that written approval.
 
 ### Stage 0: Plan Approval And Prerequisites
 
-Stage status: Plan approved; owner prerequisites pending
+Stage status: Complete
 
 - [x] Research current playback, timing, discovery, TLS, and hosting code.
 - [x] Write this plan with architecture, risks, and staged acceptance criteria.
-- [ ] Owner: register a Google Cast developer account and create a Custom
+- [x] Owner: register a Google Cast developer account and create a Custom
       Receiver app ID pointing at the spike receiver URL.
-- [ ] Owner: register at least one test Cast device by serial number and reboot
+- [x] Owner: register at least one test Cast device by serial number and reboot
       it after 5–15 minutes.
-- [ ] Owner: confirm the test device models (for example Chromecast with Google
+- [x] Owner: confirm the test device models (for example Chromecast with Google
       TV, Google TV Streamer, a Cast-enabled TV).
-- [ ] Owner: confirm the receiver may be hosted at `https://trypapercut.app/cast/`
+- [x] Owner: confirm the receiver may be hosted at `https://trypapercut.app/cast/`
       (or name another HTTPS host).
 
 Acceptance criteria:
@@ -420,9 +420,8 @@ Acceptance criteria:
 All spike code lives in the session scratchpad or a throwaway branch, never in
 `src/` or `src-tauri/src/`.
 
-Stage status: Part A (Default Media Receiver, no app ID) complete. Part B
-(custom receiver) blocked on Stage 0 owner prerequisites: app ID and
-registered test device. B1 runs on the LAN; only B2 needs an HTTPS copy.
+Stage status: Complete (go). B1 skipped: the HTTPS copy (B2) was ready first
+and answered the same questions.
 
 - [x] Write a bare CAF receiver that logs player events and custom messages on
       screen and renders prev/current/next from its own `currentTime`
@@ -430,18 +429,18 @@ registered test device. B1 runs on the LAN; only B2 needs an HTTPS copy.
 - [ ] B1: register the app ID with the receiver served over `http://` from the
       development machine on the LAN; prove custom messages, the focused view,
       and text-change lag. No external host needed.
-- [ ] B2: point the app ID at an HTTPS copy (a Netlify draft deploy of the
+- [x] B2: point the app ID at an HTTPS copy (a Netlify draft deploy of the
       existing site, owner-approved) and prove that an HTTPS receiver plays
       `http://` LAN audio.
 - [x] From the development machine, use pychromecast via `uvx` to `LOAD` a
       Papercut-format WAV served from a minimal LAN HTTP server with Range
       support (Default Media Receiver).
-- [ ] Repeat that `LOAD` through the Papercut custom receiver app ID.
+- [x] Repeat that `LOAD` through the Papercut custom receiver app ID.
 - [x] Verify playback, seek to the middle and near the end, pause/resume, and
       `SET_PLAYBACK_RATE` 0.75 / 1.5 / 2.0 (Default Media Receiver).
-- [ ] Send a 30-chunk window on `urn:x-cast:io.papercut.reader`; confirm the
+- [x] Send a 30-chunk window on `urn:x-cast:io.papercut.reader`; confirm the
       receiver gets it and can send `need` back.
-- [ ] Measure text-change lag against audio on the custom receiver.
+- [x] Measure text-change lag against audio on the custom receiver.
 - [x] Evaluate `rust_cast` (license, maintenance, TLS stack, dependency count)
       against a hand-encoded client; record the decision.
 - [x] Record results as Stage 1 Spike Evidence in this document.
@@ -725,7 +724,8 @@ Acceptance criteria:
 - [x] i18n keys in every locale; i18n validation passes.
 - [x] Tests: adapter unit tests, `useTtsPlayer` cast-branch tests mirroring the
       native mobile tests, picker tests including keyboard use.
-- [ ] Owner smoke (below).
+- [x] Owner smoke (below): cast from an imported audiobook bundle to a
+      Chromecast 3rd gen with `tauri:dev`, 2026-12-08.
 
 Deviations from the plan:
 
@@ -750,6 +750,13 @@ Acceptance criteria:
       end of book; Wi-Fi drop and recovery; another app takes over the device;
       stop from the TV remote; app quit while casting; two Papercut senders on
       one network.
+- [ ] Google Cast for Audio is enabled: try a Nest/Home speaker (receiver runs
+      with no screen; audio must still play) and a Nest Hub. Speaker groups are
+      out of scope but appear in the picker; check what connecting to one does
+      and hide groups or show a clear error.
+- [ ] Before merge, the console's receiver URL stays on the PR's deploy
+      preview; switch it to `https://trypapercut.app/cast/receiver/` only after
+      the merge deploys there (until then production returns 404).
 - [ ] Measure: time from tap to first audio, memory of the media server, CPU
       while casting.
 - [ ] Publish the receiver in the Cast console.
@@ -791,6 +798,9 @@ compressed audio for weak networks.
 | --- | --- | --- |
 | 2026-12-08 | Plan drafted: custom receiver, Rust Cast v2 sender, desktop first, Android second, iOS deferred, saved audiobooks only | Claude (proposal) |
 | 2026-12-08 | Plan approved; begin Stage 1 on `feature/casting`. Spike parts that need no app ID run first | Product owner |
+| 2026-12-08 | Custom receiver app ID `5F1799E5` (unpublished); test device Chromecast 3rd gen | Product owner |
+| 2026-12-08 | TV follows the app theme; wave background with Show/Animate switches; wave stepped 10×/s for this device's ~30 fps ceiling | Product owner |
+| 2026-12-08 | Google Cast for Audio enabled in the console | Product owner |
 
 ## References
 
