@@ -1,4 +1,21 @@
 [build]
   command = "node site/build.mjs"
   publish = "site"
-  ignore = "test -n \"$CACHED_COMMIT_REF\" && test -n \"$COMMIT_REF\" && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- site netlify.toml"
+  # cast: playbackTimeline.ts feeds the receiver's generated timeline.js.
+  ignore = "test -n \"$CACHED_COMMIT_REF\" && test -n \"$COMMIT_REF\" && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- site netlify.toml src/tts/playback/playbackTimeline.ts"
+
+[build.environment]
+  # site/build.mjs uses module.stripTypeScriptTypes (Node 22.13+); matches the repo's Node.
+  NODE_VERSION = "22.22.1"
+
+# cast: the Cast receiver. Google's receiver library must load from gstatic and
+# cannot be pinned with SRI (Google updates it in place). Media comes from the
+# sender's LAN server over plain HTTP, so media-src and connect-src allow http:.
+[[headers]]
+  for = "/cast/receiver/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://www.gstatic.com; img-src 'self' data: https://www.gstatic.com; font-src 'self' data: https://www.gstatic.com; media-src 'self' http: https: blob: data:; connect-src 'self' http: https: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex"
+    Cache-Control = "no-cache"

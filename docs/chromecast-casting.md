@@ -167,9 +167,15 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   "from": 120,
   "chunks": [ { "i": 120, "startSec": 801.42, "durationSec": 6.31, "text": "…" } ] }
 
-// receiver → sender
+// receiver → sender: next window, or the window around a time after a seek
 { "v": 1, "type": "need", "session": "<token>", "from": 140 }
+{ "v": 1, "type": "need", "session": "<token>", "atSec": 2210.4 }
 ```
+
+- The receiver adopts the session token from the first `window` after each
+  `LOAD` and ignores other sessions until the next `LOAD`.
+- `atSec` exists because only the sender holds the full timing table; the
+  receiver cannot map a far seek to a chunk index by itself.
 
 - Window size: 30 chunks, trimmed so the serialized message stays under 48 KB
   (headroom under the 64 KB limit). A single chunk too large for that limit is
@@ -618,19 +624,30 @@ Acceptance criteria:
 
 ### Stage 4: Receiver Page
 
-- [ ] `site/cast/receiver/` page, CSS, and JS as specified above.
-- [ ] Focused view with cross-fade, RTL support, overscan-safe margins.
-- [ ] All receiver states (idle, loading, playing, paused, buffering, error,
+- [x] `site/cast/receiver/` page, CSS, and JS as specified above.
+- [x] Focused view with cross-fade, RTL support, overscan-safe margins.
+- [x] All receiver states (idle, loading, playing, paused, buffering, error,
       ended).
-- [ ] Window management: request on low window and on seek outside window;
+- [x] Window management: request on low window and on seek outside window;
       keep at most 3 windows.
-- [ ] Message validation (version, session, schema).
-- [ ] `site/build.mjs` generates `timeline.js` from
-      `src/tts/playback/playbackTimeline.ts` and rejects a stale copy;
-      `netlify.toml` pins `NODE_VERSION` and sets the receiver security
-      headers.
-- [ ] Browser-fallback message, `noindex`.
-- [ ] Receiver app ID in the console points at the production URL.
+- [x] Message validation (version, session, schema).
+- [x] `site/build.mjs` generates `timeline.js` from
+      `src/tts/playback/playbackTimeline.ts`; the stale-copy check is
+      `site/source/receiverTimeline.test.mjs` (runs in `npm test`, which CI runs
+      whenever `src/` changes). `netlify.toml` pins `NODE_VERSION`, sets the
+      receiver security headers, and rebuilds when `playbackTimeline.ts`
+      changes.
+- [x] Browser-fallback message, `noindex`. Google's receiver library is loaded
+      only on a Cast device (`CrKey` user agent), not for site visitors.
+- [ ] Receiver app ID in the console points at the production URL. **Blocked on
+      owner registration.**
+
+Pre-registration evidence: fallback page renders with no console errors; the
+TV layout (paused state, Arabic current chunk, English neighbours) checked by
+filling the DOM at 1280×720; `timeline.js` imports and maps time in the
+staleness test. Not yet run on a TV: the receiver's Cast framework wiring, the
+CSP against what the framework loads (check the device's console via
+`chrome://inspect` if anything is blocked), HTTPS-page-plays-HTTP-media (B2).
 
 Acceptance criteria:
 

@@ -8,6 +8,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { release } from './source/release.mjs'
+import {
+  renderReceiverTimeline,
+  timelineOutput,
+} from './source/receiverTimeline.mjs'
 
 const outputDir = path.dirname(fileURLToPath(import.meta.url))
 const sourceDir = path.join(outputDir, 'source')
@@ -39,3 +43,7 @@ for (const localeFile of localeFiles) {
   await writeFile(destination, output)
   console.log(`[site] wrote ${path.relative(outputDir, destination)}`)
 }
+
+// cast: the Cast receiver's copy of the app's time-to-chunk code.
+await writeFile(timelineOutput, await renderReceiverTimeline())
+console.log(`[site] wrote ${path.relative(outputDir, timelineOutput)}`)

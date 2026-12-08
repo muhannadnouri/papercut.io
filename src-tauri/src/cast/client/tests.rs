@@ -109,14 +109,20 @@ fn receiver_status_and_need_parsing_are_bounded() {
         parse_need(&need),
         Some(Need {
             session: "abc".into(),
-            from: 140
+            from: Some(140),
+            at_sec: None,
         })
     );
+    let seek = json!({"v": 1, "type": "need", "session": "abc", "atSec": 801.5});
+    assert_eq!(parse_need(&seek).unwrap().at_sec, Some(801.5));
     for bad in [
         json!({"v": 2, "session": "abc", "from": 1}),
         json!({"v": 1, "session": "x".repeat(65), "from": 1}),
         json!({"v": 1, "session": "abc", "from": -1}),
         json!({"v": 1, "session": "abc", "from": 5_000_000_000u64}),
+        json!({"v": 1, "session": "abc", "atSec": -1.0}),
+        json!({"v": 1, "session": "abc", "from": 1, "atSec": 2.0}),
+        json!({"v": 1, "session": "abc"}),
     ] {
         assert_eq!(parse_need(&bad), None, "{bad}");
     }
@@ -245,7 +251,7 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
         .unwrap();
     let state = wait_for(&session, |s| s.status == "playing" && s.need.is_some());
     assert!(state.connected && state.reader);
-    assert_eq!(state.need.as_ref().unwrap().from, 40);
+    assert_eq!(state.need.as_ref().unwrap().from, Some(40));
     session.take_need();
     assert!(session.snapshot().need.is_none());
     session

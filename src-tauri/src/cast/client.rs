@@ -91,11 +91,16 @@ struct Player {
     at: Instant,
 }
 
-/// A receiver's request for the text window starting at chunk `from`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// A receiver's request for a text window: either the window starting at chunk
+/// `from` (its window is running low), or the window around playback position
+/// `at_sec` (a seek left the window; only the sender's full timing table can map
+/// a time to a chunk). Exactly one of the two is set.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Need {
     pub session: String,
-    pub from: u32,
+    pub from: Option<u32>,
+    pub at_sec: Option<f64>,
 }
 
 /// What `cast_get_state` returns. The first six fields match the frontend's
@@ -668,17 +673,22 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
     });
 }
 
-/// Accepts `{"v":1,"type":"need","session":"…","from":140}` with bounded fields;
-/// the frontend checks the session token, Rust only keeps the shape sane.
+/// Accepts `{"v":1,"type":"need","session":"…","from":140}` or
+/// `{…,"atSec":801.4}` with bounded fields; the frontend checks the session token,
+/// Rust only keeps the shape sane.
 fn parse_need(payload: &Value) -> Option<Need> {
     if payload["v"] != 1 {
         return None;
     }
     let session = payload["session"].as_str().filter(|s| s.len() <= 64)?;
-    let from = u32::try_from(payload["from"].as_u64()?).ok()?;
-    Some(Need {
+    let from = payload["from"].as_u64().and_then(|n| u32::try_from(n).ok());
+    let at_sec = payload["atSec"]
+        .as_f64()
+        .filter(|t| t.is_finite() && *t >= 0.0);
+    (from.is_some() != at_sec.is_some()).then(|| Need {
         session: session.into(),
         from,
+        at_sec,
     })
 }
 
