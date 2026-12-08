@@ -6,7 +6,8 @@ use std::time::Instant;
 struct Track(PathBuf);
 impl Track {
     fn new(len: usize) -> Self {
-        let path = std::env::temp_dir().join(format!("papercut-cast-{}.wav", random_token().unwrap()));
+        let path =
+            std::env::temp_dir().join(format!("papercut-cast-{}.wav", random_token().unwrap()));
         std::fs::write(&path, (0..len).map(|i| (i % 251) as u8).collect::<Vec<_>>()).unwrap();
         Self(path)
     }
@@ -19,7 +20,10 @@ impl Drop for Track {
 
 fn server(len: usize) -> (MediaServer, Track) {
     let track = Track::new(len);
-    (MediaServer::start(Ipv4Addr::LOCALHOST.into(), track.0.clone()).unwrap(), track)
+    (
+        MediaServer::start(Ipv4Addr::LOCALHOST.into(), track.0.clone()).unwrap(),
+        track,
+    )
 }
 
 /// Sends a raw request and returns (status code, headers text, body).
@@ -39,7 +43,10 @@ fn get(server: &MediaServer, method: &str, range: Option<&str>) -> (u16, String,
     let range = range.map(|r| format!("Range: {r}\r\n")).unwrap_or_default();
     send(
         server,
-        &format!("{method} {path} HTTP/1.1\r\nHost: {}\r\n{range}\r\n", server.address),
+        &format!(
+            "{method} {path} HTTP/1.1\r\nHost: {}\r\n{range}\r\n",
+            server.address
+        ),
     )
 }
 
@@ -68,7 +75,10 @@ fn range_parsing_matches_rfc_single_ranges_and_rejects_the_rest() {
 
 #[test]
 fn request_parsing_keeps_only_what_the_server_acts_on() {
-    let request = parse_request(b"GET /t/playback.wav HTTP/1.1\r\nhOsT: 10.0.0.2:5\r\nRange: bytes=0-\r\nX: y").unwrap();
+    let request = parse_request(
+        b"GET /t/playback.wav HTTP/1.1\r\nhOsT: 10.0.0.2:5\r\nRange: bytes=0-\r\nX: y",
+    )
+    .unwrap();
     assert_eq!(request.method, "GET");
     assert_eq!(request.path, "/t/playback.wav");
     assert_eq!(request.host.as_deref(), Some("10.0.0.2:5"));
@@ -100,7 +110,10 @@ fn serves_full_head_and_ranged_reads_of_the_one_file() {
     let (code, head, body) = get(&server, "GET", Some("bytes=500-"));
     assert_eq!(code, 206);
     assert!(head.contains("Content-Range: bytes 500-999/1000"));
-    assert_eq!(body, (500..1000).map(|i| (i % 251) as u8).collect::<Vec<_>>());
+    assert_eq!(
+        body,
+        (500..1000).map(|i| (i % 251) as u8).collect::<Vec<_>>()
+    );
 
     let (code, _, body) = get(&server, "GET", Some("bytes=-10"));
     assert_eq!((code, body.len()), (206, 10));
@@ -116,13 +129,31 @@ fn rejects_wrong_token_method_host_and_oversized_or_malformed_heads() {
     let host = server.address;
     let path = format!("/{}/{FILE_NAME}", server.token);
     let cases = [
-        (format!("GET /{}/other.wav HTTP/1.1\r\nHost: {host}\r\n\r\n", server.token), 404),
-        (format!("GET /../{FILE_NAME} HTTP/1.1\r\nHost: {host}\r\n\r\n"), 404),
+        (
+            format!(
+                "GET /{}/other.wav HTTP/1.1\r\nHost: {host}\r\n\r\n",
+                server.token
+            ),
+            404,
+        ),
+        (
+            format!("GET /../{FILE_NAME} HTTP/1.1\r\nHost: {host}\r\n\r\n"),
+            404,
+        ),
         (format!("POST {path} HTTP/1.1\r\nHost: {host}\r\n\r\n"), 405),
-        (format!("GET {path} HTTP/1.1\r\nHost: evil.example:80\r\n\r\n"), 421),
+        (
+            format!("GET {path} HTTP/1.1\r\nHost: evil.example:80\r\n\r\n"),
+            421,
+        ),
         (format!("GET {path} HTTP/1.1\r\n\r\n"), 421),
         ("NONSENSE\r\n\r\n".to_string(), 400),
-        (format!("GET {path} HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(MAX_HEADER_BYTES)), 431),
+        (
+            format!(
+                "GET {path} HTTP/1.1\r\nX: {}\r\n\r\n",
+                "a".repeat(MAX_HEADER_BYTES)
+            ),
+            431,
+        ),
     ];
     for (raw, expected) in cases {
         let (code, head, body) = send(&server, &raw);

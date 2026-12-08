@@ -165,7 +165,7 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
 // sender → receiver
 { "v": 1, "type": "window", "session": "<token>", "total": 412,
   "from": 120,
-  "chunks": [ { "i": 120, "start": 801.42, "dur": 6.31, "text": "…" } ] }
+  "chunks": [ { "i": 120, "startSec": 801.42, "durationSec": 6.31, "text": "…" } ] }
 
 // receiver → sender
 { "v": 1, "type": "need", "session": "<token>", "from": 140 }
@@ -273,6 +273,7 @@ duplicated and removing casting leaves them intact:
 | `src-tauri/src/lan/interfaces.rs` | `library_transfer/network/endpoints.rs`: interface listing (`LanInterface`, formerly `TransferInterface`), the private/link-local address policy, and network-change detection | Library transfer; casting's discovery interface |
 | `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` desktop backends (Avahi, Bonjour, Windows DNS-SD), their `Adapter` trait, events and status, with the service type (`&'static CStr`) and TXT pairs passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`). Android discovery stays in the library-transfer plugin until Stage 7 |
 | `src/tts/playback/serializedPlayer.ts` | `nativeMobileAudio.ts`: the one-at-a-time command queue, superseded-request guard, and shared initialization | `nativeMobileAudio.ts` and `src/cast/castAudio.ts`, each a few lines on top |
+| `src-tauri/src/lan/tls.rs` | `library_transfer/network/security.rs`: the certificate verifier that accepts any chain but still checks handshake signatures (`SignatureOnlyVerifier`) | Library transfer (trust comes from the PAKE afterwards); the Cast client (no sender-verifiable device identity) |
 | `src/tts/playback/playbackTimeline.ts` | `playbackState.ts`: `findPlaybackChunk`, `chunkSeekSeconds` | The app and the generated receiver `timeline.js` |
 
 Library-transfer-specific parts stay where they are: pairing, the v4 protocol,
@@ -287,9 +288,10 @@ Not extracted, on purpose:
 - Library transfer's diagnostics `Trace` is built around transfer progress and
   package types. Casting logs through the `log` crate and the existing
   `logTtsDiagnostic` instead of growing a second trace system.
-- TLS setup. Library transfer pins a paired certificate; casting must accept a
-  device certificate. Different policies, about ten lines each; a shared
-  wrapper would only hide that difference.
+- TLS client configuration. Library transfer is TLS 1.3 only with resumption
+  off; Cast devices need TLS 1.2. Only the verifier is shared (`lan/tls.rs`);
+  each feature keeps its own few-line config so the policy difference stays
+  visible.
 - HTTP serving. Nothing in the app serves HTTP today, so the media server is new
   code, not a copy.
 
@@ -301,7 +303,7 @@ marked with a `// cast:` comment so `grep -rn "cast:"` finds them all.
 | `src-tauri/src/lib.rs` | `mod cast;`, `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!` | Delete those lines |
 | `src/tts/hooks/useTtsPlayer.ts` | `castModeRef` and one branch that picks `src/cast/castAudio.ts` | Delete the branch |
 | `src/tts/components/AudioControls.tsx` | Renders `<CastButton />` | Delete the line and import |
-| `src/app-reset/` | Calls the cast stop command before erasing | Delete the call |
+| `src-tauri/src/app_reset.rs` | `CastState::stop()` before erasing, so no file stays served to a TV | Delete the call |
 | `src/i18n/locales/*.json` | Top-level `cast` block | Delete the block |
 | `site/build.mjs`, `netlify.toml` | Receiver `timeline.js` generation, receiver security headers | Delete those lines |
 
@@ -564,18 +566,47 @@ Acceptance criteria:
 
 ### Stage 3: Discovery And Cast Client
 
-- [ ] Browse `_googlecast._tcp` through the shared `lan::dns_sd` module from
-      Stage 1.5; parse and bound Cast TXT records.
-- [ ] `client.rs`: connect, heartbeat, launch, load, play, pause, seek, rate,
-      stop, status, custom-namespace send and receive, reconnect after a
-      dropped TLS connection, clean close.
-- [ ] Session worker serializes commands; status changes stored for polling.
-- [ ] Tauri commands in `src-tauri/src/cast/commands.rs`, registered in `lib.rs`
+- [x] Browse `_googlecast._tcp` through the shared `lan::dns_sd` module from
+      Stage 1.5; parse and bound Cast TXT records (`discovery.rs`).
+- [x] `wire.rs` (framing, hand-written protobuf) and `client.rs`: connect,
+      heartbeat, launch, load, play, pause, seek, rate, stop, status,
+      custom-namespace send and receive, reconnect after a dropped TLS
+      connection (3 attempts, reset after any message heard), clean close.
+- [x] Session worker serializes commands; status changes stored for polling.
+- [x] Tauri commands in `src-tauri/src/cast/commands.rs`, registered in `lib.rs`
       (seam). App commands need no capability entries, as with library transfer.
-- [ ] Unit tests: message framing encode/decode round trip, oversized frame
+- [x] Unit tests: message framing encode/decode round trip, oversized frame
       rejection, JSON payload parsing, state mapping to the `NativeAudioState`
       shape. Library-transfer discovery tests still pass.
-- [ ] Diagnostics trace for connection stages, matching library transfer.
+- [x] Connection stages logged through the `log` crate (see "Not extracted":
+      no second trace system).
+
+Implementation notes:
+
+- `cast_connect` takes a device `id`, never an address: the webview can only
+  reach devices the running browse found.
+- `cast_load` takes the `audioUrl` from `tts_prepare_native_audiobook_playback`
+  and accepts it only if it resolves (symlinks included) to a `playback.wav`
+  inside the audiobooks folder.
+- `cast_get_state` returns `need` once and then clears it; a failed session
+  drops its media server there. App reset calls `CastState::stop()`.
+- `APP_ID` is still the Default Media Receiver (`CC1AD845`), marked
+  `shortcut:` until the Papercut app ID exists.
+
+Evidence:
+
+- 16 cast tests, including a scripted fake Cast device over real TLS that
+  checks the whole message sequence (`CONNECT`, `GET_STATUS`, `LAUNCH`,
+  transport `CONNECT`, `LOAD`, reader message, `SEEK`, `STOP`) and an
+  unreachable device ending in an error after its retries. Full Rust lib suite
+  336 passed; Android `aarch64` check clean.
+- Owner-network smoke (`PAPERCUT_CAST_TEST_WAV=… cargo test --lib
+  manual_cast_smoke -- --ignored --nocapture`) on the Stage 1 Chromecast:
+  found in 0.3 s; playing 3.5 s after connect; seek, rate 1.5, pause and stop
+  all confirmed by the device's media status.
+- Not yet observed: pulling the device's power or Wi-Fi. The code path is the
+  heartbeat timeout (15 s) then three reconnects, which the unreachable-device
+  test covers; owner to confirm on hardware.
 
 Acceptance criteria:
 

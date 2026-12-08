@@ -1,0 +1,307 @@
+//! Tauri commands for casting. The webview drives everything through these; it never
+//! talks to the Cast device or the media server itself (the app CSP is unchanged).
+//!
+//! Typical flow from `src/cast/`:
+//! `cast_discover_start` → poll `cast_discover_status` → `cast_connect(id)` →
+//! `cast_load(track)` → poll `cast_get_state` while `cast_play/pause/seek/set_rate`
+//! and `cast_send` (text windows) follow the user → `cast_disconnect`.
+use super::client::{self, Session};
+use super::discovery::{self, Discovery};
+use super::media_server::MediaServer;
+use super::CastState;
+use crate::lan::interfaces;
+use serde::Deserialize;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::path::{Path, PathBuf};
+use tauri::State;
+
+// shortcut: Google's Default Media Receiver plays audio but shows no text; switch to
+// the registered Papercut receiver app ID once Stage 0 registration is done.
+const APP_ID: &str = "CC1AD845";
+
+/// Starts browsing (or keeps the running browse) and returns what it has so far.
+#[tauri::command]
+pub fn cast_discover_start(state: State<'_, CastState>) -> Result<discovery::Snapshot, String> {
+    let mut discovery = state.discovery()?;
+    if discovery.is_none() {
+        *discovery = Some(Discovery::start()?);
+    }
+    Ok(discovery
+        .as_ref()
+        .map(Discovery::snapshot)
+        .expect("set above"))
+}
+
+#[tauri::command]
+pub fn cast_discover_status(
+    state: State<'_, CastState>,
+) -> Result<Option<discovery::Snapshot>, String> {
+    Ok(state.discovery()?.as_ref().map(Discovery::snapshot))
+}
+
+#[tauri::command]
+pub fn cast_discover_stop(state: State<'_, CastState>) -> Result<(), String> {
+    state.discovery()?.take();
+    Ok(())
+}
+
+/// Connects to a device the running browse found. Ends any current session first
+/// (stopping its app on the TV) so only one device ever receives the book.
+#[tauri::command]
+pub fn cast_connect(state: State<'_, CastState>, device_id: String) -> Result<(), String> {
+    let address = state
+        .discovery()?
+        .as_ref()
+        .and_then(|discovery| discovery.address(&device_id))
+        .ok_or("That Cast device is no longer available. Search again.")?;
+    state.stop();
+    let session = Session::start(address, APP_ID).map_err(|_| "Could not start casting")?;
+    *state.active()? = Some(super::Active {
+        address,
+        session,
+        server: None,
+    });
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LoadRequest {
+    /// The `audioUrl` from `tts_prepare_native_audiobook_playback` (a `file://` URL).
+    audio_url: String,
+    title: String,
+    start_sec: f64,
+}
+
+/// Serves the prepared audiobook track to the connected device and loads it.
+///
+/// The track path comes from the webview, so it is confined to a `playback.wav`
+/// inside the audiobooks folder: the media server must never expose another file.
+/// The server binds to the local address that routes to the device.
+#[tauri::command]
+pub fn cast_load(
+    app: tauri::AppHandle,
+    state: State<'_, CastState>,
+    request: LoadRequest,
+) -> Result<(), String> {
+    let root = crate::native_tts::audiobooks_dir(&app)?;
+    let track = confine_track(&root, &request.audio_url)?;
+    if !request.start_sec.is_finite() || request.start_sec < 0.0 {
+        return Err("Invalid start position".into());
+    }
+    let title: String = request
+        .title
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect();
+    let mut active = state.active()?;
+    let active = active.as_mut().ok_or("Not casting")?;
+    let bind = route_to(active.address).map_err(|_| "No network route to the Cast device")?;
+    let server = MediaServer::start(bind, track)
+        .map_err(|_| "Could not share the audiobook on the network")?;
+    active
+        .session
+        .load(server.url(), title, request.start_sec)?;
+    active.server = Some(server);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cast_play(state: State<'_, CastState>) -> Result<(), String> {
+    state.with_session(Session::play)
+}
+
+#[tauri::command]
+pub fn cast_pause(state: State<'_, CastState>) -> Result<(), String> {
+    state.with_session(Session::pause)
+}
+
+#[tauri::command]
+pub fn cast_seek(state: State<'_, CastState>, seconds: f64) -> Result<(), String> {
+    state.with_session(|session| session.seek(seconds))
+}
+
+#[tauri::command]
+pub fn cast_set_rate(state: State<'_, CastState>, rate: f64) -> Result<(), String> {
+    state.with_session(|session| session.set_rate(rate))
+}
+
+/// Sends one reader-namespace JSON message (a text window). The frontend builds it;
+/// the 64 KB frame limit is enforced when the worker encodes it.
+#[tauri::command]
+pub fn cast_send(state: State<'_, CastState>, payload: String) -> Result<(), String> {
+    if payload.len() > 60 * 1024 {
+        return Err("Cast message too large".into());
+    }
+    state.with_session(|session| session.send_reader(payload))
+}
+
+/// The session's state in the `NativeAudioState` shape, or `None` when not casting.
+/// A pending `need` is returned once and then cleared, so poll from one place.
+/// A failed session releases its media server here so nothing stays listening.
+#[tauri::command]
+pub fn cast_get_state(state: State<'_, CastState>) -> Result<Option<client::Snapshot>, String> {
+    let mut active = state.active()?;
+    let Some(current) = active.as_mut() else {
+        return Ok(None);
+    };
+    let snapshot = current.session.snapshot();
+    if snapshot.need.is_some() {
+        current.session.take_need();
+    }
+    if snapshot.error.is_some() {
+        current.server = None;
+    }
+    Ok(Some(snapshot))
+}
+
+/// Stops playback on the TV and releases the session and media server.
+#[tauri::command]
+pub fn cast_disconnect(state: State<'_, CastState>) -> Result<(), String> {
+    state.stop();
+    Ok(())
+}
+
+/// Resolves `audio_url` to a real file and accepts it only if it is a file named
+/// `playback.wav` under `root` after symlinks are resolved.
+///
+/// Example: `file:///…/audiobooks/<id>/playback.wav` passes;
+/// `file:///…/audiobooks/../secrets.wav` and `…/<id>/chunk-1.wav` do not.
+fn confine_track(root: &Path, audio_url: &str) -> Result<PathBuf, String> {
+    let refuse = || "That audiobook file cannot be cast".to_string();
+    let path = tauri::Url::parse(audio_url)
+        .ok()
+        .filter(|url| url.scheme() == "file")
+        .and_then(|url| url.to_file_path().ok())
+        .ok_or_else(refuse)?;
+    let root = root.canonicalize().map_err(|_| refuse())?;
+    let path = path.canonicalize().map_err(|_| refuse())?;
+    let named = path.file_name().is_some_and(|name| name == "playback.wav");
+    (named && path.starts_with(&root) && path.is_file())
+        .then_some(path)
+        .ok_or_else(refuse)
+}
+
+/// The local address the OS would use to reach `device`: a connected UDP socket
+/// sends nothing but makes the kernel pick the route. Must be a LAN address, so the
+/// media server never listens on a VPN or public interface.
+fn route_to(device: SocketAddr) -> std::io::Result<IpAddr> {
+    let any: IpAddr = match device {
+        SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let socket = UdpSocket::bind((any, 0))?;
+    socket.connect(device)?;
+    let local = socket.local_addr()?.ip();
+    if interfaces::local_ip(local) && !local.is_loopback() {
+        Ok(local)
+    } else {
+        Err(std::io::Error::other("route is not on the local network"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn only_playback_tracks_inside_the_audiobooks_folder_can_be_served() {
+        let base = std::env::temp_dir().join(format!("papercut-cast-{}", std::process::id()));
+        let root = base.join("audiobooks");
+        fs::create_dir_all(root.join("book")).unwrap();
+        fs::write(root.join("book/playback.wav"), b"RIFF").unwrap();
+        fs::write(root.join("book/chunk-1.wav"), b"RIFF").unwrap();
+        fs::write(base.join("playback.wav"), b"RIFF").unwrap();
+        let url = |path: &Path| tauri::Url::from_file_path(path).unwrap().to_string();
+
+        let ok = confine_track(&root, &url(&root.join("book/playback.wav"))).unwrap();
+        assert!(ok.ends_with("book/playback.wav"));
+        for refused in [
+            url(&root.join("book/chunk-1.wav")),
+            url(&base.join("playback.wav")),
+            format!("{}/../../playback.wav", url(&root.join("book"))),
+            url(&root.join("missing/playback.wav")),
+            "http://192.168.1.2/playback.wav".into(),
+            "not a url".into(),
+        ] {
+            assert!(confine_track(&root, &refused).is_err(), "{refused}");
+        }
+        #[cfg(unix)]
+        {
+            fs::create_dir_all(root.join("escape")).unwrap();
+            std::os::unix::fs::symlink(base.join("playback.wav"), root.join("escape/playback.wav"))
+                .unwrap();
+            assert!(confine_track(&root, &url(&root.join("escape/playback.wav"))).is_err());
+        }
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// Owner smoke against a real device, through the same pieces the commands use:
+    /// discovery → session → media server → load, then play, seek, rate, pause, stop.
+    ///
+    /// `PAPERCUT_CAST_TEST_WAV=/path/playback.wav cargo test --lib manual_cast_smoke -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a Cast device on the LAN"]
+    fn manual_cast_smoke() {
+        use std::thread::sleep;
+        use std::time::{Duration, Instant};
+        let wav = PathBuf::from(
+            std::env::var("PAPERCUT_CAST_TEST_WAV").expect("set PAPERCUT_CAST_TEST_WAV"),
+        );
+        let started = Instant::now();
+        let discovery = Discovery::start().unwrap();
+        let device = loop {
+            if let Some(device) = discovery.snapshot().devices.first().cloned() {
+                break device;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "{:?}",
+                discovery.snapshot().status
+            );
+            sleep(Duration::from_millis(100));
+        };
+        println!(
+            "found {} ({}) in {:?}",
+            device.name,
+            device.model,
+            started.elapsed()
+        );
+        let session = Session::start(device.address, APP_ID).unwrap();
+        let server = MediaServer::start(route_to(device.address).unwrap(), wav).unwrap();
+        session
+            .load(server.url(), "Papercut smoke".into(), 30.0)
+            .unwrap();
+        let wait = |label: &str, what: &dyn Fn(&client::Snapshot) -> bool| {
+            let since = Instant::now();
+            loop {
+                let state = session.snapshot();
+                if what(&state) {
+                    println!("{label}: {:?} {state:?}", since.elapsed());
+                    return;
+                }
+                assert!(
+                    since.elapsed() < Duration::from_secs(20),
+                    "{label}: {state:?}"
+                );
+                sleep(Duration::from_millis(100));
+            }
+        };
+        wait("playing", &|s| s.status == "playing" && !s.buffering);
+        sleep(Duration::from_secs(3));
+        session.seek(120.0).unwrap();
+        wait("seeked", &|s| {
+            s.status == "playing" && !s.buffering && s.current_time >= 120.0
+        });
+        session.set_rate(1.5).unwrap();
+        wait("rate", &|s| s.rate == 1.5);
+        sleep(Duration::from_secs(3));
+        session.pause().unwrap();
+        wait("paused", &|s| s.status == "idle");
+        session.stop().unwrap();
+        sleep(Duration::from_secs(1));
+        drop(server);
+    }
+}

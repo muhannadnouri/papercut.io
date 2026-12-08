@@ -315,6 +315,8 @@ fn request_blocking(app: &tauri::AppHandle) -> Result<AppResetOutcome, String> {
     if let Some(code) = active_job(app) {
         return blocked(code);
     }
+    // cast: stop serving the audiobook to a TV before its files are erased.
+    app.state::<crate::cast::CastState>().stop();
 
     let (data, cache) = roots(app)?;
     write_marker(&data, PENDING_NATIVE)
