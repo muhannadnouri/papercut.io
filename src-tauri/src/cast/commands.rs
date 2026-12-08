@@ -15,9 +15,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-// shortcut: Google's Default Media Receiver plays audio but shows no text; switch to
-// the registered Papercut receiver app ID once Stage 0 registration is done.
-const APP_ID: &str = "CC1AD845";
+/// The Papercut Custom Web Receiver (Google Cast SDK Developer Console), served from
+/// `https://trypapercut.app/cast/receiver/`. Until it is published it only launches on
+/// registered test devices; others answer `LAUNCH_ERROR`.
+const APP_ID: &str = "5F1799E5";
 
 /// Starts browsing (or keeps the running browse) and returns what it has so far.
 #[tauri::command]
