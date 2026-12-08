@@ -234,6 +234,18 @@ The narrow rule withheld both notes moved to another occurrence of the same tota
 
 No source paragraph qualified for generation or grading. This measures opportunities in one publisher’s prose and gives no estimate for tables, EPUBs or the proportion of translations that fail. Keep grouped-number recovery experimental. Review also found that the earlier offline evaluation discarded the text of ordinary links preceding a footnote. A linked unit or noun could therefore make a separated number appear adjacent. Future evaluations should preserve that text, as this survey does.
 
+**Capitalized labels and speaker names in multiple-footnote review.** Two fresh authored passages, one Spanish and one French, put an emphasized label or speaker before a colon, a different emphasized owner before an English possessive, and two verified numbered notes in the prose. For each language, five controlled English candidates went through Rust manual retry twice. The experiment allowed the leading emphasized word to change when both source and candidate placed a colon after it. The test accepted every candidate offered, serialized the document, parsed it again and checked the resulting text and both reference destinations. This exercised the markup round trip with fixed English candidates, independent of model generation and Library persistence.
+
+| Candidate offered for review | Current check | Colon exception |
+| --- | ---: | ---: |
+| Faithfully translated label (Aviso → Notice, Alerte → Alert) | 0/2 | 2/2 |
+| Faithfully preserved speaker and owner | 2/2 | 2/2 |
+| Speaker replaced with a different person | 0/2 | 2/2 |
+| Speaker and owner swapped | 0/2 | 0/2 |
+| Second note renumbered | 0/2 | 0/2 |
+
+Keep the current check. The colon exception admitted two faithful translations and two false attributions. Protecting the owner beside the possessive caught a swap but could not detect a different speaker introduced at the start. A fresh Windows CUDA build can exercise the existing multiple-note review on saved drafts; this experiment adds no runtime behavior.
+
 **English possessives after an emphasized name (experiment only).** Four fresh two-person passages, two Spanish and two French, covered a stopped watch, notebook colors, a returned map and a found key. Hy-MT3 7B Q4_K_M generated one English answer per passage on Linux Vulkan. The same answer and four deliberately authored controls per passage went through both versions of the Rust validator. Each result was saved in an isolated Library and reopened to check the text and emphasized name. These are intact first attempts. Later automatic recovery and the multi-footnote workflow were outside the experiment.
 
 The trial allowed a straight or curly apostrophe followed by a lowercase s in plain text immediately after a single bold or italic name. It required the entire emphasized word to match the source name exactly. Counts below are passages that reopened in English, including incorrect English in the last three rows.
