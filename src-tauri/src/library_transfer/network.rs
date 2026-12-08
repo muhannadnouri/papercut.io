@@ -18,7 +18,8 @@ mod security;
 mod session;
 mod transport;
 mod v4;
-use endpoints::{TransferInterface, DEFAULT_PORT};
+use crate::lan::interfaces::{self, LanInterface};
+use endpoints::DEFAULT_PORT;
 use session::TransferControl;
 use v4::{Content, Mode, Phase, Side};
 
@@ -234,8 +235,8 @@ pub struct LibraryTransferNetworkRequest {
 }
 
 #[tauri::command]
-pub fn library_transfer_interfaces() -> LibraryTransferResult<Vec<TransferInterface>> {
-    endpoints::interfaces().map_err(Into::into)
+pub fn library_transfer_interfaces() -> LibraryTransferResult<Vec<LanInterface>> {
+    interfaces::interfaces().map_err(Into::into)
 }
 
 #[tauri::command]
@@ -254,7 +255,7 @@ pub fn library_transfer_network_start(
     let validated: LibraryTransferResult<_> = (|| {
         trace.stage("address-selection");
         let network =
-            endpoints::select_interface(&endpoints::interfaces()?, Some(&request.interface_id))?;
+            endpoints::select_interface(&interfaces::interfaces()?, Some(&request.interface_id))?;
         let side = request.mode.side(request.role);
         let peer = if side == Side::Connector {
             trace.stage("address-and-code-validation");

@@ -1,6 +1,7 @@
 //! Cancellable, selected-interface TCP connection setup for the v4 channel.
-use super::endpoints::{source_address, TransferInterface};
+use super::endpoints::source_address;
 use super::session::TransferControl;
+use crate::lan::interfaces::LanInterface;
 use crate::library_transfer::{LibraryTransferError, LibraryTransferProgress};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -18,7 +19,7 @@ pub(super) enum ReceiverMessage {
 /// Initiate one nonblocking connect; polling does not restart TCP's SYN timer.
 pub(super) fn connect_cancellable(
     address: SocketAddr,
-    network: Option<&TransferInterface>,
+    network: Option<&LanInterface>,
     control: &TransferControl,
     deadline: Instant,
 ) -> io::Result<TcpStream> {

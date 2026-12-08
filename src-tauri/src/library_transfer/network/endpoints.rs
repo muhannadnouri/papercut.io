@@ -1,16 +1,16 @@
 //! Explicit local interfaces and stable, interface-scoped transfer endpoints.
-use std::collections::BTreeMap;
 use std::io;
-use std::net::{IpAddr, SocketAddr, SocketAddrV6, TcpListener};
+use std::net::{IpAddr, SocketAddr, TcpListener};
 
-use serde::Serialize;
 use socket2::{Domain, Protocol, Socket, Type};
+
+use crate::lan::interfaces::{local_ip, socket_address, LanInterface};
 
 pub(super) const DEFAULT_PORT: u16 = 53318;
 
 #[cfg(test)]
-pub(super) fn discovery_test_interface() -> TransferInterface {
-    TransferInterface {
+pub(super) fn discovery_test_interface() -> LanInterface {
+    LanInterface {
         id: "42:test".into(),
         name: "test".into(),
         index: 42,
@@ -22,97 +22,12 @@ pub(super) fn discovery_test_interface() -> TransferInterface {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TransferInterface {
-    pub id: String,
-    pub name: String,
-    pub index: u32,
-    pub addresses: Vec<IpAddr>,
-    pub automatic: bool,
-    #[serde(skip)]
-    ipv6_index: u32,
-    #[serde(skip)]
-    broadcasts: Vec<IpAddr>,
-    #[serde(skip)]
-    prefixes: Vec<(IpAddr, u8)>,
-}
-
-pub(super) fn interfaces() -> Result<Vec<TransferInterface>, String> {
-    let rows = if_addrs::get_if_addrs()
-        .map_err(|e| format!("Could not list local network interfaces: {e}"))?;
-    Ok(group_interfaces(rows))
-}
-
-fn group_interfaces(rows: Vec<if_addrs::Interface>) -> Vec<TransferInterface> {
-    let mut result: BTreeMap<String, TransferInterface> = BTreeMap::new();
-    for row in rows {
-        if !row.is_oper_up() || !local_ip(row.ip()) {
-            continue;
-        }
-        let index = row.index.unwrap_or_default();
-        if matches!(row.ip(), IpAddr::V6(ip) if ip.is_unicast_link_local()) && index == 0 {
-            continue;
-        }
-        let name = row.name.to_lowercase();
-        // Unknown, tunnel and virtual interfaces remain explicit choices.
-        let automatic = !row.is_p2p()
-            && !row.is_loopback()
-            && ["eth", "en", "wlan", "wlp", "wi-fi", "wifi", "ethernet"]
-                .iter()
-                .any(|prefix| name.starts_with(prefix));
-        // Windows assigns separate IPv4/IPv6 indices to one adapter.
-        #[cfg(windows)]
-        let id = row.adapter_name.clone();
-        #[cfg(not(windows))]
-        let id = format!("{index}:{}", row.name);
-        let entry = result
-            .entry(id.clone())
-            .or_insert_with(|| TransferInterface {
-                id,
-                name: row.name.clone(),
-                index,
-                ipv6_index: index,
-                addresses: Vec::new(),
-                automatic,
-                broadcasts: Vec::new(),
-                prefixes: Vec::new(),
-            });
-        if row.ip().is_ipv4() {
-            entry.index = index;
-        } else {
-            entry.ipv6_index = index;
-        }
-        entry.addresses.push(row.ip());
-        entry.prefixes.push((
-            row.ip(),
-            match &row.addr {
-                if_addrs::IfAddr::V4(addr) => addr.prefixlen,
-                if_addrs::IfAddr::V6(addr) => addr.prefixlen,
-            },
-        ));
-        if let if_addrs::IfAddr::V4(addr) = row.addr {
-            if let Some(broadcast) = addr.broadcast {
-                entry.broadcasts.push(IpAddr::V4(broadcast));
-            }
-        }
-    }
-    result
-        .into_values()
-        .map(|mut i| {
-            i.addresses.sort();
-            i.addresses.dedup();
-            i.prefixes.sort();
-            i.prefixes.dedup();
-            i
-        })
-        .collect()
-}
-
+/// Picks the transfer network: the user's explicit choice by id, otherwise the single
+/// automatic (Wi-Fi/Ethernet) adapter. With two or more candidates it refuses to guess.
 pub(super) fn select_interface(
-    all: &[TransferInterface],
+    all: &[LanInterface],
     id: Option<&str>,
-) -> Result<TransferInterface, String> {
+) -> Result<LanInterface, String> {
     if let Some(id) = id {
         return all.iter().find(|i| i.id == id).cloned().ok_or_else(|| {
             "Selected network is no longer available. Choose a network again.".into()
@@ -125,26 +40,10 @@ pub(super) fn select_interface(
     }
 }
 
-pub(super) fn local_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => ip.is_private() || ip.is_link_local() || ip.is_loopback(),
-        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local() || ip.is_loopback(),
-    }
-}
-
-pub(super) fn socket_address(ip: IpAddr, port: u16, index: u32) -> SocketAddr {
-    match ip {
-        IpAddr::V6(ip) if ip.is_unicast_link_local() => {
-            SocketAddr::V6(SocketAddrV6::new(ip, port, 0, index))
-        }
-        _ => SocketAddr::new(ip, port),
-    }
-}
-
-pub(super) fn parse_endpoint(
-    value: &str,
-    network: &TransferInterface,
-) -> Result<SocketAddr, String> {
+/// Parses a user- or discovery-supplied peer (`"192.168.1.5"` or `"[fe80::5]:41803"`)
+/// and enforces the transfer destination policy: private unicast on the selected
+/// network, never broadcast, port 0, an absent address family, or a remote scope id.
+pub(super) fn parse_endpoint(value: &str, network: &LanInterface) -> Result<SocketAddr, String> {
     let value = value.trim();
     let address = if let Ok(ip) = value.parse::<IpAddr>() {
         socket_address(ip, DEFAULT_PORT, network.ipv6_index)
@@ -180,10 +79,9 @@ pub(super) fn parse_endpoint(
     ))
 }
 
-pub(super) fn bind_listeners(
-    network: &TransferInterface,
-    port: u16,
-) -> io::Result<Vec<TcpListener>> {
+/// Binds the receive port on every address of the selected network, all or nothing:
+/// one conflict drops every earlier bind so the port is never left half-claimed.
+pub(super) fn bind_listeners(network: &LanInterface, port: u16) -> io::Result<Vec<TcpListener>> {
     if port < 1024 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -218,20 +116,10 @@ pub(super) fn bind_listeners(
     Ok(listeners)
 }
 
-pub(super) fn still_available(network: &TransferInterface) -> bool {
-    interfaces().is_ok_and(|all| {
-        all.iter().any(|i| {
-            i.id == network.id
-                && i.index == network.index
-                && i.ipv6_index == network.ipv6_index
-                && i.addresses == network.addresses
-                && i.prefixes == network.prefixes
-        })
-    })
-}
-
+/// Chooses the local address to connect from: the only matching address, or the one
+/// whose subnet contains the peer (most specific prefix wins). Ambiguity is an error.
 pub(super) fn source_address(
-    network: &TransferInterface,
+    network: &LanInterface,
     peer: SocketAddr,
 ) -> Result<SocketAddr, String> {
     let candidates: Vec<_> = network
@@ -278,7 +166,9 @@ pub(super) fn source_address(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lan::interfaces::group_interfaces;
     use if_addrs::{IfAddr, IfOperStatus, Ifv4Addr, Interface};
+    use std::net::SocketAddrV6;
     use std::net::{Ipv4Addr, Ipv6Addr};
 
     fn row(name: &str, index: u32, ip: [u8; 4]) -> Interface {

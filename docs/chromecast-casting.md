@@ -270,13 +270,17 @@ duplicated and removing casting leaves them intact:
 
 | Shared module | Extracted from | Used by |
 | --- | --- | --- |
-| `src-tauri/src/lan/interfaces.rs` | `library_transfer/network/endpoints.rs`: interface listing, the private/link-local address policy, and picking the local address that routes to a peer | Library transfer; the cast media server's bind address |
-| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` platform backends (Avahi, Apple, Windows, Android bridge), their `Adapter` trait and events, with the service type and TXT records passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`) |
+| `src-tauri/src/lan/interfaces.rs` | `library_transfer/network/endpoints.rs`: interface listing (`LanInterface`, formerly `TransferInterface`), the private/link-local address policy, and network-change detection | Library transfer; casting's discovery interface |
+| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` desktop backends (Avahi, Bonjour, Windows DNS-SD), their `Adapter` trait, events and status, with the service type (`&'static CStr`) and TXT pairs passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`). Android discovery stays in the library-transfer plugin until Stage 7 |
 | `src/tts/playback/serializedPlayer.ts` | `nativeMobileAudio.ts`: the one-at-a-time command queue, superseded-request guard, and shared initialization | `nativeMobileAudio.ts` and `src/cast/castAudio.ts`, each a few lines on top |
 | `src/tts/playback/playbackTimeline.ts` | `playbackState.ts`: `findPlaybackChunk`, `chunkSeekSeconds` | The app and the generated receiver `timeline.js` |
 
 Library-transfer-specific parts stay where they are: pairing, the v4 protocol,
-`Mode`, its TXT record format, peer bookkeeping, and its diagnostics trace.
+`Mode`, its TXT record format, peer bookkeeping, endpoint policy
+(`select_interface`, `parse_endpoint`, `source_address`, `bind_listeners`), and
+its diagnostics trace. The cast media server does not use `source_address`: it
+asks the OS which local address routes to the Chromecast (`UdpSocket::connect`
++ `local_addr`, no packets sent), which is more accurate than subnet matching.
 
 Not extracted, on purpose:
 
@@ -492,30 +496,39 @@ Spike files (throwaway, session scratchpad, not committed): `make_track.py`,
 
 ### Stage 1.5: Shared Module Extraction (No Behavior Change)
 
-Can run while Stage 1 Part B waits on the owner. Lands as its own commit (or
-PR) before any casting code, so a regression is easy to find and revert.
+Stage status: Complete; owner smoke tests pending
 
-- [ ] Move interface listing, address policy and route-based source-address
-      selection from `library_transfer/network/endpoints.rs` to
-      `src-tauri/src/lan/interfaces.rs`; library transfer imports it.
-- [ ] Move the DNS-SD platform backends, `Adapter` trait and events from
-      `library_transfer/network/discovery/` to `src-tauri/src/lan/dns_sd/`,
-      with service type and TXT records as inputs. Library transfer keeps
-      `_papercut-xfer._tcp`, its TXT format, `Mode`, and peer bookkeeping.
-- [ ] Move existing discovery and endpoint tests with the code; add one test
-      that a different service type is passed through to each backend.
-- [ ] Extract `src/tts/playback/serializedPlayer.ts` from
-      `nativeMobileAudio.ts`; `nativeMobileAudio.ts` keeps its exports and
-      tests unchanged.
-- [ ] Extract `src/tts/playback/playbackTimeline.ts` from `playbackState.ts`
+- [x] Move interface listing, address policy and network-change detection from
+      `library_transfer/network/endpoints.rs` to `src-tauri/src/lan/interfaces.rs`
+      (`TransferInterface` renamed `LanInterface`); endpoint policy stays.
+- [x] Move the desktop DNS-SD backends, `Adapter` trait, events and status to
+      `src-tauri/src/lan/dns_sd/`. The service type is a `&'static CStr`, so
+      every pointer handed to Bonjour and Windows stays valid exactly as before.
+      Library transfer keeps `_papercut-xfer._tcp`, its TXT schema (now defined
+      once in `txt(mode)` and reused by `metadata`), `Mode`, peer bookkeeping and
+      the Android bridge.
+- [x] TXT bounds are shared constants (16 fields, 1024 bytes) instead of the
+      transfer's 3 fields and 512 bytes. Transfer still rejects any record that
+      is not exactly its 3-field schema, so which peers it lists is unchanged.
+- [x] Tests moved with the code; added one test per backend (Linux, Apple,
+      Windows) that a second service type (`_googlecast._tcp`) is accepted and
+      the other is ignored, and one for the shared TXT bounds.
+- [x] Extract `src/tts/playback/serializedPlayer.ts` from `nativeMobileAudio.ts`;
+      `nativeMobileAudio.ts` keeps its exports and its tests pass unchanged.
+- [x] Extract `src/tts/playback/playbackTimeline.ts` from `playbackState.ts`
       (re-exported, so imports do not change).
+
+Evidence: Rust lib tests 318 passed, 4 ignored (baseline 314 + 4 new);
+`cargo check` for Linux and `aarch64-linux-android` with no warnings;
+`tsc -b` clean; 436 TTS tests plus playback and app-reset tests pass; ESLint
+clean on touched files. Not compiled here: macOS/iOS and Windows targets (their
+backend code is compiled and tested on Linux through the existing mock APIs).
 
 Acceptance criteria:
 
 - Diff is moves and renames plus parameters; no logic changes.
 - All existing library-transfer, discovery, endpoint, native audio and
-  playback tests pass unchanged (Rust via the scratch-harness workaround where
-  webkit2gtk blocks `cargo test`), plus TypeScript and ESLint.
+  playback tests pass unchanged, plus TypeScript and ESLint.
 - Owner smoke: nearby-device library transfer still finds and pairs devices on
   Linux; native mobile playback unchanged on one Android device.
 
@@ -532,8 +545,7 @@ Acceptance criteria:
 
 Acceptance criteria:
 
-- All tests pass with `cargo test` (or the scratch-harness workaround where
-  webkit2gtk blocks `cargo test`).
+- All tests pass with `cargo test --lib`.
 - A Cast device plays and seeks the track served by this module (owner smoke,
   using the Stage 1 tool to send `LOAD`).
 - No path other than the exact token path returns data.

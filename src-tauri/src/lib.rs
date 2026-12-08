@@ -1,6 +1,7 @@
 mod app_reset;
 mod document_scanner;
 mod document_uploads;
+mod lan;
 mod library_transfer;
 mod native_tts;
 #[cfg(any(

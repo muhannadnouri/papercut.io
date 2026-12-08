@@ -1,5 +1,5 @@
 //! Windows DNS-SD callbacks use opaque registry IDs, never pointers into a dropped adapter.
-use super::{Adapter, Config, Event, Mode, Status, EVENTS, PEERS};
+use super::{Adapter, Config, Event, Status, EVENTS, PEERS, TXT_BYTES, TXT_ENTRIES};
 use std::cell::UnsafeCell;
 use std::collections::BTreeMap;
 use std::ffi::c_void;
@@ -125,8 +125,11 @@ struct Resolved {
     port: u16,
     txt: Vec<Vec<u8>>,
 }
+/// State shared with OS callbacks for one adapter. `service` is `'static` so a late
+/// callback can still compare against it after the adapter has been dropped.
 struct Context {
     index: u32,
+    service: &'static str,
     send: mpsc::SyncSender<Signal>,
     overflow: AtomicBool,
     closed: AtomicBool,
@@ -261,7 +264,7 @@ struct Peer {
     name: String,
     call: Arc<Call>,
 }
-pub(super) struct Windows {
+pub struct Windows {
     config: Config,
     api: &'static Api,
     context: Arc<Context>,
@@ -287,6 +290,7 @@ impl Windows {
             api,
             context: Arc::new(Context {
                 index: config.interface_index,
+                service: config.service.kind(),
                 send,
                 overflow: AtomicBool::new(false),
                 closed: AtomicBool::new(false),
@@ -322,18 +326,13 @@ impl Windows {
                     IP6Byte: ip.octets(),
                 });
             let host = wide(&format!("{}.local", self.config.name));
-            let keys = [wide("v"), wide("p"), wide("m")];
-            let values = [
-                wide("1"),
-                wide("PCLAN004"),
-                wide(if self.config.mode == Mode::Push {
-                    "push"
-                } else {
-                    "pull"
-                }),
-            ];
-            let key_ptrs = keys.each_ref().map(|v| v.as_ptr());
-            let value_ptrs = values.each_ref().map(|v| v.as_ptr());
+            if self.config.txt.len() > TXT_ENTRIES {
+                return Err(Status::Unavailable);
+            }
+            let keys: Vec<_> = self.config.txt.iter().map(|(k, _)| wide(k)).collect();
+            let values: Vec<_> = self.config.txt.iter().map(|(_, v)| wide(v)).collect();
+            let key_ptrs: Vec<_> = keys.iter().map(|v| v.as_ptr()).collect();
+            let value_ptrs: Vec<_> = values.iter().map(|v| v.as_ptr()).collect();
             instance = unsafe {
                 (self.api.construct)(
                     query.as_ptr(),
@@ -343,7 +342,7 @@ impl Windows {
                     self.config.port,
                     0,
                     0,
-                    3,
+                    key_ptrs.len() as u32,
                     key_ptrs.as_ptr(),
                     value_ptrs.as_ptr(),
                 )
@@ -418,7 +417,7 @@ impl Windows {
         {
             self.publication = Some(self.call(
                 self.config.name.clone(),
-                format!("{}._papercut-xfer._tcp.local", self.config.name),
+                format!("{}.{}.local", self.config.name, self.context.service),
                 true,
             )?);
             self.cleanup_deadline = None;
@@ -428,7 +427,8 @@ impl Windows {
 }
 impl Adapter for Windows {
     fn browse(&mut self) -> Result<(), Status> {
-        self.browser = Some(self.call(String::new(), "_papercut-xfer._tcp.local".into(), false)?);
+        let query = format!("{}.local", self.context.service);
+        self.browser = Some(self.call(String::new(), query, false)?);
         Ok(())
     }
     fn publish(&mut self, enabled: bool) -> Result<(), Status> {
@@ -544,10 +544,13 @@ unsafe fn text(value: *const u16, limit: usize) -> Option<String> {
     let length = (0..=limit).find(|n| unsafe { *value.add(*n) } == 0)?;
     String::from_utf16(unsafe { std::slice::from_raw_parts(value, length) }).ok()
 }
-fn label(full: &str) -> Option<String> {
+/// Extracts the instance label from a full Windows DNS-SD name, only when it ends in
+/// the configured service type. Example with `service = "_googlecast._tcp"`:
+/// `"Chromecast-abc._googlecast._tcp.local."` → `Some("Chromecast-abc")`.
+fn label(full: &str, service: &str) -> Option<String> {
     let name = full.trim_end_matches('.');
-    let suffix = "._papercut-xfer._tcp.local";
-    if !name.to_ascii_lowercase().ends_with(suffix) {
+    let suffix = format!(".{service}.local");
+    if !name.to_ascii_lowercase().ends_with(&suffix) {
         return None;
     }
     let prefix = name.get(..name.len().checked_sub(suffix.len())?)?;
@@ -563,6 +566,9 @@ fn classify(status: u32) -> Status {
 fn lookup(ctx: *const c_void) -> Option<Arc<Call>> {
     calls().get(&(ctx as usize)).cloned()
 }
+/// OS browse callback: turns PTR records of the configured service type into
+/// Found/Lost signals for the worker, then frees the record list it was handed.
+/// Records for other service types (or beyond the event bound) are ignored.
 unsafe extern "system" fn browsed(status: u32, ctx: *const c_void, records: *const DNS_RECORDW) {
     let call = lookup(ctx);
     let api = call.as_ref().map(|c| c.api).or_else(|| api().ok());
@@ -590,11 +596,11 @@ unsafe extern "system" fn browsed(status: u32, ctx: *const c_void, records: *con
                     if row.wType == DNS_TYPE_PTR
                         && unsafe { text(row.pName, 253) }.is_some_and(|v| {
                             v.trim_end_matches('.')
-                                .eq_ignore_ascii_case("_papercut-xfer._tcp.local")
+                                .eq_ignore_ascii_case(&format!("{}.local", call.context.service))
                         })
                     {
                         if let Some(query) = unsafe { text(row.Data.PTR.pNameHost, 253) } {
-                            if let Some(name) = label(&query) {
+                            if let Some(name) = label(&query, call.context.service) {
                                 call.context.push(if row.dwTtl == 0 {
                                     Signal::Lost(name)
                                 } else {
@@ -617,19 +623,27 @@ unsafe extern "system" fn browsed(status: u32, ctx: *const c_void, records: *con
         }
     }
 }
+/// Copies a resolved Windows service instance into owned data, or `None` if it
+/// belongs to another interface, another service type or instance, a non-`.local`
+/// host, or exceeds the shared TXT bounds. Runs inside the OS callback, so it only
+/// reads `value` and never keeps a pointer past return.
 unsafe fn instance(value: *const DNS_SERVICE_INSTANCE, call: &Call) -> Option<Resolved> {
     if value.is_null() {
         return None;
     }
     let value = unsafe { &*value };
     if value.dwInterfaceIndex != call.context.index
-        || value.dwPropertyCount != 3
+        || value.dwPropertyCount as usize > TXT_ENTRIES
         || value.keys.is_null()
         || value.values.is_null()
     {
         return None;
     }
-    if !label(&unsafe { text(value.pszInstanceName, 253) }?)?.eq_ignore_ascii_case(&call.name)
+    if !label(
+        &unsafe { text(value.pszInstanceName, 253) }?,
+        call.context.service,
+    )?
+    .eq_ignore_ascii_case(&call.name)
         || !unsafe { text(value.pszHostName, 253) }?
             .trim_end_matches('.')
             .to_ascii_lowercase()
@@ -639,11 +653,14 @@ unsafe fn instance(value: *const DNS_SERVICE_INSTANCE, call: &Call) -> Option<Re
     }
     let mut txt = Vec::new();
     let mut size = 0;
-    for i in 0..3 {
+    for i in 0..value.dwPropertyCount as usize {
         let key = unsafe { text(*value.keys.add(i), 63) }?;
-        let field = format!("{key}={}", unsafe { text(*value.values.add(i), 512) }?).into_bytes();
+        let field = format!("{key}={}", unsafe {
+            text(*value.values.add(i), TXT_BYTES)
+        }?)
+        .into_bytes();
         size += field.len() + 1;
-        if size > 512 {
+        if size > TXT_BYTES {
             return None;
         }
         txt.push(field);
@@ -725,7 +742,7 @@ unsafe extern "system" fn registered(
                     253,
                 )
             }
-            .and_then(|name| label(&name))
+            .and_then(|name| label(&name, call.context.service))
             {
                 call.context.push(Signal::Ready { id: call.id, name });
             } else {

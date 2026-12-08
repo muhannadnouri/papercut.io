@@ -415,7 +415,7 @@ fn successful_pairing_withdraws_publication_and_eligible_disconnect_republishes(
     let c = v4::Session::connector(10, Mode::Push, address, &code).unwrap();
     let mut setup = task();
     setup.protocol = Some(l.clone());
-    setup.network = endpoints::interfaces()
+    setup.network = crate::lan::interfaces::interfaces()
         .unwrap()
         .into_iter()
         .find(|i| i.addresses.iter().any(|ip| ip.is_loopback()))

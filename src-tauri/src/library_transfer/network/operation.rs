@@ -27,7 +27,7 @@ struct Prepared {
 pub(super) fn run(
     app: &tauri::AppHandle,
     operation: &Operation,
-    network: endpoints::TransferInterface,
+    network: crate::lan::interfaces::LanInterface,
     port: u16,
     peer: Option<(SocketAddr, String)>,
     selection: LibraryTransferExportRequest,
@@ -86,7 +86,7 @@ pub(super) fn run(
         None
     };
     check()?;
-    if !endpoints::still_available(&network) {
+    if !crate::lan::interfaces::still_available(&network) {
         operation.control.cancel("network-changed");
         return Err(cancelled());
     }

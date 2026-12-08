@@ -176,7 +176,7 @@ static API: Api = Api {
     _module: 0,
 };
 fn adapter() -> Windows {
-    Windows::with_api(&super::super::tests::task().config, &API).unwrap()
+    Windows::with_api(&super::super::test_config(), &API).unwrap()
 }
 fn result(name: &str, index: u32) -> *mut DNS_SERVICE_INSTANCE {
     let keys = [wide("v"), wide("p"), wide("m")];
@@ -357,7 +357,7 @@ fn windows_scopes_native_requests_validates_metadata_and_ignores_replaced_resolu
         resolved(0, current as *const c_void, result("Papercut-peer", 42));
     }
     assert!(
-        matches!(adapter.poll().unwrap().as_slice(),[Event::Peer { port:53318, addresses, txt, .. }] if addresses==&["192.168.1.3"] && super::super::metadata(txt,Mode::Push))
+        matches!(adapter.poll().unwrap().as_slice(),[Event::Peer { port:53318, addresses, txt, .. }] if addresses==&["192.168.1.3"] && txt == &super::super::test_config().txt_records())
     );
     found(&adapter, "Papercut-peer", 120);
     adapter.poll().unwrap();
@@ -393,7 +393,7 @@ fn windows_publication_retains_cancelled_requests_until_ack_and_restarts_only_af
     }
     .unwrap();
     assert_eq!(decoded.port, 53318);
-    assert!(super::super::metadata(&decoded.txt, Mode::Push));
+    assert_eq!(decoded.txt, super::super::test_config().txt_records());
     adapter.publish(false).unwrap();
     adapter.publish(true).unwrap();
     assert!(calls().contains_key(&old));
@@ -483,7 +483,7 @@ fn windows_pending_call_limit_and_cleanup_timeout_do_not_allocate_more_native_ha
     }
     drop(pending);
     cleanup(adapter);
-    adapter = super::Windows::with_api(&super::super::tests::task().config, &API).unwrap();
+    adapter = super::Windows::with_api(&super::super::test_config(), &API).unwrap();
     adapter.publish(true).unwrap();
     adapter.publish(false).unwrap();
     adapter.wanted = true;
@@ -496,11 +496,11 @@ fn windows_pending_call_limit_and_cleanup_timeout_do_not_allocate_more_native_ha
 fn windows_pull_publication_and_null_metadata_are_bounded_native_values() {
     let _guard = TEST.lock().unwrap();
     let mut adapter = adapter();
-    adapter.config.mode = Mode::Pull;
+    adapter.config.txt[2].1 = "pull".into();
     adapter.publish(true).unwrap();
     let call = adapter.publication.as_ref().unwrap();
     let value = unsafe { instance(call.instance, call) }.unwrap();
-    assert!(super::super::metadata(&value.txt, Mode::Pull));
+    assert_eq!(value.txt[2], b"m=pull");
     adapter.browse().unwrap();
     found(&adapter, "Papercut-peer", 120);
     adapter.poll().unwrap();
@@ -537,12 +537,11 @@ fn windows_permission_failures_surface_without_releasing_unacknowledged_buffers(
         ..API
     };
     let _guard = TEST.lock().unwrap();
-    let mut adapter =
-        Windows::with_api(&super::super::tests::task().config, &START_DENIED).unwrap();
+    let mut adapter = Windows::with_api(&super::super::test_config(), &START_DENIED).unwrap();
     assert!(matches!(adapter.browse(), Err(Status::Denied)));
     assert!(calls().is_empty());
     drop(adapter);
-    let mut adapter = Windows::with_api(&super::super::tests::task().config, &STOP_DENIED).unwrap();
+    let mut adapter = Windows::with_api(&super::super::test_config(), &STOP_DENIED).unwrap();
     adapter.browse().unwrap();
     let id = adapter.browser.as_ref().unwrap().id;
     adapter.browser.as_ref().unwrap().close();
@@ -561,7 +560,7 @@ fn windows_cancel_completion_race_is_not_a_false_permission_failure() {
         ..API
     };
     let _guard = TEST.lock().unwrap();
-    let mut adapter = Windows::with_api(&super::super::tests::task().config, &API_RACE).unwrap();
+    let mut adapter = Windows::with_api(&super::super::test_config(), &API_RACE).unwrap();
     adapter.browse().unwrap();
     let id = adapter.browser.as_ref().unwrap().id;
     adapter.browser.as_ref().unwrap().close();
@@ -578,14 +577,14 @@ fn windows_cancel_completion_race_is_not_a_false_permission_failure() {
         browse_cancel: inline_cancel,
         ..API
     };
-    let mut inline = Windows::with_api(&super::super::tests::task().config, &INLINE).unwrap();
+    let mut inline = Windows::with_api(&super::super::test_config(), &INLINE).unwrap();
     inline.browse().unwrap();
     let id = inline.browser.as_ref().unwrap().id;
     inline.browser.as_ref().unwrap().close();
     assert!(!calls().contains_key(&id));
     assert!(inline.poll().unwrap().is_empty());
     cleanup(inline);
-    let mut adapter = super::Windows::with_api(&super::super::tests::task().config, &API).unwrap();
+    let mut adapter = super::Windows::with_api(&super::super::test_config(), &API).unwrap();
     adapter.browse().unwrap();
     let id = adapter.browser.as_ref().unwrap().id;
     unsafe {
@@ -593,4 +592,20 @@ fn windows_cancel_completion_race_is_not_a_false_permission_failure() {
     }
     assert!(matches!(adapter.poll(), Err(Status::Unavailable)));
     cleanup(adapter);
+}
+
+/// Instance names are only accepted under the configured service type, so casting and
+/// transfer can browse side by side without seeing each other's records.
+#[test]
+fn labels_follow_the_configured_service_type() {
+    assert_eq!(
+        label("Chromecast-abc._googlecast._tcp.local.", "_googlecast._tcp").as_deref(),
+        Some("Chromecast-abc")
+    );
+    assert!(label(
+        "Papercut-peer._papercut-xfer._tcp.local",
+        "_googlecast._tcp"
+    )
+    .is_none());
+    assert!(label("._googlecast._tcp.local", "_googlecast._tcp").is_none());
 }

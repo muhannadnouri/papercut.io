@@ -4,47 +4,9 @@ import type {
 } from '../types'
 import type { NativeAudiobookPlayback } from '../api/nativeTts'
 
+export { chunkSeekSeconds, findPlaybackChunk } from './playbackTimeline'
+
 export const DEFAULT_PLAYBACK_RATE = 1
-
-/** Find the chunk owning a playback timestamp without scanning long audiobooks. */
-export function findPlaybackChunk(
-  playback: NativeAudiobookPlayback,
-  currentTime: number,
-): NativeAudiobookPlayback['chunks'][number] | null {
-  const chunks = playback.chunks
-  if (chunks.length === 0) {
-    return null
-  }
-
-  let low = 0
-  let high = chunks.length - 1
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2)
-    const chunk = chunks[middle]
-    const nextStart = chunks[middle + 1]?.startSec ?? playback.audioDurationSec
-    if (currentTime < chunk.startSec) {
-      high = middle - 1
-    } else if (currentTime >= nextStart && middle < chunks.length - 1) {
-      low = middle + 1
-    } else {
-      return chunk
-    }
-  }
-
-  return currentTime < chunks[0].startSec ? chunks[0] : chunks[chunks.length - 1]
-}
-
-/** Clock position for a proportional start inside one chunk's narration. */
-export function chunkSeekSeconds(
-  timing: { startSec: number;
-    durationSec: number },
-  fraction: number,
-): number {
-  return timing.startSec + Math.min(
-    fraction * timing.durationSec,
-    Math.max(timing.durationSec - 0.05, 0),
-  )
-}
 
 export function normalizePlaybackRate(rate: number): number {
   if (!Number.isFinite(rate) || rate <= 0) {

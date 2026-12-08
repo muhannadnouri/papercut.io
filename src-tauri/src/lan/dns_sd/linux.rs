@@ -6,7 +6,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
-use super::{Adapter, Config, Event, Status, EVENTS, PEERS, SERVICE};
+use super::{txt_within_limits, Adapter, Config, Event, Status, EVENTS, PEERS};
 use dbus::{
     arg::{AppendAll, ReadAll},
     blocking::{BlockingSender, Connection},
@@ -41,7 +41,7 @@ enum Signal {
     Failed(String),
 }
 
-pub(super) struct Avahi {
+pub struct Avahi {
     bus: Connection,
     owner: String,
     config: Config,
@@ -77,6 +77,7 @@ impl Avahi {
         rule.msg_type = Some(MessageType::Signal);
         rule.sender = Some(owner.clone().into());
         let index = config.interface_index;
+        let kind = config.service.kind();
         bus.add_match::<(), _>(rule, move |_, _, message| {
             let path = message.path().map(|p| p.to_string()).unwrap_or_default();
             let interface = message
@@ -88,21 +89,20 @@ impl Avahi {
                 (BROWSER, "ItemNew") => message
                     .read_all::<Service>()
                     .ok()
-                    .filter(|service| valid_service(service, index))
+                    .filter(|service| valid_service(service, index, kind))
                     .map(|value| Signal::New(path, value)),
                 (BROWSER, "ItemRemove") => message
                     .read_all::<Service>()
                     .ok()
-                    .filter(|service| valid_service(service, index))
+                    .filter(|service| valid_service(service, index, kind))
                     .map(|value| Signal::Lost(path, value)),
                 (RESOLVER, "Found") => message.read_all::<Found>().ok().map(|found| {
                     if super::label(&found.2)
-                        && found.3 == SERVICE
+                        && found.3 == kind
                         && found.4 == "local"
                         && found.5.len() <= 253
                         && found.7.len() <= 128
-                        && found.9.len() <= 3
-                        && found.9.iter().map(Vec::len).sum::<usize>() <= 512
+                        && txt_within_limits(&found.9)
                     {
                         Signal::Found(path, found)
                     } else {
@@ -145,14 +145,21 @@ impl Avahi {
         call(&self.bus, &self.owner, path, interface, method, args)
     }
     fn service(&self, service: &Service) -> bool {
-        valid_service(service, self.config.interface_index)
+        valid_service(
+            service,
+            self.config.interface_index,
+            self.config.service.kind(),
+        )
     }
 }
-fn valid_service(service: &Service, index: u32) -> bool {
+/// Accepts an Avahi browse row only on our interface, over IPv4/IPv6, in the
+/// `local` domain and for the configured service type `kind`. Another Papercut
+/// feature browsing a different type on the same system bus is ignored here.
+fn valid_service(service: &Service, index: u32, kind: &str) -> bool {
     service.0 == index as i32
         && matches!(service.1, 0 | 1)
         && super::label(&service.2)
-        && service.3 == SERVICE
+        && service.3 == kind
         && service.4 == "local"
 }
 fn call<A: AppendAll, R: ReadAll>(
@@ -189,7 +196,7 @@ impl Adapter for Avahi {
             (
                 self.config.interface_index as i32,
                 -1i32,
-                SERVICE,
+                self.config.service.kind(),
                 "local",
                 0u32,
             ),
@@ -204,15 +211,7 @@ impl Adapter for Avahi {
         if enabled {
             let (path,): (Path<'static>,) = self.call("/", SERVER, "EntryGroupNew", ())?;
             self.group = Some(path.clone());
-            let txt = vec![
-                b"v=1".to_vec(),
-                b"p=PCLAN004".to_vec(),
-                if self.config.mode == super::Mode::Push {
-                    b"m=push".to_vec()
-                } else {
-                    b"m=pull".to_vec()
-                },
-            ];
+            let txt = self.config.txt_records();
             self.call::<_, ()>(
                 &path,
                 GROUP,
@@ -222,7 +221,7 @@ impl Adapter for Avahi {
                     -1i32,
                     0u32,
                     &self.config.name,
-                    SERVICE,
+                    self.config.service.kind(),
                     "local",
                     "",
                     self.config.port,
@@ -262,7 +261,13 @@ impl Adapter for Avahi {
                         SERVER,
                         "ServiceResolverNew",
                         (
-                            service.0, service.1, &service.2, SERVICE, "local", service.1, 0u32,
+                            service.0,
+                            service.1,
+                            &service.2,
+                            self.config.service.kind(),
+                            "local",
+                            service.1,
+                            0u32,
                         ),
                     )?;
                     self.resolvers.insert(key, path);
@@ -284,17 +289,14 @@ impl Adapter for Avahi {
                     path,
                     (index, protocol, name, kind, domain, _, _, address, port, txt, _),
                 ) if index == self.config.interface_index as i32
-                    && kind == SERVICE
+                    && kind == self.config.service.kind()
                     && domain == "local"
                     && self
                         .resolvers
                         .get(&(name.clone(), protocol))
                         .is_some_and(|p| p.to_string() == path) =>
                 {
-                    if txt.len() <= 3
-                        && txt.iter().map(Vec::len).sum::<usize>() <= 512
-                        && address.len() <= 128
-                    {
+                    if txt_within_limits(&txt) && address.len() <= 128 {
                         events.push(Event::Peer {
                             name,
                             source: protocol.to_string(),
@@ -357,6 +359,7 @@ impl Drop for Avahi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    const SERVICE: &str = "_papercut-xfer._tcp";
     use dbus::channel::{MatchingReceiver, Sender};
     use std::io::BufRead;
     use std::process::{Child, Command, Stdio};
@@ -504,7 +507,7 @@ mod tests {
                             (name.as_str(), kind.as_str(), domain.as_str(), host.as_str()),
                             ("Papercut-test", SERVICE, "local", "")
                         );
-                        assert!(super::super::metadata(&txt, super::super::Mode::Push));
+                        assert_eq!(txt, super::super::test_config().txt_records());
                         conn.send(request.method_return()).unwrap();
                     }
                     "Commit" => {
@@ -535,7 +538,7 @@ mod tests {
                 server.process(Duration::from_millis(10)).unwrap();
             }
         });
-        let config = super::super::tests::task().config;
+        let config = super::super::test_config();
         let mut adapter =
             Avahi::connect(Connection::new_address(address.trim()).unwrap(), &config).unwrap();
         adapter.browse().unwrap();
@@ -566,5 +569,22 @@ mod tests {
         assert!(freed.load(Ordering::Acquire));
         done.store(true, Ordering::Release);
         worker.join().unwrap();
+    }
+
+    /// Avahi signals carry the service type; only the configured one is accepted, so
+    /// casting and transfer browsers sharing the system bus never cross over.
+    #[test]
+    fn service_filter_follows_the_configured_type() {
+        let cast: Service = (
+            42,
+            0,
+            "Chromecast-abc".into(),
+            "_googlecast._tcp".into(),
+            "local".into(),
+            0,
+        );
+        assert!(valid_service(&cast, 42, "_googlecast._tcp"));
+        assert!(!valid_service(&cast, 42, SERVICE));
+        assert!(!valid_service(&cast, 7, "_googlecast._tcp"));
     }
 }
