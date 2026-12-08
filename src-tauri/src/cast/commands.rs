@@ -401,4 +401,164 @@ mod tests {
         sleep(Duration::from_secs(1));
         drop(server);
     }
+
+    /// Stage 6 QA against a real device, one scenario per run (`PAPERCUT_CAST_QA`):
+    /// - `first-audio`: time from connect (after the picker found the device) to
+    ///   audio playing, then process memory and CPU over 60 s of casting.
+    /// - `end`: start 20 s before the end of the track and wait for `ended`.
+    /// - `takeover`: play and report what the session says when another sender
+    ///   takes the TV (run the other sender meanwhile).
+    /// - `two`: two sessions to one device, like two Papercut apps on a network.
+    /// - `quit`: play, then exit the process abruptly, like quitting the app.
+    ///
+    /// `PAPERCUT_CAST_QA=end PAPERCUT_CAST_TEST_WAV=… cargo test --lib manual_stage6_qa -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a registered Cast test device on the LAN"]
+    fn manual_stage6_qa() {
+        use std::thread::sleep;
+        use std::time::{Duration, Instant};
+        let scenario = std::env::var("PAPERCUT_CAST_QA").expect("set PAPERCUT_CAST_QA");
+        let wav = PathBuf::from(
+            std::env::var("PAPERCUT_CAST_TEST_WAV").expect("set PAPERCUT_CAST_TEST_WAV"),
+        );
+        let log = |since: Instant, what: String| {
+            println!("{:>6.1}s {what}", since.elapsed().as_secs_f64())
+        };
+        let discovery = Discovery::start().unwrap();
+        let found = Instant::now();
+        let device = loop {
+            if let Some(device) = discovery.snapshot().devices.first().cloned() {
+                break device;
+            }
+            assert!(found.elapsed() < Duration::from_secs(10));
+            sleep(Duration::from_millis(100));
+        };
+        let wait = |session: &Session,
+                    label: &str,
+                    limit: u64,
+                    what: &dyn Fn(&client::Snapshot) -> bool| {
+            let since = Instant::now();
+            loop {
+                let state = session.snapshot();
+                if what(&state) {
+                    return state;
+                }
+                assert!(
+                    since.elapsed() < Duration::from_secs(limit),
+                    "{label}: {state:?}"
+                );
+                sleep(Duration::from_millis(50));
+            }
+        };
+        // Like cast_connect + cast_load + cast_play: session, media server, LOAD.
+        let start = |at: f64| {
+            let tap = Instant::now();
+            let session = Session::start(device.address, APP_ID).unwrap();
+            let server =
+                MediaServer::start(route_to(device.address).unwrap(), wav.clone()).unwrap();
+            wait(&session, "connected", 20, &|s| s.connected);
+            log(tap, "connected".into());
+            session
+                .load(server.url(), "Papercut QA".into(), at)
+                .unwrap();
+            let state = wait(&session, "playing", 30, &|s| {
+                s.status == "playing" && !s.buffering && s.current_time > at
+            });
+            log(
+                tap,
+                format!(
+                    "audio playing at {:.1}s of {:.1}s",
+                    state.current_time, state.duration
+                ),
+            );
+            (session, server)
+        };
+        let usage = || {
+            let status = fs::read_to_string("/proc/self/status").unwrap();
+            let rss = status
+                .lines()
+                .find(|l| l.starts_with("VmRSS"))
+                .unwrap()
+                .to_string();
+            let stat = fs::read_to_string("/proc/self/stat").unwrap();
+            let fields: Vec<&str> = stat
+                .rsplit(')')
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .collect();
+            let ticks: u64 =
+                fields[11].parse::<u64>().unwrap() + fields[12].parse::<u64>().unwrap();
+            (rss, ticks)
+        };
+        match scenario.as_str() {
+            "first-audio" => {
+                let (before, _) = usage();
+                let (session, _server) = start(0.0);
+                let (rss, ticks) = usage();
+                let since = Instant::now();
+                sleep(Duration::from_secs(60));
+                let (rss_after, ticks_after) = usage();
+                let cpu =
+                    (ticks_after - ticks) as f64 / 100.0 / since.elapsed().as_secs_f64() * 100.0;
+                println!("memory before {before}, casting {rss}, after 60 s {rss_after}; CPU {cpu:.2}% of one core");
+                println!("final {:?}", session.snapshot());
+                session.stop().unwrap();
+            }
+            "end" => {
+                let (session, _server) = start(0.0);
+                let duration = session.snapshot().duration;
+                let since = Instant::now();
+                session.seek(duration - 20.0).unwrap();
+                let state = wait(&session, "ended", 60, &|s| {
+                    s.status != "playing" && s.current_time > duration - 25.0
+                });
+                log(since, format!("after end: {state:?}"));
+                sleep(Duration::from_secs(5));
+                log(since, format!("5 s later: {:?}", session.snapshot()));
+                session.stop().unwrap();
+            }
+            "takeover" => {
+                let (session, _server) = start(0.0);
+                let since = Instant::now();
+                println!("READY: start the other sender now");
+                let state = wait(&session, "takeover noticed", 90, &|s| {
+                    s.error.is_some() || !s.connected
+                });
+                log(since, format!("session after takeover: {state:?}"));
+            }
+            "two" => {
+                let (first, _one) = start(0.0);
+                let since = Instant::now();
+                let (second, _two) = start(300.0);
+                for _ in 0..4 {
+                    sleep(Duration::from_secs(3));
+                    let (a, b) = (first.snapshot(), second.snapshot());
+                    log(
+                        since,
+                        format!(
+                            "first: {} {:.1} conn={} err={:?} | second: {} {:.1} conn={} err={:?}",
+                            a.status,
+                            a.current_time,
+                            a.connected,
+                            a.error,
+                            b.status,
+                            b.current_time,
+                            b.connected,
+                            b.error
+                        ),
+                    );
+                }
+                second.stop().unwrap();
+            }
+            "quit" => {
+                let (_session, _server) = start(0.0);
+                sleep(Duration::from_secs(3));
+                println!("QUIT: exiting without stopping");
+                std::process::exit(0);
+            }
+            other => panic!("unknown scenario {other}"),
+        }
+        sleep(Duration::from_secs(1));
+    }
 }

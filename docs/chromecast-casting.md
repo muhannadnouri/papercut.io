@@ -747,6 +747,24 @@ Acceptance criteria:
 
 ### Stage 6: Desktop Hardening And Release
 
+Stage 6 evidence (2026-12-08, Linux desktop, Chromecast 3rd gen, debug build,
+`manual_stage6_qa` in `src-tauri/src/cast/commands.rs`):
+
+| Check | Result |
+| --- | --- |
+| Time to first audio, cold launch | 4.1 s from connect to audio (target < 5 s) |
+| Time to first audio, receiver already open | 3.5 s |
+| Memory while casting | +5.6 MB over the idle process, flat after 60 s |
+| CPU while casting | 0.25% of one core over 60 s |
+| 70-minute audiobook | duration read right (4220 s); jump to the end; ends as `ended`, stays connected |
+| Another app takes over the TV | session reports "Another app took over the Cast device" and disconnects in ~5 s |
+| Two Papercut senders on one TV | **Fails**: the second cast replaces the first's audio, but the first app keeps reporting `playing` with the other book's position and stays in control of it |
+| App quit while casting | **Fails**: nothing stops the cast on exit; the TV plays ~95 s of buffered audio, then shows "This audiobook could not be played." |
+| Legibility, English and Arabic | Owner check passed |
+
+Owner-only rows still open: macOS and Windows, stop from the TV remote, Wi-Fi
+drop and recovery, speakers and Nest Hub.
+
 - [ ] QA matrix: each desktop OS × each test device; 1-hour-plus audiobook;
       end of book; Wi-Fi drop and recovery; another app takes over the device;
       stop from the TV remote; app quit while casting; two Papercut senders on
