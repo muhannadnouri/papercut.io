@@ -672,6 +672,8 @@ the device's remote debugger on port 9222, which registered test devices expose)
   1.5x): still wave median 75 ms (32–161 ms, 12 boundaries); drifting wave
   median 141 ms (69–225 ms, 7 boundaries). Inside the 250 ms target; the
   cast menu's Animate Background switch turns the drift off.
+- Continuous left-to-right scroll (seamless tile, 90 s linear loop, ~16 px/s):
+  median 92 ms (2–249 ms, 10 boundaries).
 - Wave sharpness: the layer draws at ~2230 device px, so the wave is baked at
   2560 px lossless; a 1920 px lossy bake looked soft up close.
 - Seek far ahead (40 s → 500 s): the receiver sent `need` with `atSec`, the
