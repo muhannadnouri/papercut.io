@@ -67,14 +67,15 @@ body::after {
 }
 
 body::before {
-  inset-inline: -6vw;
+  /* 8vw spare each side so the drift never shows an edge. */
+  inset-inline: -8vw;
   inset-block-end: 0;
-  aspect-ratio: 1920 / 611;
+  aspect-ratio: 2560 / 815;
   background: var(--wave) center / 100% 100% no-repeat;
   will-change: transform;
 }
 
-body[data-wave="moving"]::before { animation: drift 48s ease-in-out infinite alternate; }
+body[data-wave="moving"]::before { animation: drift 24s ease-in-out infinite alternate; }
 body[data-wave="off"]::before { display: none; }
 
 /* Scrim above the wave: fades the dots out behind the passage. Static. */
@@ -86,8 +87,10 @@ body::after {
 body[data-wave="off"]::after { display: none; }
 
 @keyframes drift {
-  from { transform: translate3d(-4vw, 0, 0); }
-  to { transform: translate3d(4vw, -2vh, 0); }
+  /* ~150 px across and a slight rise each way: visible from the couch, slow
+     enough not to pull the eye from the passage. */
+  from { transform: translate3d(-6vw, 1vh, 0); }
+  to { transform: translate3d(6vw, -3vh, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
