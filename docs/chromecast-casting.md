@@ -639,8 +639,34 @@ Acceptance criteria:
       changes.
 - [x] Browser-fallback message, `noindex`. Google's receiver library is loaded
       only on a Cast device (`CrKey` user agent), not for site visitors.
-- [ ] Receiver app ID in the console points at the production URL. **Blocked on
-      owner registration.**
+- [x] Receiver registered: app ID `5F1799E5`, unpublished, owner's Chromecast
+      added as a test device. **Release item:** the console URL currently points
+      at the PR 117 deploy preview
+      (`https://deploy-preview-117--trypapercut.netlify.app/cast/receiver/`); set
+      it back to `https://trypapercut.app/cast/receiver/` after merge, before
+      publishing.
+
+On-TV evidence (Stage 1 Chromecast, receiver on the deploy preview, read through
+the device's remote debugger on port 9222, which registered test devices expose):
+
+- B1/B2 settled: the custom receiver launches and plays the sender's
+  `http://<lan-ip>` WAV from the HTTPS page (the device logs a mixed-content
+  warning and plays it anyway).
+- Two receiver bugs found and fixed: the CSP blocked Shaka Player, which the
+  framework loads from `ajax.googleapis.com`; and the page lacked
+  `<cast-media-player>`, so every `LOAD` failed.
+- Text lag after a chunk boundary: median 105 ms (39–190 ms, 13 boundaries),
+  measured including the probe's own sampling, after switching to
+  swap-then-fade and a 50 ms clock. Was 295 ms with fade-out-then-swap.
+- Seek far ahead (40 s → 500 s): the receiver sent `need` with `atSec`, the
+  sender answered with the window from chunk 87, and the right text showed in
+  about 0.2 s.
+- Smoke: `PAPERCUT_CAST_TEST_WAV=… PAPERCUT_CAST_TEST_CHUNKS=… cargo test --lib
+  manual_receiver_smoke -- --ignored --nocapture`.
+- Note: connecting to a device that already runs the receiver reuses that page,
+  so after a receiver deploy, stop the app on the TV once to load the new
+  version.
+- Still owner-only: legibility from across the room in English and Arabic.
 
 Pre-registration evidence: fallback page renders with no console errors; the
 TV layout (paused state, Arabic current chunk, English neighbours) checked by
