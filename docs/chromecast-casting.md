@@ -1,0 +1,668 @@
+# Chromecast Casting Plan
+
+Status: Plan approved 2026-12-08. Stage 0 owner prerequisites pending; Stage 1 spike in progress on `feature/casting`.
+
+This document is the single source of truth for casting Papercut narration to a
+Google Cast device (Chromecast, Google TV, Cast-enabled TVs). It records the
+design, the architecture, the risks, and a staged delivery checklist. **No stage
+starts until the product owner has approved the previous stage in writing**, and
+that approval is recorded in the [Decision Log](#decision-log).
+
+## Product Goal
+
+Play a saved audiobook on a Cast device and show a focused reader view on the
+TV: the current chunk large and centered, the previous and next chunks dimmed
+around it, advancing in step with the audio. Word-level highlighting is not
+required.
+
+The sender (Papercut on desktop, later Android) stays the remote control. Its
+existing AudioControls, chunk highlighting, and reader follow-along keep working
+while audio plays on the TV.
+
+## MVP Boundary
+
+In scope:
+
+- Desktop senders: Linux, macOS, Windows.
+- Saved, fully generated audiobooks only (the same rule native mobile playback
+  follows today).
+- Play, pause, seek (chunk previous/next and scrubbing), stop, playback rate.
+- Custom Web Receiver with the focused current-chunk view.
+- Device discovery on the local network and a device picker.
+
+Deliberately out of scope for the MVP:
+
+- Casting while chunks are still being generated (live synthesis).
+- Android sender (Stage 7, after desktop ships).
+- iOS sender (deferred; see [Platform Matrix](#platform-matrix)).
+- Official Google Cast sender SDKs, system cast button, lock-screen cast
+  controls.
+- Word-level highlighting on the TV (possible later with the existing
+  even-spread `wordTiming.ts` estimate, still experimental).
+- Casting PDF page images or the full document view.
+- Queueing multiple audiobooks, multi-room/speaker groups.
+
+## What Papercut Already Has
+
+Casting reuses these pieces rather than adding parallel ones:
+
+| Existing piece | Location | Reuse for casting |
+| --- | --- | --- |
+| Single stitched track plus chunk timing table (`audioUrl`, `audioDurationSec`, `chunks[{index, chunkId, startSec, durationSec}]`) | `src-tauri/src/native_tts/engine/playback.rs` (`prepare_native_audiobook_playback`), `src/tts/api/nativeTts.ts` | The one media file the receiver loads, and the timing table it uses to pick the current chunk |
+| Time-to-chunk binary search | `src/tts/playback/playbackState.ts` (`findPlaybackChunk`, `chunkSeekSeconds`) | Same mapping on the sender (status polling) and, copied, on the receiver |
+| Remote-player branch in the player hook: hand playback to an external player, poll its state, map time back to a chunk | `src/tts/hooks/useTtsPlayer.ts` (`startNativePlayback`, `updateNativePlaybackState`, `mobileModeRef`) | Cast becomes a third backend next to browser audio and native mobile audio |
+| Serialized adapter API (`initialize/setSource/play/pause/seek/setRate/getState/stop/dispose`) | `src/tts/playback/nativeMobileAudio.ts` | `src/cast/castAudio.ts` exposes the same shape so the player branch barely changes |
+| DNS-SD discovery adapters for Linux (Avahi over D-Bus), Apple, Android, Windows | `src-tauri/src/library_transfer/network/discovery*` (`SERVICE = "_papercut-xfer._tcp"`) | Browse `_googlecast._tcp` with the same adapters |
+| rustls with a custom certificate verifier | `src-tauri/src/library_transfer/network/security.rs` | Cast devices present self-signed certificates on port 8009 |
+| HTTPS static site on Netlify | `site/`, `netlify.toml` | Hosts the receiver page at `https://trypapercut.app/cast/receiver/` |
+
+Constraints already true in the codebase:
+
+- Stitching requires every chunk; `bundle/wav.rs` errors on a missing chunk. Cast
+  inherits the "saved audiobook only" rule.
+- Audio is WAV end to end; MP3 exists only for export. Cast supports WAV (LPCM),
+  so no transcoding is needed.
+- Sherpa-ONNX returns no word timestamps, so word highlighting would stay an
+  estimate.
+
+## External Constraints
+
+| Constraint | Consequence |
+| --- | --- |
+| The Default Media Receiver only shows title, image, and progress | The focused reader view needs a **Custom Web Receiver** (CAF), registered in the Google Cast SDK Developer Console |
+| Unpublished receivers only load on Cast devices registered by serial number; registration takes 5–15 minutes and a device reboot | Owner registers the app ID and a test device in Stage 0; publish before release |
+| Published receivers must be served over HTTPS | Host on the existing Netlify site |
+| The Web Sender SDK only runs in the Chrome browser, not in Tauri webviews (WebKitGTK, WKWebView, WebView2) | Desktop speaks the Cast v2 protocol directly from Rust (TLS to port 8009, length-prefixed protobuf `CastMessage`, JSON payloads). VLC, pychromecast, and Home Assistant use the same approach. It is unofficial |
+| The Cast device fetches media itself | Sender runs a LAN HTTP server with byte-range support for seeking |
+| Cast transport messages are at most 64 KB | Chunk text and timings travel in bounded windows on a custom namespace, never the whole book in one message |
+| An HTTPS receiver fetching `http://` LAN URLs may hit mixed-content and Private Network Access blocks | **Stage 1 must prove** that `<audio>`/CAF media from `http://LAN-IP` plays. Text is sent over Cast messages, not fetched, to avoid the `fetch()` path entirely |
+
+### How A Receiver Gets Onto The TV
+
+A Chromecast never runs code sent from the phone or computer. The sender only
+says "launch app `<app ID>`". The Chromecast then asks Google which web address
+belongs to that app ID, loads that page in its built-in browser, and runs it.
+That page is the receiver.
+
+- **App ID:** the entry in Google's Cast SDK Developer Console that maps an ID
+  to the receiver page's address. One app ID, one address, shared by every
+  Papercut user. Google may charge a small one-time developer registration fee
+  (historically US$5; confirm in the console).
+- **Test device registration:** until the app is published, Google lets the app
+  ID launch only on Cast devices whose serial numbers are registered in the
+  console. Publishing lifts that.
+- **HTTPS:** a published receiver address must be HTTPS with a publicly trusted
+  certificate. The Chromecast loads it directly, so it must be reachable by
+  every user's Chromecast.
+
+Why it cannot be self-hosted inside the Papercut app: the address is fixed in
+Google's console, the same for every user, but each user's computer has a
+different private LAN address, and no public certificate authority issues
+certificates for private addresses like `192.168.1.78`. So the receiver page has
+to live at one public HTTPS address.
+
+That address does not need a new server. Papercut's website
+(`https://trypapercut.app`, built from `site/` and already deployed on Netlify)
+can serve it at `/cast/receiver/`. It is three static files.
+
+What Netlify sees: only that a Chromecast downloaded the receiver page. Audio
+and book text never go through it; they travel directly from the user's
+computer to the Chromecast on the local network.
+
+Development before publishing: Google's docs indicate an unpublished receiver
+can use a plain `http://` address, so early receiver work can be served from
+the development machine on the LAN. The mixed-content question (HTTPS receiver
+playing `http://` LAN audio) still needs one HTTPS test, because production is
+HTTPS.
+
+## Recommended Architecture
+
+```text
+ Papercut sender (desktop)                            Cast device
+ ┌───────────────────────────────────┐            ┌──────────────────────────────┐
+ │ React                             │            │ Custom Web Receiver (CAF)    │
+ │  useTtsPlayer  ── cast branch ──┐ │            │  trypapercut.app/cast/       │
+ │  AudioControls (cast button)    │ │            │                              │
+ │  src/cast/castAudio.ts         ◀┘ │            │  CAF player ◀── HTTP Range ──┼──┐
+ │        │ invoke                   │            │   timeupdate → findChunk()   │  │
+ │ Rust: src-tauri/src/cast/         │            │   render prev · CURRENT · next│  │
+ │  discovery.rs  (_googlecast._tcp) │            │   on low window → `need`     │  │
+ │  client.rs     (Cast v2 / TLS)  ──┼─ 8009 ───▶ │                              │  │
+ │    connection, heartbeat,         │  media +   │                              │  │
+ │    receiver LAUNCH, media LOAD/   │  custom ns │                              │  │
+ │    PLAY/PAUSE/SEEK/RATE, status ◀─┼────────────│                              │  │
+ │  media_server.rs (one file,       │            └──────────────────────────────┘  │
+ │    token path, GET/HEAD + Range) ◀┼───────────────────────────────────────────────┘
+ └───────────────────────────────────┘
+```
+
+### Data Flow
+
+1. User picks a device. Sender connects (TLS, port 8009), sends `CONNECT`, starts
+   heartbeat, and `LAUNCH`es the Papercut receiver app ID.
+2. Sender calls `prepare_native_audiobook_playback` (existing) to get the track
+   path and timing table.
+3. Media server starts on the interface that routes to the device and serves the
+   track at `http://<lan-ip>:<port>/<128-bit-token>/playback.wav`.
+4. Sender sends media `LOAD` with that URL, `contentType: audio/wav`, metadata
+   (title, artist "Papercut"), and `currentTime` at the start chunk.
+5. Sender sends the first text window on `urn:x-cast:io.papercut.reader`.
+6. Receiver plays, maps its own `currentTime` to a chunk with its copy of
+   `findPlaybackChunk`, and renders the focused view. Text changes with no
+   network delay.
+7. When fewer than 5 chunks remain ahead in its window, or after a seek outside
+   the window, the receiver sends `need`; sender replies with a new window.
+8. Sender polls media status (same cadence as native mobile) and feeds
+   `useTtsPlayer`, so the desktop reader and highlights follow the TV.
+9. Stop, device disconnect, or app close: sender sends `STOP`, closes the
+   session, and shuts the media server down.
+
+### Custom Namespace Protocol
+
+Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
+
+```json
+// sender → receiver
+{ "v": 1, "type": "window", "session": "<token>", "total": 412,
+  "from": 120,
+  "chunks": [ { "i": 120, "start": 801.42, "dur": 6.31, "text": "…" } ] }
+
+// receiver → sender
+{ "v": 1, "type": "need", "session": "<token>", "from": 140 }
+```
+
+- Window size: 30 chunks, trimmed so the serialized message stays under 48 KB
+  (headroom under the 64 KB limit). A single chunk too large for that limit is
+  truncated for display only, with an ellipsis; audio is unaffected.
+- Receiver ignores messages whose `session` or `v` does not match.
+- Receiver keeps at most 3 windows in memory.
+
+### Receiver Page
+
+- Location: `site/cast/receiver/` on the existing site, served at
+  `https://trypapercut.app/cast/receiver/`. Files: `index.html`, `receiver.css`,
+  `receiver.js`, and the generated `timeline.js` (below). No framework. Loads
+  Google's receiver library from
+  `https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js`,
+  which every custom receiver must use.
+- What a visitor sees: the page is built for the TV. Opened in a normal browser
+  it shows one line ("This page runs on a Cast device. Cast from the Papercut
+  app.") and a link to the home page. It is excluded from search
+  (`noindex`, not linked from the site, not in any sitemap).
+- What the page contains: markup for the three-line view, styles, and script.
+  No book text, no audio, no user data, no analytics, no cookies, no storage.
+  Text and audio only exist in the Chromecast's memory while casting.
+- Layout: three stacked lines (previous, current, next) centered vertically.
+  Previous and next at about 35% opacity and smaller type; current at full
+  opacity, large, line-clamped to fit the safe area; 300 ms cross-fade on change.
+  Title in a small header. Respects RTL text (`dir="auto"`) for Arabic.
+- TV legibility: minimum 32 px body at 1080p, high-contrast theme matching the
+  app color system, 5% overscan-safe margins.
+- States: idle/branding, loading, playing, paused (dimmed with pause glyph),
+  buffering, error (plain message), ended.
+- No copied logic. The time-to-chunk search moves into a dependency-free
+  `src/tts/playback/playbackTimeline.ts` (re-exported by `playbackState.ts`, so
+  existing imports do not change). `site/build.mjs` turns it into
+  `site/cast/receiver/timeline.js` with Node's built-in
+  `module.stripTypeScriptTypes` (Node 22.13+; the repo pins 22.22.1, and
+  `tsconfig.app.json` already enforces `erasableSyntaxOnly`). The output is
+  committed and the build rejects a stale copy, the same way it already treats
+  locale pages. `netlify.toml` pins `NODE_VERSION` to match.
+
+### Rust Modules (`src-tauri/src/cast/`)
+
+- `discovery.rs`: browse `_googlecast._tcp` through the shared
+  `lan::dns_sd` browser and parse Cast TXT records into
+  `{id, friendlyName (fn), model (md), address, port}` with length limits.
+- `client.rs`: Cast v2 over rustls. Framing is a 4-byte big-endian length plus a
+  `CastMessage` protobuf with seven fields, hand-encoded on the existing
+  `ring`-based rustls (Stage 1 rejected `rust_cast`; see the spike evidence). Namespaces: `tp.connection`, `tp.heartbeat`, `receiver`, `media`, and
+  the custom reader namespace. One worker thread per session; commands
+  serialized, matching `nativeMobileAudio.ts`.
+- `media_server.rs`: `std::net::TcpListener`, HTTP/1.1 `GET`/`HEAD` only, one
+  file, one random token path, strict single-range `Range: bytes=a-b` parsing
+  (`206`, `416` on invalid), `Content-Type: audio/wav`, `Accept-Ranges: bytes`.
+  Anything else returns `404`/`405`; a `Host` other than the bound `ip:port`
+  returns `421`. Header size, connection count and timeouts are bounded. Binds
+  to the address `lan::interfaces` picks for the chosen device. Lives only as
+  long as the cast session.
+- `commands.rs`: Tauri commands `cast_discover_start/stop`, `cast_connect`,
+  `cast_load`, `cast_play`, `cast_pause`, `cast_seek`, `cast_set_rate`,
+  `cast_get_state`, `cast_disconnect`. `cast_get_state` returns the same shape
+  as `NativeAudioState` so `useTtsPlayer` reuses `updateNativePlaybackState`.
+
+### Frontend (`src/cast/`)
+
+- `src/cast/castAudio.ts`: same exported function shape as
+  `src/tts/playback/nativeMobileAudio.ts`, backed by the `cast_*` commands.
+- `src/cast/useCastSession.ts`: discovery, connect, disconnect, and the active
+  session state the UI reads.
+- `src/cast/CastButton.tsx` and `CastDevicePicker.tsx` (+ CSS): the cast button
+  and device picker (accessible menu, keyboard operable, announced state
+  "Casting to <name>"). Disabled with an explanation when the audiobook is not
+  fully saved.
+- `useTtsPlayer`: add a `castModeRef` beside `mobileModeRef`; the start path
+  picks the cast adapter when a cast session is active. Polling and time-to-chunk
+  mapping are reused, not duplicated.
+- `AudioControls`: renders `<CastButton />`; nothing else changes there.
+- i18n: one new top-level `cast` block in every locale under
+  `src/i18n/locales`, like the existing `libraryTransfer` block.
+- CSP: unchanged. The webview never talks to the Cast device or media server;
+  Rust does.
+
+## Code Layout And Removal
+
+All casting code lives in its own folders, following the existing
+library-transfer layout (`src/library-transfer/`, `src-tauri/src/library_transfer/`,
+top-level `libraryTransfer` i18n block). Tests sit next to the code they test.
+
+| Owned by casting (delete the folder to remove) | Contents |
+| --- | --- |
+| `src/cast/` | Adapter, session hook, cast button, device picker, CSS, and their tests |
+| `src-tauri/src/cast/` | `mod.rs` (state + command exports), `discovery.rs` (Cast TXT parsing on top of the shared browser), `client.rs`, `media_server.rs`, `commands.rs`, and their tests |
+| `site/cast/receiver/` | Receiver page, CSS, JS |
+| `src-tauri/plugins/cast/` | Android only (Stage 7): foreground service while casting, following the `library-transfer` plugin layout. Not created for the desktop MVP |
+| `docs/chromecast-casting.md` | This plan |
+
+Shared modules (owned by nobody, used by casting and existing features). These
+are extracted from existing code first, with no behavior change, so nothing is
+duplicated and removing casting leaves them intact:
+
+| Shared module | Extracted from | Used by |
+| --- | --- | --- |
+| `src-tauri/src/lan/interfaces.rs` | `library_transfer/network/endpoints.rs`: interface listing, the private/link-local address policy, and picking the local address that routes to a peer | Library transfer; the cast media server's bind address |
+| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` platform backends (Avahi, Apple, Windows, Android bridge), their `Adapter` trait and events, with the service type and TXT records passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`) |
+| `src/tts/playback/serializedPlayer.ts` | `nativeMobileAudio.ts`: the one-at-a-time command queue, superseded-request guard, and shared initialization | `nativeMobileAudio.ts` and `src/cast/castAudio.ts`, each a few lines on top |
+| `src/tts/playback/playbackTimeline.ts` | `playbackState.ts`: `findPlaybackChunk`, `chunkSeekSeconds` | The app and the generated receiver `timeline.js` |
+
+Library-transfer-specific parts stay where they are: pairing, the v4 protocol,
+`Mode`, its TXT record format, peer bookkeeping, and its diagnostics trace.
+
+Not extracted, on purpose:
+
+- Library transfer's diagnostics `Trace` is built around transfer progress and
+  package types. Casting logs through the `log` crate and the existing
+  `logTtsDiagnostic` instead of growing a second trace system.
+- TLS setup. Library transfer pins a paired certificate; casting must accept a
+  device certificate. Different policies, about ten lines each; a shared
+  wrapper would only hide that difference.
+- HTTP serving. Nothing in the app serves HTTP today, so the media server is new
+  code, not a copy.
+
+Seams: the only lines outside those folders. Each is small, listed here, and
+marked with a `// cast:` comment so `grep -rn "cast:"` finds them all.
+
+| Seam | Change | Removing casting |
+| --- | --- | --- |
+| `src-tauri/src/lib.rs` | `mod cast;`, `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!` | Delete those lines |
+| `src/tts/hooks/useTtsPlayer.ts` | `castModeRef` and one branch that picks `src/cast/castAudio.ts` | Delete the branch |
+| `src/tts/components/AudioControls.tsx` | Renders `<CastButton />` | Delete the line and import |
+| `src/app-reset/` | Calls the cast stop command before erasing | Delete the call |
+| `src/i18n/locales/*.json` | Top-level `cast` block | Delete the block |
+| `site/build.mjs`, `netlify.toml` | Receiver `timeline.js` generation, receiver security headers | Delete those lines |
+
+Rules that keep it isolated:
+
+- Casting code may import from shared modules (the table above,
+  `src/tts/api/nativeTts.ts`, `native_tts` playback preparation). Nothing outside
+  the cast folders imports from casting, except through the seams above.
+- No casting types leak into shared types. `cast_get_state` returns the existing
+  `NativeAudioState` shape, so `useTtsPlayer` needs no new type.
+- No new Rust or npm dependencies for the desktop MVP.
+- Debugging: the Rust side logs connection stages, Cast messages (type only,
+  never book text), and media-server requests (method, range, status; the token
+  redacted) through the `log` crate. The receiver shows a log overlay only when
+  the sender sets a debug flag in its `LOAD` custom data.
+
+## Platform Matrix
+
+| Platform | Plan | Reason |
+| --- | --- | --- |
+| Linux, macOS, Windows | MVP (Stages 1–6) | No backgrounding limits; discovery adapters exist; owner's development platform |
+| Android | Stage 7 | Same Rust client and discovery adapter. Needs a `mediaPlayback` foreground service while casting so the OS does not kill the process and the media server with it. No Play Services dependency, so F-Droid builds keep working |
+| iOS | Deferred | Backgrounded apps are suspended within seconds to minutes, killing the media server; workarounds risk App Store rejection. Also needs Local Network permission and `NSBonjourServices` |
+
+## Security, Privacy, And Accessibility
+
+### Threat Model
+
+Assets: the book's text and audio, and the user's computer. Trust boundary: the
+local network. Everything that arrives from the network (Cast messages, HTTP
+requests, DNS-SD records) is untrusted input.
+
+| Threat | Control | Residual risk (accepted, standard for local casting) |
+| --- | --- | --- |
+| Someone on the same network reads the book while it casts | 128-bit random token in the media URL, server alive only during the session, first-cast notice in the UI | Media travels as plain HTTP because Chromecasts cannot trust a local certificate. A device that can sniff Wi-Fi traffic can capture it. Same as VLC, Plex local playback and other local casting |
+| Someone guesses or scans for the media server | Exact token-path match, `GET`/`HEAD` only, one file, no listing, ephemeral port, bound only to the interface that routes to the chosen device, closed when the session ends | None meaningful |
+| A malicious web page uses DNS rebinding to reach the media server | Token is never exposed to web content; server also rejects requests whose `Host` is not the bound `ip:port` | None meaningful |
+| Malformed HTTP or Cast input crashes or exhausts the app | Strict request-line and `Range` parsing with fixed header-size limits, Cast frames capped at 64 KB, read/write timeouts, bounded connection count; all parsers unit-tested with malformed and overflow input; no `unsafe` | None meaningful |
+| A fake "Chromecast" on the network | Device certificates are not verified (devices present self-signed certificates; Google's device-authentication challenge is only implemented in the official SDKs). Discovery records are display-only | A fake device the user picks receives the media URL, which a network sniffer could already capture. Device-auth verification is a Stage 8 candidate |
+| Other phones on the network see or control the session | None possible: Cast has no per-sender authentication; any Cast sender on the network can see "Papercut is playing <title>" and pause it | Accepted; same for every Cast app. Title can be generic if the user prefers (setting, Stage 8 candidate) |
+| Forged messages to the receiver | Receiver checks version, schema and session token; renders with `textContent`, never `innerHTML` | None meaningful |
+| Receiver page tampered with or framed | Served by the existing HTTPS site; `netlify.toml` headers for `/cast/receiver/*`: CSP allowing only self and `www.gstatic.com` scripts, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` | Google's receiver library cannot be pinned with Subresource Integrity because Google updates it in place; this is Google's required loading method |
+| Logs leak book content | Logs record message types, sizes and states only; media token redacted | None meaningful |
+| Supply chain | No new Rust or npm dependencies; Cast client hand-written and tested | None meaningful |
+
+Operating-system prompts: macOS and Windows may ask the user to allow incoming
+connections the first time the media server listens. The UI explains why before
+the first cast.
+
+- The app's own WebView CSP does not change: the WebView never talks to the
+  Cast device or the media server; Rust does.
+- Accessibility: cast button and picker are keyboard and screen-reader operable;
+  receiver uses high-contrast large text and respects RTL.
+- App reset/erase (`docs/app-reset.md`) must stop any cast session and media
+  server before erasing data.
+
+## Principal Risks
+
+| Risk | Likelihood | Mitigation |
+| --- | --- | --- |
+| HTTPS receiver cannot play `http://` LAN media (mixed content / Private Network Access) | Medium | Stage 1 is a hard go/no-go on this. Fallbacks to evaluate only if it fails: Default Media Receiver with per-chunk queue titles (no focused view), or a different serving approach |
+| Unofficial Cast v2 protocol breaks after a device update | Low | Stable for about 10 years and used by VLC and Home Assistant. Keep the client small; add a diagnostics trace like library transfer |
+| Playback-rate changes unsupported or glitchy on some devices | Medium | Test on owner devices; hide rate control while casting if unsupported |
+| Large WAV (about 170 MB per hour) stalls on weak Wi-Fi | Low–Medium | Range serving lets the device buffer progressively; measure in Stage 6 |
+| Receiver app not yet published when the feature ships | Medium | Publishing in the Cast console is part of Stage 6 acceptance |
+| Firewalls block the media server port | Medium | Clear error when the device reports a load failure; document the port behavior |
+
+## Delivery Checklist
+
+Gate rule for every stage: when the checklist is done, Claude reports evidence,
+updates this document, proposes a commit message, and **stops**. The product
+owner reviews and either approves (recorded in the Decision Log) or requests
+changes. Claude does not begin the next stage without that written approval.
+
+### Stage 0: Plan Approval And Prerequisites
+
+Stage status: Plan approved; owner prerequisites pending
+
+- [x] Research current playback, timing, discovery, TLS, and hosting code.
+- [x] Write this plan with architecture, risks, and staged acceptance criteria.
+- [ ] Owner: register a Google Cast developer account and create a Custom
+      Receiver app ID pointing at the spike receiver URL.
+- [ ] Owner: register at least one test Cast device by serial number and reboot
+      it after 5–15 minutes.
+- [ ] Owner: confirm the test device models (for example Chromecast with Google
+      TV, Google TV Streamer, a Cast-enabled TV).
+- [ ] Owner: confirm the receiver may be hosted at `https://trypapercut.app/cast/`
+      (or name another HTTPS host).
+
+Acceptance criteria:
+
+- Owner approves the MVP boundary, platform order, and architecture above.
+- App ID and at least one registered test device exist; app ID recorded in the
+  Decision Log.
+
+### Stage 1: Feasibility Spike (Throwaway)
+
+All spike code lives in the session scratchpad or a throwaway branch, never in
+`src/` or `src-tauri/src/`.
+
+Stage status: Part A (Default Media Receiver, no app ID) complete. Part B
+(custom receiver) blocked on Stage 0 owner prerequisites: app ID and
+registered test device. B1 runs on the LAN; only B2 needs an HTTPS copy.
+
+- [x] Write a bare CAF receiver that logs player events and custom messages on
+      screen and renders prev/current/next from its own `currentTime`
+      (spike file, not yet deployed).
+- [ ] B1: register the app ID with the receiver served over `http://` from the
+      development machine on the LAN; prove custom messages, the focused view,
+      and text-change lag. No external host needed.
+- [ ] B2: point the app ID at an HTTPS copy (a Netlify draft deploy of the
+      existing site, owner-approved) and prove that an HTTPS receiver plays
+      `http://` LAN audio.
+- [x] From the development machine, use pychromecast via `uvx` to `LOAD` a
+      Papercut-format WAV served from a minimal LAN HTTP server with Range
+      support (Default Media Receiver).
+- [ ] Repeat that `LOAD` through the Papercut custom receiver app ID.
+- [x] Verify playback, seek to the middle and near the end, pause/resume, and
+      `SET_PLAYBACK_RATE` 0.75 / 1.5 / 2.0 (Default Media Receiver).
+- [ ] Send a 30-chunk window on `urn:x-cast:io.papercut.reader`; confirm the
+      receiver gets it and can send `need` back.
+- [ ] Measure text-change lag against audio on the custom receiver.
+- [x] Evaluate `rust_cast` (license, maintenance, TLS stack, dependency count)
+      against a hand-encoded client; record the decision.
+- [x] Record results as Stage 1 Spike Evidence in this document.
+
+Acceptance criteria (all must pass for go):
+
+- HTTPS receiver plays `http://<lan-ip>` WAV on every test device.
+- Seek lands within 0.5 s of the target; pause/resume works.
+- Custom messages work both ways with a 30-chunk window under 48 KB.
+- Chunk text change is within 250 ms of the audio boundary, by ear and by the
+  logged timestamps.
+- Rate change works or is documented as unsupported per device.
+- Owner decision recorded: go / no-go / fallback, and the Rust client choice.
+
+### Stage 1 Spike Evidence
+
+Run 2026-12-08 from the Linux development machine (Wi-Fi, 192.168.1.0/24).
+
+Test device: one Cast device found by `avahi-browse _googlecast._tcp`,
+`md=Chromecast`, `ca=201221`, `ve=05`. Its media fetches identify as
+`Linux armv7l` WebKit, so it is an older 32-bit ARM Chromecast, not Google TV.
+
+Test track: no saved audiobook exists in this machine's app data, so the spike
+used a synthetic track in the stitched-track format (24 kHz, mono, 16-bit PCM
+WAV). It has 120 chunks of 3–9 s, 703.4 s and 33.8 MB in total. Each chunk starts
+with an audible 1 kHz click so boundaries can be heard.
+
+Media server: Python spike server, one token path, `GET`/`HEAD`, single-range
+`Range`, `206`/`416`/`404` checked with curl before casting.
+
+Default Media Receiver results (`CC1AD845`, plain `http://192.168.1.78` URL):
+
+| Check | Result |
+| --- | --- |
+| `LOAD` http WAV | Plays. 5.35 s from `LOAD` to `PLAYING`, including app launch from the ambient screen |
+| Seek to 350 s, 690 s, 10 s | Reported position within 0.7 s of target, measured about 0.6 s after the seek completed, so the error is mostly elapsed playback; each seek settled in about 1.8 s |
+| Pause | Position frozen over 2 s; resume works |
+| `SET_PLAYBACK_RATE` | 1.5 → measured 1.53, 0.75 → 0.76, 2.0 → 1.97, 1.0 → 0.98 (device-reported time over wall-clock time). Pitch preservation not yet checked by ear |
+| Fetch pattern | Opens with `Range: bytes=0-`, probes the tail (`bytes=33095680-`), then requests the exact byte offset for each seek (350 s → `bytes=16777216-`). It drops connections it no longer needs. **Range support is required** |
+| Request headers | No `Origin` header on media fetches, so the media server needs no CORS for audio |
+
+`rust_cast` 0.21.0 evaluation:
+
+| Factor | Finding |
+| --- | --- |
+| License | MIT, compatible |
+| Custom namespaces | Supported (unknown namespaces surface as `ChannelMessage::Raw`) |
+| TLS | rustls 0.23 (same as Papercut) but hardwired to the `aws_lc_rs` provider. Papercut uses `ring`; aws-lc adds a C/CMake build that complicates Android and iOS cross-compiles |
+| Dependencies | Exact pin `protobuf = "=3.7.2"` (Papercut has no protobuf today) plus `rustls-native-certs`, which casting does not need because device certificates are self-signed |
+| Size | About 3,400 lines |
+
+Recommendation: hand-encode the client. `CastMessage` has 7 fields, all varints
+or length-delimited strings or bytes. A focused client covering connection,
+heartbeat, receiver, media and the custom namespace on the existing
+`ring`-based rustls should be a few hundred lines with round-trip tests, and
+adds no dependencies.
+
+Not yet proven (Part B, needs the app ID):
+
+- Whether an **HTTPS** custom receiver can play `http://` LAN media. The Default
+  Media Receiver result above is encouraging but not proof for our receiver.
+- Custom namespace round trip, text-change lag, `fetch()` of `http://` from the
+  HTTPS receiver (logged by the spike receiver's probe for reference only;
+  the design does not depend on it).
+
+Spike files (throwaway, session scratchpad, not committed): `make_track.py`,
+`range_server.py`, `dmr_test.py`, `rate_test.py`, `custom_test.py`, and
+`receiver/index.html` under
+`/tmp/claude-1000/s/325209990159/scratchpad/cast-spike/`.
+
+### Stage 1.5: Shared Module Extraction (No Behavior Change)
+
+Can run while Stage 1 Part B waits on the owner. Lands as its own commit (or
+PR) before any casting code, so a regression is easy to find and revert.
+
+- [ ] Move interface listing, address policy and route-based source-address
+      selection from `library_transfer/network/endpoints.rs` to
+      `src-tauri/src/lan/interfaces.rs`; library transfer imports it.
+- [ ] Move the DNS-SD platform backends, `Adapter` trait and events from
+      `library_transfer/network/discovery/` to `src-tauri/src/lan/dns_sd/`,
+      with service type and TXT records as inputs. Library transfer keeps
+      `_papercut-xfer._tcp`, its TXT format, `Mode`, and peer bookkeeping.
+- [ ] Move existing discovery and endpoint tests with the code; add one test
+      that a different service type is passed through to each backend.
+- [ ] Extract `src/tts/playback/serializedPlayer.ts` from
+      `nativeMobileAudio.ts`; `nativeMobileAudio.ts` keeps its exports and
+      tests unchanged.
+- [ ] Extract `src/tts/playback/playbackTimeline.ts` from `playbackState.ts`
+      (re-exported, so imports do not change).
+
+Acceptance criteria:
+
+- Diff is moves and renames plus parameters; no logic changes.
+- All existing library-transfer, discovery, endpoint, native audio and
+  playback tests pass unchanged (Rust via the scratch-harness workaround where
+  webkit2gtk blocks `cargo test`), plus TypeScript and ESLint.
+- Owner smoke: nearby-device library transfer still finds and pairs devices on
+  Linux; native mobile playback unchanged on one Android device.
+
+### Stage 2: LAN Media Server
+
+- [ ] `src-tauri/src/cast/media_server.rs` as specified above.
+- [ ] Unit tests: full GET, HEAD, valid range, suffix range, open-ended range,
+      malformed range, range past end (`416`), wrong token (`404`), wrong method
+      (`405`), wrong `Host` (`421`), oversized headers, slow client timeout,
+      connection limit, concurrent range requests, shutdown releases the port.
+- [ ] Bind address from `lan::interfaces` (Stage 1.5); test with loopback.
+- [ ] Owner-device check before the app ID exists: the Default Media Receiver
+      (`CC1AD845`) plays and seeks the track served by this module.
+
+Acceptance criteria:
+
+- All tests pass with `cargo test` (or the scratch-harness workaround where
+  webkit2gtk blocks `cargo test`).
+- A Cast device plays and seeks the track served by this module (owner smoke,
+  using the Stage 1 tool to send `LOAD`).
+- No path other than the exact token path returns data.
+
+### Stage 3: Discovery And Cast Client
+
+- [ ] Browse `_googlecast._tcp` through the shared `lan::dns_sd` module from
+      Stage 1.5; parse and bound Cast TXT records.
+- [ ] `client.rs`: connect, heartbeat, launch, load, play, pause, seek, rate,
+      stop, status, custom-namespace send and receive, reconnect after a
+      dropped TLS connection, clean close.
+- [ ] Session worker serializes commands; status changes stored for polling.
+- [ ] Tauri commands in `src-tauri/src/cast/commands.rs`, registered in `lib.rs`
+      (seam). App commands need no capability entries, as with library transfer.
+- [ ] Unit tests: message framing encode/decode round trip, oversized frame
+      rejection, JSON payload parsing, state mapping to the `NativeAudioState`
+      shape. Library-transfer discovery tests still pass.
+- [ ] Diagnostics trace for connection stages, matching library transfer.
+
+Acceptance criteria:
+
+- Owner smoke on each desktop OS available: devices appear in a debug command
+  output within 5 s; a saved audiobook plays on the TV via the commands alone.
+- Pulling the device's power or Wi-Fi produces a clean error state, no hang, no
+  orphaned media server.
+- Library-transfer behavior unchanged (its existing tests pass).
+
+### Stage 4: Receiver Page
+
+- [ ] `site/cast/receiver/` page, CSS, and JS as specified above.
+- [ ] Focused view with cross-fade, RTL support, overscan-safe margins.
+- [ ] All receiver states (idle, loading, playing, paused, buffering, error,
+      ended).
+- [ ] Window management: request on low window and on seek outside window;
+      keep at most 3 windows.
+- [ ] Message validation (version, session, schema).
+- [ ] `site/build.mjs` generates `timeline.js` from
+      `src/tts/playback/playbackTimeline.ts` and rejects a stale copy;
+      `netlify.toml` pins `NODE_VERSION` and sets the receiver security
+      headers.
+- [ ] Browser-fallback message, `noindex`.
+- [ ] Receiver app ID in the console points at the production URL.
+
+Acceptance criteria:
+
+- Owner reviews on a real TV: English and Arabic audiobooks render legibly from
+  across a room; current chunk changes in step with audio; seeking far ahead
+  shows the right text within 1 s.
+- Malformed or foreign messages are ignored without visible errors.
+- Security headers present on the deployed receiver (checked with `curl -I`).
+- Netlify site build still passes.
+
+### Stage 5: App Integration
+
+- [ ] `src/cast/castAudio.ts` adapter with the `nativeMobileAudio.ts` shape.
+- [ ] Every seam carries a `// cast:` marker and matches the Code Layout
+      And Removal table.
+- [ ] `castModeRef` branch in `useTtsPlayer`; reuse status polling and
+      time-to-chunk mapping.
+- [ ] Cast button and device picker in AudioControls; disabled state for
+      unsaved audiobooks; first-cast privacy note.
+- [ ] Stop casting returns control to local playback at the same chunk.
+- [ ] App reset/erase stops casting first.
+- [ ] i18n keys in every locale; i18n validation passes.
+- [ ] Tests: adapter unit tests, `useTtsPlayer` cast-branch tests mirroring the
+      native mobile tests, AudioControls picker tests including keyboard use.
+
+Acceptance criteria:
+
+- Frontend tests, TypeScript, ESLint, i18n validation, and Rust tests pass.
+- Owner smoke: start casting from a saved audiobook, pause/resume/seek/rate
+  from the desktop, desktop reader highlight follows the TV, stop casting and
+  resume locally at the same chunk.
+- Existing local desktop playback unchanged (existing tests pass; owner smoke).
+
+### Stage 6: Desktop Hardening And Release
+
+- [ ] QA matrix: each desktop OS × each test device; 1-hour-plus audiobook;
+      end of book; Wi-Fi drop and recovery; another app takes over the device;
+      stop from the TV remote; app quit while casting; two Papercut senders on
+      one network.
+- [ ] Measure: time from tap to first audio, memory of the media server, CPU
+      while casting.
+- [ ] Publish the receiver in the Cast console.
+- [ ] User docs and release notes; update `docs/kokoro-tts.md` playback section
+      to link here.
+
+Acceptance criteria:
+
+- Every QA matrix row passes or has an owner-accepted known issue.
+- Time to first audio under 5 s on a normal home network for a saved
+  audiobook whose stitched track already exists.
+- Receiver published and working on a non-registered device.
+- Owner approves release.
+
+### Stage 7: Android Sender
+
+- [ ] Use the existing Android discovery adapter for `_googlecast._tcp`.
+- [ ] `mediaPlayback` foreground service with a notification while casting.
+- [ ] Interaction with `tauri-plugin-native-audio`: local playback paused and
+      not fighting the cast session for media focus.
+- [ ] QA: screen off for 30 minutes while casting; app swiped away; Doze.
+
+Acceptance criteria:
+
+- Cast continues for at least 60 minutes with the screen off on owner test
+  phones.
+- Stopping from the notification stops the TV and the media server.
+- Play and F-Droid build variants both build and pass their checks.
+
+### Stage 8: Evidence-Driven Follow-Ups (Not Scheduled)
+
+Candidates, each needing its own owner decision: iOS sender, official Cast SDKs
+for system cast UI, live-synthesis casting, word highlighting on the TV,
+compressed audio for weak networks.
+
+## Decision Log
+
+| Date | Decision | By |
+| --- | --- | --- |
+| 2026-12-08 | Plan drafted: custom receiver, Rust Cast v2 sender, desktop first, Android second, iOS deferred, saved audiobooks only | Claude (proposal) |
+| 2026-12-08 | Plan approved; begin Stage 1 on `feature/casting`. Spike parts that need no app ID run first | Product owner |
+
+## References
+
+- Custom Web Receiver: https://developers.google.com/cast/docs/web_receiver/basic
+- Build a Custom Web Receiver codelab: https://developers.google.com/cast/codelabs/cast-receiver
+- Cast supported media: https://developers.google.com/cast/docs/media
+- Cast media messages (64 KB transport limit): https://developers.google.com/cast/docs/media/messages
+- Cast registration: https://developers.google.com/cast/docs/registration
+- Related Papercut docs: `docs/kokoro-tts.md`, `docs/library-transfer.md`,
+  `docs/play-anywhere.md`, `docs/app-reset.md`
