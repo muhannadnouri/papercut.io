@@ -139,7 +139,6 @@ fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String>
         }
         group_review_passages(&doc, &parse_html_document(source.html), &language)?;
     }
-    super::table_cells::collapse_saved_cells(&doc, &language);
     add_export_note(&doc, &model, original_name, translated, retained);
     let mut paths = source.asset_paths;
     paths.extend(saved.asset_paths);
@@ -343,6 +342,13 @@ fn write_zip<W: Write + Seek>(writer: W, pair: &Pair) -> Result<(), String> {
 
 fn io_error(err: impl std::fmt::Display) -> String {
     format!("Could not save the translation ZIP: {err}")
+}
+
+#[cfg(test)]
+pub(super) fn exported_zip<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Vec<u8> {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    write_zip(&mut bytes, &load(app, id).unwrap()).unwrap();
+    bytes.into_inner()
 }
 
 #[cfg(test)]

@@ -467,30 +467,26 @@ fn exhausted_draft_retries_verified_edge_anchors_only() {
 
 #[test]
 fn interrupted_cell_retry_counts_cells_and_reopens_each_reading_once() {
-    use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
+    use crate::translation::commands::tests::invoke;
     use crate::translation::{commands::tests::fixture, source::load_reader_snapshot};
+    use std::io::{Cursor, Read};
     for (lang, open, door, entry) in [
         ("es", "Abre", "la puerta", "Banco puede significar bench."),
         ("fr", "Ouvrez", "la porte", "Livre peut signifier book."),
     ] {
-        let (_dir, app, _) = fixture();
+        let (_dir, app, window) = fixture();
         let app = app.handle();
-        let url = "/uploads/abc123.html";
-        let mut db = open_document_uploads_db(app).unwrap();
-        let original = format!("<p id='guide'>Guide</p><table><tr><td>{open} <em>{door}</em> <a href='#guide'>1</a>.</td><td>{entry}</td><td>42</td></tr></table>");
-        persist_derived_document(
-            app,
-            &mut db,
-            "abc123",
-            url,
-            "Guide",
-            "html",
-            original,
-            &[],
-            1,
-            |_| Ok(()),
+        let original = format!("<p id='guide'>Guide</p><table><tr><td>{open} <em>{door}</em> <a href='#guide'>1</a>.</td><td>{entry}</td><td><i>Alex Morgan Lee</i></td><td>42</td></tr></table>");
+        let input = tempfile::tempdir().unwrap();
+        let path = input.path().join("guide.html");
+        std::fs::write(&path, &original).unwrap();
+        let imported = invoke(
+            &window,
+            "document_uploads_import_paths",
+            serde_json::json!({"request":{"paths":[path]}}),
         )
         .unwrap();
+        let url = imported["imported"][0]["url"].as_str().unwrap();
         let source = load_reader_snapshot(app, url).unwrap();
         let (html, initial) = super::super::render(
             None,
@@ -517,18 +513,27 @@ fn interrupted_cell_retry_counts_cells_and_reopens_each_reading_once() {
             None,
         )
         .unwrap();
-        assert_eq!(saved.retryable_originals, Some(2));
+        assert_eq!(saved.retryable_originals, Some(3));
         // Exercise the same count refresh when opening a draft from the previous release.
-        db.execute("UPDATE translated_documents SET settings_json=json_set(settings_json,'$.recoveryRevision',12,'$.retryableOriginals',0) WHERE id=?1",[&saved.id]).unwrap();
+        if lang == "fr" {
+            crate::document_uploads::open_document_uploads_db(app).unwrap().execute("UPDATE translated_documents SET settings_json=json_set(settings_json,'$.recoveryRevision',12,'$.retryableOriginals',0) WHERE id=?1",[&saved.id]).unwrap();
+        }
         assert_eq!(
             storage::list_translated_documents(app).unwrap()[0].retryable_originals,
-            Some(2)
+            Some(3)
         );
         req.retry_variant_id = Some(saved.id);
         let mut calls = Vec::new();
         let mut run = |resume| {
             let snap = storage::load_retry(app, &req, &source).unwrap().unwrap();
-            assert_eq!(snap.scope, RetryScope::TableCells);
+            assert_eq!(
+                snap.scope,
+                if lang == "fr" {
+                    RetryScope::TableCells
+                } else {
+                    RetryScope::Manual
+                }
+            );
             let cp = Checkpoint::open(app, &req, "Guide", "cell-test", resume).unwrap();
             let (html, c) = render(
                 Some(&cp),
@@ -545,7 +550,7 @@ fn interrupted_cell_retry_counts_cells_and_reopens_each_reading_once() {
                 },
                 None,
                 |done, total, _, _| {
-                    assert_eq!(total, 2);
+                    assert_eq!(total, 3);
                     if !resume && done == 1 {
                         Err("test interruption".to_string())
                     } else {
@@ -567,7 +572,7 @@ fn interrupted_cell_retry_counts_cells_and_reopens_each_reading_once() {
         };
         assert_eq!(run(false).unwrap_err(), "test interruption");
         let result = run(true).unwrap();
-        assert_eq!(calls.len(), 2);
+        assert_eq!(calls.len(), 3);
         assert!(calls[0].contains(open));
         assert!(calls[1].contains(entry));
         assert_eq!(result.retryable_originals, Some(0));
@@ -576,30 +581,46 @@ fn interrupted_cell_retry_counts_cells_and_reopens_each_reading_once() {
                 .unwrap()
                 .view_html,
         );
-        let cells: Vec<_> = reopened.select("td").unwrap().collect();
-        for (i, cell) in cells[..2].iter().enumerate() {
-            let node = cell.as_node();
-            assert_eq!(node.select("p[lang=en]").unwrap().count(), 1);
-            assert_eq!(node.select(&format!("p[lang={lang}]")).unwrap().count(), 1);
+        let zip = crate::translation::export_pair::exported_zip(app, &result.id);
+        let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
+        let mut html = String::new();
+        archive
+            .by_name("english.html")
+            .unwrap()
+            .read_to_string(&mut html)
+            .unwrap();
+        let exported = parse_html_document(html);
+        for doc in [&reopened, &exported] {
+            let cells: Vec<_> = doc.select("td").unwrap().collect();
+            for (i, cell) in cells[..2].iter().enumerate() {
+                let node = cell.as_node();
+                assert_eq!(node.select("p[lang=en]").unwrap().count(), 1);
+                assert_eq!(node.select(&format!("p[lang={lang}]")).unwrap().count(), 1);
+                assert_eq!(
+                    node.select_first("p[lang=en]").unwrap().text_contents(),
+                    if i == 0 {
+                        "Open the door 1."
+                    } else {
+                        "A word can have several meanings."
+                    }
+                );
+            }
+            assert_eq!(cells[0].as_node().select("em").unwrap().count(), 2);
             assert_eq!(
-                node.select_first("p[lang=en]").unwrap().text_contents(),
-                if i == 0 {
-                    "Open the door 1."
-                } else {
-                    "A word can have several meanings."
-                }
+                cells[0]
+                    .as_node()
+                    .select("a[href='#guide']")
+                    .unwrap()
+                    .count(),
+                2
             );
+            assert_eq!(cells[2].text_contents(), "Alex Morgan Lee");
+            assert_eq!(
+                cells[2].as_node().select("p[lang=en] > i").unwrap().count(),
+                1
+            );
+            assert_eq!(cells[3].as_node().select("p[lang=en]").unwrap().count(), 0);
         }
-        assert_eq!(cells[0].as_node().select("em").unwrap().count(), 2);
-        assert_eq!(
-            cells[0]
-                .as_node()
-                .select("a[href='#guide']")
-                .unwrap()
-                .count(),
-            2
-        );
-        assert_eq!(cells[2].as_node().select("p[lang=en]").unwrap().count(), 0);
         assert!(storage::load_retry(app, &req, &source).is_err());
     }
 }

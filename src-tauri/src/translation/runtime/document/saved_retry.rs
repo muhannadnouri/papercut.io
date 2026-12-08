@@ -49,9 +49,15 @@ pub(super) fn render(
                     for child in source.children() {
                         original.append(child);
                     }
-                    source.append(original);
+                    // Compare inline markup too: identical words may carry different emphasis or links.
+                    if !original
+                        .children()
+                        .map(|n| n.to_string())
+                        .eq(english.children().map(|n| n.to_string()))
+                    {
+                        source.append(original);
+                    }
                     source.append(english);
-                    crate::translation::table_cells::collapse_identical(source, language);
                 }
                 return Ok(result);
             }

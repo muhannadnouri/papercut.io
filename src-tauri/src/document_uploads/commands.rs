@@ -160,10 +160,7 @@ pub async fn document_uploads_get_source<R: Runtime>(
     include_outline: Option<bool>,
 ) -> Result<UploadedDocumentSource, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let url = request.document_url.clone();
-        let mut source = get_source(&app, request, include_outline.unwrap_or(false))?;
-        crate::translation::display_saved_cells(&app, &url, &mut source.html)?;
-        Ok(source)
+        get_source(&app, request, include_outline.unwrap_or(false))
     })
     .await
     .map_err(|err| format!("Document upload source task failed: {err}"))?
