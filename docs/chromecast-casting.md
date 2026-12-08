@@ -674,6 +674,13 @@ the device's remote debugger on port 9222, which registered test devices expose)
   cast menu's Animate Background switch turns the drift off.
 - Continuous left-to-right scroll (seamless tile, 90 s linear loop, ~16 px/s):
   median 92 ms (2–249 ms, 10 boundaries).
+- Frame rate (requestAnimationFrame over 10–15 s): this device tops out near
+  30 fps (still wave: 28–29 fps, 33 ms frames). Scrolling every frame with a
+  separate full-screen fade layer fell to 12–16 fps with 113–154 late frames
+  per run and 1–2 s stalls. Shipped instead: the fade baked into the wave tile
+  (no extra layer) and the scroll stepped 10 times a second: 28 fps, 33 ms
+  frames, 10–13 late frames, same as still. Text lag with it: median 86 ms
+  (4–318 ms, 13 boundaries; the 318 ms one likely the smoke test's seek).
 - Wave sharpness: the layer draws at ~2230 device px, so the wave is baked at
   2560 px lossless; a 1920 px lossy bake looked soft up close.
 - Seek far ahead (40 s → 500 s): the receiver sent `need` with `atSec`, the
