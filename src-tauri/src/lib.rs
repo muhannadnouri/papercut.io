@@ -1,4 +1,5 @@
 mod app_reset;
+mod cast; // cast: casting feature module, see docs/chromecast-casting.md
 mod document_scanner;
 mod document_uploads;
 mod lan;

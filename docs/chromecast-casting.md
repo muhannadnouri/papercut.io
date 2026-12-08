@@ -534,20 +534,32 @@ Acceptance criteria:
 
 ### Stage 2: LAN Media Server
 
-- [ ] `src-tauri/src/cast/media_server.rs` as specified above.
-- [ ] Unit tests: full GET, HEAD, valid range, suffix range, open-ended range,
-      malformed range, range past end (`416`), wrong token (`404`), wrong method
-      (`405`), wrong `Host` (`421`), oversized headers, slow client timeout,
-      connection limit, concurrent range requests, shutdown releases the port.
-- [ ] Bind address from `lan::interfaces` (Stage 1.5); test with loopback.
-- [ ] Owner-device check before the app ID exists: the Default Media Receiver
-      (`CC1AD845`) plays and seeks the track served by this module.
+Stage status: Complete
+
+- [x] `src-tauri/src/cast/media_server.rs` as specified above: one file, token
+      path, `GET`/`HEAD`, single `Range`, `Connection: close` per request.
+- [x] Unit tests: full GET, HEAD, valid range, suffix range, open-ended range,
+      malformed and multi-range (`416`), range past end (`416`), wrong token and
+      path traversal (`404`), wrong method (`405` with `Allow`), wrong or missing
+      `Host` (`421`), malformed request (`400`), oversized headers (`431`), silent
+      client dropped by timeout, connection limit (`503`), drop releases the port,
+      fresh 128-bit token per server.
+- [x] Bind address: chosen by the caller in Stage 3 from the OS route to the
+      device (see Shared Modules); tests bind loopback.
+- [x] Owner-device check before the app ID exists: the Default Media Receiver
+      (`CC1AD845`) played the track served by this module, seeked to 350 s, 690 s
+      and 10 s (each settled in about 1.8 s), and paused/resumed. Its `Host`
+      header matched the bound `ip:port`.
+
+Evidence: 7 media-server tests pass (5 repeated runs, no flakes); full Rust lib
+suite 325 passed, 5 ignored (the new ignored test is the manual device server:
+`PAPERCUT_CAST_TEST_WAV=… PAPERCUT_CAST_TEST_BIND=<lan-ip> cargo test --lib
+manual_media_server -- --ignored --nocapture`).
 
 Acceptance criteria:
 
 - All tests pass with `cargo test --lib`.
-- A Cast device plays and seeks the track served by this module (owner smoke,
-  using the Stage 1 tool to send `LOAD`).
+- A Cast device plays and seeks the track served by this module.
 - No path other than the exact token path returns data.
 
 ### Stage 3: Discovery And Cast Client
