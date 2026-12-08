@@ -279,6 +279,24 @@ struct Coverage {
     retained: usize,
 }
 
+/// Adding cells interleaves new ordinals with older paragraphs. A started job
+/// keeps its original paragraph list, including the passages still to generate.
+/// This fallback applies only to additions; reordered plans need a new fingerprint.
+fn resume_blocks(
+    document: &NodeRef,
+    planned: Vec<NodeRef>,
+    total: usize,
+) -> Result<Vec<NodeRef>, String> {
+    if total == 0 || planned.len() == total {
+        return Ok(planned);
+    }
+    let legacy = reader_block_nodes(document);
+    if legacy.len() == total && planned.len() > total {
+        return Ok(legacy);
+    }
+    Err("Saved translation progress does not match the document’s passage count.".into())
+}
+
 /// Pair blocks by reader order before planning can change their markup. Count each retained
 /// block and each visible text node outside those blocks for the saved document summary.
 fn render(
@@ -300,8 +318,9 @@ fn render(
     let planning = parse_html_document(html);
     let saved = parse_html_document(html);
     let notes = Footnotes::from_reader(&planning);
-    let blocks = reader_block_nodes(&planning);
-    let targets = reader_block_nodes(&saved);
+    let total = checkpoint.map_or(0, |cp| cp.resumed_total);
+    let blocks = resume_blocks(&planning, reader_block_nodes(&planning), total)?;
+    let targets = resume_blocks(&saved, reader_block_nodes(&saved), total)?;
     if blocks.len() != targets.len() || blocks.is_empty() {
         return Err("No matching reader passages to translate".into());
     }

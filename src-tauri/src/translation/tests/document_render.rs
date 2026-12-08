@@ -739,3 +739,23 @@ fn fresh_job_keeps_paragraph_destinations_at_their_source_edges() {
         );
     }
 }
+
+#[test]
+fn resumed_work_keeps_old_paragraph_ordinals_when_new_cells_are_interleaved() {
+    let doc =
+        parse_html_document("<p>Intro</p><table><tr><td>A</td><td>B</td></tr></table><p>End</p>");
+    let expanded = || {
+        doc.select("p,td")
+            .unwrap()
+            .map(|n| n.as_node().clone())
+            .collect()
+    };
+    let old = resume_blocks(&doc, expanded(), 2).unwrap();
+    assert_eq!(old[1].text_contents(), "End");
+    for count in [0, 4] {
+        let current = resume_blocks(&doc, expanded(), count).unwrap();
+        assert_eq!(current.len(), 4);
+        assert_eq!(current[1].text_contents(), "A");
+    }
+    assert!(resume_blocks(&doc, expanded(), 3).is_err());
+}

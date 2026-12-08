@@ -9,6 +9,7 @@ use tauri::Runtime;
 pub(crate) struct Checkpoint {
     db: Connection,
     id: i64,
+    pub(super) resumed_total: usize,
 }
 
 pub(crate) struct Record {
@@ -95,11 +96,11 @@ impl Checkpoint {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         schema(&tx)?;
-        let id = if resume {
+        let (id, resumed_total) = if resume {
             tx.query_row(
                 "UPDATE translation_checkpoints SET active_job_id=?4
-                 WHERE settings=?1 AND request=?2 AND fingerprint=?3 RETURNING id",
-                params![key, encoded, fingerprint, active_id], |row| row.get(0),
+                 WHERE settings=?1 AND request=?2 AND fingerprint=?3 RETURNING id,total",
+                params![key, encoded, fingerprint, active_id], |row| Ok((row.get(0)?, row.get(1)?)),
             ).optional().map_err(db_error)?
              .ok_or("This translation checkpoint no longer matches its source, saved draft or settings.")?
         } else {
@@ -118,10 +119,14 @@ impl Checkpoint {
                     "Resume or discard the interrupted translation before starting again.".into(),
                 );
             }
-            tx.last_insert_rowid()
+            (tx.last_insert_rowid(), 0)
         };
         tx.commit().map_err(db_error)?;
-        Ok(Self { db, id })
+        Ok(Self {
+            db,
+            id,
+            resumed_total,
+        })
     }
 
     pub(crate) fn get(&self, ordinal: usize) -> Result<Option<Record>, String> {

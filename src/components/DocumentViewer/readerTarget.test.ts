@@ -107,3 +107,24 @@ it('preserves both toolbar rows for an opening section or hash and jumps normall
     scroll.mockRestore()
   }
 })
+
+it('returns to the same unindexed table cell in either reader', () => {
+  const makeReader = (cell: string) => {
+    const reader = document.createElement('article')
+    reader.innerHTML = `<div class="document-html-content"><p data-papercut-section="0">Intro</p><table><tbody><tr><th>Term</th><td>1</td><td><em>${cell}</em></td></tr></tbody></table><p data-papercut-section="1">End</p></div>`
+    for (const el of reader.querySelectorAll('p, td, th')) {
+      vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 20, 400, 50))
+    }
+    return reader
+  }
+  const original = makeReader('Une petite carte')
+  const draft = makeReader('A small map')
+  for (const [from, to] of [[draft, original], [original, draft]]) {
+    const target = to.querySelector('.document-html-content')!
+    const word = from.querySelector('td em')!
+    const path = readerPassagePath(from, word.firstChild, null)!
+    expect(target.querySelector(path)).toBe(to.querySelector('td em')!.parentElement)
+    expect(target.querySelector(readerPassagePath(from, null, from.querySelector('th'))!)).toBe(to.querySelector('th'))
+    expect(target.querySelector(readerSectionSelector(1)!)?.textContent).toBe('End')
+  }
+})

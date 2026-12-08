@@ -20,7 +20,7 @@ export function readerSectionSelector(sectionIndex: number | undefined): string 
     : null
 }
 
-const draftBlocks = '[data-papercut-section], [data-papercut-translation-review="original"]:not(span)'
+const draftBlocks = 'td, th, [data-papercut-section], [data-papercut-translation-review="original"]:not(span)'
 
 /** Retained blocks are left out of the draft search index. Translation keeps block containers
  * in place, so a body-relative path can also locate passages in older saved drafts. */
