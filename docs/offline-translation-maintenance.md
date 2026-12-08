@@ -199,6 +199,20 @@ One paragraph reopened in English with all four notes on the intended claims and
 
 Two deterministic checks isolated the refusals using the saved responses. Separating a sentence-final grouped quantity from its superscript on both sides cleared the source boundary refusal. Rephrasing an English possessive so its suffix no longer touched a bold name cleared the target boundary refusal. These edits were diagnostic. Keep multiple-note retry out of the product for now. Test the possessive boundary with generic positive and negative controls first. Treat localized quantities separately, since a changed digit or separator can alter the cited claim.
 
+**English possessives after an emphasized name (experiment only).** Four fresh two-person passages, two Spanish and two French, covered a stopped watch, notebook colors, a returned map and a found key. Hy-MT3 7B Q4_K_M generated one English answer per passage on Linux Vulkan. The same answer and four deliberately authored controls per passage went through both versions of the Rust validator. Each result was saved in an isolated Library and reopened to check the text and emphasized name. These are intact first attempts. Later automatic recovery and the multi-footnote workflow were outside the experiment.
+
+The trial allowed a straight or curly apostrophe followed by a lowercase s in plain text immediately after a single bold or italic name. It required the entire emphasized word to match the source name exactly. Counts below are passages that reopened in English, including incorrect English in the last three rows.
+
+| Candidates (four per row) | Current validator | Trial |
+| --- | ---: | ---: |
+| Actual model drafts, all faithful | 0 | 4 |
+| Authored faithful possessives | 0 | 4 |
+| Names swapped, changing the emphasized owner | 0 | 0 |
+| Emphasis moved to the other person | 2 | 2 |
+| Original name still emphasized, ownership claim changed | 0 | 4 |
+
+For example, the French source gives Luc the blue notebook and Nina the red one. Both the faithful English and a deliberate color swap kept Luc italicized. The trial accepted both. Matching the name can resolve a formatting refusal, but cannot establish which object or action belongs to that person. The two misplaced-emphasis controls already accepted by baseline moved emphasis to a name away from the possessive boundary. Keep the exception experimental. Next, test a reader-reviewed candidate on paragraphs with additional markers and verify each marker against its own source span, including footnotes. These controls measure failure modes, not their prevalence.
+
 The [Library regression](../src-tauri/src/translation/tests/footnote_opener.rs) covers both captured answers and eight negative controls. Wrong marker IDs, changed numbers, duplicate anchors and ordinary links still leave the source intact in both languages. A Linux package built with `npm run desktop` translated and reopened both previously refused synthetic quotations on Intel Vulkan with Hy-MT3 7B Q4_K_M. Both claims survived, the Spanish inner closing quote sat outside italics, the French one stayed inside bold, and both terminal superscripts preserved their labels, destinations and backlinks. The repair does not assess the meaning of the English.
 
 A local final-claim verifier trial used eight new intact quotations (four Spanish, four French). Hy-MT3 7B Q4_K_M generated the eight English drafts through the intact-quotation save and reopen trial. All eight preserved their final claim and reciprocal note on inspection. Each source also had three authored English controls: a faithful one-sentence merge, a complete omission of the ending, and a related ending with a material detail removed or changed. The [fixture](../src-tauri/tests/fixtures/translation/final-claim-verifier-grades.json) contains the fixed instruction, full inputs, expected grades and observed votes. Qwen3-4B-Instruct-2507 Q4_K_M saw only the instruction and one source/draft pair at a time. The user message was `Source: {source}\nEnglish draft: {draft}`. The local llama.cpp b12992 run used ChatML, greedy decoding and a PASS/FLAG output grammar.
