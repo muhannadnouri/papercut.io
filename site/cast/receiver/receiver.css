@@ -23,7 +23,12 @@ body {
   overflow: hidden;
   /* The app's dot wave, pre-baked (scripts/cast/receiver-wave.py): one static
      image, so the weak Cast CPU never rasterizes the 2,500-dot SVG. */
-  background: var(--bg) url("wave.webp") center 75% / 100% auto no-repeat;
+  /* Scrim first: fades the dots out behind the passage so they show only at
+     the edges. Static layers, painted once per text change, no animation. */
+  background:
+    radial-gradient(ellipse 52% 44% at 50% 50%, rgb(15 23 42 / 0.9) 45%, rgb(15 23 42 / 0) 100%),
+    url("wave.webp") center bottom / 100% auto no-repeat,
+    var(--bg);
   color: var(--text);
   font-family: "Readex Pro", system-ui, sans-serif;
 }
