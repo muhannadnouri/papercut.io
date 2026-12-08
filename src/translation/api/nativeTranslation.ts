@@ -152,6 +152,7 @@ export interface LiveDraftBlock {
   retained: boolean
   retentionReason?: 'unsupported-source' | 'protected-destination' | 'input-limit' | 'output-limit'
     | 'invalid-draft' | 'reference-label' | 'formatting' | 'timed-out'
+  simplifiedFormatting?: boolean
   formattingReview: boolean
   runs: {
     text: string

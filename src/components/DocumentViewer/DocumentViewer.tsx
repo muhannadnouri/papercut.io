@@ -165,7 +165,7 @@ export function DocumentViewer({
     if (!isTranslationDraft || loading || loadError) return
     const body = readerRef.current?.querySelector('.document-html-content')
     if (!body) return
-    const controls = Array.from(body.querySelectorAll('[data-papercut-formatting-review="true"]'), block => {
+    const controls = Array.from(body.querySelectorAll('[data-papercut-formatting-review]'), block => {
       // A distinct sibling tag leaves source text and nth-of-type passage paths intact.
       const title = document.createElement('papercut-review-tools')
       title.dataset.papercutTranslationReview = 'label'
@@ -174,7 +174,8 @@ export function DocumentViewer({
       const footer = title.cloneNode(false) as HTMLElement
       title.className = 'review-card-title'
       footer.className = 'review-card-footer'
-      title.textContent = t('translation.documents.formattingNeedsReview')
+      title.textContent = t(block.getAttribute('data-papercut-formatting-review') === 'simplified'
+        ? 'translation.documents.simplifiedFormatting' : 'translation.documents.formattingNeedsReview')
       block.before(title)
       if (canViewOriginal) {
         const button = document.createElement('button')

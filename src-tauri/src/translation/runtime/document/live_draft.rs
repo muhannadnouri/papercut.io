@@ -122,6 +122,12 @@ pub(super) fn finalized(
                 .get("data-papercut-formatting-review")
                 == Some("true")
         }),
+        simplified_formatting: block.as_element().is_some_and(|el| {
+            el.attributes
+                .borrow()
+                .get("data-papercut-formatting-review")
+                == Some("simplified")
+        }),
         retained: reason.is_some(),
         language: language.into(),
         retention_reason: reason.map(str::to_owned),

@@ -101,7 +101,7 @@ fn filter_reader_attribute<'a>(
     match (element, attribute) {
         ("span", "class") => line_label_class(value).map(Cow::Borrowed),
         ("p" | "blockquote", "data-papercut-formatting-review") => {
-            (value == "true").then_some(Cow::Borrowed(value))
+            matches!(value, "true" | "simplified").then_some(Cow::Borrowed(value))
         }
         (_, "translate") => valid_translate(value).map(Cow::Borrowed),
         (_, "data-papercut-translation-review") if matches!(value, "original" | "label") => {

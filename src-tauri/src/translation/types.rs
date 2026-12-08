@@ -253,6 +253,7 @@ pub(crate) struct LiveDraftBlock {
     pub(super) heading_level: Option<u8>,
     pub(super) reader_passage_path: String,
     pub(super) formatting_review: bool,
+    pub(super) simplified_formatting: bool,
     pub(super) language: String,
     pub(super) retained: bool,
     #[serde(skip_serializing_if = "Option::is_none")]

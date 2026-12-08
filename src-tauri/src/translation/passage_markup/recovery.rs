@@ -2,6 +2,7 @@
 use super::planning::{plan_block_with_emphasis, source_emphasis};
 use super::{Footnotes, MAX_BYTES};
 use crate::translation::inference::{GenerationLimit, PassageDraft};
+use crate::translation::storage::RetryScope;
 use kuchikiki::NodeRef;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
@@ -595,11 +596,34 @@ fn terminal_review_plan(
     plan.keeps_destinations(node).then_some(plan)
 }
 
+/// The caller has verified the reciprocal note. Only unadorned prose and
+/// emphasis may be flattened; even an ID on an italic span is a destination.
+fn detachable_note(node: &NodeRef) -> Option<NodeRef> {
+    if node.as_element()?.name.local.as_ref() != "p" {
+        return None;
+    }
+    let note = node.last_child()?;
+    if note.as_element()?.name.local.as_ref() != "a" {
+        return None;
+    }
+    for element in node.descendants().filter_map(|n| n.into_element_ref()) {
+        if element.as_node().inclusive_ancestors().any(|n| n == note) {
+            continue;
+        }
+        if !matches!(element.name.local.as_ref(), "em" | "strong" | "i" | "b")
+            || !element.attributes.borrow().map.is_empty()
+        {
+            return None;
+        }
+    }
+    Some(note)
+}
+
 pub(in crate::translation) fn saved_review_candidate(
     notes: &Footnotes,
     saved: &NodeRef,
     language: &str,
-    terminal_only: bool,
+    scope: RetryScope,
 ) -> bool {
     let Some((node, _ancestors)) = saved_source_copy(saved) else {
         return false;
@@ -607,8 +631,10 @@ pub(in crate::translation) fn saved_review_candidate(
     let Ok(emphasis) = source_emphasis(&node) else {
         return false;
     };
-    terminal_review_plan(notes, &node, emphasis).is_some()
-        || (!terminal_only && review_groups(notes, &node, language).is_some())
+    (terminal_review_plan(notes, &node, emphasis).is_some()
+        && (scope != RetryScope::PlainTerminal || detachable_note(&node).is_some()))
+        || (matches!(scope, RetryScope::Manual | RetryScope::All)
+            && review_groups(notes, &node, language).is_some())
 }
 
 /// Translate a detached candidate, leaving the verified original available for
@@ -617,6 +643,7 @@ pub(in crate::translation) fn review_original(
     notes: &Footnotes,
     target: &NodeRef,
     language: &str,
+    scope: RetryScope,
     fits: &dyn Fn(&str) -> Result<bool, String>,
     generate: &mut impl FnMut(&str) -> Result<PassageDraft, String>,
     decide: &mut dyn FnMut(&NodeRef, &NodeRef) -> Result<bool, String>,
@@ -627,16 +654,54 @@ pub(in crate::translation) fn review_original(
     let candidate = copy_tree(target);
     let result = if let Some(plan) = terminal_review_plan(notes, target, emphasis) {
         let plan = plan.with_source_language(language);
-        if !fits(plan.model_input())? {
-            return Ok(None);
+        let mut exact = None;
+        if scope != RetryScope::PlainTerminal && fits(plan.model_input())? {
+            match generate(plan.model_input())? {
+                Ok(output) => {
+                    let fixed = plan.terminal_note_for_review(&output);
+                    exact =
+                        Some(plan.replace_block(&candidate, fixed.as_deref().unwrap_or(&output)));
+                }
+                Err(GenerationLimit::TimedOut) => return Ok(Some(Err("timed-out"))),
+                Err(_) => {}
+            }
         }
-        let Ok(draft) = generate(plan.model_input())? else {
-            return Ok(None);
-        };
-        let Some(fixed) = plan.terminal_note_for_review(&draft) else {
-            return Ok(None);
-        };
-        Some(plan.replace_block(&candidate, &fixed))
+        if exact == Some(Ok(())) {
+            exact
+        } else {
+            let Some(note) = detachable_note(&candidate) else {
+                return Ok(exact);
+            };
+            let simplified = candidate.select_first("em,strong,i,b").is_ok();
+            note.detach();
+            let prose = candidate.text_contents();
+            for child in candidate.children() {
+                child.detach();
+            }
+            candidate.append(NodeRef::new_text(prose));
+            let Ok(plain) = plan_block_with_emphasis(&candidate, None, emphasis, notes) else {
+                return Ok(None);
+            };
+            let plain = plain.with_source_language(language);
+            if !fits(plain.model_input())? {
+                return Ok(None);
+            }
+            let checked = translate_group(&candidate, &plain, generate)?;
+            if checked.is_ok() {
+                candidate.append(note);
+                if simplified {
+                    candidate
+                        .as_element()
+                        .unwrap()
+                        .attributes
+                        .borrow_mut()
+                        .insert("data-papercut-formatting-review", "simplified".into());
+                }
+            }
+            Some(checked)
+        }
+    } else if matches!(scope, RetryScope::PlainTerminal | RetryScope::TerminalNote) {
+        return Ok(None);
     } else if let Some(groups) = review_groups(notes, target, language) {
         translate_group_plan(
             notes, &candidate, language, emphasis, fits, generate, groups,
@@ -649,6 +714,21 @@ pub(in crate::translation) fn review_original(
     }
     if !decide(target, &candidate)? {
         return Ok(Some(Err("original")));
+    }
+    if candidate
+        .as_element()
+        .unwrap()
+        .attributes
+        .borrow()
+        .get("data-papercut-formatting-review")
+        == Some("simplified")
+    {
+        target
+            .as_element()
+            .unwrap()
+            .attributes
+            .borrow_mut()
+            .insert("data-papercut-formatting-review", "simplified".into());
     }
     for child in target.children() {
         child.detach();

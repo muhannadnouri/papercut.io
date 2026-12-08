@@ -31,6 +31,7 @@ pub(super) fn render(
                         &notes,
                         source,
                         language,
+                        snapshot.scope,
                         &fits,
                         &mut translate,
                         decide,
@@ -90,9 +91,9 @@ fn repair(
     let review_notes = (scope != RetryScope::All).then(|| Footnotes::from_reader(&saved));
     let candidates: HashSet<_> = retryable_originals(&saved)
         .filter(|el| {
-            review_notes.as_ref().is_none_or(|notes| {
-                storage::review_candidate(notes, el, language, scope == RetryScope::TerminalNote)
-            })
+            review_notes
+                .as_ref()
+                .is_none_or(|notes| storage::review_candidate(notes, el, language, scope))
         })
         .map(|n| std::rc::Rc::as_ptr(&n.0))
         .collect();

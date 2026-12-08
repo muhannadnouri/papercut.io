@@ -125,6 +125,7 @@
       "passageCoverage": "المقاطع المترجمة: {{translated, number}} من {{total, number}}",
       "modelFact": "النموذج: {{model}}",
       "quantizationFact": "التكميم: {{value}}",
+      "simplifiedFormatting": "تنسيق مبسط",
       "formattingNeedsReview": "التنسيق يحتاج إلى مراجعة",
       "meaningNotice": "قد تنسب هذه الترجمة الآلية فعلاً إلى الشخص الخطأ أو تغيّر معنى جملة.",
       "comparePassage": "إذا بدا لك المقطع غير واضح، فاختر «{{action}}» لمقارنته بالنص الأصلي.",

@@ -11,7 +11,7 @@ use std::io::{Seek, Write};
 use tauri::Runtime;
 use tauri_plugin_dialog::DialogExt;
 
-const MARKED: &str = "[data-papercut-formatting-review='true']";
+const MARKED: &str = "[data-papercut-formatting-review]";
 const MISMATCH: &str = "A review passage could not be matched to its original reader. Translate the document again before exporting.";
 
 struct Pair {
@@ -255,7 +255,11 @@ fn group_review_passages(doc: &NodeRef, source: &NodeRef, language: &str) -> Res
         if t.name != s.name {
             continue;
         }
-        if t.attributes.borrow().get("data-papercut-formatting-review") == Some("true") {
+        if t.attributes
+            .borrow()
+            .get("data-papercut-formatting-review")
+            .is_some()
+        {
             pairs.push((target, original));
             continue;
         }
@@ -281,6 +285,18 @@ fn group_review_passages(doc: &NodeRef, source: &NodeRef, language: &str) -> Res
         }
         let template = parse_html_document("<div class='formatting-review'><strong>Formatting Needs Review</strong><details><summary>View Original</summary></details></div>");
         let group = first(&template, "div");
+        if target
+            .as_element()
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("data-papercut-formatting-review")
+            == Some("simplified")
+        {
+            let label = first(&group, "strong");
+            label.first_child().unwrap().detach();
+            label.append(NodeRef::new_text("Simplified Formatting"));
+        }
         let details = first(&group, "details");
         if original
             .as_element()
@@ -666,13 +682,17 @@ mod tests {
 
     #[test]
     fn pairs_marked_paragraph_inside_an_unmarked_quote() {
-        let doc = parse_html_document(
-            "<blockquote><p data-papercut-formatting-review='true'>English</p></blockquote>",
-        );
-        let source = parse_html_document("<blockquote><p>Original</p></blockquote>");
-        group_review_passages(&doc, &source, "fr").unwrap();
-        let review = first(&doc, "blockquote > .formatting-review");
-        assert_eq!(first(&review, "details p").text_contents(), "Original");
+        for (marker, label) in [
+            ("true", "Formatting Needs Review"),
+            ("simplified", "Simplified Formatting"),
+        ] {
+            let doc = parse_html_document(format!("<blockquote><p data-papercut-formatting-review='{marker}'>English</p></blockquote>"));
+            let source = parse_html_document("<blockquote><p>Original</p></blockquote>");
+            group_review_passages(&doc, &source, "fr").unwrap();
+            let review = first(&doc, "blockquote > .formatting-review");
+            assert_eq!(first(&review, "strong").text_contents(), label);
+            assert_eq!(first(&review, "details p").text_contents(), "Original");
+        }
     }
 
     #[test]

@@ -86,7 +86,7 @@ export const DraftPassage = memo(function DraftPassage({ block, reveal }: { bloc
     {block.retained && <small className="translation-live-note">{t('translation.progress.retainedPassage', {
       language: formatLanguageLabel(block.language, i18n.resolvedLanguage ?? i18n.language, t),
     })} {block.retentionReason && t(`translation.progress.retentionReasons.${block.retentionReason}`)}</small>}
-    {block.formattingReview && <small className="translation-live-note">{t('translation.documents.formattingNeedsReview')}</small>}
+    {(block.formattingReview || block.simplifiedFormatting) && <small className="translation-live-note">{t(block.simplifiedFormatting ? 'translation.documents.simplifiedFormatting' : 'translation.documents.formattingNeedsReview')}</small>}
     <Tag lang={block.language} dir={block.language === 'en' ? 'ltr' : 'auto'}>{block.runs.map((run, index) => {
       let content = <Fragment>{reveal ? typedText(run.text, cursor) : run.text}</Fragment>
       if (run.code) {

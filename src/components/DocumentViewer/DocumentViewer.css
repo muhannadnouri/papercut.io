@@ -434,7 +434,7 @@ html[dir="rtl"] .back-icon {
 
 /* Three adjoining boxes preserve the paragraph's structural path into the original. */
 .document-html-content papercut-review-tools,
-.document-html-content .review-card-title + [data-papercut-formatting-review="true"] {
+.document-html-content .review-card-title + [data-papercut-formatting-review] {
   margin: 0;
   border-inline: 1px solid var(--reader-accent-border);
   padding-inline: .75rem;

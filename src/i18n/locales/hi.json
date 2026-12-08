@@ -125,6 +125,7 @@
       "passageCoverage": "{{total, number}} में से {{translated, number}} अंश अनूदित",
       "modelFact": "मॉडल: {{model}}",
       "quantizationFact": "क्वांटाइज़ेशन: {{value}}",
+      "simplifiedFormatting": "सरल स्वरूप",
       "formattingNeedsReview": "स्वरूप की समीक्षा आवश्यक है",
       "meaningNotice": "इस मशीनी अनुवाद में किसी काम का श्रेय गलत व्यक्ति को दिया जा सकता है या किसी वाक्य का अर्थ बदल सकता है।",
       "comparePassage": "अगर कोई अंश समझ में न आए, तो “{{action}}” चुनकर उसकी तुलना मूल पाठ से करें।",

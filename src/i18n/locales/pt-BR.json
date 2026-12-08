@@ -125,6 +125,7 @@
       "passageCoverage": "Trechos traduzidos: {{translated, number}} de {{total, number}}",
       "modelFact": "Modelo: {{model}}",
       "quantizationFact": "Quantização: {{value}}",
+      "simplifiedFormatting": "Formatação simplificada",
       "formattingNeedsReview": "Revisar a formatação",
       "meaningNotice": "Esta tradução automática pode atribuir uma ação à pessoa errada ou alterar o sentido de uma frase.",
       "comparePassage": "Se algo parecer pouco claro, escolha “{{action}}” para comparar o trecho com o texto original.",

@@ -22,6 +22,7 @@ The note at the start of the draft lists the model, its quantization when known,
 | What you see | What happened |
 | --- | --- |
 | English with the original emphasis | The draft passed the checks for that passage. |
+| **Simplified Formatting** | You accepted a plain-text retry that dropped emphasis. Choose **View Original** to see which words were emphasized. |
 | **Formatting Needs Review** | Papercut recovered the English by relaxing bold or italic placement. Compare the original to see which words the author emphasized. |
 | A passage labeled as kept in Spanish or French | Papercut could not safely accept an English version. The source text and its formatting are available in place. |
 
@@ -29,7 +30,7 @@ Select text or click a paragraph and choose **View Original** to compare it. **R
 
 Papercut runs one translation job at a time. Once the current job finishes stopping or saving, you can start another document, retry retained passages, or resume an interrupted job.
 
-New jobs automatically try eligible passages again before saving. Older drafts can offer **Retry** with an eligible passage count when there is a recovery method they have yet to use. With Hy-MT3 7B Q4_K_M, Retry can try a passage whose only available split needs one group of 191–200 words. The group must fit the model’s token budget. Retry can also offer an English passage when the model kept the final footnote number but damaged its link markup. Check the ending carefully: restoring a footnote does not verify the claim it follows. Compare the candidate with the original and choose **Accept Translation** or **Keep Original** for each one. While your retry runs, the Translate tab shows **Retrying Original Passages**. After an interruption, choose **Resume Retry** to continue. Papercut saves the choices together when the retry finishes. Cancelling leaves the saved draft as it was. Automatic recovery keeps its 190-word limit. If no passage can be translated, the job reports failure. A partial draft shows how many passages remain in the source language.
+New jobs automatically try eligible passages again before saving. Older drafts can offer **Retry** with an eligible passage count when there is a recovery method they have yet to use. With Hy-MT3 7B Q4_K_M, Retry can try a passage whose only available split needs one group of 191–200 words. The group must fit the model’s token budget. Retry can also offer an English passage when the model kept the final footnote number but damaged its link markup. For prose ending in one verified footnote, Retry can translate the words separately and put the original note back at the end. Compare the last claim before accepting. If emphasis was removed, the candidate and saved passage are labeled **Simplified Formatting**. Compare the candidate with the original and choose **Accept Translation** or **Keep Original** for each one. While your retry runs, the Translate tab shows **Retrying Original Passages**. After an interruption, choose **Resume Retry** to continue. Papercut saves the choices together when the retry finishes. Cancelling leaves the saved draft as it was. Automatic recovery keeps its 190-word limit. If no passage can be translated, the job reports failure. A partial draft shows how many passages remain in the source language.
 
 ## Export or move a draft
 

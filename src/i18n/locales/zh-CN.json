@@ -125,6 +125,7 @@
       "passageCoverage": "已翻译 {{translated, number}} 段，共 {{total, number}} 段",
       "modelFact": "模型：{{model}}",
       "quantizationFact": "量化格式：{{value}}",
+      "simplifiedFormatting": "已简化格式",
       "formattingNeedsReview": "格式待检查",
       "meaningNotice": "机器翻译可能会弄错是谁做了某件事，也可能改变句子的意思。",
       "comparePassage": "如果某段读起来不清楚，可以选择“{{action}}”，对照原文阅读。",

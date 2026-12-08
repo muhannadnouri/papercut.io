@@ -125,6 +125,7 @@
       "passageCoverage": "Passages Translated: {{translated, number}} of {{total, number}}",
       "modelFact": "Model: {{model}}",
       "quantizationFact": "Quantization: {{value}}",
+      "simplifiedFormatting": "Simplified Formatting",
       "formattingNeedsReview": "Formatting Needs Review",
       "meaningNotice": "This machine translation may attribute an action to the wrong person or change the meaning of a sentence.",
       "comparePassage": "If something seems unclear, choose “{{action}}” to compare this passage with the original text.",

@@ -200,7 +200,7 @@ fn terminal_note_decisions_survive_library_reopen() {
             "Original French (untranslated)",
         ),
     ] {
-        for accept in [false, true] {
+        for (revision, accept) in [(7, false), (7, true), (8, false), (8, true)] {
             let (_dir, app, _) = fixture();
             let app = app.handle();
             let url = "/uploads/abc123.html";
@@ -242,9 +242,17 @@ fn terminal_note_decisions_survive_library_reopen() {
             .unwrap();
             req.retry_variant_id = Some(initial.id.clone());
             // Previously exhausted drafts should offer just the newly eligible repair.
-            db.execute("UPDATE translated_documents SET settings_json=json_set(settings_json,'$.recoveryRevision',7,'$.retryableOriginals',0) WHERE id=?1", [&initial.id]).unwrap();
+            db.execute("UPDATE translated_documents SET settings_json=json_set(settings_json,'$.recoveryRevision',?2,'$.retryableOriginals',0) WHERE id=?1", rusqlite::params![initial.id, revision]).unwrap();
             let saved = storage::load_retry(app, &req, &source).unwrap().unwrap();
-            assert_eq!(saved.scope, RetryScope::TerminalNote);
+            let plain = revision == 8;
+            assert_eq!(
+                saved.scope,
+                if plain {
+                    RetryScope::PlainTerminal
+                } else {
+                    RetryScope::TerminalNote
+                }
+            );
             let mut choices = 0;
             let english = if accept {
                 "The courtyard remains closed."
@@ -258,6 +266,7 @@ fn terminal_note_decisions_survive_library_reopen() {
                 lang,
                 |_| Ok(true),
                 |input| {
+                    assert_eq!(input.contains("<a "), !plain);
                     Ok(Ok(input
                         .replace(claim, english)
                         .replace("<a data-pc=\"1\">", "</a>")))
@@ -265,10 +274,8 @@ fn terminal_note_decisions_survive_library_reopen() {
                 Some(&mut |original, candidate| {
                     choices += 1;
                     assert_eq!(original.select_first("em").unwrap().text_contents(), claim);
-                    assert_eq!(
-                        candidate.select_first("em").unwrap().text_contents(),
-                        english
-                    );
+                    assert_eq!(candidate.text_contents(), format!("{english}17"));
+                    assert_eq!(candidate.select_first("em").is_err(), plain);
                     Ok(accept)
                 }),
                 |_, _, _, _| Ok(()),
@@ -293,10 +300,11 @@ fn terminal_note_decisions_survive_library_reopen() {
                     .unwrap()
                     .view_html,
             );
-            assert_eq!(
-                reopened.select_first("em").unwrap().text_contents(),
-                if accept { english } else { claim }
-            );
+            assert!(reopened
+                .select_first("p")
+                .unwrap()
+                .text_contents()
+                .ends_with(&format!("{}17", if accept { english } else { claim })));
             assert_eq!(
                 reopened
                     .select_first("p")
@@ -305,6 +313,12 @@ fn terminal_note_decisions_survive_library_reopen() {
                     .borrow()
                     .get("lang"),
                 Some(if accept { "en" } else { lang })
+            );
+            assert_eq!(
+                reopened
+                    .select_first("[data-papercut-formatting-review=simplified]")
+                    .is_ok(),
+                accept && plain
             );
             let original = parse_html_document(&source.view_html);
             for selector in ["a[role=doc-noteref]", "a[role=doc-backlink]"] {

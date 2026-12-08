@@ -48,7 +48,7 @@ pub(super) fn start<R: tauri::Runtime>(
     // Retry checkpoints number only matched passages. An older matcher may have
     // skipped an earlier passage, shifting every later checkpoint by one.
     if retry.is_some() {
-        digest.update(b"saved-retry-dom-v6");
+        digest.update(b"saved-retry-dom-v7");
     }
     let fingerprint = format!("v1:{:x}", digest.finalize());
     let checkpoint = Checkpoint::open(app, &request, &source.title, &fingerprint, request.resume)?;

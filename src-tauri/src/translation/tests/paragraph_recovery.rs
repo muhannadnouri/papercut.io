@@ -566,6 +566,7 @@ fn wider_plan_requires_budget_and_a_reader_choice_before_replacement() {
             &Footnotes::default(),
             &node,
             "es",
+            RetryScope::Manual,
             &|_| Ok(fits),
             &mut |_| {
                 calls += 1;
@@ -624,6 +625,7 @@ fn terminal_note_review_rejects_ambiguous_repairs_before_asking() {
                 &Footnotes::from_reader(&doc),
                 target.as_node(),
                 language,
+                RetryScope::Manual,
                 &|_| Ok(true),
                 &mut |_| Ok(Ok(draft.clone())),
                 &mut |_, _| panic!("ambiguous note reached manual review"),
@@ -632,5 +634,30 @@ fn terminal_note_review_rejects_ambiguous_repairs_before_asking() {
             assert_ne!(result, Some(Ok(())));
             assert_eq!(target.as_node().to_string(), original);
         }
+    }
+}
+
+#[test]
+fn plain_terminal_retry_keeps_protected_prose_and_interior_notes_out_of_inference() {
+    for (prose, tail) in [
+        ("<em id='place'>Le jardin</em>", ""),
+        ("<code>Le jardin</code>", ""),
+        ("<a href='https://example.org'>Le jardin</a>", ""),
+        ("Le jardin", " ouvre demain."),
+    ] {
+        let page = format!("<p>{prose}<a id='r' role='doc-noteref' href='https://example.org/guide#n'><sup>17</sup></a>{tail}</p><aside id='n'><p><a role='doc-backlink' href='https://example.org/guide#r'>↩</a></p></aside>");
+        let doc = parse_html_document(&page);
+        let p = doc.select_first("p").unwrap();
+        let result = review_original(
+            &Footnotes::from_reader(&doc),
+            p.as_node(),
+            "fr",
+            RetryScope::PlainTerminal,
+            &|_| Ok(true),
+            &mut |_| panic!("protected prose sent to inference"),
+            &mut |_, _| panic!("unexpected candidate"),
+        )
+        .unwrap();
+        assert_eq!(result, None);
     }
 }
