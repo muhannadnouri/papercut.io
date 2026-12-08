@@ -25,6 +25,35 @@ pub(super) fn render(
             retained: snapshot.retained,
         },
         |source, reason| {
+            if reason == "table-cell" {
+                let english = element("p");
+                for child in source.children() {
+                    english.append(recovery::copy_tree(&child));
+                }
+                let result =
+                    recovery::first_supported_attempt(&notes, &english, language, &mut translate)?;
+                if matches!(result, Some(Ok(()))) {
+                    let original = element("p");
+                    original
+                        .as_element()
+                        .unwrap()
+                        .attributes
+                        .borrow_mut()
+                        .insert("lang", language.into());
+                    english
+                        .as_element()
+                        .unwrap()
+                        .attributes
+                        .borrow_mut()
+                        .insert("lang", "en".into());
+                    for child in source.children() {
+                        original.append(child);
+                    }
+                    source.append(original);
+                    source.append(english);
+                }
+                return Ok(result);
+            }
             if reason == "protected-destination" {
                 return recovery::first_supported_attempt(&notes, source, language, &mut translate);
             }
@@ -100,10 +129,26 @@ fn repair(
         })
         .map(|n| std::rc::Rc::as_ptr(&n.0))
         .collect();
-    let total = candidates.len();
-    if total > coverage.retained {
+    let cells = crate::translation::table_cells::candidates(&source, &saved, language);
+    let total = candidates.len() + cells.len();
+    if candidates.len() + cells.iter().map(|c| c.fragments).sum::<usize>() > coverage.retained {
         return Err("Saved original count does not match the translation.".into());
     }
+    // Cell ordinals follow all legacy work, so existing checkpoints keep their order.
+    if let Some(cp) = checkpoint {
+        if cp.resumed_total > 0 && cp.resumed_total == candidates.len() && total > candidates.len()
+        {
+            cp.extend_retry_total(total)?;
+        }
+    }
+    let cell_paths = if cells.is_empty() {
+        Vec::new()
+    } else {
+        live_draft::reader_paths(
+            &source,
+            &cells.iter().map(|c| c.source.clone()).collect::<Vec<_>>(),
+        )
+    };
     let label = match language {
         "es" => "[Original Spanish (untranslated)] ",
         "fr" => "[Original French (untranslated)] ",
@@ -215,6 +260,49 @@ fn repair(
         if left.len() == right.len() {
             pending.extend(left.into_iter().zip(right).rev());
         }
+    }
+    for (cell, (_, path)) in cells.into_iter().zip(cell_paths) {
+        let cached = checkpoint.map(|cp| cp.get(done)).transpose()?.flatten();
+        let repaired = if let Some(record) = cached {
+            if record.reason.is_none() {
+                restore_checkpoint_block(&cell.source, &record.html)?;
+                true
+            } else {
+                false
+            }
+        } else {
+            let ok = matches!(recover(&cell.source, "table-cell")?, Some(Ok(())));
+            if let Some(cp) = checkpoint {
+                if ok {
+                    cp.put(done, &cell.source.to_string(), None, total)?;
+                } else {
+                    cp.put(done, "", Some("original"), total)?;
+                }
+            }
+            ok
+        };
+        let live = if repaired {
+            let english = cell
+                .source
+                .last_child()
+                .ok_or("Missing saved English cell.")?;
+            cell.saved.insert_before(cell.source.clone());
+            cell.saved.detach();
+            coverage.translated += 1;
+            coverage.retained -= cell.fragments;
+            coverage.pre_kept_fragments -= cell.fragments;
+            live_draft::finalized(&english, None, path, "en", None)
+        } else {
+            live_draft::finalized(
+                &cell.saved,
+                None,
+                path,
+                language,
+                Some("unsupported-source"),
+            )
+        };
+        done += 1;
+        progress(done, total, coverage, vec![live])?;
     }
     if done != total {
         progress(total, total, coverage, Vec::new())?;

@@ -28,6 +28,7 @@ mod runtime;
 mod source;
 mod state;
 mod storage;
+mod table_cells;
 mod types;
 
 const DEFAULT_TRANSLATION_QUALITY_MODE: &str = "balanced";

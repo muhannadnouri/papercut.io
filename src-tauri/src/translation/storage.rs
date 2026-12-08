@@ -85,6 +85,7 @@ pub(in crate::translation) enum RetryScope {
     InteriorNote,
     MultipleNotes,
     EdgeAnchors,
+    TableCells,
 }
 
 pub(crate) struct RetrySnapshot {
@@ -114,10 +115,10 @@ fn refresh_recovery_counts<R: Runtime>(
 ) -> Result<(), String> {
     let mut stmt = db
         .prepare(
-            "SELECT id, source_path, settings_json, updated_at_ms, model_id, source_language FROM translated_documents
+            "SELECT id, source_path, settings_json, updated_at_ms, model_id, source_language, source_document_url FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 12
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 13
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -132,12 +133,13 @@ fn refresh_recovery_counts<R: Runtime>(
                 row.get::<_, i64>(3)?,
                 row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
             ))
         })
         .map_err(db_err)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(db_err)?;
-    for (id, url, previous, updated, model, language) in rows {
+    for (id, url, previous, updated, model, language, original_url) in rows {
         let Ok(saved) = super::source::load_paragraph_preview_source(app, &url) else {
             continue;
         };
@@ -149,11 +151,13 @@ fn refresh_recovery_counts<R: Runtime>(
         let plain = revision == Some(8) && exhausted;
         let terminal_only = revision == Some(7) && exhausted
             || revision == Some(8) && settings["terminalNoteOnly"].as_u64() == Some(1);
-        let scope = if revision == Some(11) && exhausted {
+        let scope = if revision == Some(12) && exhausted {
+            RetryScope::TableCells
+        } else if revision == Some(11) && exhausted {
             RetryScope::EdgeAnchors
         } else if revision == Some(10) && exhausted {
             RetryScope::MultipleNotes
-        } else if matches!(revision, Some(9 | 10 | 11)) {
+        } else if matches!(revision, Some(9..=12)) {
             if exhausted {
                 RetryScope::InteriorNote
             } else {
@@ -172,7 +176,9 @@ fn refresh_recovery_counts<R: Runtime>(
             RetryScope::All
         };
         // Other models can retry intact edge anchors, but cannot offer Q4 review candidates.
-        let scope = if model != super::models::catalog::HY_MT3_ID && scope != RetryScope::All {
+        let scope = if model != super::models::catalog::HY_MT3_ID
+            && !matches!(scope, RetryScope::All | RetryScope::TableCells)
+        {
             RetryScope::EdgeAnchors
         } else {
             scope
@@ -182,12 +188,33 @@ fn refresh_recovery_counts<R: Runtime>(
         } else {
             review_candidate_count(&doc, &language, scope)
         };
+        let cells = if doc
+            .select_first("td span[data-papercut-retention-reason='unsupported-source']")
+            .is_ok()
+        {
+            let Ok(source) = super::source::load_reader_snapshot(app, &original_url) else {
+                continue;
+            };
+            if settings["sourceReaderSha256"]
+                != format!("{:x}", Sha256::digest(source.view_html.as_bytes()))
+            {
+                continue;
+            }
+            super::table_cells::candidates(
+                &super::html::parse_html_document(source.view_html),
+                &doc,
+                &language,
+            )
+            .len()
+        } else {
+            0
+        };
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',12,'$.retryScope',json(?5))
+             '$.retryableOriginals',?1,'$.recoveryRevision',13,'$.retryScope',json(?5))
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
             params![
-                count,
+                count + cells,
                 id,
                 previous,
                 updated,
@@ -212,6 +239,9 @@ pub(super) fn review_candidate(
     language: &str,
     scope: RetryScope,
 ) -> bool {
+    if scope == RetryScope::TableCells {
+        return false;
+    }
     match el
         .as_element()
         .unwrap()
@@ -398,11 +428,18 @@ pub(super) fn persist_rendered<R: Runtime>(
         RetryScope::EdgeAnchors
     };
     let review_count = if retry.is_none() && retained > 0 {
-        review_candidate_count(
-            &super::html::parse_html_document(&view_html),
-            &request.source_language,
-            scope,
-        )
+        let doc = super::html::parse_html_document(&view_html);
+        let cells = if doc.select_first("td").is_ok() {
+            super::table_cells::candidates(
+                &super::html::parse_html_document(&source.view_html),
+                &doc,
+                &request.source_language,
+            )
+            .len()
+        } else {
+            0
+        };
+        review_candidate_count(&doc, &request.source_language, scope) + cells
     } else {
         0
     };
@@ -411,7 +448,7 @@ pub(super) fn persist_rendered<R: Runtime>(
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": review_count, "retryScope": scope, "recoveryRevision": 12, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": review_count, "retryScope": scope, "recoveryRevision": 13, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;

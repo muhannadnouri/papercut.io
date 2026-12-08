@@ -129,6 +129,21 @@ impl Checkpoint {
         })
     }
 
+    /// A saved retry may append newly supported cells after all legacy ordinals.
+    pub(super) fn extend_retry_total(&self, total: usize) -> Result<(), String> {
+        let changed = self
+            .db
+            .execute(
+                "UPDATE translation_checkpoints SET total=?1 WHERE id=?2 AND total=?3",
+                params![total, self.id, self.resumed_total],
+            )
+            .map_err(db_error)?;
+        if changed != 1 {
+            return Err("Saved retry progress changed.".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn get(&self, ordinal: usize) -> Result<Option<Record>, String> {
         self.db.query_row(
             "SELECT html, reason FROM translation_checkpoint_blocks WHERE checkpoint_id=?1 AND ordinal=?2",

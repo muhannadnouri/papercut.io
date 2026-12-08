@@ -20,7 +20,7 @@ pub(in crate::translation) fn limit_reason(limit: GenerationLimit) -> &'static s
     }
 }
 
-fn copy_tree(node: &NodeRef) -> NodeRef {
+pub(in crate::translation) fn copy_tree(node: &NodeRef) -> NodeRef {
     let copy = NodeRef::new(node.data().clone());
     for child in node.children() {
         copy.append(copy_tree(&child));
