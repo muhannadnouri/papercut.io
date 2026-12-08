@@ -139,6 +139,7 @@ fn load<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<Pair, String>
         }
         group_review_passages(&doc, &parse_html_document(source.html), &language)?;
     }
+    super::table_cells::collapse_saved_cells(&doc, &language);
     add_export_note(&doc, &model, original_name, translated, retained);
     let mut paths = source.asset_paths;
     paths.extend(saved.asset_paths);

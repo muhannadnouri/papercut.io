@@ -51,6 +51,7 @@ pub(super) fn render(
                     }
                     source.append(original);
                     source.append(english);
+                    crate::translation::table_cells::collapse_identical(source, language);
                 }
                 return Ok(result);
             }

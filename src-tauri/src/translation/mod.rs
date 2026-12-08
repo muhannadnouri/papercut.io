@@ -30,6 +30,7 @@ mod state;
 mod storage;
 mod table_cells;
 mod types;
+pub(crate) use table_cells::display_saved_cells;
 
 const DEFAULT_TRANSLATION_QUALITY_MODE: &str = "balanced";
 
