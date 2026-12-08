@@ -9,6 +9,8 @@ pub(super) const COMPILED: bool = cfg!(feature = "native-translation-llama");
 
 pub(super) type PassageDraft = Result<String, GenerationLimit>;
 
+// The backend-free build shares the result type, but its session exits before generation.
+#[cfg_attr(not(feature = "native-translation-llama"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GenerationLimit {
     InputContextLimit,
