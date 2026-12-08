@@ -30,10 +30,16 @@ impl ParagraphPlan {
             .enumerate()
             .filter(|(_, m)| m.tag == "a");
         let (id, marker) = anchors.next()?;
+        if anchors.next().is_some() {
+            return None;
+        }
+        self.note_markup(id, marker)
+    }
+
+    fn note_markup(&self, id: usize, marker: &super::Marker) -> Option<String> {
         let el = marker.element.as_ref()?.as_element()?;
         let attrs = el.attributes.borrow();
-        if anchors.next().is_some()
-            || !marker.local_note
+        if !marker.local_note
             || attrs.get("role") != Some("doc-noteref")
             || attrs.get("href")?.starts_with('#')
         {
@@ -47,6 +53,26 @@ impl ParagraphPlan {
             "<a data-pc=\"{id}\"><sup data-pc=\"{}\">{label}</sup></a>",
             id + 1
         ))
+    }
+
+    pub(super) fn supports_multi_note_review(&self) -> bool {
+        let mut count = 0;
+        for (id, marker) in self
+            .markers
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.tag == "a")
+        {
+            if marker.parent.is_some()
+                || !self
+                    .note_markup(id, marker)
+                    .is_some_and(|markup| self.input.contains(&markup))
+            {
+                return false;
+            }
+            count += 1;
+        }
+        count >= 2 && self.markers.iter().any(|m| m.review_name().is_some())
     }
 
     /// A matching terminal suffix makes the damaged opener unambiguous.

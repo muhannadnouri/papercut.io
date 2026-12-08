@@ -375,6 +375,7 @@ impl ParagraphPlan {
     ) -> Result<Self, String> {
         let mut plan = Self {
             french_source: false,
+            manual_multiple_notes: false,
             century: None,
             backlink: None,
             heading_destinations: heading_destinations(node),

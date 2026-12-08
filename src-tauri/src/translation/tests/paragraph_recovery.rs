@@ -705,3 +705,74 @@ fn interior_retry_requires_one_verified_note_and_a_valid_intact_answer() {
         assert_eq!(p.as_node().to_string(), original);
     }
 }
+
+#[test]
+fn multi_note_review_preserves_each_name_and_citation_before_asking() {
+    let link = |n| {
+        format!(
+            "<a role='doc-noteref' id='r{n}' href='https://example.org/g#n{n}'><sup>{n}</sup></a>"
+        )
+    };
+    let back = |n| {
+        format!("<aside id='n{n}'><a role='doc-backlink' href='https://example.org/g#r{n}'>↩</a></aside>")
+    };
+    let source = format!("<p>Le plan de <strong>Luc</strong> est bleu{}. Celui de <em>Nina</em> est rouge{}.</p>{}{}",link(1),link(2),back(1),back(2));
+    let first = "<a data-pc=\"1\"><sup data-pc=\"2\">1</sup></a>";
+    let second = "<a data-pc=\"4\"><sup data-pc=\"5\">2</sup></a>";
+    let good = format!("<p><strong data-pc=\"0\">Luc</strong>’s map is blue{first}. <em data-pc=\"3\">Nina</em>'s is red{second}.</p>");
+    for (page, answer, expect_review, accept) in [
+        (source.clone(), good.clone(), true, true),
+        (source.clone(), good.clone(), true, false),
+        (source.clone(), good.replace("Luc", "Nina"), false, true),
+        (
+            source.clone(),
+            good.replace(">2</sup>", ">9</sup>"),
+            false,
+            true,
+        ),
+        (
+            source.clone(),
+            good.replace(first, "TMP")
+                .replace(second, first)
+                .replace("TMP", second),
+            false,
+            true,
+        ),
+        (
+            source.replace("#r2'", "#absent'"),
+            good.clone(),
+            false,
+            true,
+        ),
+        (
+            source.clone(),
+            good.replace("’s map", "’something"),
+            false,
+            true,
+        ),
+    ] {
+        let doc = parse_html_document(&page);
+        let target = doc.select_first("p").unwrap();
+        let original = target.as_node().to_string();
+        let mut shown = false;
+        let result = review_original(
+            &Footnotes::from_reader(&doc),
+            target.as_node(),
+            "fr",
+            RetryScope::MultipleNotes,
+            &|_| Ok(true),
+            &mut |_| Ok(Ok(answer.clone())),
+            &mut |before, _| {
+                assert_eq!(original, before.to_string());
+                shown = true;
+                Ok(accept)
+            },
+        )
+        .unwrap();
+        assert_eq!(shown, expect_review);
+        assert_eq!(result == Some(Ok(())), shown && accept);
+        if !shown || !accept {
+            assert_eq!(target.as_node().to_string(), original);
+        }
+    }
+}

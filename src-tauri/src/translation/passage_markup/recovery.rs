@@ -613,7 +613,14 @@ fn note_review_plan(
     if node.text_contents().split_whitespace().count() > MAX_INTACT_WORDS {
         return None;
     }
-    let plan = plan_block_with_emphasis(&copy_tree(node), None, emphasis, notes).ok()?;
+    let mut plan = plan_block_with_emphasis(&copy_tree(node), None, emphasis, notes).ok()?;
+    if node.as_element()?.name.local.as_ref() == "p" && plan.supports_multi_note_review() {
+        plan.manual_multiple_notes = true;
+        return plan.keeps_destinations(node).then_some((plan, false));
+    }
+    if scope == RetryScope::MultipleNotes {
+        return None;
+    }
     let interior = interior_reference(node);
     if interior {
         if !plan.model_input().contains(&plan.verified_note_markup()?) {
@@ -687,12 +694,12 @@ pub(in crate::translation) fn review_original(
     let candidate = copy_tree(target);
     let result = if let Some((plan, interior)) = note_review_plan(notes, target, emphasis, scope) {
         let plan = plan.with_source_language(language);
-        if interior {
+        if interior || plan.manual_multiple_notes {
             if !fits(plan.model_input())? {
                 return Ok(None);
             }
             let checked = translate_group(&candidate, &plan, generate)?;
-            if checked.is_ok() && !interior_reference(&candidate) {
+            if interior && checked.is_ok() && !interior_reference(&candidate) {
                 return Ok(Some(Err("formatting")));
             }
             Some(checked)

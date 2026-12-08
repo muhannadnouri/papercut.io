@@ -89,6 +89,7 @@ impl ParagraphPlan {
                         style: RunStyle::default(),
                     }],
                     (!self.markers.is_empty()).then_some("format-missing-marker"),
+                    &[],
                 );
             }
             // Parser messages may quote draft text. Only fixed categories are safe to log.
@@ -139,6 +140,9 @@ impl ParagraphPlan {
         let mut seen = vec![false; self.markers.len()];
         let mut issue = None;
         let mut translation = Vec::new();
+        let mut text_bytes = 0;
+        let mut possessive_edges = Vec::new();
+        let mut last_note = None;
         for n in body.descendants().skip(1) {
             if n.is_element() {
                 let tag = n.tag_name().name();
@@ -155,6 +159,17 @@ impl ParagraphPlan {
                     continue;
                 };
                 let marker = &self.markers[id];
+                if self.manual_multiple_notes {
+                    if marker.tag == "a" && last_note.replace(id).is_some_and(|prior| prior >= id) {
+                        return Err("reference-order");
+                    }
+                    if let Some(name) = marker.review_name() {
+                        if n.children().count() != 1 || n.text() != Some(name.as_str()) {
+                            return Err("changed-name");
+                        }
+                        possessive_edges.push(text_bytes + name.len());
+                    }
+                }
                 let parent = n.parent_element().filter(|&p| p != body);
                 // Report one structural cause per rejected draft. More specific marker errors
                 // take priority over their downstream effects on surrounding text.
@@ -194,6 +209,7 @@ impl ParagraphPlan {
                 }
                 seen[id] = true;
             } else if n.is_text() {
+                text_bytes += n.text().unwrap_or_default().len();
                 let owner = n
                     .parent_element()
                     .and_then(marker_id)
@@ -210,13 +226,14 @@ impl ParagraphPlan {
         let issue = issue
             .or_else(|| seen.contains(&false).then_some("format-missing-marker"))
             .or_else(|| (direct_words(body) != self.plain_words).then_some("format-plain-text"));
-        self.preview(translation, issue)
+        self.preview(translation, issue, &possessive_edges)
     }
 
     fn preview(
         &self,
         mut translation: Vec<PreviewRun>,
         issue: Option<&'static str>,
+        possessive_edges: &[usize],
     ) -> Result<(ParagraphPreview, Option<&'static str>), &'static str> {
         let plain: String = translation.iter().map(|r| r.text.as_str()).collect();
         if plain.trim().is_empty()
@@ -249,8 +266,16 @@ impl ParagraphPlan {
                     &self.markers,
                     true,
                     self.french_source,
+                    &[],
                 ),
-                linked_word_boundaries(&plain, &translation, &self.markers, false, false),
+                linked_word_boundaries(
+                    &plain,
+                    &translation,
+                    &self.markers,
+                    false,
+                    false,
+                    possessive_edges,
+                ),
             ) {
                 (None, _) => Some("format-source-word-boundary"),
                 (_, None) => Some("format-target-word-boundary"),
@@ -296,6 +321,7 @@ fn linked_word_boundaries<'a>(
     markers: &[Marker],
     source: bool,
     french_source: bool,
+    possessive_edges: &[usize],
 ) -> Option<Vec<LinkedWordBoundary<'a>>> {
     let mut words = text.split_word_bound_indices().peekable();
     let mut offset = 0;
@@ -316,6 +342,15 @@ fn linked_word_boundaries<'a>(
         // French elides articles and prepositions outside ordinary linked nouns.
         // Require the entire following word in the link; the English edge is checked independently.
         let suffix = &word[prefix_len..];
+        // Only the end of an individually verified name in a manual candidate
+        // can touch the English suffix. Its owner and cited claim still need review.
+        if matches!(suffix, "'s" | "’s")
+            && right.style == RunStyle::default()
+            && right.text.starts_with(suffix)
+            && possessive_edges.contains(&offset)
+        {
+            continue;
+        }
         if french_source
             && matches!(
                 &word[..prefix_len],

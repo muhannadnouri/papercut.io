@@ -62,6 +62,19 @@ struct Marker {
     local_note: bool,
 }
 
+impl Marker {
+    // A conservative identity check for manual review. Translated phrases and
+    // multi-word spans cannot qualify a paragraph for the possessive exception.
+    fn review_name(&self) -> Option<String> {
+        if self.parent.is_some() || !matches!(self.tag, "em" | "strong") {
+            return None;
+        }
+        let name = self.element.as_ref()?.text_contents();
+        (name.starts_with(char::is_uppercase) && name.chars().all(char::is_alphabetic))
+            .then_some(name)
+    }
+}
+
 const BACKLINK: &str = "a[role='doc-backlink']";
 
 struct EdgeBacklink {
@@ -73,6 +86,7 @@ struct EdgeBacklink {
 
 pub(super) struct ParagraphPlan {
     french_source: bool,
+    manual_multiple_notes: bool,
     century: Option<century::Century>,
     backlink: Option<EdgeBacklink>,
     heading_destinations: [Option<NodeRef>; 2],
