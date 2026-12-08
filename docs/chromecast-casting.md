@@ -164,7 +164,7 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
 ```json
 // sender → receiver
 { "v": 1, "type": "window", "session": "<token>", "total": 412,
-  "from": 120, "theme": "dark",
+  "from": 120, "theme": "dark", "wave": "moving",
   "chunks": [ { "i": 120, "startSec": 801.42, "durationSec": 6.31, "text": "…" } ] }
 
 // receiver → sender: next window, or the window around a time after a seek
@@ -177,6 +177,9 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
 - `theme` (`light` | `dark`, default dark) mirrors the app theme: same
   layout, the app's light or dark colours and a matching pre-baked wave. The
   sender resends the current window when the app theme changes.
+- `wave` (`moving` | `still` | `off`, default still) is the cast menu's TV
+  background choice: the dot wave drifting slowly (transform only), still, or
+  hidden. Resent on change like `theme`.
 - `atSec` exists because only the sender holds the full timing table; the
   receiver cannot map a far seek to a chunk index by itself.
 - The Rust client numbers each `need` it receives (`seq`) and exposes the

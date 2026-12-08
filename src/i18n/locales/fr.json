@@ -702,6 +702,11 @@
     "errorLost": "Connexion perdue avec {{device}}. Lecture en pause sur cet appareil.",
     "retry": "Réessayer",
     "dismiss": "Ignorer",
+    "background": {
+      "title": "Arrière-plan de la TV",
+      "show": "Afficher l’Arrière-plan",
+      "animate": "Animer l’Arrière-plan"
+    },
     "privacy": "Pendant le cast, le livre audio est partagé sur votre réseau local pour que la TV puisse le lire."
   },
   "reader": {

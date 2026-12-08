@@ -702,6 +702,11 @@
     "errorLost": "Connessione con {{device}} persa. Riproduzione in pausa su questo dispositivo.",
     "retry": "Riprova",
     "dismiss": "Ignora",
+    "background": {
+      "title": "Sfondo della TV",
+      "show": "Mostra Sfondo",
+      "animate": "Anima Sfondo"
+    },
     "privacy": "Durante la trasmissione, l'audiolibro è condiviso sulla rete locale perché la TV possa riprodurlo."
   },
   "reader": {

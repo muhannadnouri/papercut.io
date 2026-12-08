@@ -36,19 +36,15 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  /* The app's dot wave, pre-baked (scripts/cast/receiver-wave.py): one static
-     image, so the weak Cast CPU never rasterizes the 2,500-dot SVG. */
-  /* Scrim first: fades the dots out behind the passage so they show only at
-     the edges. Static layers, painted once per text change, no animation. */
-  background:
-    radial-gradient(ellipse 52% 44% at 50% 50%, rgb(var(--scrim) / 0.9) 45%, rgb(var(--scrim) / 0) 100%),
-    var(--wave) center bottom / 100% auto no-repeat,
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: "Readex Pro", system-ui, sans-serif;
 }
 
 body {
+  /* Own stacking context, so the wave layers (z-index -1) sit above the
+     body's background instead of under it. */
+  isolation: isolate;
   box-sizing: border-box;
   /* 5% overscan-safe margins. */
   padding: 5vh 5vw;
@@ -57,6 +53,46 @@ body {
 }
 
 cast-media-player { display: none; }
+
+/* The app's dot wave, pre-baked (scripts/cast/receiver-wave.py) so the weak
+   Cast CPU never rasterizes the 2,500-dot SVG. Its own layer: the drift is a
+   transform only, so the GPU moves it without repainting text or dots. The
+   sender picks moving, still or off (data-wave) from the cast menu. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+}
+
+body::before {
+  inset-inline: -6vw;
+  inset-block-end: 0;
+  aspect-ratio: 1920 / 611;
+  background: var(--wave) center / 100% 100% no-repeat;
+  will-change: transform;
+}
+
+body[data-wave="moving"]::before { animation: drift 48s ease-in-out infinite alternate; }
+body[data-wave="off"]::before { display: none; }
+
+/* Scrim above the wave: fades the dots out behind the passage. Static. */
+body::after {
+  inset: 0;
+  background: radial-gradient(ellipse 52% 44% at 50% 50%, rgb(var(--scrim) / 0.9) 45%, rgb(var(--scrim) / 0) 100%);
+}
+
+body[data-wave="off"]::after { display: none; }
+
+@keyframes drift {
+  from { transform: translate3d(-4vw, 0, 0); }
+  to { transform: translate3d(4vw, -2vh, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-wave="moving"]::before { animation: none; }
+}
 
 .browser-note { display: none; font-size: 18px; text-align: center; margin: auto; color: var(--muted); }
 .browser-note a { color: var(--accent); }

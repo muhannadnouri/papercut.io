@@ -28,6 +28,11 @@ import {
   useCastSession,
   type CastSessionState,
 } from './useCastSession'
+import {
+  setTvBackground,
+  useTvBackground,
+} from './tvBackground'
+import '../components/AppSwitch/AppSwitch.css'
 import './CastButton.css'
 
 interface CastButtonProps {
@@ -86,6 +91,7 @@ export function CastButton({ canCast }: CastButtonProps) {
               <div className="cast-body">
                 <CastPickerBody session={session} canCast={canCast} close={close} />
               </div>
+              <TvBackgroundSettings />
               <p className="cast-privacy">{t('cast.privacy')}</p>
             </>
           )}
@@ -220,6 +226,47 @@ function CastPickerBody({ session, canCast, close }: {
         <span>{searching ? t('cast.searching') : (devices.length === 0 ? t('cast.noDevices') : '')}</span>
       </p>
     </>
+  )
+}
+
+/**
+ * The TV background switches: show the app's dot wave, and let it drift. Same
+ * switch as the Playback menu. Animation is off and disabled while the wave is
+ * hidden. Changes save at once and reach an active cast on the next poll.
+ */
+function TvBackgroundSettings() {
+  const { t } = useTranslation()
+  const background = useTvBackground()
+  const titleId = useId()
+  return (
+    <div className="cast-settings" role="group" aria-labelledby={titleId}>
+      <span id={titleId} className="cast-settings-title">{t('cast.background.title')}</span>
+      <label className="cast-switch-row">
+        <span>{t('cast.background.show')}</span>
+        <span className="app-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={background.show}
+            onChange={(event) => setTvBackground({ show: event.target.checked })}
+          />
+          <span aria-hidden="true" />
+        </span>
+      </label>
+      <label className="cast-switch-row">
+        <span>{t('cast.background.animate')}</span>
+        <span className="app-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={background.show && background.animate}
+            disabled={!background.show}
+            onChange={(event) => setTvBackground({ animate: event.target.checked })}
+          />
+          <span aria-hidden="true" />
+        </span>
+      </label>
+    </div>
   )
 }
 

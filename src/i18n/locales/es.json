@@ -702,6 +702,11 @@
     "errorLost": "Se perdió la conexión con {{device}}. Reproducción en pausa en este dispositivo.",
     "retry": "Reintentar",
     "dismiss": "Descartar",
+    "background": {
+      "title": "Fondo del Televisor",
+      "show": "Mostrar Fondo",
+      "animate": "Animar Fondo"
+    },
     "privacy": "Mientras se envía, el audiolibro se comparte en tu red local para que la TV pueda reproducirlo."
   },
   "reader": {

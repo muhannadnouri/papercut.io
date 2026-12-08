@@ -14,6 +14,10 @@ import {
   onCastChange,
   resetCastSessionForTests,
 } from './useCastSession'
+import {
+  getTvBackground,
+  resetTvBackgroundForTests,
+} from './tvBackground'
 
 vi.mock('./castApi', () => ({
   castApi: {
@@ -59,6 +63,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.resetAllMocks()
   resetCastSessionForTests()
+  window.localStorage.clear()
+  resetTvBackgroundForTests()
   connected = false
   vi.mocked(castApi.discoverStart).mockResolvedValue({
     status: 'searching',
@@ -169,4 +175,20 @@ it('closes on Escape and returns focus to the button', async () => {
   await tick(50)
   expect(dialog()).toBeNull()
   expect(document.activeElement).toBe(button())
+})
+
+it('turns the TV background off, which disables and clears the animation switch', async () => {
+  await render()
+  await press(button())
+  const [show, animate] = document.querySelectorAll<HTMLInputElement>('.cast-settings input[role="switch"]')
+  expect(show.checked).toBe(true)
+  expect(animate.checked).toBe(true)
+  await press(show)
+  expect(getTvBackground().show).toBe(false)
+  expect(animate.disabled).toBe(true)
+  expect(animate.checked).toBe(false)
+  expect(JSON.parse(window.localStorage.getItem('papercut.cast.tvBackground.v1')!)).toEqual({
+    show: false,
+    animate: true,
+  })
 })

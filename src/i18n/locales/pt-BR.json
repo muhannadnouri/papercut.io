@@ -702,6 +702,11 @@
     "errorLost": "Conexão com {{device}} perdida. Reprodução pausada neste dispositivo.",
     "retry": "Tentar Novamente",
     "dismiss": "Dispensar",
+    "background": {
+      "title": "Fundo da TV",
+      "show": "Mostrar Fundo",
+      "animate": "Animar Fundo"
+    },
     "privacy": "Durante a transmissão, o audiolivro é compartilhado na sua rede local para que a TV possa reproduzi-lo."
   },
   "reader": {

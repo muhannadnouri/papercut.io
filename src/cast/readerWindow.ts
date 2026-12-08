@@ -1,6 +1,7 @@
 // Builds the text windows the Papercut receiver shows on the TV
 // (protocol: docs/chromecast-casting.md, "Custom Namespace Protocol").
 import { findPlaybackChunk } from '../tts/playback/playbackTimeline'
+import type { TvWave } from './tvBackground'
 
 /** One chunk as the receiver needs it: global index, timing, display text. */
 export interface ReaderChunk {
@@ -16,8 +17,11 @@ export interface ReaderBook {
   chunks: readonly ReaderChunk[]
 }
 
-/** The app theme the TV mirrors: same layout, light or dark colours. */
-export type ReaderTheme = 'light' | 'dark'
+/** How the TV looks: the app theme it mirrors and the background wave. */
+export interface ReaderLook {
+  theme: 'light' | 'dark'
+  wave: TvWave
+}
 
 const WINDOW_CHUNKS = 30
 // Headroom under the Cast 64 KB message limit for the envelope and JSON escaping.
@@ -48,12 +52,19 @@ export function chunkIndexAt(book: ReaderBook, seconds: number): number {
 /**
  * Serializes the window of up to 30 chunks starting at `from`, stopping early so
  * the message stays under 48 KB. Always includes at least the first chunk.
- * Carries the app's `theme` so the TV matches it.
+ * Carries the `look` (app theme, background wave) so the TV matches the app.
  *
  * Example: `readerWindow(book, 120)` →
- * `{"v":1,"type":"window","session":"…","total":412,"from":120,"theme":"dark","chunks":[{"i":120,…}]}`
+ * `{"v":1,"type":"window","session":"…","total":412,"from":120,"theme":"dark","wave":"moving","chunks":[{"i":120,…}]}`
  */
-export function readerWindow(book: ReaderBook, from: number, theme: ReaderTheme = 'dark'): string {
+export function readerWindow(
+  book: ReaderBook,
+  from: number,
+  look: ReaderLook = {
+    theme: 'dark',
+    wave: 'still',
+  },
+): string {
   const start = Math.min(Math.max(0, Math.floor(from)), Math.max(0, book.chunks.length - 1))
   const envelope = {
     v: 1,
@@ -61,7 +72,7 @@ export function readerWindow(book: ReaderBook, from: number, theme: ReaderTheme 
     session: book.session,
     total: book.chunks.length,
     from: start,
-    theme,
+    ...look,
   }
   const chunks: ReaderChunk[] = []
   let size = bytes(JSON.stringify({

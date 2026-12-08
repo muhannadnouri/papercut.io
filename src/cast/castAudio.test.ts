@@ -11,6 +11,10 @@ import {
   castApi,
   type CastState,
 } from './castApi'
+import {
+  resetTvBackgroundForTests,
+  setTvBackground,
+} from './tvBackground'
 import { castAudio } from './castAudio'
 
 vi.mock('./castApi', () => ({
@@ -148,7 +152,9 @@ describe('cast audio', () => {
     expect(castApi.send).toHaveBeenCalledTimes(2)
   })
 
-  it('resends the window when the app theme changes, so the TV follows it', async () => {
+  it('resends the window when the app theme or TV background changes, so the TV follows', async () => {
+    window.localStorage.clear()
+    resetTvBackgroundForTests()
     castAudio.setReader(playback, chunks)
     await castAudio.setSource({ src: playback.audioUrl })
     await castAudio.play()
@@ -160,7 +166,10 @@ describe('cast audio', () => {
       reader: true,
     }
     await castAudio.getState()
-    expect(JSON.parse(vi.mocked(castApi.send).mock.calls[0][0]).theme).toBe('dark')
+    expect(JSON.parse(vi.mocked(castApi.send).mock.calls[0][0])).toMatchObject({
+      theme: 'dark',
+      wave: 'moving',
+    })
     document.documentElement.dataset.theme = 'light'
     try {
       await castAudio.getState()
@@ -170,6 +179,9 @@ describe('cast audio', () => {
         theme: 'light',
         from: 1,
       })
+      setTvBackground({ show: false })
+      await castAudio.getState()
+      expect(JSON.parse(vi.mocked(castApi.send).mock.calls[2][0]).wave).toBe('off')
     } finally {
       delete document.documentElement.dataset.theme
     }

@@ -10,7 +10,8 @@
 //   kept and applied from getState once the device reports a different one.
 // - getState also feeds the TV its text: the first window once the receiver is
 //   ready, then one window per `need` the receiver sends, and a fresh window
-//   when the app theme changes so the TV follows light/dark within a poll.
+//   when the app theme or the TV background choice changes, so the TV follows
+//   within a poll.
 import type {
   NativeAudioSetSourcePayload,
   NativeAudioState,
@@ -28,8 +29,9 @@ import {
   chunkIndexAt,
   readerWindow,
   type ReaderBook,
-  type ReaderTheme,
+  type ReaderLook,
 } from './readerWindow'
+import { tvWave } from './tvBackground'
 
 const IDLE: NativeAudioState = {
   status: 'idle',
@@ -48,7 +50,7 @@ let rateInFlight = false
 let book: ReaderBook | null = null
 let firstWindowSent = false
 let answered = 0
-let sentTheme: ReaderTheme | null = null
+let sentLook = ''
 
 /** Strips the cast-only fields; the player only knows `NativeAudioState`. */
 function toNative(state: CastState | null): NativeAudioState {
@@ -70,18 +72,25 @@ function toNative(state: CastState | null): NativeAudioState {
   }
 }
 
-/** The theme the app resolved (useTheme sets it on <html>); dark when unset. */
-function appTheme(): ReaderTheme {
-  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+/**
+ * How the TV should look now: the theme the app resolved (useTheme sets it on
+ * <html>; dark when unset) and the cast menu's background choice.
+ */
+function look(): ReaderLook {
+  return {
+    theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
+    wave: tvWave(),
+  }
 }
 
-/** Sends the window starting at chunk `from`, in the app's current theme. */
+/** Sends the window starting at chunk `from`, in the current look. */
 function send(from: number) {
   if (!book) {
     return
   }
-  sentTheme = appTheme()
-  void castApi.send(readerWindow(book, from, sentTheme)).catch((err: unknown) => {
+  const now = look()
+  sentLook = JSON.stringify(now)
+  void castApi.send(readerWindow(book, from, now)).catch((err: unknown) => {
     logTtsDiagnostic('[cast] text window failed', { error: String(err) }, 'warn')
   })
 }
@@ -97,7 +106,7 @@ function reconcile(state: CastState) {
     if (need && need.seq > answered && need.session === book.session) {
       answered = need.seq
       send(need.from ?? chunkIndexAt(book, need.atSec ?? 0))
-    } else if (firstWindowSent && sentTheme !== appTheme()) {
+    } else if (firstWindowSent && sentLook !== JSON.stringify(look())) {
       send(chunkIndexAt(book, state.currentTime))
     }
   }

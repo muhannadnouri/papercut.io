@@ -688,6 +688,11 @@
     "errorLost": "与 {{device}} 的连接已断开。已在此设备上暂停播放。",
     "retry": "重试",
     "dismiss": "关闭",
+    "background": {
+      "title": "电视背景",
+      "show": "显示背景",
+      "animate": "背景动画"
+    },
     "privacy": "投射期间，有声书会在本地网络中共享，以便电视播放。"
   },
   "reader": {

@@ -695,6 +695,11 @@
     "errorLost": "Lost connection to {{device}}. Playback paused on this device.",
     "retry": "Try Again",
     "dismiss": "Dismiss",
+    "background": {
+      "title": "TV Background",
+      "show": "Show Background",
+      "animate": "Animate Background"
+    },
     "privacy": "While casting, the audiobook is shared on your local network so the TV can play it."
   },
   "reader": {
