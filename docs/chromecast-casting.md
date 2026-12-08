@@ -316,7 +316,7 @@ marked with a `// cast:` comment so `grep -rn "cast:"` finds them all.
 
 | Seam | Change | Removing casting |
 | --- | --- | --- |
-| `src-tauri/src/lib.rs` | `mod cast;`, `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!` | Delete those lines |
+| `src-tauri/src/lib.rs` | `mod cast;`, `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!`, `stop_on_exit()` on `RunEvent::Exit` so quitting stops the TV | Delete those lines |
 | `src/tts/hooks/useTtsPlayer.ts` | `castModeRef` and one branch that picks `src/cast/castAudio.ts` | Delete the branch |
 | `src/tts/components/AudioControls.tsx` | Renders `<CastButton />` | Delete the line and import |
 | `src-tauri/src/app_reset.rs` | `CastState::stop()` before erasing, so no file stays served to a TV | Delete the call |
@@ -758,8 +758,8 @@ Stage 6 evidence (2026-12-08, Linux desktop, Chromecast 3rd gen, debug build,
 | CPU while casting | 0.25% of one core over 60 s |
 | 70-minute audiobook | duration read right (4220 s); jump to the end; ends as `ended`, stays connected |
 | Another app takes over the TV | session reports "Another app took over the Cast device" and disconnects in ~5 s |
-| Two Papercut senders on one TV | **Fails**: the second cast replaces the first's audio, but the first app keeps reporting `playing` with the other book's position and stays in control of it |
-| App quit while casting | **Fails**: nothing stops the cast on exit; the TV plays ~95 s of buffered audio, then shows "This audiobook could not be played." |
+| Two Papercut senders on one TV | Fixed and passing: the first sender now reports "Another app took over the Cast device" (the app pauses locally); the second plays. Our media session is the one whose `MEDIA_STATUS` echoes our `LOAD`'s `requestId`; a higher id after that is a takeover, a lower one a stale status |
+| App quit while casting | Fixed and passing: `CastState::stop_on_exit` on `RunEvent::Exit` sends `STOP` and waits for it (0.1 s); the TV returns to its home screen. Before: it played ~95 s of buffer, then showed "This audiobook could not be played." |
 | Legibility, English and Arabic | Owner check passed |
 
 Owner-only rows still open: macOS and Windows, stop from the TV remote, Wi-Fi

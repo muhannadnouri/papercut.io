@@ -74,6 +74,11 @@ struct Shared {
     media_session: Option<i64>,
     /// A `LOAD` waiting for the app to come up, or sent and not yet answered.
     loading: bool,
+    /// Our `LOAD` while it waits for the device's reply: `Some(0)` queued, then
+    /// `Some(requestId)` once sent. The reply echoes that id and names our media
+    /// session; until it arrives, session ids are not judged (see
+    /// `apply_media_status`). Separate from `loading`, which other statuses clear.
+    own_load: Option<u64>,
     player: Option<Player>,
     need: Option<Need>,
     error: Option<String>,
@@ -149,8 +154,13 @@ impl Session {
     }
 
     /// Queues a media `LOAD` of `url` that starts playing at `start` seconds.
+    /// Marks the load as ours, so the media session it creates is not mistaken
+    /// for another sender taking over (see `apply_media_status`).
     pub fn load(&self, url: String, title: String, start: f64) -> Result<(), String> {
-        lock(&self.shared).loading = true;
+        let mut state = lock(&self.shared);
+        state.loading = true;
+        state.own_load = Some(0);
+        drop(state);
         self.send(Command::Load { url, title, start })
     }
     pub fn play(&self) -> Result<(), String> {
@@ -187,6 +197,21 @@ impl Session {
     }
     pub fn snapshot(&self) -> Snapshot {
         snapshot(&lock(&self.shared), Instant::now())
+    }
+    /// Waits up to `limit` for the worker to hang up, which it does right after
+    /// writing the `STOP` that `stop` queued. For app exit, where the process
+    /// would otherwise end before the TV hears it. Returns whether it hung up.
+    ///
+    /// Example: `session.stop()?; session.wait_closed(Duration::from_secs(1));`
+    pub fn wait_closed(&self, limit: Duration) -> bool {
+        let until = Instant::now() + limit;
+        while !lock(&self.shared).closed {
+            if Instant::now() >= until {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        true
     }
     fn send_media(&self, command: Command) -> Result<(), String> {
         if lock(&self.shared).media_session.is_none() {
@@ -400,6 +425,7 @@ fn drive(
             if let Err(err) = link.request(transport, MEDIA, load_message(url, title, *start)) {
                 return lost(err.to_string(), heard);
             }
+            lock(shared).own_load = Some(link.request);
             *pending = None;
         }
         if last_ping.elapsed() >= PING_EVERY {
@@ -604,6 +630,7 @@ impl Link<'_> {
             (MEDIA, "LOAD_FAILED" | "LOAD_CANCELLED" | "INVALID_REQUEST") => {
                 let mut state = lock(shared);
                 state.loading = false;
+                state.own_load = None;
                 if kind != "INVALID_REQUEST" {
                     state.error = Some("The Cast device could not load the audiobook".into());
                 }
@@ -655,16 +682,40 @@ fn parse_app(payload: &Value, app_id: &str) -> Option<App> {
 /// Folds the first entry of a `MEDIA_STATUS` into the player state. Devices send
 /// partial updates (duration only with the first `media` object), so missing
 /// fields keep their previous value. An empty `status` list means nothing loaded.
+///
+/// Media session ids only grow on a device. The status that answers our `LOAD`
+/// (same `requestId`) names our session. After that, a higher id means another
+/// sender (say a second Papercut app) loaded over our audio: that ends our
+/// session like a takeover, so this app stops showing and steering someone
+/// else's playback. A lower id is a late status for a session already replaced
+/// (the device reports the old one as interrupted after a new `LOAD`): ignored.
+/// While our `LOAD` waits for its answer, ids are followed but not judged.
+/// Example: ours is 7, no `LOAD` of ours pending: 8 → error; 6 → ignored.
 fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
     let Some(status) = payload["status"].as_array().and_then(|list| list.first()) else {
         return;
     };
     let number = |value: &Value| value.as_f64().filter(|n| n.is_finite() && *n >= 0.0);
-    let previous = state.player.take();
-    let player_state = status["playerState"].as_str().unwrap_or("IDLE").to_string();
-    if let Some(id) = status["mediaSessionId"].as_i64() {
+    let id = status["mediaSessionId"].as_i64();
+    let answers_our_load = state
+        .own_load
+        .is_some_and(|ours| payload["requestId"].as_u64() == Some(ours));
+    if let (Some(id), Some(ours)) = (id, state.media_session) {
+        if id < ours {
+            return;
+        }
+        if id > ours && state.own_load.is_none() {
+            state.error = Some("Another app took over the Cast device".into());
+        }
+    }
+    if answers_our_load {
+        state.own_load = None;
+    }
+    if let Some(id) = id {
         state.media_session = Some(id);
     }
+    let previous = state.player.take();
+    let player_state = status["playerState"].as_str().unwrap_or("IDLE").to_string();
     if player_state != "IDLE" || status["idleReason"].is_string() {
         state.loading = false;
     }

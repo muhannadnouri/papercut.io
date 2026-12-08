@@ -56,4 +56,18 @@ impl CastState {
             let _ = active.session.stop();
         }
     }
+
+    /// `stop` for app exit: also waits up to a second for the `STOP` to reach
+    /// the TV, which otherwise plays its buffer and then shows a playback error
+    /// once the media server is gone. Returns at once when not casting.
+    pub fn stop_on_exit(&self) {
+        let active = self.active.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(active) = active {
+            if active.session.stop().is_ok() {
+                active
+                    .session
+                    .wait_closed(std::time::Duration::from_secs(1));
+            }
+        }
+    }
 }

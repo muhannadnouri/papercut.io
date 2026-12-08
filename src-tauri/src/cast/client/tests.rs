@@ -85,6 +85,35 @@ fn media_status_keeps_fields_partial_updates_leave_out() {
 }
 
 #[test]
+fn media_session_we_did_not_load_is_a_takeover() {
+    // The sequence a second Papercut sender saw on a real Chromecast.
+    let at = Instant::now();
+    let status = |id: i64, request: u64, player: &str| json!({"requestId": request, "status": [{"mediaSessionId": id, "playerState": player}]});
+    let mut state = Shared::default();
+    // Joins a TV already playing someone's session 1: followed, not judged.
+    apply_media_status(&mut state, &status(1, 0, "PLAYING"), at);
+    assert_eq!(
+        (state.media_session, state.error.as_deref()),
+        (Some(1), None)
+    );
+    // Our LOAD (request 5) is in flight; the device answers with session 2.
+    state.own_load = Some(5);
+    apply_media_status(&mut state, &status(2, 5, "BUFFERING"), at);
+    assert_eq!((state.media_session, state.own_load), (Some(2), None));
+    // Session 1's late "interrupted" status: stale, ignored.
+    let stale = json!({"status": [{"mediaSessionId": 1, "playerState": "IDLE", "idleReason": "INTERRUPTED"}]});
+    apply_media_status(&mut state, &stale, at);
+    assert_eq!(state.player.as_ref().unwrap().state, "BUFFERING");
+    assert!(state.error.is_none());
+    // Another sender's LOAD: a higher id we did not ask for.
+    apply_media_status(&mut state, &status(3, 0, "BUFFERING"), at);
+    assert_eq!(
+        state.error.as_deref(),
+        Some("Another app took over the Cast device")
+    );
+}
+
+#[test]
 fn receiver_status_and_need_parsing_are_bounded() {
     let status = json!({"status": {"applications": [
         {"appId": "OTHER", "sessionId": "x", "transportId": "x"},

@@ -409,7 +409,8 @@ mod tests {
     /// - `takeover`: play and report what the session says when another sender
     ///   takes the TV (run the other sender meanwhile).
     /// - `two`: two sessions to one device, like two Papercut apps on a network.
-    /// - `quit`: play, then exit the process abruptly, like quitting the app.
+    /// - `quit`: play, then do what the app does on exit (`stop_on_exit`) and end
+    ///   the process.
     ///
     /// `PAPERCUT_CAST_QA=end PAPERCUT_CAST_TEST_WAV=… cargo test --lib manual_stage6_qa -- --ignored --nocapture`
     #[test]
@@ -552,9 +553,18 @@ mod tests {
                 second.stop().unwrap();
             }
             "quit" => {
-                let (_session, _server) = start(0.0);
+                // What the app does on RunEvent::Exit, then the process ends.
+                let (session, server) = start(0.0);
                 sleep(Duration::from_secs(3));
-                println!("QUIT: exiting without stopping");
+                let state = CastState::default();
+                *state.active.lock().unwrap() = Some(super::super::Active {
+                    address: device.address,
+                    session,
+                    server: Some(server),
+                });
+                let since = Instant::now();
+                state.stop_on_exit();
+                log(since, "QUIT: stop_on_exit returned, exiting".into());
                 std::process::exit(0);
             }
             other => panic!("unknown scenario {other}"),
