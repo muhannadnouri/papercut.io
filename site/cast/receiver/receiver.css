@@ -21,7 +21,9 @@ body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: var(--bg);
+  /* The app's dot wave, pre-baked (scripts/cast/receiver-wave.py): one static
+     image, so the weak Cast CPU never rasterizes the 2,500-dot SVG. */
+  background: var(--bg) url("wave.webp") center 75% / 100% auto no-repeat;
   color: var(--text);
   font-family: "Readex Pro", system-ui, sans-serif;
 }
@@ -58,6 +60,8 @@ body[data-state="idle"] #stage { display: none; }
 
 #stage {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -71,13 +75,21 @@ body[data-state="idle"] #stage { display: none; }
   margin: 0;
   line-height: 1.4;
   transition: opacity 150ms ease;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  /* Never squeeze a line; fit() shrinks the font instead. */
+  flex-shrink: 0;
 }
 
-#current { font-size: 6.4vh; font-weight: 500; -webkit-line-clamp: 6; }
-.side { font-size: 4.5vh; opacity: 0.35; -webkit-line-clamp: 2; }
+/* Size set by fit() in receiver.js; never clamped, the whole chunk shows. */
+#current { font-size: 6.4vh; font-weight: 500; }
+.side {
+  font-size: 4.5vh;
+  opacity: 0.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#stage.crowded .side { display: none; }
 #stage.changing .line { animation: fade-in 300ms ease; }
 
 @keyframes fade-in { from { opacity: 0; } }

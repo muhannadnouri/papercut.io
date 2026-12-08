@@ -696,7 +696,7 @@
     "connecting": "Connexion à {{device}}…",
     "connected": "Cast sur {{device}}",
     "connectedHint": "Mettez en pause, passez et changez la vitesse ici. La TV affiche le passage en cours de lecture.",
-    "stop": "Arrêter le cast",
+    "stop": "Arrêter le Cast",
     "cancel": "Annuler",
     "errorConnect": "Impossible de se connecter à {{device}}. Vérifiez qu'il est allumé et sur le même réseau.",
     "errorLost": "Connexion perdue avec {{device}}. Lecture en pause sur cet appareil.",

@@ -181,10 +181,39 @@ function render(chunk) {
   element('previous').textContent = byIndex.get(chunk.i - 1)?.text ?? ''
   element('current').textContent = chunk.text
   element('next').textContent = byIndex.get(chunk.i + 1)?.text ?? ''
+  fit(stage, element('current'))
   stage.classList.remove('changing')
   // Reading layout restarts the CSS animation when the class is added again.
   void stage.offsetWidth
   stage.classList.add('changing')
+}
+
+const FONT_MAX_VH = 6.4
+// ≈26 px at 720p, 39 px at 1080p: still readable from the couch.
+const FONT_MIN_VH = 3.6
+
+/**
+ * Show the whole current chunk: never cut it with an ellipsis.
+ *
+ * Flow: start the current line at full size and step it down 0.4vh until the
+ * stage stops overflowing. If it still overflows at the floor, hide the faded
+ * previous/next lines (context matters less than the line being read) and
+ * fit again. Runs once per chunk change, at most ~14 layouts.
+ *
+ * Example: a 900-character chunk on 1080p ends near 4vh with side lines shown;
+ * a short sentence stays at 6.4vh.
+ */
+function fit(stage, current) {
+  stage.classList.remove('crowded')
+  for (const crowded of [false, true]) {
+    stage.classList.toggle('crowded', crowded)
+    for (let size = FONT_MAX_VH; size >= FONT_MIN_VH; size -= 0.4) {
+      current.style.fontSize = `${size}vh`
+      if (stage.scrollHeight <= stage.clientHeight) {
+        return
+      }
+    }
+  }
 }
 
 /** One 50 ms step: follow the audio and keep the window topped up. */

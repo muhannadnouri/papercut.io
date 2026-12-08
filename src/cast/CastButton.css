@@ -4,9 +4,11 @@
   display: inline-grid;
 }
 
+/* Same tonal "on" state as the open settings menu button. */
 .cast-button.cast-connected {
-  border-color: var(--accent-text);
+  border-color: transparent;
   color: var(--accent-text);
+  background: var(--surface-accent);
 }
 
 .cast-button.cast-error {
@@ -132,9 +134,6 @@
 .cast-status {
   margin: 0;
   line-height: 1.4;
-}
-
-.cast-status {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -160,6 +159,9 @@
 }
 
 .cast-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   min-block-size: 2.5rem;
   padding: 0.45rem 0.9rem;
   border: 1px solid var(--accent-text);
@@ -170,6 +172,19 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+.cast-action-icon {
+  flex: none;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cast-error svg { flex: none; }
 
 .cast-action-quiet {
   border-color: var(--row-divider);

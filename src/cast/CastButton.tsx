@@ -12,6 +12,12 @@ import {
 } from 'react-aria-components'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import {
+  CloseIcon,
+  RetryIcon,
+  StopIcon,
+} from '../components/icons'
+import { WarningIcon } from '../components/WarningIcon/WarningIcon'
 import { isMobileUserAgent } from '../utils/platform'
 import {
   connectCast,
@@ -144,6 +150,7 @@ function CastPickerBody({ session, canCast, close }: {
             void disconnectCast()
           }}
         >
+          {session.phase === 'connected' ? <StopIcon className="cast-action-icon" /> : <CloseIcon className="cast-action-icon" />}
           {t(session.phase === 'connected' ? 'cast.stop' : 'cast.cancel')}
         </Button>
       </div>
@@ -153,10 +160,16 @@ function CastPickerBody({ session, canCast, close }: {
   if (session.phase === 'error' && (session.error === 'connect' || session.error === 'lost') && device) {
     return (
       <div className="cast-active">
-        <p className="cast-status cast-error" role="alert">{errorText(session, t)}</p>
+        <p className="cast-status cast-error" role="alert"><WarningIcon />{errorText(session, t)}</p>
         <div className="cast-actions">
-          <Button className="cast-action" onPress={() => void connectCast(device)}>{t('cast.retry')}</Button>
-          <Button className="cast-action cast-action-quiet" onPress={dismissCastError}>{t('cast.dismiss')}</Button>
+          <Button className="cast-action" onPress={() => void connectCast(device)}>
+            <RetryIcon className="cast-action-icon" />
+            {t('cast.retry')}
+          </Button>
+          <Button className="cast-action cast-action-quiet" onPress={dismissCastError}>
+            <CloseIcon className="cast-action-icon" />
+            {t('cast.dismiss')}
+          </Button>
         </div>
       </div>
     )

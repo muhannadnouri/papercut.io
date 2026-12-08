@@ -696,11 +696,11 @@
     "connecting": "Conectando a {{device}}…",
     "connected": "Transmitindo para {{device}}",
     "connectedHint": "Pause, pule e mude a velocidade aqui. A TV mostra o trecho sendo lido.",
-    "stop": "Parar transmissão",
+    "stop": "Parar Transmissão",
     "cancel": "Cancelar",
     "errorConnect": "Não foi possível conectar a {{device}}. Verifique se está ligado e na mesma rede.",
     "errorLost": "Conexão com {{device}} perdida. Reprodução pausada neste dispositivo.",
-    "retry": "Tentar novamente",
+    "retry": "Tentar Novamente",
     "dismiss": "Dispensar",
     "privacy": "Durante a transmissão, o audiolivro é compartilhado na sua rede local para que a TV possa reproduzi-lo."
   },

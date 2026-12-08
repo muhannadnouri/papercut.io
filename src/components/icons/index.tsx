@@ -80,3 +80,30 @@ export function HeadphonesIcon() {
     </svg>
   )
 }
+
+/** Circular arrow for "try again" actions. */
+export function RetryIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />
+    </svg>
+  )
+}
+
+/** X mark for cancel, dismiss and close actions. */
+export function CloseIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m6 6 12 12M18 6 6 18" />
+    </svg>
+  )
+}
+
+/** Rounded square for "stop" actions (media stop symbol). */
+export function StopIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+    </svg>
+  )
+}
