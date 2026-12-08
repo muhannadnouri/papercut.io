@@ -25,6 +25,9 @@ pub(super) fn render(
             retained: snapshot.retained,
         },
         |source, reason| {
+            if reason == "protected-destination" {
+                return recovery::first_supported_attempt(&notes, source, language, &mut translate);
+            }
             if reason != "unsupported-source" {
                 if let Some(decide) = review.as_deref_mut() {
                     let result = recovery::review_original(

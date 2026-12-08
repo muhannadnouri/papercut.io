@@ -114,7 +114,7 @@ impl ParagraphPlan {
             .iter()
             .filter_map(|m| m.element.as_ref())
             .cloned()
-            .chain(self.heading_destinations.iter().flatten().cloned())
+            .chain(self.edge_destinations.iter().flatten().cloned())
             .chain(
                 self.backlink
                     .iter()
@@ -230,7 +230,7 @@ impl ParagraphPlan {
                 fragment.append(anchor.as_node().clone());
             }
         }
-        for (edge, anchor) in self.heading_destinations.iter().enumerate() {
+        for (edge, anchor) in self.edge_destinations.iter().enumerate() {
             if let Some(el) = anchor.as_ref().and_then(|node| node.as_element()) {
                 let shell =
                     NodeRef::new_element(el.name.clone(), el.attributes.borrow().map.clone());

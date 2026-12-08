@@ -1067,7 +1067,9 @@ fn heading_destinations_survive_english_word_reordering_at_both_edges() {
     for markup in [
         "<h2>Le <a id='here'></a>train</h2>",
         "<h2><em><a id='here'></a>Le train</em></h2>",
-        "<p><a id='here'></a>Le train</p>",
+        "<p>Le <a id='here'></a>train</p>",
+        "<p>Le train<a id='one'></a><a id='two'></a></p>",
+        "<p>Le train<a id='one'></a><br></p>",
     ] {
         let d = parse_html_document(markup);
         let block = d.select_first("h2,p").unwrap();

@@ -359,3 +359,108 @@ fn single_note_decisions_survive_library_reopen() {
         }
     }
 }
+
+#[test]
+fn exhausted_draft_retries_verified_edge_anchors_only() {
+    use crate::document_uploads::{open_document_uploads_db, persist_derived_document};
+    use crate::translation::{commands::tests::fixture, source::load_reader_snapshot};
+    let (_dir, app, _) = fixture();
+    let app = app.handle();
+    let url = "/uploads/abc123.html";
+    let mut db = open_document_uploads_db(app).unwrap();
+    let original = "<p><a href='#end'>1</a></p><p><a id='start'></a>La casa azul<a id='end'></a></p><p>La <a id='middle'></a>otra casa</p>";
+    persist_derived_document(
+        app,
+        &mut db,
+        "abc123",
+        url,
+        "Guide",
+        "html",
+        original.into(),
+        &[],
+        1,
+        |_| Ok(()),
+    )
+    .unwrap();
+    let source = load_reader_snapshot(app, url).unwrap();
+    let doc = parse_html_document(&source.view_html);
+    for p in doc.select("p").unwrap().skip(1).collect::<Vec<_>>() {
+        mark_original(
+            p.as_node(),
+            "Original Spanish (untranslated)",
+            "es",
+            "protected-destination",
+        );
+    }
+    let mut req: TranslationStartRequest=serde_json::from_value(serde_json::json!({"documentUrl":url,"modelId":"hy-mt3-7b-q4-k-m","sourceLanguage":"es","targetLanguage":"en","qualityMode":"balanced"})).unwrap();
+    let saved = storage::persist_rendered(
+        app,
+        &req,
+        &source,
+        "first",
+        "Guide".into(),
+        doc.to_string(),
+        1,
+        2,
+        None,
+    )
+    .unwrap();
+    db.execute("UPDATE translated_documents SET settings_json=json_set(settings_json,'$.recoveryRevision',11,'$.retryableOriginals',0) WHERE id=?1",[&saved.id]).unwrap();
+    req.retry_variant_id = Some(saved.id);
+    let snap = storage::load_retry(app, &req, &source).unwrap().unwrap();
+    assert_eq!(snap.scope, RetryScope::EdgeAnchors);
+    let (html, c) = render(
+        None,
+        &source.view_html,
+        &snap,
+        "es",
+        |_| Ok(true),
+        |s| {
+            assert!(s.contains("La casa azul"));
+            Ok(Ok("The blue house".into()))
+        },
+        None,
+        |_, total, _, _| {
+            assert_eq!(total, 1);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!((c.translated, c.retained), (2, 1));
+    let saved = storage::persist_rendered(
+        app,
+        &req,
+        &source,
+        "retry",
+        "Guide".into(),
+        html,
+        c.translated,
+        c.retained,
+        Some(&snap),
+    )
+    .unwrap();
+    let reopened = parse_html_document(
+        load_reader_snapshot(app, &saved.document_url)
+            .unwrap()
+            .view_html,
+    );
+    let p = reopened
+        .select_first("#end")
+        .unwrap()
+        .as_node()
+        .parent()
+        .unwrap();
+    assert_eq!(p.text_contents(), "The blue house");
+    assert_eq!(
+        p.first_child().unwrap(),
+        reopened.select_first("#start").unwrap().as_node().clone()
+    );
+    assert_eq!(
+        p.last_child().unwrap(),
+        reopened.select_first("#end").unwrap().as_node().clone()
+    );
+    assert!(reopened.select_first("a[href='#end']").is_ok());
+    assert!(reopened
+        .select_first("p[data-papercut-retention-reason='protected-destination'] #middle")
+        .is_ok());
+}

@@ -24,13 +24,13 @@ fn is_empty_destination(node: &NodeRef) -> bool {
     })
 }
 
-/// A destination at a heading boundary has a known position even if English
+/// A destination at a paragraph or heading boundary has a known position even if English
 /// rearranges every word. Interior destinations still require exact placement.
-fn heading_destinations(node: &NodeRef) -> [Option<NodeRef>; 2] {
+fn edge_destinations(node: &NodeRef) -> [Option<NodeRef>; 2] {
     if !node.as_element().is_some_and(|el| {
         matches!(
             el.name.local.as_ref(),
-            "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
         )
     }) {
         return [None, None];
@@ -378,7 +378,7 @@ impl ParagraphPlan {
             manual_multiple_notes: false,
             century: None,
             backlink: None,
-            heading_destinations: heading_destinations(node),
+            edge_destinations: edge_destinations(node),
             input: String::from("<p>"),
             source: Vec::new(),
             model_runs: Vec::new(),

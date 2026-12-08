@@ -84,6 +84,7 @@ pub(in crate::translation) enum RetryScope {
     PlainTerminal,
     InteriorNote,
     MultipleNotes,
+    EdgeAnchors,
 }
 
 pub(crate) struct RetrySnapshot {
@@ -116,7 +117,7 @@ fn refresh_recovery_counts<R: Runtime>(
             "SELECT id, source_path, settings_json, updated_at_ms, model_id, source_language FROM translated_documents
              WHERE (?1 IS NULL OR id=?1) AND status='ready' AND engine_id='llama.cpp'
              AND source_document_id IS NOT NULL AND json_valid(settings_json)
-             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 11
+             AND coalesce(json_extract(settings_json,'$.recoveryRevision'),0) < 12
              AND json_type(settings_json,'$.sourceReaderSha256')='text'
              AND json_type(settings_json,'$.translatedPassages')='integer'
              AND json_extract(settings_json,'$.retainedOriginals') > 0",
@@ -148,9 +149,11 @@ fn refresh_recovery_counts<R: Runtime>(
         let plain = revision == Some(8) && exhausted;
         let terminal_only = revision == Some(7) && exhausted
             || revision == Some(8) && settings["terminalNoteOnly"].as_u64() == Some(1);
-        let scope = if revision == Some(10) && exhausted {
+        let scope = if revision == Some(11) && exhausted {
+            RetryScope::EdgeAnchors
+        } else if revision == Some(10) && exhausted {
             RetryScope::MultipleNotes
-        } else if matches!(revision, Some(9 | 10)) {
+        } else if matches!(revision, Some(9 | 10 | 11)) {
             if exhausted {
                 RetryScope::InteriorNote
             } else {
@@ -168,14 +171,20 @@ fn refresh_recovery_counts<R: Runtime>(
         } else {
             RetryScope::All
         };
+        // Other models can retry intact edge anchors, but cannot offer Q4 review candidates.
+        let scope = if model != super::models::catalog::HY_MT3_ID && scope != RetryScope::All {
+            RetryScope::EdgeAnchors
+        } else {
+            scope
+        };
         let count = if scope == RetryScope::All {
             retryable_originals(&doc).count()
         } else {
-            review_candidate_count(&doc, &language, &model, scope)
+            review_candidate_count(&doc, &language, scope)
         };
         db.execute(
             "UPDATE translated_documents SET settings_json=json_set(settings_json,
-             '$.retryableOriginals',?1,'$.recoveryRevision',11,'$.retryScope',json(?5))
+             '$.retryableOriginals',?1,'$.recoveryRevision',12,'$.retryScope',json(?5))
              WHERE id=?2 AND settings_json=?3 AND updated_at_ms=?4",
             params![
                 count,
@@ -190,15 +199,7 @@ fn refresh_recovery_counts<R: Runtime>(
     Ok(())
 }
 
-fn review_candidate_count(
-    doc: &kuchikiki::NodeRef,
-    language: &str,
-    model: &str,
-    scope: RetryScope,
-) -> usize {
-    if model != super::models::catalog::HY_MT3_ID {
-        return 0;
-    }
+fn review_candidate_count(doc: &kuchikiki::NodeRef, language: &str, scope: RetryScope) -> usize {
     let notes = super::passage_markup::Footnotes::from_reader(doc);
     retryable_originals(doc)
         .filter(|el| review_candidate(&notes, el, language, scope))
@@ -211,13 +212,23 @@ pub(super) fn review_candidate(
     language: &str,
     scope: RetryScope,
 ) -> bool {
-    el.as_element()
+    match el
+        .as_element()
         .unwrap()
         .attributes
         .borrow()
         .get("data-papercut-retention-reason")
-        != Some("unsupported-source")
-        && super::passage_markup::recovery::saved_review_candidate(notes, el, language, scope)
+    {
+        // retryable_originals has already verified that these destinations survive.
+        Some("protected-destination") => true,
+        Some("unsupported-source") => false,
+        _ => {
+            scope != RetryScope::EdgeAnchors
+                && super::passage_markup::recovery::saved_review_candidate(
+                    notes, el, language, scope,
+                )
+        }
+    }
 }
 
 pub(super) fn retryable_originals(
@@ -233,6 +244,13 @@ pub(super) fn retryable_originals(
                 .get("data-papercut-retention-reason")
                 .is_some_and(|reason| {
                     retryable_reason(reason)
+                        || (reason == "protected-destination"
+                            && el.name.local.as_ref() == "p"
+                            && el.as_node().select_first("a[id]:not([href])").is_ok()
+                            && super::passage_markup::recovery::supported_saved_inline(
+                                el.as_node(),
+                                &notes,
+                            ))
                         || (reason == "unsupported-source"
                             && el
                                 .as_node()
@@ -374,24 +392,26 @@ pub(super) fn persist_rendered<R: Runtime>(
     let id = request.settings_id(&source.document_id);
     let document_url = format!("/uploads/{id}.html");
     // Automatic recovery stops at 190. Only an explicit retry may offer the wider plan.
-    let review_count =
-        if retry.is_none() && retained > 0 && request.model_id == super::models::catalog::HY_MT3_ID
-        {
-            review_candidate_count(
-                &super::html::parse_html_document(&view_html),
-                &request.source_language,
-                &request.model_id,
-                RetryScope::Manual,
-            )
-        } else {
-            0
-        };
+    let scope = if request.model_id == super::models::catalog::HY_MT3_ID {
+        RetryScope::Manual
+    } else {
+        RetryScope::EdgeAnchors
+    };
+    let review_count = if retry.is_none() && retained > 0 {
+        review_candidate_count(
+            &super::html::parse_html_document(&view_html),
+            &request.source_language,
+            scope,
+        )
+    } else {
+        0
+    };
     let fingerprint = format!("{:x}", Sha256::digest(source.view_html.as_bytes()));
     let settings_json = serde_json::json!({
         "jobId": job_id, "qualityMode": request.quality_mode, "sourceFormat": source.format,
         "retainedOriginals": retained, "translatedPassages": translated,
         "sourceReaderSha256": fingerprint,
-        "retryableOriginals": review_count, "retryScope": RetryScope::Manual, "recoveryRevision": 11, "sourceFormatting": source.source_formatting,
+        "retryableOriginals": review_count, "retryScope": scope, "recoveryRevision": 12, "sourceFormatting": source.source_formatting,
     })
     .to_string();
     let mut db = open_translation_db(app)?;

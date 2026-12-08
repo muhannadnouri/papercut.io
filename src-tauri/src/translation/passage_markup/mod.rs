@@ -89,7 +89,7 @@ pub(super) struct ParagraphPlan {
     manual_multiple_notes: bool,
     century: Option<century::Century>,
     backlink: Option<EdgeBacklink>,
-    heading_destinations: [Option<NodeRef>; 2],
+    edge_destinations: [Option<NodeRef>; 2],
     input: String,
     source: Vec<PreviewRun>,
     model_runs: Vec<PreviewRun>,

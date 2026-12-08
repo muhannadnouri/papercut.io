@@ -709,3 +709,33 @@ fn resumes_after_process_exit_without_regenerating_finished_passages() {
         "Final note."
     );
 }
+
+#[test]
+fn fresh_job_keeps_paragraph_destinations_at_their_source_edges() {
+    for (lang, source) in [("es", "La casa azul"), ("fr", "La maison bleue")] {
+        let raw = format!("<p><a id='front'></a>{source}<a id='end'></a></p>");
+        let (html, retained) = render(
+            &raw,
+            "Guide",
+            lang,
+            |input| {
+                assert!(!input.contains("id="));
+                Ok(Some("The blue house".into()))
+            },
+            |_, _, _| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(retained, 0);
+        let doc = parse_html_document(html);
+        let p = doc.select_first("p").unwrap();
+        assert_eq!(p.text_contents(), "The blue house");
+        assert_eq!(
+            p.as_node().first_child().unwrap(),
+            doc.select_first("#front").unwrap().as_node().clone()
+        );
+        assert_eq!(
+            p.as_node().last_child().unwrap(),
+            doc.select_first("#end").unwrap().as_node().clone()
+        );
+    }
+}
