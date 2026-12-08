@@ -9,7 +9,9 @@ Flow: read the app SVG's 31 rows of dots (back to front) and keep, per row,
 its dot radius, peak opacity, dot spacing, vertical range and where its trough
 sits (the trough moves right with depth, which gives the 3D twist). Redraw each
 row as one cosine period across the image width, with the spacing rounded so a
-whole number of dots fits, wrapping dots that cross an edge. Draw 3x
+whole number of dots fits, wrapping dots that cross an edge. Fade the dots
+out toward the top of the tile, where the passage sits, so the receiver needs
+no separate fade layer (one less full-screen blend per frame). Draw 3x
 supersampled in each theme's accent at the app's wave opacity (App.css: 0.56
 dark, 0.68 light), downscale, flatten onto the theme background and save as
 lossless wave-<theme>.webp (lossy WebP smears 2-px dots).
@@ -23,7 +25,7 @@ import re
 import statistics
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 # theme: (accent, background, wave opacity); must match receiver.css.
 THEMES = {
@@ -34,6 +36,9 @@ THEMES = {
 # ~2230 px. Bake wider so it is never upscaled.
 OUT_WIDTH = 2560
 SUPERSAMPLE = 3
+# Dots are hidden above this fraction of the tile height and full below the
+# second; smoothstep between. The tile's top half sits behind the passage.
+FADE = (0.15, 0.75)
 
 
 def rows_of(svg: str) -> list[list[tuple[float, float, float, float]]]:
@@ -88,6 +93,19 @@ def periodic_dots(svg: str) -> tuple[float, float, list[tuple[float, float, floa
     return width, height, dots
 
 
+def fade_mask(size: tuple[int, int]) -> Image.Image:
+    """Vertical alpha mask: 0 above FADE[0] of the height, 255 below FADE[1].
+
+    Example: fade_mask((2560, 815)) is black in rows 0-122, white from row 611.
+    """
+    width, height = size
+    mask = Image.new('L', (1, height))
+    for y in range(height):
+        t = min(1.0, max(0.0, (y / height - FADE[0]) / (FADE[1] - FADE[0])))
+        mask.putpixel((0, y), round(255 * t * t * (3 - 2 * t)))
+    return mask.resize(size)
+
+
 def bake(source: str, target: str, accent, background, wave_opacity: float) -> None:
     """Rasterize the repeating wave from the SVG at `source` into the WebP at `target`.
 
@@ -105,6 +123,7 @@ def bake(source: str, target: str, accent, background, wave_opacity: float) -> N
             cx, cy, radius = x * scale + shift, y * scale, r * scale
             draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(*accent, alpha))
     image = image.resize((OUT_WIDTH, round(height * OUT_WIDTH / width)), Image.LANCZOS)
+    image.putalpha(ImageChops.multiply(image.getchannel('A'), fade_mask(image.size)))
     flat = Image.alpha_composite(Image.new('RGBA', image.size, background), image).convert('RGB')
     flat.save(target, 'WEBP', lossless=True, quality=100, method=6)
     print(target, len(dots), flat.size)

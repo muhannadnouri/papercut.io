@@ -13,7 +13,6 @@
   --muted: #94a3b8;
   --accent: #818cf8;
   --error: #fca5a5;
-  --scrim: 15 23 42;
   --wave: url("wave-dark.webp");
   color-scheme: dark;
 }
@@ -26,7 +25,6 @@ body[data-theme="light"] {
   --muted: #475569;
   --accent: #4f46e5;
   --error: #b91c1c;
-  --scrim: 248 250 252;
   --wave: url("wave-light.webp");
   color-scheme: light;
 }
@@ -55,20 +53,19 @@ body {
 cast-media-player { display: none; }
 
 /* The app's dot wave, pre-baked as a seamless tile (scripts/cast/receiver-wave.py)
-   so the weak Cast CPU never rasterizes the 2,500-dot SVG. Its own layer: the
-   scroll is a transform only, so the GPU moves it without repainting text or
-   dots. The sender picks moving, still or off (data-wave) from the cast menu. */
-body::before,
-body::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  pointer-events: none;
-}
+   so the weak Cast CPU never rasterizes the 2,500-dot SVG. The tile fades its
+   dots out toward the top, behind the passage, so there is no separate fade
+   layer to blend each frame. Its own layer: the scroll is a transform only, so
+   the GPU moves it without repainting text or dots. The sender picks moving,
+   still or off (data-wave) from the cast menu. */
 
 /* A strip one tile (--tile) wider than the screen; scrolling it right by
    exactly one tile and jumping back is invisible because the tile repeats. */
 body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
   --tile: 116vw;
   left: calc(-1 * var(--tile));
   inset-block-end: 0;
@@ -78,16 +75,11 @@ body::before {
   will-change: transform;
 }
 
-body[data-wave="moving"]::before { animation: drift 90s linear infinite; }
+/* 900 even steps over 90 s: 10 moves a second. The Chromecast 3rd gen tops out
+   near 30 fps and fell to ~14 fps, unevenly, when asked to move every frame;
+   stepped it holds the still-page frame rate (docs/chromecast-casting.md). */
+body[data-wave="moving"]::before { animation: drift 90s steps(900) infinite; }
 body[data-wave="off"]::before { display: none; }
-
-/* Scrim above the wave: fades the dots out behind the passage. Static. */
-body::after {
-  inset: 0;
-  background: radial-gradient(ellipse 52% 44% at 50% 50%, rgb(var(--scrim) / 0.9) 45%, rgb(var(--scrim) / 0) 100%);
-}
-
-body[data-wave="off"]::after { display: none; }
 
 /* Left to right, one tile per 90 s (~16 px/s at 720p): visible from the
    couch, slow enough not to pull the eye from the passage. */
