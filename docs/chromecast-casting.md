@@ -209,7 +209,8 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   Text and audio only exist in the Chromecast's memory while casting.
 - Layout: three stacked lines (previous, current, next) centered vertically.
   Previous and next at about 35% opacity and smaller type; current at full
-  opacity, large, line-clamped to fit the safe area; 300 ms cross-fade on change.
+  opacity, large, shrunk to fit the safe area (never cut; the side lines hide
+  first when a long chunk needs the room); 300 ms cross-fade on change.
   Title in a small header. Respects RTL text (`dir="auto"`) for Arabic.
 - TV legibility: minimum 32 px body at 1080p, high-contrast theme matching the
   app color system, 5% overscan-safe margins.
@@ -667,6 +668,12 @@ the device's remote debugger on port 9222, which registered test devices expose)
 - Text lag after a chunk boundary: median 105 ms (39–190 ms, 13 boundaries),
   measured including the probe's own sampling, after switching to
   swap-then-fade and a 50 ms clock. Was 295 ms with fade-out-then-swap.
+- With the background wave (Chromecast 3rd gen, Chrome 90, 1280x720 CSS px at
+  1.5x): still wave median 75 ms (32–161 ms, 12 boundaries); drifting wave
+  median 141 ms (69–225 ms, 7 boundaries). Inside the 250 ms target; the
+  cast menu's Animate Background switch turns the drift off.
+- Wave sharpness: the layer draws at ~2230 device px, so the wave is baked at
+  2560 px lossless; a 1920 px lossy bake looked soft up close.
 - Seek far ahead (40 s → 500 s): the receiver sent `need` with `atSec`, the
   sender answered with the window from chunk 87, and the right text showed in
   about 0.2 s.
