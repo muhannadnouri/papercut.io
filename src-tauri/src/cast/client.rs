@@ -586,7 +586,19 @@ impl Link<'_> {
                 }
             }
             (RECEIVER, "LAUNCH_ERROR") => {
-                lock(shared).error = Some("The Cast device could not open Papercut".into());
+                // The reason (e.g. NOT_FOUND for an unregistered device, NOT_ALLOWED)
+                // is a short device-defined code; keep it for support and debugging.
+                let reason: String = payload["reason"]
+                    .as_str()
+                    .unwrap_or("unknown")
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .take(32)
+                    .collect();
+                log::warn!("Cast launch failed: {reason}");
+                lock(shared).error = Some(format!(
+                    "The Cast device could not open Papercut ({reason})"
+                ));
             }
             (MEDIA, "MEDIA_STATUS") => {
                 apply_media_status(&mut lock(shared), &payload, Instant::now())

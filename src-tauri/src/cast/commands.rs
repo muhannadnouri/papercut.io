@@ -305,4 +305,101 @@ mod tests {
         sleep(Duration::from_secs(1));
         drop(server);
     }
+
+    /// Owner smoke of the Papercut receiver: launch, load, answer the receiver's
+    /// `need` requests with text windows, and seek far ahead to force an `atSec` one.
+    /// Chunks use the Stage 1 spike format `{"duration", "chunks": [{i, start, dur, text}]}`.
+    ///
+    /// `PAPERCUT_CAST_TEST_WAV=… PAPERCUT_CAST_TEST_CHUNKS=… cargo test --lib manual_receiver_smoke -- --ignored --nocapture`
+    #[test]
+    #[ignore = "needs a registered Cast test device on the LAN"]
+    fn manual_receiver_smoke() {
+        use serde_json::{json, Value};
+        use std::thread::sleep;
+        use std::time::{Duration, Instant};
+        let var =
+            |name| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
+        let wav = var("PAPERCUT_CAST_TEST_WAV");
+        let table: Value =
+            serde_json::from_slice(&fs::read(var("PAPERCUT_CAST_TEST_CHUNKS")).unwrap()).unwrap();
+        let chunks = table["chunks"].as_array().unwrap().clone();
+        let window = |from: usize| {
+            let slice: Vec<Value> = chunks
+                .iter()
+                .skip(from)
+                .take(30)
+                .map(|c| {
+                    json!({
+                "i": c["i"], "startSec": c["start"], "durationSec": c["dur"], "text": c["text"]})
+                })
+                .collect();
+            json!({"v": 1, "type": "window", "session": "smoke", "total": chunks.len(), "from": from, "chunks": slice}).to_string()
+        };
+        let index_at = |t: f64| {
+            chunks
+                .iter()
+                .rposition(|c| c["start"].as_f64().unwrap() <= t)
+                .unwrap_or(0)
+        };
+
+        let started = Instant::now();
+        let discovery = Discovery::start().unwrap();
+        let device = loop {
+            if let Some(device) = discovery.snapshot().devices.first().cloned() {
+                break device;
+            }
+            assert!(started.elapsed() < Duration::from_secs(10));
+            sleep(Duration::from_millis(100));
+        };
+        let session = Session::start(device.address, APP_ID).unwrap();
+        let server = MediaServer::start(route_to(device.address).unwrap(), wav).unwrap();
+        session
+            .load(server.url(), "Papercut receiver smoke".into(), 0.0)
+            .unwrap();
+        let begin = Instant::now();
+        let mut sent_first = false;
+        let mut seeked = false;
+        while begin.elapsed() < Duration::from_secs(75) {
+            let state = session.snapshot();
+            if let Some(error) = &state.error {
+                panic!("session error: {error}");
+            }
+            if state.reader && state.status == "playing" && !sent_first {
+                println!(
+                    "{:>5.1}s receiver ready, playing at {:.1}",
+                    begin.elapsed().as_secs_f64(),
+                    state.current_time
+                );
+                session.send_reader(window(0)).unwrap();
+                sent_first = true;
+            }
+            if let Some(need) = &state.need {
+                session.take_need();
+                let from = need
+                    .from
+                    .map(|n| n as usize)
+                    .unwrap_or_else(|| index_at(need.at_sec.unwrap()));
+                println!(
+                    "{:>5.1}s need {:?} at {:.1}s -> window from {from}",
+                    begin.elapsed().as_secs_f64(),
+                    need,
+                    state.current_time
+                );
+                session.send_reader(window(from)).unwrap();
+            }
+            if sent_first && !seeked && begin.elapsed() > Duration::from_secs(45) {
+                println!("{:>5.1}s seeking to 500", begin.elapsed().as_secs_f64());
+                session.seek(500.0).unwrap();
+                seeked = true;
+            }
+            sleep(Duration::from_millis(100));
+        }
+        assert!(
+            sent_first,
+            "receiver never declared the reader namespace or never played"
+        );
+        session.stop().unwrap();
+        sleep(Duration::from_secs(1));
+        drop(server);
+    }
 }
