@@ -54,10 +54,10 @@ body {
 
 cast-media-player { display: none; }
 
-/* The app's dot wave, pre-baked (scripts/cast/receiver-wave.py) so the weak
-   Cast CPU never rasterizes the 2,500-dot SVG. Its own layer: the drift is a
-   transform only, so the GPU moves it without repainting text or dots. The
-   sender picks moving, still or off (data-wave) from the cast menu. */
+/* The app's dot wave, pre-baked as a seamless tile (scripts/cast/receiver-wave.py)
+   so the weak Cast CPU never rasterizes the 2,500-dot SVG. Its own layer: the
+   scroll is a transform only, so the GPU moves it without repainting text or
+   dots. The sender picks moving, still or off (data-wave) from the cast menu. */
 body::before,
 body::after {
   content: "";
@@ -66,16 +66,19 @@ body::after {
   pointer-events: none;
 }
 
+/* A strip one tile (--tile) wider than the screen; scrolling it right by
+   exactly one tile and jumping back is invisible because the tile repeats. */
 body::before {
-  /* 8vw spare each side so the drift never shows an edge. */
-  inset-inline: -8vw;
+  --tile: 116vw;
+  left: calc(-1 * var(--tile));
   inset-block-end: 0;
-  aspect-ratio: 2560 / 815;
-  background: var(--wave) center / 100% 100% no-repeat;
+  width: calc(100vw + var(--tile));
+  height: calc(var(--tile) * 815 / 2560);
+  background: var(--wave) left top / var(--tile) 100% repeat-x;
   will-change: transform;
 }
 
-body[data-wave="moving"]::before { animation: drift 24s ease-in-out infinite alternate; }
+body[data-wave="moving"]::before { animation: drift 90s linear infinite; }
 body[data-wave="off"]::before { display: none; }
 
 /* Scrim above the wave: fades the dots out behind the passage. Static. */
@@ -86,11 +89,11 @@ body::after {
 
 body[data-wave="off"]::after { display: none; }
 
+/* Left to right, one tile per 90 s (~16 px/s at 720p): visible from the
+   couch, slow enough not to pull the eye from the passage. */
 @keyframes drift {
-  /* ~150 px across and a slight rise each way: visible from the couch, slow
-     enough not to pull the eye from the passage. */
-  from { transform: translate3d(-6vw, 1vh, 0); }
-  to { transform: translate3d(6vw, -3vh, 0); }
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--tile), 0, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
