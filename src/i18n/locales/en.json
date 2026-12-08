@@ -47,14 +47,14 @@
       "modelRemoveFailed": "Model Removal Failed",
       "modelRemovedMessage": "Removed {{size}} of downloaded model data.",
       "dismissModelRemove": "Dismiss model removal status",
-      "verifyingModel": "Verifying translation model…",
-      "preparingModel": "Preparing translation model download...",
-      "downloadingModel": "Downloading translation model...",
-      "removingModel": "Removing translation model...",
-      "preparingJob": "Preparing translation job...",
-      "cancellingJob": "Cancelling translation job...",
-      "dismissDelete": "Dismiss deletion status",
-      "documentDeleted": "Translated document deleted."
+      "verifyingModel": "Verifying Translation Model…",
+      "preparingModel": "Preparing Translation Model Download...",
+      "downloadingModel": "Downloading Translation Model...",
+      "removingModel": "Removing Translation Model...",
+      "preparingJob": "Preparing Translation Job...",
+      "cancellingJob": "Cancelling Translation Job...",
+      "dismissDelete": "Dismiss Deletion Status",
+      "documentDeleted": "Translated Document Deleted."
     },
     "errors": {
       "unavailable": "Offline translation is unavailable in this build.",
