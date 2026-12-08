@@ -60,3 +60,31 @@ export function forgetNativeAudio(): Promise<void> {
 }
 
 export type { NativeAudioState }
+
+/**
+ * The command set useTtsPlayer drives on a remote or platform player. This module
+ * and `src/cast/castAudio.ts` both provide it, so one player branch serves both.
+ */
+export interface RemoteAudio {
+  initialize(): Promise<NativeAudioState>
+  setSource(payload: NativeAudioSetSourcePayload, isCurrent?: IsCurrent): Promise<NativeAudioState>
+  play(isCurrent?: IsCurrent): Promise<NativeAudioState>
+  pause(isCurrent?: IsCurrent): Promise<NativeAudioState>
+  seek(position: number, isCurrent?: IsCurrent): Promise<NativeAudioState>
+  setRate(rate: number, isCurrent?: IsCurrent): Promise<NativeAudioState>
+  getState(): Promise<NativeAudioState>
+  stop(): Promise<void>
+  dispose(): Promise<void>
+}
+
+export const nativeMobileAudio: RemoteAudio = {
+  initialize: initializeNativeAudio,
+  setSource: setNativeAudioSource,
+  play: playNativeAudio,
+  pause: pauseNativeAudio,
+  seek: seekNativeAudio,
+  setRate: setNativeAudioRate,
+  getState: getNativeAudioState,
+  stop: stopNativeAudio,
+  dispose: disposeNativeAudio,
+}

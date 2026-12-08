@@ -20,6 +20,8 @@ import type {
 import type { SavedAudiobookRecord } from '../storage/AudiobookLibrary'
 import { formatSpeedLabel } from '../utils/format'
 import { SavedAudiobooksMenu } from './SavedAudiobooksMenu'
+// cast: the cast button; see docs/chromecast-casting.md.
+import { CastButton } from '../../cast/CastButton'
 import './AudioControls.css'
 import '../../components/AppSwitch/AppSwitch.css'
 
@@ -371,6 +373,8 @@ export function AudioControls({
             <AudioIcon name="options" />
           </button>
         )}
+        {/* cast: only saved audiobooks can be cast */}
+        <CastButton canCast={canPlayAudiobook} />
         {renderSaveButton()}
       </div>
 

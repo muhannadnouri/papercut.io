@@ -108,6 +108,7 @@ fn receiver_status_and_need_parsing_are_bounded() {
     assert_eq!(
         parse_need(&need),
         Some(Need {
+            seq: 0,
             session: "abc".into(),
             from: Some(140),
             at_sec: None,
@@ -252,8 +253,7 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
     let state = wait_for(&session, |s| s.status == "playing" && s.need.is_some());
     assert!(state.connected && state.reader);
     assert_eq!(state.need.as_ref().unwrap().from, Some(40));
-    session.take_need();
-    assert!(session.snapshot().need.is_none());
+    assert_eq!(state.need.as_ref().unwrap().seq, 1, "numbered from 1");
     session
         .send_reader(r#"{"v":1,"type":"window"}"#.into())
         .unwrap();

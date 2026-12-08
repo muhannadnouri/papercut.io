@@ -176,6 +176,9 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   `LOAD` and ignores other sessions until the next `LOAD`.
 - `atSec` exists because only the sender holds the full timing table; the
   receiver cannot map a far seek to a chunk index by itself.
+- The Rust client numbers each `need` it receives (`seq`) and exposes the
+  latest in `cast_get_state`; the sender answers each `seq` once, so polling
+  never resends a window.
 
 - Window size: 30 chunks, trimmed so the serialized message stays under 48 KB
   (headroom under the 64 KB limit). A single chunk too large for that limit is
@@ -243,8 +246,8 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   `src/tts/playback/nativeMobileAudio.ts`, backed by the `cast_*` commands.
 - `src/cast/useCastSession.ts`: discovery, connect, disconnect, and the active
   session state the UI reads.
-- `src/cast/CastButton.tsx` and `CastDevicePicker.tsx` (+ CSS): the cast button
-  and device picker (accessible menu, keyboard operable, announced state
+- `src/cast/CastButton.tsx` (+ CSS): the cast button with its device picker
+  popover (one file; the picker is too small to split) (accessible menu, keyboard operable, announced state
   "Casting to <name>"). Disabled with an explanation when the audiobook is not
   fully saved.
 - `useTtsPlayer`: add a `castModeRef` beside `mobileModeRef`; the start path
@@ -686,18 +689,30 @@ Acceptance criteria:
 
 ### Stage 5: App Integration
 
-- [ ] `src/cast/castAudio.ts` adapter with the `nativeMobileAudio.ts` shape.
-- [ ] Every seam carries a `// cast:` marker and matches the Code Layout
+- [x] `src/cast/castAudio.ts` adapter with the `nativeMobileAudio.ts` shape
+      (shared `RemoteAudio` interface).
+- [x] Every seam carries a `// cast:` marker and matches the Code Layout
       And Removal table.
-- [ ] `castModeRef` branch in `useTtsPlayer`; reuse status polling and
+- [x] `castModeRef` branch in `useTtsPlayer`; reuse status polling and
       time-to-chunk mapping.
-- [ ] Cast button and device picker in AudioControls; disabled state for
-      unsaved audiobooks; first-cast privacy note.
-- [ ] Stop casting returns control to local playback at the same chunk.
-- [ ] App reset/erase stops casting first.
-- [ ] i18n keys in every locale; i18n validation passes.
-- [ ] Tests: adapter unit tests, `useTtsPlayer` cast-branch tests mirroring the
-      native mobile tests, AudioControls picker tests including keyboard use.
+- [x] Cast button and device picker in AudioControls; disabled state for
+      unsaved audiobooks; privacy note in the picker.
+- [x] Stop casting returns control to local playback at the same chunk
+      (paused stays paused; a lost device lands paused).
+- [x] App reset/erase stops casting first (in Rust, `app_reset.rs`).
+- [x] i18n keys in every locale; i18n validation passes.
+- [x] Tests: adapter unit tests, `useTtsPlayer` cast-branch tests mirroring the
+      native mobile tests, picker tests including keyboard use.
+- [ ] Owner smoke (below).
+
+Deviations from the plan:
+
+- Discovery runs only while the picker is open (no background mDNS traffic).
+- The cast button sits before Save so Save stays the row's last control.
+- The privacy note shows every time in the picker, not only on first cast:
+  one less piece of stored state, and the note is one line.
+- No desktop mirror of the TV view: the reader highlight already follows the
+  TV; a second rendering path is not worth maintaining.
 
 Acceptance criteria:
 

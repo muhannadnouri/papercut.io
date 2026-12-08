@@ -667,6 +667,29 @@
       "empty": "未找到附近的会话。"
     }
   },
+  "cast": {
+    "title": "投射到电视",
+    "button": {
+      "error": "投射出现问题，打开查看详情。"
+    },
+    "devices": "投射设备",
+    "searching": "正在网络中查找投射设备…",
+    "noDevices": "未找到投射设备。请确认电视和这台电脑连接的是同一个 Wi-Fi 网络。",
+    "saveFirst": "保存此有声书后才能投射。投射会在电视上播放已保存的音频。",
+    "unsupported": "此设备暂不支持投射。",
+    "denied": "Papercut 需要权限才能查找本地网络中的设备。",
+    "discoveryFailed": "无法查找投射设备。请关闭后重试。",
+    "connecting": "正在连接 {{device}}…",
+    "connected": "正在投射到 {{device}}",
+    "connectedHint": "可在此暂停、跳转和调整语速。电视会显示正在朗读的段落。",
+    "stop": "停止投射",
+    "cancel": "取消",
+    "errorConnect": "无法连接 {{device}}。请检查它是否已开启并在同一网络中。",
+    "errorLost": "与 {{device}} 的连接已断开。已在此设备上暂停播放。",
+    "retry": "重试",
+    "dismiss": "关闭",
+    "privacy": "投射期间，有声书会在本地网络中共享，以便电视播放。"
+  },
   "reader": {
     "expandSection": "展开{{label}}",
     "collapseSection": "折叠{{label}}",

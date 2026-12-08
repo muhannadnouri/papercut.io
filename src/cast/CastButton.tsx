@@ -1,0 +1,224 @@
+import {
+  useEffect,
+  useId,
+  useState,
+} from 'react'
+import {
+  Button,
+  Dialog,
+  DialogTrigger,
+  Heading,
+  Popover,
+} from 'react-aria-components'
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
+import { isMobileUserAgent } from '../utils/platform'
+import {
+  connectCast,
+  disconnectCast,
+  dismissCastError,
+  startCastDiscovery,
+  stopCastDiscovery,
+  useCastSession,
+  type CastSessionState,
+} from './useCastSession'
+import './CastButton.css'
+
+interface CastButtonProps {
+  /** A fully saved audiobook is selected; only saved audio can be cast. */
+  canCast: boolean
+}
+
+/**
+ * The cast button and its device picker, following Google's Cast design checklist:
+ * the standard Cast icon in four states (idle, connecting, connected, error), one
+ * tap to open the picker, device names as the user set them, and an always-visible
+ * way to stop. Status changes are announced politely for screen readers.
+ *
+ * Searching only runs while the picker is open, so the app does not keep browsing
+ * the network in the background. Desktop only until the Android sender (Stage 7).
+ */
+export function CastButton({ canCast }: CastButtonProps) {
+  const { t } = useTranslation()
+  const session = useCastSession()
+  const [open, setOpen] = useState(false)
+  const headingId = useId()
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    startCastDiscovery()
+    return stopCastDiscovery
+  }, [open])
+
+  if (isMobileUserAgent()) {
+    return null
+  }
+
+  const device = session.device?.name ?? ''
+  const label = buttonLabel(session, t)
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+      <span className="cast-trigger" title={label}>
+        <Button className={'audio-icon-btn cast-button cast-' + session.phase} aria-label={label}>
+          <CastIcon connected={session.phase === 'connected'} />
+        </Button>
+        <span className="cast-announcer" role="status" aria-live="polite">
+          {session.phase === 'connecting' && t('cast.connecting', { device })}
+          {session.phase === 'connected' && t('cast.connected', { device })}
+          {session.phase === 'error' && errorText(session, t)}
+        </span>
+      </span>
+      <Popover className="cast-popover" placement="bottom end" offset={6} containerPadding={8} shouldFlip>
+        <Dialog className="cast-panel" aria-labelledby={headingId}>
+          {({ close }) => (
+            <>
+              <header className="cast-header">
+                <Heading slot="title" id={headingId}>{t('cast.title')}</Heading>
+              </header>
+              <div className="cast-body">
+                <CastPickerBody session={session} canCast={canCast} close={close} />
+              </div>
+              <p className="cast-privacy">{t('cast.privacy')}</p>
+            </>
+          )}
+        </Dialog>
+      </Popover>
+    </DialogTrigger>
+  )
+}
+
+function buttonLabel(session: CastSessionState, t: TFunction): string {
+  const device = session.device?.name ?? ''
+  switch (session.phase) {
+    case 'connecting':
+      return t('cast.connecting', { device })
+    case 'connected':
+      return t('cast.connected', { device })
+    case 'error':
+      return t('cast.button.error')
+    default:
+      return t('cast.title')
+  }
+}
+
+function errorText(session: CastSessionState, t: TFunction): string {
+  const device = session.device?.name ?? ''
+  switch (session.error) {
+    case 'lost':
+      return t('cast.errorLost', { device })
+    case 'connect':
+      return t('cast.errorConnect', { device })
+    case 'unsupported':
+      return t('cast.unsupported')
+    default:
+      return t('cast.discoveryFailed')
+  }
+}
+
+/**
+ * What the picker shows, in priority order: the active session (with Stop), a
+ * session error (with Try again), why casting is unavailable, or the device list.
+ */
+function CastPickerBody({ session, canCast, close }: {
+  session: CastSessionState
+  canCast: boolean
+  close: () => void
+}) {
+  const { t } = useTranslation()
+  const device = session.device
+
+  if ((session.phase === 'connected' || session.phase === 'connecting') && device) {
+    return (
+      <div className="cast-active">
+        <p className="cast-status">
+          {session.phase === 'connecting' && <span className="spinner" aria-hidden="true" />}
+          <strong>{t(session.phase === 'connected' ? 'cast.connected' : 'cast.connecting', { device: device.name })}</strong>
+        </p>
+        {session.phase === 'connected' && <p className="cast-hint">{t('cast.connectedHint')}</p>}
+        <Button
+          className="cast-action cast-action-stop"
+          onPress={() => {
+            close()
+            void disconnectCast()
+          }}
+        >
+          {t(session.phase === 'connected' ? 'cast.stop' : 'cast.cancel')}
+        </Button>
+      </div>
+    )
+  }
+
+  if (session.phase === 'error' && (session.error === 'connect' || session.error === 'lost') && device) {
+    return (
+      <div className="cast-active">
+        <p className="cast-status cast-error" role="alert">{errorText(session, t)}</p>
+        <div className="cast-actions">
+          <Button className="cast-action" onPress={() => void connectCast(device)}>{t('cast.retry')}</Button>
+          <Button className="cast-action cast-action-quiet" onPress={dismissCastError}>{t('cast.dismiss')}</Button>
+        </div>
+      </div>
+    )
+  }
+
+  if (!canCast) {
+    return <p className="cast-hint">{t('cast.saveFirst')}</p>
+  }
+
+  const discovery = session.discovery
+  if (session.error === 'unsupported' || discovery?.status === 'unsupported') {
+    return <p className="cast-hint">{t('cast.unsupported')}</p>
+  }
+  if (discovery?.status === 'denied') {
+    return <p className="cast-hint cast-error">{t('cast.denied')}</p>
+  }
+  if (session.error === 'discovery' || discovery?.status === 'unavailable' || discovery?.status === 'limited') {
+    return <p className="cast-hint cast-error">{t('cast.discoveryFailed')}</p>
+  }
+
+  const devices = discovery?.devices ?? []
+  const searching = !discovery || discovery.status === 'starting' || discovery.status === 'searching'
+  return (
+    <>
+      {devices.length > 0 && (
+        <ul className="cast-devices" aria-label={t('cast.devices')}>
+          {devices.map((found) => (
+            <li key={found.id}>
+              <Button
+                className="cast-device"
+                onPress={() => {
+                  close()
+                  void connectCast(found)
+                }}
+              >
+                <CastIcon connected={false} />
+                <span className="cast-device-text">
+                  <span className="cast-device-name" dir="auto">{found.name}</span>
+                  {found.model && <small dir="auto">{found.model}</small>}
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="cast-status" role="status">
+        {searching && <span className="spinner" aria-hidden="true" />}
+        <span>{searching ? t('cast.searching') : (devices.length === 0 ? t('cast.noDevices') : '')}</span>
+      </p>
+    </>
+  )
+}
+
+/** Google's Cast icon (Material Icons, Apache 2.0); connected fills the screen. */
+function CastIcon({ connected }: { connected: boolean }) {
+  return (
+    <svg className="audio-icon cast-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z" />
+      <path className="cast-arc cast-arc-1" d="M1 18v3h3c0-1.66-1.34-3-3-3z" />
+      <path className="cast-arc cast-arc-2" d="M1 14v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7z" />
+      <path className="cast-arc cast-arc-3" d="M1 10v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z" />
+      {connected && <path d="M19 7H5v1.63c3.96 1.28 7.09 4.41 8.37 8.37H19V7z" />}
+    </svg>
+  )
+}

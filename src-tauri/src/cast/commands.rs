@@ -139,8 +139,9 @@ pub fn cast_send(state: State<'_, CastState>, payload: String) -> Result<(), Str
 }
 
 /// The session's state in the `NativeAudioState` shape, or `None` when not casting.
-/// A pending `need` is returned once and then cleared, so poll from one place.
-/// A failed session releases its media server here so nothing stays listening.
+/// The latest `need` stays in every snapshot; its `seq` tells pollers which ones they
+/// already answered. A failed session releases its media server here so nothing
+/// stays listening.
 #[tauri::command]
 pub fn cast_get_state(state: State<'_, CastState>) -> Result<Option<client::Snapshot>, String> {
     let mut active = state.active()?;
@@ -148,9 +149,6 @@ pub fn cast_get_state(state: State<'_, CastState>) -> Result<Option<client::Snap
         return Ok(None);
     };
     let snapshot = current.session.snapshot();
-    if snapshot.need.is_some() {
-        current.session.take_need();
-    }
     if snapshot.error.is_some() {
         current.server = None;
     }
@@ -358,6 +356,7 @@ mod tests {
             .unwrap();
         let begin = Instant::now();
         let mut sent_first = false;
+        let mut answered = 0;
         let mut seeked = false;
         while begin.elapsed() < Duration::from_secs(75) {
             let state = session.snapshot();
@@ -373,8 +372,8 @@ mod tests {
                 session.send_reader(window(0)).unwrap();
                 sent_first = true;
             }
-            if let Some(need) = &state.need {
-                session.take_need();
+            if let Some(need) = state.need.as_ref().filter(|need| need.seq > answered) {
+                answered = need.seq;
                 let from = need
                     .from
                     .map(|n| n as usize)

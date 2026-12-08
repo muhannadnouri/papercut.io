@@ -681,6 +681,29 @@
       "empty": "No se encontraron sesiones cercanas."
     }
   },
+  "cast": {
+    "title": "Enviar a una TV",
+    "button": {
+      "error": "Problema al enviar. Ábrelo para ver detalles."
+    },
+    "devices": "Dispositivos Cast",
+    "searching": "Buscando dispositivos Cast en tu red…",
+    "noDevices": "No se encontraron dispositivos Cast. Asegúrate de que la TV y este ordenador estén en la misma red Wi-Fi.",
+    "saveFirst": "Guarda este audiolibro para enviarlo. Al enviar se reproduce el audio guardado en tu TV.",
+    "unsupported": "El envío aún no está disponible en este dispositivo.",
+    "denied": "Papercut necesita permiso para encontrar dispositivos en tu red local.",
+    "discoveryFailed": "No se pudieron buscar dispositivos Cast. Cierra esto y vuelve a intentarlo.",
+    "connecting": "Conectando con {{device}}…",
+    "connected": "Enviando a {{device}}",
+    "connectedHint": "Pausa, salta y cambia la velocidad aquí. La TV muestra el pasaje que se está leyendo.",
+    "stop": "Dejar de enviar",
+    "cancel": "Cancelar",
+    "errorConnect": "No se pudo conectar con {{device}}. Comprueba que esté encendido y en la misma red.",
+    "errorLost": "Se perdió la conexión con {{device}}. Reproducción en pausa en este dispositivo.",
+    "retry": "Reintentar",
+    "dismiss": "Descartar",
+    "privacy": "Mientras se envía, el audiolibro se comparte en tu red local para que la TV pueda reproducirlo."
+  },
   "reader": {
     "expandSection": "Expandir {{label}}",
     "collapseSection": "Contraer {{label}}",

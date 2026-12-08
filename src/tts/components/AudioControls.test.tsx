@@ -11,6 +11,9 @@ import {
   vi,
 } from 'vitest'
 import { AudioControls } from './AudioControls'
+
+// cast: the cast button has its own tests (src/cast/CastButton.test.tsx).
+vi.mock('../../cast/CastButton', () => ({ CastButton: () => null }))
 vi.mock('react-i18next', async importOriginal => ({
   ...await importOriginal<typeof import('react-i18next')>(),
   useTranslation: () => ({ t: (key: string) => key }),

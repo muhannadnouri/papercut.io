@@ -1,0 +1,201 @@
+/* Cast button and picker. Reuses the audio controls' icon button and the saved
+   audiobooks popover look so casting reads as part of the same toolbar. */
+.cast-trigger {
+  display: inline-grid;
+}
+
+.cast-button.cast-connected {
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
+.cast-button.cast-error {
+  color: var(--danger);
+}
+
+/* Connecting: the arcs light up in turn, as on Google's own senders. */
+.cast-connecting .cast-arc {
+  animation: cast-arc 1.2s ease-in-out infinite;
+}
+
+.cast-connecting .cast-arc-2 { animation-delay: 0.2s; }
+.cast-connecting .cast-arc-3 { animation-delay: 0.4s; }
+
+@keyframes cast-arc {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cast-connecting .cast-arc {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
+.cast-popover {
+  z-index: 200;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: min(26rem, calc(100vh - 1rem));
+}
+
+.cast-panel {
+  display: grid;
+  max-height: inherit;
+  overflow: hidden;
+  border-radius: var(--radius-compact);
+  background: var(--surface-strong);
+  box-shadow: 0 12px 28px var(--shadow-popover);
+  outline: none;
+}
+
+.cast-header {
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--row-divider);
+  background: var(--surface-muted);
+}
+
+.cast-header h2 {
+  margin: 0;
+  color: var(--text-heading);
+  font-size: 0.85rem;
+}
+
+.cast-body {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  overflow-y: auto;
+  font-size: 0.85rem;
+}
+
+.cast-devices {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cast-device {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  inline-size: 100%;
+  /* 44 px minimum target. */
+  min-block-size: 2.75rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-compact);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.cast-device[data-hovered],
+.cast-device[data-focus-visible] {
+  background: var(--surface-hover);
+}
+
+.cast-device[data-focus-visible],
+.cast-action[data-focus-visible] {
+  outline: 2px solid var(--focus-ring, var(--accent-text));
+  outline-offset: 2px;
+}
+
+.cast-device .cast-icon {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.cast-device-text {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.cast-device-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cast-device-text small,
+.cast-hint {
+  color: var(--text-muted);
+}
+
+.cast-hint,
+.cast-status {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.cast-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cast-status:empty {
+  display: none;
+}
+
+.cast-error {
+  color: var(--danger);
+}
+
+.cast-active {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.cast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cast-action {
+  min-block-size: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--accent-text);
+  border-radius: var(--radius-compact);
+  background: var(--accent);
+  color: var(--text-inverse, #fff);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-action-quiet {
+  border-color: var(--row-divider);
+  background: transparent;
+  color: inherit;
+}
+
+.cast-action-stop {
+  justify-self: start;
+}
+
+.cast-privacy {
+  margin: 0;
+  padding: 0.5rem 0.8rem 0.65rem;
+  border-top: 1px solid var(--row-divider);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+/* Visually hidden live region for status announcements. */
+.cast-announcer {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

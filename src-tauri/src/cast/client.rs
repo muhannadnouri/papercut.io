@@ -98,6 +98,9 @@ struct Player {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Need {
+    /// Counts requests within the session, so pollers answer each one once even
+    /// when the receiver repeats an identical request after a lost reply.
+    pub seq: u64,
     pub session: String,
     pub from: Option<u32>,
     pub at_sec: Option<f64>,
@@ -185,11 +188,6 @@ impl Session {
     pub fn snapshot(&self) -> Snapshot {
         snapshot(&lock(&self.shared), Instant::now())
     }
-    /// Clears a consumed `need` so the frontend answers each request once.
-    pub fn take_need(&self) {
-        lock(&self.shared).need = None;
-    }
-
     fn send_media(&self, command: Command) -> Result<(), String> {
         if lock(&self.shared).media_session.is_none() {
             return Err("Nothing is playing on the Cast device".into());
@@ -611,8 +609,10 @@ impl Link<'_> {
                 }
             }
             (READER, "need") => {
-                if let Some(need) = parse_need(&payload) {
-                    lock(shared).need = Some(need);
+                if let Some(mut need) = parse_need(&payload) {
+                    let mut state = lock(shared);
+                    need.seq = state.need.as_ref().map_or(1, |last| last.seq + 1);
+                    state.need = Some(need);
                 }
             }
             _ => {}
@@ -698,6 +698,7 @@ fn parse_need(payload: &Value) -> Option<Need> {
         .as_f64()
         .filter(|t| t.is_finite() && *t >= 0.0);
     (from.is_some() != at_sec.is_some()).then(|| Need {
+        seq: 0,
         session: session.into(),
         from,
         at_sec,

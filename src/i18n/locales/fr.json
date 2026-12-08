@@ -681,6 +681,29 @@
       "empty": "Aucune session à proximité trouvée."
     }
   },
+  "cast": {
+    "title": "Caster sur une TV",
+    "button": {
+      "error": "Problème de cast. Ouvrez pour plus de détails."
+    },
+    "devices": "Appareils Cast",
+    "searching": "Recherche d'appareils Cast sur votre réseau…",
+    "noDevices": "Aucun appareil Cast trouvé. Vérifiez que la TV et cet ordinateur sont sur le même réseau Wi-Fi.",
+    "saveFirst": "Enregistrez ce livre audio pour le caster. Le cast lit l'audio enregistré sur votre TV.",
+    "unsupported": "Le cast n'est pas encore disponible sur cet appareil.",
+    "denied": "Papercut a besoin d'une autorisation pour trouver les appareils de votre réseau local.",
+    "discoveryFailed": "Impossible de rechercher des appareils Cast. Fermez ceci et réessayez.",
+    "connecting": "Connexion à {{device}}…",
+    "connected": "Cast sur {{device}}",
+    "connectedHint": "Mettez en pause, passez et changez la vitesse ici. La TV affiche le passage en cours de lecture.",
+    "stop": "Arrêter le cast",
+    "cancel": "Annuler",
+    "errorConnect": "Impossible de se connecter à {{device}}. Vérifiez qu'il est allumé et sur le même réseau.",
+    "errorLost": "Connexion perdue avec {{device}}. Lecture en pause sur cet appareil.",
+    "retry": "Réessayer",
+    "dismiss": "Ignorer",
+    "privacy": "Pendant le cast, le livre audio est partagé sur votre réseau local pour que la TV puisse le lire."
+  },
   "reader": {
     "expandSection": "Développer {{label}}",
     "collapseSection": "Réduire {{label}}",
