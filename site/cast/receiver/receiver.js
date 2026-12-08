@@ -6,7 +6,7 @@
 // 2. The app sends `window` messages: up to ~30 chunks with their timing and text.
 //    The first window after a LOAD fixes the session token; other sessions are
 //    ignored from then on.
-// 3. Every 100 ms the page maps the player's own currentTime to a chunk with the
+// 3. Every 50 ms the page maps the player's own currentTime to a chunk with the
 //    app's findPlaybackChunk (timeline.js is generated from the app's source), so
 //    text follows audio with no network delay.
 // 4. When fewer than 5 chunks remain ahead, it asks for the next window (`from`);
@@ -170,20 +170,24 @@ function ask(context, need) {
   log(`need ${key}`)
 }
 
-/** Shows `chunk` between its neighbours, cross-fading over 300 ms. */
+/**
+ * Shows `chunk` between its neighbours at once, fading the lines in over 300 ms.
+ * Swapping first and fading after keeps the text in step with the audio; a
+ * fade-out-then-swap would add its whole duration as lag.
+ */
 function render(chunk) {
   shown = chunk
   const stage = element('stage')
+  element('previous').textContent = byIndex.get(chunk.i - 1)?.text ?? ''
+  element('current').textContent = chunk.text
+  element('next').textContent = byIndex.get(chunk.i + 1)?.text ?? ''
+  stage.classList.remove('changing')
+  // Reading layout restarts the CSS animation when the class is added again.
+  void stage.offsetWidth
   stage.classList.add('changing')
-  setTimeout(() => {
-    element('previous').textContent = byIndex.get(chunk.i - 1)?.text ?? ''
-    element('current').textContent = chunk.text
-    element('next').textContent = byIndex.get(chunk.i + 1)?.text ?? ''
-    stage.classList.remove('changing')
-  }, 150)
 }
 
-/** One 100 ms step: follow the audio and keep the window topped up. */
+/** One 50 ms step: follow the audio and keep the window topped up. */
 function tick(context) {
   if (session === null) {
     return
@@ -260,7 +264,7 @@ async function start() {
   const options = new framework.CastReceiverOptions()
   options.customNamespaces = { [NAMESPACE]: framework.system.MessageType.JSON }
   context.start(options)
-  setInterval(() => tick(context), 100)
+  setInterval(() => tick(context), 50)
 }
 
 // Cast devices identify as CrKey; anywhere else this is just a page in a browser.

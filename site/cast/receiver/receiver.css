@@ -78,7 +78,9 @@ body[data-state="idle"] #stage { display: none; }
 
 #current { font-size: 6.4vh; font-weight: 500; -webkit-line-clamp: 6; }
 .side { font-size: 4.5vh; opacity: 0.35; -webkit-line-clamp: 2; }
-#stage.changing .line { opacity: 0; }
+#stage.changing .line { animation: fade-in 300ms ease; }
+
+@keyframes fade-in { from { opacity: 0; } }
 
 body[data-state="paused"] #stage { opacity: 0.45; }
 
