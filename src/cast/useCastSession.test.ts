@@ -17,6 +17,8 @@ import {
   disconnectCast,
   onCastChange,
   resetCastSessionForTests,
+  startCastDiscovery,
+  stopCastDiscovery,
   useCastSession,
 } from './useCastSession'
 
@@ -25,6 +27,9 @@ vi.mock('./castApi', () => ({
     connect: vi.fn(),
     disconnect: vi.fn(),
     getState: vi.fn(),
+    discoverStart: vi.fn(),
+    discoverStatus: vi.fn(),
+    discoverStop: vi.fn(),
   },
 }))
 vi.mock('react', async importOriginal => ({
@@ -124,4 +129,37 @@ it('reports a refused connect without claiming casting started', async () => {
   await vi.advanceTimersByTimeAsync(5_000)
   expect(castApi.getState).not.toHaveBeenCalled()
   expect(changes).toEqual([])
+})
+
+it('drops a search reply that arrives after its picker closed', async () => {
+  let late!: (found: { status: 'searching',
+    devices: typeof tv1[] }) => void
+  vi.mocked(castApi.discoverStart)
+    .mockReturnValueOnce(new Promise(resolve => {
+      late = resolve
+    }))
+    .mockResolvedValueOnce({
+      status: 'searching',
+      devices: [tv2],
+    })
+  vi.mocked(castApi.discoverStatus).mockResolvedValue({
+    status: 'searching',
+    devices: [tv2],
+  })
+  vi.mocked(castApi.discoverStop).mockResolvedValue()
+  startCastDiscovery()
+  await vi.advanceTimersByTimeAsync(0)
+  stopCastDiscovery()
+  startCastDiscovery()
+  await vi.advanceTimersByTimeAsync(0)
+  late({
+    status: 'searching',
+    devices: [tv1],
+  })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(useCastSession().discovery?.devices).toEqual([tv2])
+  // Only the open picker's search keeps polling: one status call per second.
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(castApi.discoverStatus).toHaveBeenCalledOnce()
+  stopCastDiscovery()
 })

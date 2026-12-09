@@ -54,17 +54,21 @@ function frame(): string {
     fake.load('Book', 100)
     const sentence = 'The quick brown fox jumps over the lazy dog. '
     const sizes = [40, 500, 900, 2400]
-    fake.deliver({ v: 1, type: 'window', session: 's', total: sizes.length, from: 0,
-      chunks: sizes.map((n, i) => ({ i, startSec: i * 10, durationSec: 10,
-        text: sentence.repeat(Math.ceil(n / sentence.length)).slice(0, n) })) })
+    const texts = sizes.map(n => sentence.repeat(Math.ceil(n / sentence.length)).slice(0, n))
+    // One unbroken 200-character token, e.g. an identifier or URL.
+    texts.push('x'.repeat(200))
+    const keys = [...sizes, 'token']
+    fake.deliver({ v: 1, type: 'window', session: 's', total: texts.length, from: 0,
+      chunks: texts.map((text, i) => ({ i, startSec: i * 10, durationSec: 10, text })) })
     const result = {}
-    for (const [i, n] of sizes.entries()) {
+    for (const [i, n] of keys.entries()) {
       fake.time = i * 10 + 5
       await new Promise(done => setTimeout(done, 200))
       const stage = document.getElementById('stage')
       const current = document.getElementById('current')
       result[n] = { vh: parseFloat(current.style.fontSize), crowded: stage.classList.contains('crowded'),
-        overflow: stage.scrollHeight - stage.clientHeight, length: current.textContent.length }
+        overflow: stage.scrollHeight - stage.clientHeight, length: current.textContent.length,
+        wide: current.scrollWidth - current.clientWidth }
     }
     parent.postMessage({ type: 'capture-result', result }, '*')
   </script>`
@@ -85,6 +89,7 @@ describe.skipIf(!browser)('Cast receiver text fit in Chromium', () => {
       crowded: false,
       overflow: 0,
       length: 40,
+      wide: 0,
     })
     expect(result[500]).toMatchObject({
       crowded: false,
@@ -102,6 +107,12 @@ describe.skipIf(!browser)('Cast receiver text fit in Chromium', () => {
       vh: 3.6,
       crowded: true,
       length: 2400,
+    })
+    // A long unbroken token wraps instead of running off the side of the TV.
+    expect(result.token).toMatchObject({
+      overflow: 0,
+      length: 200,
+      wide: 0,
     })
   }, 20_000)
 })

@@ -1074,6 +1074,22 @@ describe('cast playback', () => {
     expect(player.state.currentChunkIndex).toBe(3)
   })
 
+  it('returns here, not to an error, when casting stops while the TV track is still preparing', async () => {
+    const prepared = deferred<api.NativeAudiobookPlayback>()
+    vi.mocked(api.prepareNativeAudiobookPlayback).mockReturnValueOnce(prepared.promise)
+    casting = true
+    await mount('linux')
+    await start(4)
+    casting = false
+    await announce('stopped')
+    await act(async () => prepared.resolve(playback))
+    await frame()
+    expect(castAudio.play).not.toHaveBeenCalled()
+    expect(audio.play).toHaveBeenCalled()
+    expect(player.state.status).not.toBe('error')
+    expect(player.state.currentChunkIndex).toBe(4)
+  })
+
   it('returns to this device paused at the same chunk when the TV connection is lost', async () => {
     casting = true
     await mount('linux')

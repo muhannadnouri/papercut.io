@@ -23,6 +23,7 @@ import {
   connectCast,
   disconnectCast,
   dismissCastError,
+  retryCast,
   startCastDiscovery,
   stopCastDiscovery,
   useCastSession,
@@ -140,7 +141,6 @@ function CastPickerBody({ session, canCast, close }: {
 }) {
   const { t } = useTranslation()
   const device = session.device
-
   if ((session.phase === 'connected' || session.phase === 'connecting') && device) {
     return (
       <div className="cast-active">
@@ -164,11 +164,19 @@ function CastPickerBody({ session, canCast, close }: {
   }
 
   if (session.phase === 'error' && (session.error === 'connect' || session.error === 'lost') && device) {
+    if (session.retrying) {
+      return (
+        <p className="cast-status" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <span>{t('cast.searching')}</span>
+        </p>
+      )
+    }
     return (
       <div className="cast-active">
         <p className="cast-status cast-error" role="alert"><WarningIcon />{errorText(session, t)}</p>
         <div className="cast-actions">
-          <Button className="cast-action" onPress={() => void connectCast(device)}>
+          <Button className="cast-action" onPress={() => retryCast(device)}>
             <RetryIcon className="cast-action-icon" />
             {t('cast.retry')}
           </Button>
@@ -192,11 +200,13 @@ function CastPickerBody({ session, canCast, close }: {
   if (discovery?.status === 'denied') {
     return <p className="cast-hint cast-error">{t('cast.denied')}</p>
   }
-  if (session.error === 'discovery' || discovery?.status === 'unavailable' || discovery?.status === 'limited') {
+  const devices = discovery?.devices ?? []
+  // `limited` (too many services) still keeps the devices it found: list those.
+  const limitedEmpty = discovery?.status === 'limited' && devices.length === 0
+  if (session.error === 'discovery' || discovery?.status === 'unavailable' || limitedEmpty) {
     return <p className="cast-hint cast-error">{t('cast.discoveryFailed')}</p>
   }
 
-  const devices = discovery?.devices ?? []
   const searching = !discovery || discovery.status === 'starting' || discovery.status === 'searching'
   return (
     <>

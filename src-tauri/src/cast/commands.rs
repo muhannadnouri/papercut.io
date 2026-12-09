@@ -457,9 +457,15 @@ mod tests {
             "controls" => {
                 let (session, _server) = start(30.0);
                 let since = Instant::now();
+                // `seek` moves the local clock at once; only a status the device
+                // sends afterwards proves the device applied it.
+                let before = session.media_statuses();
                 session.seek(120.0).unwrap();
                 wait(&session, "seeked", 20, &|s| {
-                    s.status == "playing" && !s.buffering && s.current_time >= 120.0
+                    session.media_statuses() > before
+                        && s.status == "playing"
+                        && !s.buffering
+                        && (120.0..130.0).contains(&s.current_time)
                 });
                 log(since, "seeked to 120 s".into());
                 session.set_rate(1.5).unwrap();

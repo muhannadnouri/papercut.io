@@ -45,14 +45,21 @@ pub struct Snapshot {
     pub devices: Vec<Device>,
 }
 
-/// Devices seen so far, keyed by DNS-SD instance name. `sources` tracks which
-/// resolvers (IPv4, IPv6, adapter) still see a record, so it is dropped only
-/// when the last one reports it lost.
+/// Devices seen so far, keyed by DNS-SD instance name. Each record keeps the
+/// address every resolver (IPv4, IPv6, adapter) reported, so losing one source
+/// falls back to another's address, and the record is dropped only when the
+/// last source reports it lost.
 #[derive(Default)]
 struct Book {
     status: Option<Status>,
     running: usize,
-    records: BTreeMap<String, (Device, BTreeSet<String>)>,
+    records: BTreeMap<String, (Device, BTreeMap<String, SocketAddr>)>,
+}
+
+/// The address to connect to among the sources still seeing a device: IPv4
+/// first (as `parse_device` prefers), then the lowest for a stable choice.
+fn best(sources: &BTreeMap<String, SocketAddr>) -> Option<SocketAddr> {
+    sources.values().copied().min_by_key(|a| (!a.is_ipv4(), *a))
 }
 
 impl Book {
@@ -78,9 +85,10 @@ impl Book {
                 let record = self
                     .records
                     .entry(name)
-                    .or_insert_with(|| (device.clone(), BTreeSet::new()));
+                    .or_insert_with(|| (device.clone(), BTreeMap::new()));
+                record.1.insert(source, device.address);
                 record.0 = device;
-                record.1.insert(source);
+                record.0.address = best(&record.1).unwrap_or(record.0.address);
             }
             Event::Lost { name, source } => {
                 self.lose(&name, &format!("{}/{source}", adapter.index))
@@ -94,10 +102,13 @@ impl Book {
     /// Forgets that `source` (already adapter-scoped) sees `name`; drops the record
     /// once no source does.
     fn lose(&mut self, name: &str, source: &str) {
-        if let Some((_, sources)) = self.records.get_mut(name) {
+        if let Some((device, sources)) = self.records.get_mut(name) {
             sources.remove(source);
-            if sources.is_empty() {
-                self.records.remove(name);
+            match best(sources) {
+                Some(address) => device.address = address,
+                None => {
+                    self.records.remove(name);
+                }
             }
         }
     }
@@ -181,13 +192,17 @@ impl Discovery {
         if adapters.is_empty() {
             return Err("Connect to Wi-Fi or Ethernet to find Cast devices".into());
         }
-        let stop = Arc::new(AtomicBool::new(false));
-        let book = Arc::new(Mutex::new(Book {
-            running: adapters.len(),
-            ..Book::default()
-        }));
+        // Built first so a failed spawn below drops it, which stops the threads
+        // already started instead of leaving them browsing with no owner.
+        let discovery = Self {
+            stop: Arc::new(AtomicBool::new(false)),
+            book: Arc::new(Mutex::new(Book {
+                running: adapters.len(),
+                ..Book::default()
+            })),
+        };
         for adapter in adapters {
-            let (stop, book) = (stop.clone(), book.clone());
+            let (stop, book) = (discovery.stop.clone(), discovery.book.clone());
             thread::Builder::new()
                 .name("cast-discovery".into())
                 .spawn(move || {
@@ -202,7 +217,7 @@ impl Discovery {
                 })
                 .map_err(|_| "Could not start Cast discovery".to_string())?;
         }
-        Ok(Self { stop, book })
+        Ok(discovery)
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -368,6 +383,11 @@ mod tests {
         .unwrap();
         book.apply(peer("tv", "ipv6", &["fe80::1"], &["id=a", "fn=TV"]), &lan)
             .unwrap();
+        assert_eq!(
+            book.records["tv"].0.address,
+            "192.168.1.79:8009".parse().unwrap(),
+            "IPv4 preferred while both see it, whatever order they arrive in"
+        );
         book.apply(
             peer("tv-alias", "ipv4", &["192.168.1.80"], &["id=a", "fn=TV"]),
             &lan,
@@ -384,6 +404,11 @@ mod tests {
         )
         .unwrap();
         assert!(book.records.contains_key("tv"), "still seen over IPv6");
+        assert_eq!(
+            book.records["tv"].0.address,
+            interfaces::socket_address("fe80::1".parse().unwrap(), 8009, lan.ipv6_index),
+            "connects over the source that still sees it"
+        );
         book.apply(
             Event::Lost {
                 name: "tv".into(),

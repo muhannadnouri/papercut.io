@@ -1441,7 +1441,9 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
   // at the same chunk: to the TV when casting starts, back here when it stops. Paused
   // stays paused, and a lost connection lands paused so audio never bursts out here.
   useEffect(() => onCastChange((change) => {
-    const index = currentPlayingIndexRef.current
+    // A start still preparing has no playing chunk yet: hand over the chunk it asked for.
+    // speak() starts a new job, so the old start's remaining steps stop.
+    const index = currentPlayingIndexRef.current ?? (startingRef.current ? nextPlayIndexRef.current : null)
     const options = optionsRef.current
     if (index === null || !options || chunksRef.current.length === 0) {
       return

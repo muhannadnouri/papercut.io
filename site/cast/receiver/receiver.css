@@ -134,7 +134,8 @@ body[data-state="idle"] #stage { display: none; }
 }
 
 /* Size set by fit() in receiver.js; never clamped, the whole chunk shows. */
-#current { font-size: 6.4vh; font-weight: 500; }
+/* anywhere: a long unbroken token wraps instead of running past the clipped stage edge. */
+#current { font-size: 6.4vh; font-weight: 500; overflow-wrap: anywhere; }
 .side {
   font-size: 4.5vh;
   opacity: 0.35;

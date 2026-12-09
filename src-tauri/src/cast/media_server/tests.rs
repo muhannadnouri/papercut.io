@@ -179,12 +179,25 @@ fn a_silent_client_is_dropped_and_its_slot_returned() {
 
 #[test]
 fn connections_beyond_the_limit_get_503_and_drop_frees_the_port() {
-    let (server, _track) = server(10);
+    // Big enough that each held GET blocks the server mid-write (we never read),
+    // so the slots stay taken past READ_TIMEOUT however slow this machine is.
+    let (server, _track) = server(16 * 1024 * 1024);
+    let request = format!(
+        "GET /{}/playback.wav HTTP/1.1\r\nHost: {}\r\n\r\n",
+        server.token, server.address
+    );
     let held: Vec<_> = (0..MAX_CONNECTIONS)
-        .map(|_| TcpStream::connect(server.address).unwrap())
+        .map(|_| {
+            let mut stream = TcpStream::connect(server.address).unwrap();
+            stream.write_all(request.as_bytes()).unwrap();
+            stream
+        })
         .collect();
-    // Let the accept loop admit every held connection (well inside READ_TIMEOUT).
-    thread::sleep(Duration::from_millis(150));
+    let until = Instant::now() + Duration::from_secs(5);
+    while server.shared.connections.load(Ordering::Acquire) < MAX_CONNECTIONS {
+        assert!(Instant::now() < until, "held connections were not admitted");
+        thread::sleep(Duration::from_millis(5));
+    }
     // The 503 is written on accept, before any request is read; sending one first
     // would race the close and surface as a reset instead.
     let mut extra = TcpStream::connect(server.address).unwrap();
@@ -196,6 +209,61 @@ fn connections_beyond_the_limit_get_503_and_drop_frees_the_port() {
     let address = server.address;
     drop(server);
     assert!(TcpListener::bind(address).is_ok());
+}
+
+#[test]
+fn drop_cuts_a_transfer_in_progress_and_releases_its_slot() {
+    let (server, _track) = server(16 * 1024 * 1024);
+    let mut client = TcpStream::connect(server.address).unwrap();
+    write!(
+        client,
+        "GET /{}/playback.wav HTTP/1.1\r\nHost: {}\r\n\r\n",
+        server.token, server.address
+    )
+    .unwrap();
+    let mut first = [0u8; 1024];
+    client.read_exact(&mut first).unwrap();
+    let shared = server.shared.clone();
+    let started = Instant::now();
+    drop(server);
+    assert!(started.elapsed() < DRAIN_LIMIT);
+    assert_eq!(shared.connections.load(Ordering::Acquire), 0);
+    // The client gets the end of the stream (or a reset), not the rest of the file.
+    let mut rest = Vec::new();
+    let _ = client.read_to_end(&mut rest);
+    assert!(rest.len() < 16 * 1024 * 1024 - 1024);
+}
+
+#[test]
+fn a_trickling_client_is_cut_at_the_header_deadline() {
+    let (server, _track) = server(10);
+    let mut slow = TcpStream::connect(server.address).unwrap();
+    slow.set_read_timeout(Some(Duration::from_millis(50)))
+        .unwrap();
+    let started = Instant::now();
+    // One byte every 200 ms never trips a per-read timeout; the total deadline must.
+    let mut closed = false;
+    while !closed && started.elapsed() < READ_TIMEOUT * 3 {
+        let _ = slow.write_all(b"G");
+        let mut probe = [0u8; 1];
+        closed = match slow.read(&mut probe) {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                false
+            }
+            _ => true, // end of stream, reset, or a response: the server let go
+        };
+        thread::sleep(Duration::from_millis(150));
+    }
+    assert!(
+        closed,
+        "a trickling client kept its slot past the header deadline"
+    );
+    assert!(started.elapsed() < READ_TIMEOUT * 2);
 }
 
 #[test]

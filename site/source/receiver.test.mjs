@@ -142,6 +142,15 @@ test('asks for the next window when text runs low and by time after a seek, with
   })
 })
 
+test('fills a missing neighbour as soon as the window that holds it arrives', async () => {
+  fake.deliver(window_(0, 9, { total: 100 }))
+  await playAt(9.5)
+  expect($('next').textContent).toBe('')
+  fake.deliver(window_(10, 19, { total: 100 }))
+  expect([$('previous').textContent, $('current').textContent, $('next').textContent])
+    .toEqual(['Chunk 8', 'Chunk 9', 'Chunk 10'])
+})
+
 test('keeps only the chunks near the playing one', async () => {
   fake.deliver(window_(0, 199, { total: 1000 }))
   await playAt(60.5)

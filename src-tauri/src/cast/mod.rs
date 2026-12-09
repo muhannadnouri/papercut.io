@@ -52,10 +52,11 @@ impl CastState {
     /// Ends casting: stops the app on the TV, hangs up and closes the media server.
     /// Returns at once when not casting.
     ///
-    /// `wait` bounds how long to wait for the `STOP` to reach the TV. App exit
-    /// passes 1 s: otherwise the TV plays its buffer, then shows a playback error
-    /// once the media server is gone. Everything else passes `Duration::ZERO`,
-    /// including app reset, so no file stays served while data is erased.
+    /// `wait` bounds how long to wait for the `STOP` to reach the TV. App exit and
+    /// app reset (which restarts the app) pass 1 s: otherwise the process can end
+    /// before the `STOP` is written, and the TV plays its buffer, then shows a
+    /// playback error once the media server is gone. The user's Stop passes
+    /// `Duration::ZERO`: the app keeps running, so the worker sends it anyway.
     pub fn stop(&self, wait: Duration) {
         let active = self.active.lock().unwrap_or_else(|p| p.into_inner()).take();
         if let Some(active) = active {

@@ -89,11 +89,12 @@ fn decode(mut body: &[u8]) -> io::Result<CastMessage> {
                 read_varint(&mut body)?;
             }
             2 => {
-                let length = read_varint(&mut body)? as usize;
-                if length > body.len() {
+                // Compare as u64: `as usize` first would truncate on 32-bit targets.
+                let length = read_varint(&mut body)?;
+                if length > body.len() as u64 {
                     return Err(invalid("truncated Cast field"));
                 }
-                let (value, rest) = body.split_at(length);
+                let (value, rest) = body.split_at(length as usize);
                 body = rest;
                 let text = || {
                     String::from_utf8(value.to_vec())
@@ -127,7 +128,8 @@ fn write_varint(out: &mut Vec<u8>, mut value: u64) {
     out.push(value as u8);
 }
 
-/// Reads a base-128 varint, rejecting encodings longer than 10 bytes (u64 max).
+/// Reads a base-128 varint, rejecting encodings longer than 10 bytes and a tenth
+/// byte above 1, both of which would overflow u64 (the shift would drop bits).
 fn read_varint(input: &mut &[u8]) -> io::Result<u64> {
     let mut value = 0u64;
     for shift in (0..70).step_by(7) {
@@ -135,6 +137,9 @@ fn read_varint(input: &mut &[u8]) -> io::Result<u64> {
             .split_first()
             .ok_or_else(|| invalid("truncated varint"))?;
         *input = rest;
+        if shift == 63 && byte > 1 {
+            return Err(invalid("varint overflows u64"));
+        }
         value |= u64::from(byte & 0x7f) << shift;
         if byte & 0x80 == 0 {
             return Ok(value);
@@ -200,6 +205,9 @@ mod tests {
             &[
                 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01,
             ], // varint too long
+            &[
+                0x32, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x02, b'a',
+            ], // length 2^64 + 1 would wrap to 1 and swallow the 'a'
             &[0x0b],                 // wire type 3 (groups) unsupported
         ] {
             let mut frame = (body.len() as u32).to_be_bytes().to_vec();

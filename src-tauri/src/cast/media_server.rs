@@ -15,14 +15,16 @@
 //! Range support is required, not optional: the Chromecast opens with
 //! `Range: bytes=0-`, probes the tail, and seeks by requesting the byte offset of the
 //! target time (Stage 1 spike evidence in `docs/chromecast-casting.md`).
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::net::Shutdown;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Requests are tiny; anything larger is not a Cast device.
 const MAX_HEADER_BYTES: usize = 8 * 1024;
@@ -36,15 +38,20 @@ const READ_TIMEOUT: Duration = if cfg!(test) {
 };
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
+/// How long drop waits for connection threads to finish after their sockets are
+/// shut down; they end within milliseconds, this only bounds a stuck one.
+const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 const FILE_NAME: &str = "playback.wav";
 
-/// A running server for one cast session. Dropping it stops accepting connections
-/// and releases the port; in-flight transfers end at their next write timeout.
+/// A running server for one cast session. Dropping it stops accepting connections,
+/// releases the port, and cuts every open connection, so no audio is sent and no
+/// file handle stays open after casting ends (app reset erases the file next).
 pub struct MediaServer {
     address: SocketAddr,
     token: String,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    shared: Arc<Shared>,
 }
 
 impl MediaServer {
@@ -67,16 +74,20 @@ impl MediaServer {
             path: format!("/{token}/{FILE_NAME}"),
             host: address.to_string(),
             connections: AtomicUsize::new(0),
+            open: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(0),
         });
         let stopping = stop.clone();
+        let serving = shared.clone();
         let thread = thread::Builder::new()
             .name("cast-media-server".into())
-            .spawn(move || accept_loop(listener, shared, stopping))?;
+            .spawn(move || accept_loop(listener, serving, stopping))?;
         Ok(Self {
             address,
             token,
             stop,
             thread: Some(thread),
+            shared,
         })
     }
 
@@ -88,12 +99,26 @@ impl MediaServer {
 }
 
 impl Drop for MediaServer {
+    /// Flow: stop and join the accept loop (no new connections), shut down every
+    /// open socket so blocked reads and writes return at once, then wait up to
+    /// `DRAIN_LIMIT` for their threads to drop their slots (and file handles).
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        for stream in lock(&self.shared.open).values() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+        let until = Instant::now() + DRAIN_LIMIT;
+        while self.shared.connections.load(Ordering::Acquire) > 0 && Instant::now() < until {
+            thread::sleep(Duration::from_millis(5));
+        }
     }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 struct Shared {
@@ -101,12 +126,17 @@ struct Shared {
     path: String,
     host: String,
     connections: AtomicUsize,
+    /// A handle to each open connection, so drop can shut it down.
+    open: Mutex<HashMap<u64, TcpStream>>,
+    next_id: AtomicU64,
 }
 
-/// Holds one connection slot and returns it when the connection thread ends.
-struct Slot(Arc<Shared>);
+/// Holds one connection slot and returns it (and forgets the connection's handle)
+/// when the connection thread ends.
+struct Slot(Arc<Shared>, u64);
 impl Drop for Slot {
     fn drop(&mut self) {
+        lock(&self.0.open).remove(&self.1);
         self.0.connections.fetch_sub(1, Ordering::AcqRel);
     }
 }
@@ -130,7 +160,11 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
                     let _ = respond_empty(&mut &stream, 503, &[]);
                     continue;
                 }
-                let slot = Slot(shared.clone());
+                let id = shared.next_id.fetch_add(1, Ordering::Relaxed);
+                if let Ok(handle) = stream.try_clone() {
+                    lock(&shared.open).insert(id, handle);
+                }
+                let slot = Slot(shared.clone(), id);
                 let spawned = thread::Builder::new()
                     .name("cast-media-connection".into())
                     .spawn(move || {
@@ -230,12 +264,19 @@ fn serve(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
 }
 
 /// Reads up to the blank line that ends the request head. Fails with
-/// `InvalidData` past `MAX_HEADER_BYTES`, and with a timeout for a client that
-/// trickles bytes (slowloris), so neither can hold a slot for long.
+/// `InvalidData` past `MAX_HEADER_BYTES`, and with `TimedOut` once `READ_TIMEOUT`
+/// has passed since the first read, however the bytes trickle in (slowloris), so
+/// neither can hold a slot for long.
 fn read_head(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
     let mut head = Vec::with_capacity(1024);
     let mut byte = [0u8; 512];
+    let deadline = Instant::now() + READ_TIMEOUT;
     loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        stream.set_read_timeout(Some(left))?;
         let read = stream.read(&mut byte)?;
         if read == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());

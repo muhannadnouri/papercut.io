@@ -20,6 +20,8 @@ it.each([
   [['DS-001-reading.mjs', 'DS-001-import.mjs'], 'Invalid or duplicate desktop smoke case'],
   // With several --case flags, one unknown ID still stops the run before it builds.
   [['DS-001-reading.mjs'], 'Unknown desktop smoke case DS-999. Available: DS-001', ['--case', 'DS-001']],
+  // An empty ID is unknown too; it must not skip every case and report a pass.
+  [['DS-001-reading.mjs'], 'Unknown desktop smoke case . Available: DS-001', ['--case', '']],
 ])('rejects invalid selection before building with files %j', (files, message, before = []) => {
   // An isolated checkout exercises CLI discovery without touching real cases or launching Papercut.
   const root = mkdtempSync(join(tmpdir(), 'papercut-case-selection-'))

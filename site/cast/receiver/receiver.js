@@ -125,6 +125,11 @@ function acceptWindow(message) {
   }
   sorted = [...byIndex.values()].sort((a, b) => a.startSec - b.startSec)
   request = null
+  // A window can bring the shown chunk's missing neighbour; show it now, not at the next chunk.
+  if (shown) {
+    showNeighbours(shown)
+    fit(element('stage'), element('current'))
+  }
   log(`window from=${message.chunks[0]?.i} n=${message.chunks.length} held=${byIndex.size}`)
 }
 
@@ -182,14 +187,24 @@ function ask(context, need) {
 function render(chunk) {
   shown = chunk
   const stage = element('stage')
-  element('previous').textContent = byIndex.get(chunk.i - 1)?.text ?? ''
+  showNeighbours(chunk)
   element('current').textContent = chunk.text
-  element('next').textContent = byIndex.get(chunk.i + 1)?.text ?? ''
   fit(stage, element('current'))
   stage.classList.remove('changing')
   // Reading layout restarts the CSS animation when the class is added again.
   void stage.offsetWidth
   stage.classList.add('changing')
+}
+
+/**
+ * Fills the dimmed previous/next lines around `chunk` from the held window,
+ * without the fade. Used by render and when a new window arrives.
+ * Example: chunk 29 shown with only 0–29 held → next is empty until the window
+ * from 30 lands, then this fills it.
+ */
+function showNeighbours(chunk) {
+  element('previous').textContent = byIndex.get(chunk.i - 1)?.text ?? ''
+  element('next').textContent = byIndex.get(chunk.i + 1)?.text ?? ''
 }
 
 const FONT_MAX_VH = 6.4

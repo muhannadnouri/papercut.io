@@ -154,8 +154,37 @@ it('reports a lost session and offers to try again', async () => {
   expect(document.querySelector('[role="status"]')?.textContent).toBe('cast.errorLost:Living Room TV')
   await press(button())
   const retry = [...document.querySelectorAll<HTMLElement>('.cast-action')].find(element => element.textContent === 'cast.retry')!
+  // The search restarted empty when the picker reopened: wait to find the TV again.
   await press(retry)
+  expect(castApi.connect).toHaveBeenCalledTimes(1)
+  expect(dialog()?.textContent).toContain('cast.searching')
+  await tick(0)
   expect(castApi.connect).toHaveBeenCalledTimes(2)
+})
+
+it('keeps Retry when the search fails after a failed connect', async () => {
+  vi.mocked(castApi.connect).mockRejectedValueOnce(new Error('refused'))
+  await render()
+  await press(button())
+  await tick(0)
+  await press(document.querySelector<HTMLElement>('.cast-device')!)
+  vi.mocked(castApi.discoverStart).mockRejectedValueOnce(new Error('no mDNS'))
+  await press(button())
+  await tick(0)
+  expect(dialog()?.textContent).toContain('cast.errorConnect:Living Room TV')
+  expect(dialog()?.textContent).toContain('cast.retry')
+})
+
+it('still lists the devices it found when the search hits its record limit', async () => {
+  vi.mocked(castApi.discoverStart).mockResolvedValue({
+    status: 'limited',
+    devices: [tv],
+  })
+  await render()
+  await press(button())
+  await tick(0)
+  expect(document.querySelector('.cast-device')?.textContent).toContain('Living Room TV')
+  expect(dialog()?.textContent).not.toContain('cast.discoveryFailed')
 })
 
 it('closes on Escape and returns focus to the button', async () => {

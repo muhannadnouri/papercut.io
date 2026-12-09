@@ -80,6 +80,9 @@ struct Shared {
     /// `apply_media_status`). Separate from `loading`, which other statuses clear.
     own_load: Option<u64>,
     player: Option<Player>,
+    /// How many `MEDIA_STATUS` messages the device sent. The owner QA uses it to
+    /// tell a device-confirmed position from the clock `seek` moves at once.
+    media_statuses: u64,
     need: Option<Need>,
     error: Option<String>,
     closed: bool,
@@ -197,6 +200,14 @@ impl Session {
     }
     pub fn snapshot(&self) -> Snapshot {
         snapshot(&lock(&self.shared), Instant::now())
+    }
+    /// Test-only: the number of `MEDIA_STATUS` messages received so far.
+    ///
+    /// Example: read it before `seek(120.0)`; a larger value with the position
+    /// near 120 means the device itself reported the seek.
+    #[cfg(test)]
+    pub fn media_statuses(&self) -> u64 {
+        lock(&self.shared).media_statuses
     }
     /// Waits up to `limit` for the worker to hang up, which it does right after
     /// writing the `STOP` that `stop` queued. For app exit, where the process
@@ -696,6 +707,7 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         return;
     };
     let number = |value: &Value| value.as_f64().filter(|n| n.is_finite() && *n >= 0.0);
+    state.media_statuses += 1;
     let id = status["mediaSessionId"].as_i64();
     let answers_our_load = state
         .own_load

@@ -102,6 +102,23 @@ describe('cast audio', () => {
     expect(castApi.setRate).toHaveBeenCalledWith(1.5)
   })
 
+  it('holds the first window until its LOAD, since LOAD wipes the receiver text', async () => {
+    castAudio.setReader(playback, chunks)
+    await castAudio.setSource({ src: playback.audioUrl })
+    // Connected while paused: the receiver is ready and idle before any LOAD.
+    device = {
+      ...device,
+      status: 'idle',
+      reader: true,
+    }
+    await castAudio.getState()
+    expect(castApi.send).not.toHaveBeenCalled()
+    await castAudio.play()
+    await castAudio.getState()
+    await flush()
+    expect(castApi.send).toHaveBeenCalledOnce()
+  })
+
   it('sends the first window when the receiver is ready, then answers each need once', async () => {
     castAudio.setReader(playback, chunks)
     await castAudio.setSource({ src: playback.audioUrl })

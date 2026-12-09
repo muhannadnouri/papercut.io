@@ -21,6 +21,8 @@ export interface CastSessionState {
   error: CastError | null
   /** Devices from the running search, or null when not searching. */
   discovery: CastDiscovery | null
+  /** Retry is waiting for the search to find the device again (see `retryCast`). */
+  retrying: boolean
 }
 
 /** How casting changed, for the player to hand playback over. */
@@ -34,11 +36,14 @@ let state: CastSessionState = {
   device: null,
   error: null,
   discovery: null,
+  retrying: false,
 }
 const listeners = new Set<() => void>()
 const changeListeners = new Set<(change: CastChange) => void>()
 let discoveryTimer: number | null = null
 let sessionTimer: number | null = null
+// Bumped by every discovery start and stop, so a reply from a closed picker's search is dropped.
+let discoveryRun = 0
 // Bumped by every connect/disconnect so a late poll from an older session is ignored.
 let generation = 0
 
@@ -82,21 +87,33 @@ export function startCastDiscovery(): void {
   if (discoveryTimer !== null) {
     return
   }
+  discoveryRun += 1
+  const run = discoveryRun
   const poll = async (first: boolean) => {
     try {
       const found = first ? await castApi.discoverStart() : await castApi.discoverStatus()
-      if (discoveryTimer === null) {
+      if (run !== discoveryRun) {
         return
       }
       setState({
         discovery: found,
         error: found?.status === 'unsupported' ? 'unsupported' : (state.error === 'discovery' ? null : state.error),
       })
+      const done = !!found && found.status !== 'starting' && found.status !== 'searching'
+      if (state.retrying && state.device && (done || found?.devices.some(d => d.id === state.device?.id))) {
+        void connectCast(state.device)
+      }
     } catch (err) {
+      if (run !== discoveryRun) {
+        return
+      }
       logTtsDiagnostic('[cast] discovery failed', { error: String(err) }, 'warn')
-      setState({ error: 'discovery' })
+      // A failed connect or lost session keeps its Retry; the search error only shows otherwise.
+      if (state.error !== 'connect' && state.error !== 'lost') {
+        setState({ error: 'discovery' })
+      }
     }
-    if (discoveryTimer !== null) {
+    if (run === discoveryRun) {
       discoveryTimer = window.setTimeout(() => void poll(false), POLL_MS)
     }
   }
@@ -109,7 +126,11 @@ export function stopCastDiscovery(): void {
   }
   window.clearTimeout(discoveryTimer)
   discoveryTimer = null
-  setState({ discovery: null })
+  discoveryRun += 1
+  setState({
+    discovery: null,
+    retrying: false,
+  })
   void castApi.discoverStop().catch(() => {})
 }
 
@@ -172,6 +193,7 @@ export async function connectCast(device: CastDevice): Promise<void> {
     phase: 'connecting',
     device,
     error: null,
+    retrying: false,
   })
   try {
     await castApi.connect(device.id)
@@ -186,6 +208,21 @@ export async function connectCast(device: CastDevice): Promise<void> {
         error: 'connect',
       })
     }
+  }
+}
+
+/**
+ * Retries a failed or lost device. The search restarts empty each time the picker
+ * opens, and `cast_connect` only accepts ids the running search found, so this
+ * waits (`retrying`) until the device is found again or the search ends, then
+ * connects. Example: Retry pressed right after reopening the picker → spinner,
+ * then connect on the first search reply listing the TV.
+ */
+export function retryCast(device: CastDevice): void {
+  if (state.discovery?.devices.some(found => found.id === device.id)) {
+    void connectCast(device)
+  } else {
+    setState({ retrying: true })
   }
 }
 
@@ -207,6 +244,7 @@ export function dismissCastError(): void {
     setState({
       phase: 'off',
       error: null,
+      retrying: false,
     })
   }
 }
@@ -223,11 +261,13 @@ export function resetCastSessionForTests(): void {
     window.clearTimeout(discoveryTimer)
     discoveryTimer = null
   }
+  discoveryRun += 1
   state = {
     phase: 'off',
     device: null,
     error: null,
     discovery: null,
+    retrying: false,
   }
   listeners.clear()
   changeListeners.clear()

@@ -98,7 +98,9 @@ function send(from: number) {
 /** Keeps the TV's text and speed in step with what the player asked for. */
 function reconcile(state: CastState) {
   if (book && state.reader) {
-    if (!firstWindowSent && state.status !== 'loading') {
+    // Only after our LOAD: LOAD wipes the receiver's text, so a window sent
+    // before it (connecting while paused polls first) would be lost.
+    if (loaded && !firstWindowSent && state.status !== 'loading') {
       firstWindowSent = true
       send(chunkIndexAt(book, state.currentTime))
     }
@@ -152,6 +154,7 @@ const player = createSerializedPlayer<NativeAudioState, NativeAudioSetSourcePayl
       }
       await castApi.load(source.src, source.title ?? '', startAt)
       loaded = true
+      firstWindowSent = false
       return {
         ...toNative(null),
         status: 'loading',

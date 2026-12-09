@@ -52,7 +52,8 @@ if (!cases.size) {
   throw Error('No desktop smoke cases found')
 }
 const unknown = values.case?.find(id => !cases.has(id))
-if (unknown) {
+// `!== undefined`: an empty `--case ""` is unknown too, not "no filter".
+if (unknown !== undefined) {
   throw Error('Unknown desktop smoke case ' + unknown + '. Available: ' + [...cases.keys()].join(', '))
 }
 if (!linux && process.platform !== 'win32') {
