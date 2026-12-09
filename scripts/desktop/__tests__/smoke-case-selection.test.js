@@ -18,7 +18,9 @@ it.each([
   [[], 'No desktop smoke cases found'],
   [['DS-001-reading.mjs'], 'Unknown desktop smoke case DS-999. Available: DS-001'],
   [['DS-001-reading.mjs', 'DS-001-import.mjs'], 'Invalid or duplicate desktop smoke case'],
-])('rejects invalid selection before building with files %j', (files, message) => {
+  // With several --case flags, one unknown ID still stops the run before it builds.
+  [['DS-001-reading.mjs'], 'Unknown desktop smoke case DS-999. Available: DS-001', ['--case', 'DS-001']],
+])('rejects invalid selection before building with files %j', (files, message, before = []) => {
   // An isolated checkout exercises CLI discovery without touching real cases or launching Papercut.
   const root = mkdtempSync(join(tmpdir(), 'papercut-case-selection-'))
   try {
@@ -31,7 +33,7 @@ it.each([
     for (const file of files) {
       writeFileSync(join(cases, file), '')
     }
-    const result = spawnSync(process.execPath, [runner, '--case', 'DS-999'], { encoding: 'utf8' })
+    const result = spawnSync(process.execPath, [runner, ...before, '--case', 'DS-999'], { encoding: 'utf8' })
     expect(result.status).toBe(1)
     expect(result.stderr).toContain(message)
     expect(result.stdout).toBe('')

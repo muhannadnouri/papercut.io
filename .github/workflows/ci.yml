@@ -41,6 +41,7 @@ jobs:
       android_packaging: ${{ steps.detect.outputs.android_packaging }}
       code_checks: ${{ steps.detect.outputs.code_checks }}
       desktop_packaging: ${{ steps.detect.outputs.desktop_packaging }}
+      desktop_smoke: ${{ steps.detect.outputs.desktop_smoke }}
       ios_packaging: ${{ steps.detect.outputs.ios_packaging }}
       silma_runtime: ${{ steps.detect.outputs.silma_runtime }}
 
@@ -62,6 +63,7 @@ jobs:
           android_packaging=false
           code_checks=false
           desktop_packaging=false
+          desktop_smoke=false
           ios_packaging=false
           silma_runtime=false
 
@@ -69,6 +71,7 @@ jobs:
             echo "android_packaging=$android_packaging" >> "$GITHUB_OUTPUT"
             echo "code_checks=$code_checks" >> "$GITHUB_OUTPUT"
             echo "desktop_packaging=$desktop_packaging" >> "$GITHUB_OUTPUT"
+            echo "desktop_smoke=$desktop_smoke" >> "$GITHUB_OUTPUT"
             echo "ios_packaging=$ios_packaging" >> "$GITHUB_OUTPUT"
             echo "silma_runtime=$silma_runtime" >> "$GITHUB_OUTPUT"
           }
@@ -157,6 +160,20 @@ jobs:
                 android_packaging=true
                 desktop_packaging=true
                 ios_packaging=true
+                ;;
+            esac
+            # App code a user can reach: run the fast desktop smoke group on the PR.
+            case "$path" in
+              index.html | \
+              package-lock.json | \
+              vite.config.ts | \
+              src/* | \
+              src-tauri/Cargo.lock | \
+              src-tauri/tauri.conf.json | \
+              src-tauri/plugins/* | \
+              src-tauri/src/* | \
+              scripts/desktop/*)
+                desktop_smoke=true
                 ;;
             esac
             # Preserve the old verify-* glob's desktop coverage of the APK verifier during this path-only move.
@@ -557,7 +574,10 @@ jobs:
 
   desktop-smoke:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop-smoke'
+    # Manual dispatch runs every case; a PR that changes app code runs the fast group.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.validation_scope == 'desktop-smoke') ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.desktop_smoke == 'true')
     strategy:
       fail-fast: false
       matrix:
@@ -602,7 +622,9 @@ jobs:
           TMPDIR: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
-        run: npm run smoke:desktop 2>&1 | tee "$RUNNER_TEMP/desktop-smoke.log"
+          # Reading, play from selection, pause/resume, stop/replay, cast menu.
+          SMOKE_CASES: ${{ github.event_name == 'pull_request' && '--case DS-001 --case DS-006 --case DS-007 --case DS-010 --case DS-015' || '' }}
+        run: npm run smoke:desktop -- $SMOKE_CASES 2>&1 | tee "$RUNNER_TEMP/desktop-smoke.log"
 
       - name: Upload desktop smoke evidence
         if: ${{ !cancelled() }}

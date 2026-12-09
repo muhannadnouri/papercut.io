@@ -26,13 +26,24 @@ export async function startSelectedPassage(browser, progress, application, selec
   await selectBundlePassage(browser, progress, application, 'Harbor Signals', target, selectionText)
 }
 
-/** Import the saved edition, then snapshot the exact reader selection before the menu takes focus. */
-export async function selectBundlePassage(browser, progress, application, title, paragraphText, selectionText = paragraphText) {
+/**
+ * Opens a saved audiobook fixture the way a user double-clicks it (the app gets the
+ * file path) and waits until `paragraphText` shows in the reader. Returns that paragraph.
+ *
+ * Example: `await importBundle(browser, progress, application, 'Harbor Signals', target)`.
+ */
+export async function importBundle(browser, progress, application, title, paragraphText) {
   progress('import ' + title)
   const file = fileURLToPath(new URL('../fixtures/desktop-smoke/' + title + '.papercut-audiobook', import.meta.url))
   execFileSync(application, [file], { timeout: 15000 })
   const paragraph = await browser.$(`//*[contains(@class,"document-viewer-shown")]//p[text()="${paragraphText}"]`)
   await paragraph.waitForDisplayed()
+  return paragraph
+}
+
+/** Import the saved edition, then snapshot the exact reader selection before the menu takes focus. */
+export async function selectBundlePassage(browser, progress, application, title, paragraphText, selectionText = paragraphText) {
+  const paragraph = await importBundle(browser, progress, application, title, paragraphText)
   const options = '.audio-controls .audio-menu-btn'
   await browser.$(options).waitForClickable()
 
