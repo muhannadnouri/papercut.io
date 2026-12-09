@@ -32,8 +32,8 @@ const MAX_TEXT = 4000
 // Seconds of slack when checking that a found chunk really holds `t`: players
 // report slightly early or late positions around boundaries and seeks.
 const SLACK = 0.05
-// The trial device (Chromecast 3rd gen) held 117 MB; stay under that.
-const MAX_BOOK_BYTES = 100_000_000
+// The trial device (Chromecast 3rd gen) played a 60 MB book and failed at 80 MB.
+const MAX_BOOK_BYTES = 61_000_000
 // shortcut: the few status strings are English only; pass the app locale in the
 // LOAD customData if non-English users need them translated.
 
