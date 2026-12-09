@@ -172,3 +172,34 @@ test('a new LOAD forgets the old book and accepts a new session', async () => {
   await playAt(1.5)
   expect($('current').textContent).toBe('New 1')
 })
+
+test('holds the whole book when the LOAD carries one, and streams when the download fails', async () => {
+  const book = {
+    ...window_(0, 299, { session: 's2' }),
+    type: 'book',
+  }
+  const load = () => ({
+    customData: { book: 'http://tv/book.json' },
+    media: {
+      contentUrl: 'http://tv/book.ogg',
+      contentType: 'audio/ogg',
+      metadata: { title: 'A Book' },
+    },
+  })
+  vi.stubGlobal('fetch', async (url) => new Response(url.endsWith('json') ? JSON.stringify(book) : 'audio'))
+  URL.createObjectURL = () => 'blob:held'
+  URL.revokeObjectURL = () => {}
+  expect((await fake.interceptor(load())).media.contentUrl).toBe('blob:held')
+  // Far apart, past one window's reach: held, so nothing is asked of the app.
+  await playAt(10.5)
+  expect($('current').textContent).toBe('Chunk 10')
+  await playAt(290.5)
+  expect($('current').textContent).toBe('Chunk 290')
+  expect(fake.sent).toEqual([])
+
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('Failed to fetch')
+  })
+  expect((await fake.interceptor(load())).media.contentUrl).toBe('http://tv/book.ogg')
+  vi.unstubAllGlobals()
+})

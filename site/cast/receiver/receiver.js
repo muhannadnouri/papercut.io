@@ -13,7 +13,11 @@
 //    when a seek leaves the window it asks by time (`atSec`), because only the app
 //    holds the full timing table.
 //
-// Book text arrives only over the Cast channel and lives only in memory. It is
+// Whole-book trial: a LOAD with `customData.book` (URL of `{v, session, total,
+// chunks}` JSON) makes the page download that text and the audio into memory first,
+// so playback no longer needs the app. If that fails, it streams as above.
+//
+// Book text arrives only over the Cast channel (or that download) and lives only in memory. It is
 // rendered with textContent, never as HTML.
 import { findPlaybackChunk } from './timeline.js'
 
@@ -28,6 +32,8 @@ const MAX_TEXT = 4000
 // Seconds of slack when checking that a found chunk really holds `t`: players
 // report slightly early or late positions around boundaries and seeks.
 const SLACK = 0.05
+// The trial device (Chromecast 3rd gen) held 117 MB; stay under that.
+const MAX_BOOK_BYTES = 100_000_000
 // shortcut: the few status strings are English only; pass the app locale in the
 // LOAD customData if non-English users need them translated.
 
@@ -42,6 +48,8 @@ let sorted = []
 let shown = null
 let request = null
 let debug = false
+let loads = 0
+let bookUrl = null
 
 /** Appends a line to the on-screen log; only shown when the LOAD asked for debug. */
 function log(message) {
@@ -81,7 +89,7 @@ const isSeconds = (n) => Number.isFinite(n) && n >= 0
  * `{v:1, type:'window', session:'…', total:412, from:120, chunks:[{i, startSec, durationSec, text}]}`.
  * Anything else, including a window from another session, is ignored.
  */
-function isWindow(message) {
+function isWindow(message, limit = MAX_CHUNKS_PER_WINDOW) {
   return message !== null
     && typeof message === 'object'
     && message.v === 1
@@ -94,7 +102,7 @@ function isWindow(message) {
     && (message.theme === undefined || message.theme === 'light' || message.theme === 'dark')
     && (message.wave === undefined || ['moving', 'still', 'off'].includes(message.wave))
     && Array.isArray(message.chunks)
-    && message.chunks.length <= MAX_CHUNKS_PER_WINDOW
+    && message.chunks.length <= limit
     && message.chunks.every((chunk) => chunk !== null
       && typeof chunk === 'object'
       && isCount(chunk.i, message.total)
@@ -104,7 +112,7 @@ function isWindow(message) {
 }
 
 /** Applies the window's look (app theme, background wave), merges its chunks, then drops chunks far from what is playing (≈3 windows kept). */
-function acceptWindow(message) {
+function acceptWindow(message, whole = false) {
   document.body.dataset.theme = message.theme ?? 'dark'
   document.body.dataset.wave = message.wave ?? 'still'
   session = message.session
@@ -119,7 +127,7 @@ function acceptWindow(message) {
   }
   const anchor = chunkAt(currentTime())?.i ?? message.chunks[0]?.i ?? 0
   for (const i of byIndex.keys()) {
-    if (i < anchor - KEEP_BEHIND || i > anchor + KEEP_AHEAD) {
+    if (!whole && (i < anchor - KEEP_BEHIND || i > anchor + KEEP_AHEAD)) {
       byIndex.delete(i)
     }
   }
@@ -131,6 +139,72 @@ function acceptWindow(message) {
     fit(element('stage'), element('current'))
   }
   log(`window from=${message.chunks[0]?.i} n=${message.chunks.length} held=${byIndex.size}`)
+}
+
+/**
+ * Downloads `url` into memory and returns its pieces, for a Blob. Reads the stream
+ * piece by piece because `response.blob()` fails on the Chromecast at 17 MB.
+ *
+ * Example: `new Blob(await download('http://192.168.1.78:4102/…/book.ogg'))`.
+ */
+async function download(url) {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) {
+    throw new Error(`download ${response.status}`)
+  }
+  const reader = response.body.getReader()
+  const parts = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      return parts
+    }
+    size += value.length
+    if (size > MAX_BOOK_BYTES) {
+      await reader.cancel()
+      throw new Error('book too big')
+    }
+    parts.push(value)
+  }
+}
+
+/**
+ * Puts the whole book in memory for `load`: its audio becomes a blob URL and all
+ * its text is held. On any failure `load` is left to stream from the app.
+ *
+ * Example: `customData: {book: 'http://…/book.json'}` → after a few seconds the
+ * app can go away and the book plays to the end.
+ */
+async function holdBook(load) {
+  const mine = ++loads
+  URL.revokeObjectURL(bookUrl)
+  bookUrl = null
+  const url = load.customData?.book
+  if (typeof url !== 'string') {
+    return
+  }
+  try {
+    const [audio, text] = await Promise.all([download(load.media.contentUrl), download(url)])
+    const book = JSON.parse(await new Blob(text).text())
+    // A newer LOAD took over while this one was downloading.
+    if (mine !== loads) {
+      return
+    }
+    if (!isWindow({
+      ...book,
+      type: 'window',
+    }, 200_000)) {
+      throw new Error('bad book')
+    }
+    acceptWindow(book, true)
+    bookUrl = URL.createObjectURL(new Blob(audio, { type: load.media.contentType }))
+    load.media.contentUrl = bookUrl
+    load.media.contentId = bookUrl
+    log('holding the whole book')
+  } catch (error) {
+    log(`streaming instead: ${error}`)
+  }
 }
 
 let player = null
@@ -280,11 +354,12 @@ async function start() {
   player = context.getPlayerManager()
   const events = framework.events.EventType
 
-  player.setMessageInterceptor(framework.messages.MessageType.LOAD, (load) => {
+  player.setMessageInterceptor(framework.messages.MessageType.LOAD, async (load) => {
     reset(load.media?.metadata?.title)
     debug = load.customData?.debug === true
     element('log').hidden = !debug
     setState('loading')
+    await holdBook(load)
     return load
   })
   player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => {
