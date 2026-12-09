@@ -826,8 +826,12 @@ What blocks Android today:
    fiddly callback lifetime code.
 
 2. **Rust answers the TV's text requests.** When casting starts, the frontend
-   hands Rust the whole reader book once (timings and chunk text; a long book
-   is a few MB, kept only for the session). The session worker answers each
+   hands Rust the whole reader book once: timings and chunk **text**, never
+   audio, kept only for the session. Text is small next to its audio: the
+   stitched WAV runs about 48 KB per second (24 kHz mono 16-bit), so a 1.3 GB
+   audiobook is about 7.5 hours, roughly 70,000 words or 0.4 MB of text (about
+   0.8 MB for Arabic in UTF-8). That is one IPC message, sent once per load; a
+   chunk count cap still bounds it. The session worker answers each
    `need` itself and resends the current window when the look changes. This
    removes the JS polling dependency, so the TV keeps its text with the
    screen off. Desktop gets the same code path (one path, not two), and
@@ -862,7 +866,21 @@ What blocks Android today:
    which we do not own; the cast notification's Stop covers the acceptance
    criterion.
 
-5. **iOS stays deferred** (Platform Matrix): suspension kills the media server
+5. **Large audiobooks (1 GB and more).** The audio never passes through
+   memory, IPC or the WebView: the media server streams `playback.wav` from
+   disk in ranges (`io::copy` of the requested range), and the TV seeks by
+   byte offset, so file size only costs disk reads. Limits that do apply:
+   - the WAV format caps one track at 4 GiB, about 24.8 hours at this rate;
+     stitching already refuses anything bigger (`bundle/wav.rs`), so casting
+     inherits that ceiling;
+   - preparing the stitched track for a big book takes a while on a phone the
+     first time (existing behaviour; the button shows the loading state);
+   - phone storage and Wi-Fi throughput (about 0.4 Mbit/s of audio) are the
+     real costs, both small for Wi-Fi.
+   Desktop tested only a 70-minute book (about 200 MB), so a 1 GB+ book is an
+   explicit QA row on both platforms.
+
+6. **iOS stays deferred** (Platform Matrix): suspension kills the media server
    within minutes, and no background mode fits "serve audio to another
    device" without App Store risk. The cast button stays hidden on iOS.
 
@@ -886,6 +904,9 @@ Owner QA:
 
 - [ ] Devices appear in the picker within 5 s; cast starts in under 5 s.
 - [ ] Screen off for 60 minutes: audio and TV text keep going.
+- [ ] A 1 GB+ audiobook (7+ hours): starts within 5 s once its track is
+      prepared, seeks near the end and back within 2 s, TV text right after
+      each seek. Repeat on desktop (not covered by Stage 6).
 - [ ] Doze (`adb shell dumpsys deviceidle force-idle`) for 10 minutes: still
       casting.
 - [ ] App swiped away from recents: the TV stops and the notification goes
