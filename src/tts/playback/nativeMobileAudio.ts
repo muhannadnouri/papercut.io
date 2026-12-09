@@ -2,133 +2,89 @@ import type {
   NativeAudioSetSourcePayload,
   NativeAudioState,
 } from 'tauri-plugin-native-audio-api'
+import {
+  createSerializedPlayer,
+  type IsCurrent,
+} from './serializedPlayer'
 
-let initializePromise: Promise<NativeAudioState> | null = null
-let lifecyclePromise: Promise<void> = Promise.resolve()
+// Loaded lazily: the plugin exists only on Android and iOS builds.
+const player = createSerializedPlayer<NativeAudioState, NativeAudioSetSourcePayload>(
+  () => import('tauri-plugin-native-audio-api'),
+)
 
-async function loadPlugin() {
-  return import('tauri-plugin-native-audio-api')
-}
-
-// Serialize every plugin command. Platform players mutate one shared session, and
-// overlapping play/seek/pause calls can otherwise resolve out of order.
-function runLifecycleOperation<T>(operation: () => Promise<T>): Promise<T> {
-  const result = lifecyclePromise.catch(() => {}).then(operation)
-  lifecyclePromise = result.then(() => undefined, () => undefined)
-  return result
-}
-
-// Share one in-flight/successful initialization across callers, but allow a later
-// playback attempt to recover if native setup fails. The identity check prevents
-// an older rejected attempt from clearing a newer initialization after disposal.
+/** Share one native session setup; a failed attempt is retried by the next caller. */
 export function initializeNativeAudio(): Promise<NativeAudioState> {
-  if (initializePromise) {
-    return initializePromise
-  }
-
-  const attempt = runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    return plugin.initialize()
-  })
-  initializePromise = attempt
-  void attempt.catch(() => {
-    if (initializePromise === attempt) {
-      initializePromise = null
-    }
-  })
-  return attempt
+  return player.initialize()
 }
 
-export async function setNativeAudioSource(payload: NativeAudioSetSourcePayload, isCurrent?: () => boolean): Promise<NativeAudioState> {
-  await initializeNativeAudio()
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    if (isCurrent && !isCurrent()) {
-      throw new DOMException('Superseded playback request', 'AbortError')
-    }
-    return plugin.setSource(payload)
-  })
+/** Load the stitched audiobook track, unless the request that asked for it was replaced. */
+export function setNativeAudioSource(payload: NativeAudioSetSourcePayload, isCurrent?: IsCurrent): Promise<NativeAudioState> {
+  return player.setSource(payload, isCurrent)
 }
 
-export function playNativeAudio(isCurrent?: () => boolean): Promise<NativeAudioState> {
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    if (isCurrent && !isCurrent()) {
-      throw new DOMException('Superseded playback request', 'AbortError')
-    }
-    return plugin.play()
-  })
+export function playNativeAudio(isCurrent?: IsCurrent): Promise<NativeAudioState> {
+  return player.play(isCurrent)
 }
 
-export function pauseNativeAudio(isCurrent?: () => boolean): Promise<NativeAudioState> {
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    if (isCurrent && !isCurrent()) {
-      throw new DOMException('Superseded playback request', 'AbortError')
-    }
-    return plugin.pause()
-  })
+export function pauseNativeAudio(isCurrent?: IsCurrent): Promise<NativeAudioState> {
+  return player.pause(isCurrent)
 }
 
-export function seekNativeAudio(position: number, isCurrent?: () => boolean): Promise<NativeAudioState> {
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    if (isCurrent && !isCurrent()) {
-      throw new DOMException('Superseded playback request', 'AbortError')
-    }
-    return plugin.seekTo(position)
-  })
+export function seekNativeAudio(position: number, isCurrent?: IsCurrent): Promise<NativeAudioState> {
+  return player.seek(position, isCurrent)
 }
 
-export function setNativeAudioRate(rate: number, isCurrent?: () => boolean): Promise<NativeAudioState> {
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    if (isCurrent && !isCurrent()) {
-      throw new DOMException('Superseded playback request', 'AbortError')
-    }
-    return plugin.setRate(rate)
-  })
+export function setNativeAudioRate(rate: number, isCurrent?: IsCurrent): Promise<NativeAudioState> {
+  return player.setRate(rate, isCurrent)
 }
 
 export function getNativeAudioState(): Promise<NativeAudioState> {
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    return plugin.getState()
-  })
+  return player.getState()
 }
 
-// Plugin has no non-destructive Stop API. Pause + seek(0) preserves reusable
-// source/session while giving app controls expected stopped behavior.
+/** Pause and rewind while keeping the background session (the plugin has no Stop). */
 export function stopNativeAudio(): Promise<void> {
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    await plugin.pause()
-    await plugin.seekTo(0)
-  })
+  return player.stop()
 }
 
 // Full disposal is teardown-only; normal Stop must preserve background session setup.
 export function disposeNativeAudio(): Promise<void> {
-  initializePromise = null
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    await plugin.dispose()
-  })
+  return player.dispose()
 }
 
 // For erasing app data. Dispose re-persists the playback checkpoint, which names the
 // audiobook, so it must be cleared afterward or that trace survives the erase. On iOS,
 // dispose also drops hard links that keep erased audio bytes on disk.
 export function forgetNativeAudio(): Promise<void> {
-  initializePromise = null
-  return runLifecycleOperation(async () => {
-    const plugin = await loadPlugin()
-    try {
-      await plugin.dispose()
-    } finally {
-      await plugin.clearProgressCheckpoint()
-    }
-  })
+  return player.dispose(() => import('tauri-plugin-native-audio-api').then(plugin => plugin.clearProgressCheckpoint()))
 }
 
 export type { NativeAudioState }
+
+/**
+ * The command set useTtsPlayer drives on a remote or platform player. This module
+ * and `src/cast/castAudio.ts` both provide it, so one player branch serves both.
+ */
+export interface RemoteAudio {
+  initialize(): Promise<NativeAudioState>
+  setSource(payload: NativeAudioSetSourcePayload, isCurrent?: IsCurrent): Promise<NativeAudioState>
+  play(isCurrent?: IsCurrent): Promise<NativeAudioState>
+  pause(isCurrent?: IsCurrent): Promise<NativeAudioState>
+  seek(position: number, isCurrent?: IsCurrent): Promise<NativeAudioState>
+  setRate(rate: number, isCurrent?: IsCurrent): Promise<NativeAudioState>
+  getState(): Promise<NativeAudioState>
+  stop(): Promise<void>
+  dispose(): Promise<void>
+}
+
+export const nativeMobileAudio: RemoteAudio = {
+  initialize: initializeNativeAudio,
+  setSource: setNativeAudioSource,
+  play: playNativeAudio,
+  pause: pauseNativeAudio,
+  seek: seekNativeAudio,
+  setRate: setNativeAudioRate,
+  getState: getNativeAudioState,
+  stop: stopNativeAudio,
+  dispose: disposeNativeAudio,
+}

@@ -1,0 +1,196 @@
+/* TV view: previous · CURRENT · next, centered. Sizes are in vh because Cast
+   devices render at 1280×720 or 1920×1080; 4.5vh is ≥32 px at 720p. */
+@font-face {
+  font-family: "Readex Pro";
+  src: url("/assets/fonts/readex-pro/ReadexPro.ttf") format("truetype");
+  font-weight: 160 700;
+  font-display: swap;
+}
+
+:root {
+  --bg: #0f172a;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #818cf8;
+  --error: #fca5a5;
+  --wave: url("wave-dark.webp");
+  color-scheme: dark;
+}
+
+/* The app's light theme (src/index.css tokens): same layout, colours only.
+   The sender puts the app's theme in every window; see receiver.js. */
+body[data-theme="light"] {
+  --bg: #f8fafc;
+  --text: #0f172a;
+  --muted: #475569;
+  --accent: #4f46e5;
+  --error: #b91c1c;
+  --wave: url("wave-light.webp");
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Readex Pro", system-ui, sans-serif;
+}
+
+body {
+  /* Own stacking context, so the wave layers (z-index -1) sit above the
+     body's background instead of under it. */
+  isolation: isolate;
+  box-sizing: border-box;
+  /* 5% overscan-safe margins. */
+  padding: 5vh 5vw;
+  display: flex;
+  flex-direction: column;
+}
+
+cast-media-player { display: none; }
+
+/* The app's dot wave, pre-baked as a seamless tile (scripts/cast/receiver-wave.py)
+   so the weak Cast CPU never rasterizes the 2,500-dot SVG. The tile fades its
+   dots out toward the top, behind the passage, so there is no separate fade
+   layer to blend each frame. Its own layer: the scroll is a transform only, so
+   the GPU moves it without repainting text or dots. The sender picks moving,
+   still or off (data-wave) from the cast menu. */
+
+/* A strip one tile (--tile) wider than the screen; scrolling it right by
+   exactly one tile and jumping back is invisible because the tile repeats. */
+body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  --tile: 116vw;
+  left: calc(-1 * var(--tile));
+  inset-block-end: 0;
+  width: calc(100vw + var(--tile));
+  height: calc(var(--tile) * 815 / 2560);
+  background: var(--wave) left top / var(--tile) 100% repeat-x;
+  will-change: transform;
+}
+
+/* 900 even steps over 90 s: 10 moves a second. The Chromecast 3rd gen tops out
+   near 30 fps and fell to ~14 fps, unevenly, when asked to move every frame;
+   stepped it holds the still-page frame rate (docs/chromecast-casting.md). */
+body[data-wave="moving"]::before { animation: drift 90s steps(900) infinite; }
+body[data-wave="off"]::before { display: none; }
+
+/* Left to right, one tile per 90 s (~16 px/s at 720p): visible from the
+   couch, slow enough not to pull the eye from the passage. */
+@keyframes drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--tile), 0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-wave="moving"]::before { animation: none; }
+}
+
+.browser-note { display: none; font-size: 18px; text-align: center; margin: auto; color: var(--muted); }
+.browser-note a { color: var(--accent); }
+body[data-state="browser"] > :not(.browser-note) { display: none !important; }
+body[data-state="browser"] .browser-note { display: block; }
+
+.brand { display: none; margin: auto; align-items: center; gap: 3vh; font-size: 7vh; font-weight: 600; }
+.brand img { width: 12vh; height: 12vh; }
+body[data-state="idle"] .brand { display: flex; }
+body[data-state="idle"] #title,
+body[data-state="idle"] #stage { display: none; }
+
+#title {
+  font-size: 3.2vh;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 4vh;
+}
+
+#stage {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4vh;
+  padding: 0 4vw;
+  text-align: center;
+  transition: opacity 300ms ease;
+}
+
+.line {
+  margin: 0;
+  line-height: 1.4;
+  transition: opacity 150ms ease;
+  /* Never squeeze a line; fit() shrinks the font instead. */
+  flex-shrink: 0;
+}
+
+/* Size set by fit() in receiver.js; never clamped, the whole chunk shows. */
+/* anywhere: a long unbroken token wraps instead of running past the clipped stage edge. */
+#current { font-size: 6.4vh; font-weight: 500; overflow-wrap: anywhere; }
+.side {
+  font-size: 4.5vh;
+  opacity: 0.35;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#stage.crowded .side { display: none; }
+#stage.changing .line { animation: fade-in 300ms ease; }
+
+@keyframes fade-in { from { opacity: 0; } }
+
+body[data-state="paused"] #stage { opacity: 0.45; }
+
+#status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2vh;
+  min-height: 6vh;
+  font-size: 3.6vh;
+  color: var(--muted);
+}
+
+.pause,
+.spinner { display: none; }
+body[data-state="paused"] .pause {
+  display: block;
+  width: 3.2vh;
+  height: 4vh;
+  border-inline: 1.2vh solid var(--text);
+  box-sizing: border-box;
+}
+body[data-buffering="true"] .spinner,
+body[data-state="loading"] .spinner {
+  display: block;
+  width: 4vh;
+  height: 4vh;
+  border: 0.6vh solid var(--muted);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+body[data-state="error"] #message { color: var(--error); }
+
+@keyframes spin { to { transform: rotate(1turn); } }
+
+#log {
+  position: fixed;
+  inset: auto 2vw 2vh 2vw;
+  max-height: 22vh;
+  margin: 0;
+  overflow: hidden;
+  font: 14px/1.3 monospace;
+  color: #86efac;
+  white-space: pre-wrap;
+}

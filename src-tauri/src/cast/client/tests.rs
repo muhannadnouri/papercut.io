@@ -1,0 +1,383 @@
+use super::*;
+use crate::cast::media_server::MediaServer;
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::{ServerConfig, ServerConnection};
+use std::net::TcpListener;
+
+fn player(state: &str, idle: Option<&str>, at: Instant) -> Shared {
+    Shared {
+        transport: Some("t1".into()),
+        player: Some(Player {
+            state: state.into(),
+            idle_reason: idle.map(str::to_string),
+            current: 10.0,
+            duration: 100.0,
+            rate: 1.5,
+            at,
+        }),
+        ..Shared::default()
+    }
+}
+
+#[test]
+fn snapshot_maps_device_states_to_native_audio_states() {
+    let at = Instant::now();
+    let later = at + Duration::from_secs(4);
+    let playing = snapshot(&player("PLAYING", None, at), later);
+    assert_eq!(
+        (playing.status, playing.is_playing, playing.connected),
+        ("playing", true, true)
+    );
+    assert!(
+        (playing.current_time - 16.0).abs() < 1e-9,
+        "extrapolated at 1.5x"
+    );
+    let overrun = snapshot(&player("PLAYING", None, at), at + Duration::from_secs(500));
+    assert_eq!(overrun.current_time, 100.0, "capped at the duration");
+    let paused = snapshot(&player("PAUSED", None, at), later);
+    assert_eq!((paused.status, paused.current_time), ("idle", 10.0));
+    let buffering = snapshot(&player("BUFFERING", None, at), later);
+    assert_eq!((buffering.status, buffering.buffering), ("playing", true));
+    assert_eq!(
+        snapshot(&player("IDLE", Some("FINISHED"), at), later).status,
+        "ended"
+    );
+    let failed = snapshot(&player("IDLE", Some("ERROR"), at), later);
+    assert_eq!(failed.status, "error");
+    assert!(failed.error.is_some());
+    let loading = Shared {
+        loading: true,
+        ..Shared::default()
+    };
+    assert_eq!(snapshot(&loading, later).status, "loading");
+    assert_eq!(snapshot(&Shared::default(), later).status, "idle");
+}
+
+#[test]
+fn media_status_keeps_fields_partial_updates_leave_out() {
+    let mut state = Shared {
+        loading: true,
+        ..Shared::default()
+    };
+    let at = Instant::now();
+    let full = json!({"status": [{"mediaSessionId": 7, "playerState": "BUFFERING",
+        "currentTime": 3.0, "playbackRate": 1.0, "media": {"duration": 90.5}}]});
+    apply_media_status(&mut state, &full, at);
+    assert_eq!(state.media_session, Some(7));
+    assert!(!state.loading);
+    let partial = json!({"status": [{"playerState": "PLAYING", "currentTime": 4.0}]});
+    apply_media_status(&mut state, &partial, at);
+    let player = state.player.as_ref().unwrap();
+    assert_eq!(
+        (player.state.as_str(), player.current, player.duration),
+        ("PLAYING", 4.0, 90.5)
+    );
+    // Hostile numbers never reach the clock.
+    let hostile = json!({"status": [{"playerState": "PLAYING", "currentTime": -5,
+        "playbackRate": 0, "media": {"duration": "long"}}]});
+    apply_media_status(&mut state, &hostile, at);
+    let player = state.player.as_ref().unwrap();
+    assert_eq!(
+        (player.current, player.rate, player.duration),
+        (4.0, 1.0, 90.5)
+    );
+    apply_media_status(&mut state, &json!({"status": []}), at);
+    assert!(state.player.is_some(), "empty status is ignored");
+}
+
+#[test]
+fn media_session_we_did_not_load_is_a_takeover() {
+    // The sequence a second Papercut sender saw on a real Chromecast.
+    let at = Instant::now();
+    let status = |id: i64, request: u64, player: &str| json!({"requestId": request, "status": [{"mediaSessionId": id, "playerState": player}]});
+    let mut state = Shared::default();
+    // Joins a TV already playing someone's session 1: followed, not judged.
+    apply_media_status(&mut state, &status(1, 0, "PLAYING"), at);
+    assert_eq!(
+        (state.media_session, state.error.as_deref()),
+        (Some(1), None)
+    );
+    // Our LOAD (request 5) is in flight; the device answers with session 2.
+    state.own_load = Some(5);
+    apply_media_status(&mut state, &status(2, 5, "BUFFERING"), at);
+    assert_eq!((state.media_session, state.own_load), (Some(2), None));
+    // Session 1's late "interrupted" status: stale, ignored.
+    let stale = json!({"status": [{"mediaSessionId": 1, "playerState": "IDLE", "idleReason": "INTERRUPTED"}]});
+    apply_media_status(&mut state, &stale, at);
+    assert_eq!(state.player.as_ref().unwrap().state, "BUFFERING");
+    assert!(state.error.is_none());
+    // Another sender's LOAD: a higher id we did not ask for.
+    apply_media_status(&mut state, &status(3, 0, "BUFFERING"), at);
+    assert_eq!(
+        state.error.as_deref(),
+        Some("Another app took over the Cast device")
+    );
+}
+
+#[test]
+fn receiver_status_and_need_parsing_are_bounded() {
+    let status = json!({"status": {"applications": [
+        {"appId": "OTHER", "sessionId": "x", "transportId": "x"},
+        {"appId": "CC1AD845", "sessionId": "s1", "transportId": "t1",
+         "namespaces": [{"name": MEDIA}, {"name": READER}]}
+    ]}});
+    assert_eq!(
+        parse_app(&status, "CC1AD845"),
+        Some(App {
+            transport: "t1".into(),
+            session: "s1".into(),
+            reader: true
+        })
+    );
+    assert_eq!(parse_app(&status, "MISSING"), None);
+    let long = json!({"status": {"applications": [
+        {"appId": "A", "sessionId": "s", "transportId": "t".repeat(129)}]}});
+    assert_eq!(parse_app(&long, "A"), None);
+
+    let need = json!({"v": 1, "type": "need", "session": "abc", "from": 140});
+    assert_eq!(
+        parse_need(&need),
+        Some(Need {
+            seq: 0,
+            session: "abc".into(),
+            from: Some(140),
+            at_sec: None,
+        })
+    );
+    let seek = json!({"v": 1, "type": "need", "session": "abc", "atSec": 801.5});
+    assert_eq!(parse_need(&seek).unwrap().at_sec, Some(801.5));
+    for bad in [
+        json!({"v": 2, "session": "abc", "from": 1}),
+        json!({"v": 1, "session": "x".repeat(65), "from": 1}),
+        json!({"v": 1, "session": "abc", "from": -1}),
+        json!({"v": 1, "session": "abc", "from": 5_000_000_000u64}),
+        json!({"v": 1, "session": "abc", "atSec": -1.0}),
+        json!({"v": 1, "session": "abc", "from": 1, "atSec": 2.0}),
+        json!({"v": 1, "session": "abc"}),
+    ] {
+        assert_eq!(parse_need(&bad), None, "{bad}");
+    }
+}
+
+/// Fetches `url` the way a Chromecast opens a track (`Range: bytes=0-`, `Host` from
+/// the URL) and returns the raw HTTP response.
+///
+/// Example: `fetch("http://127.0.0.1:41023/9f2c…/playback.wav")` → `b"HTTP/1.1 206 …"`.
+fn fetch(url: &str) -> Vec<u8> {
+    let (host, path) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let mut stream = TcpStream::connect(host).unwrap();
+    write!(
+        stream,
+        "GET /{path} HTTP/1.1\r\nHost: {host}\r\nRange: bytes=0-\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    response
+}
+
+/// What the scripted device received, and its fetch of the LOADed track.
+type Seen = (Vec<CastMessage>, Option<Vec<u8>>);
+
+/// A scripted Cast device: answers the launch handshake like a real receiver, then
+/// reports playback, sends one `need`, and records everything the sender wrote.
+/// On LOAD it fetches the media URL like a real device and returns that response too.
+fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
+    let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
+    let config =
+        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![certified.cert.der().clone()], key)
+            .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let device = thread::spawn(move || {
+        let (socket, _) = listener.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut tls = StreamOwned::new(ServerConnection::new(Arc::new(config)).unwrap(), socket);
+        let reply = |tls: &mut StreamOwned<ServerConnection, TcpStream>,
+                     from: &str,
+                     ns: &str,
+                     payload: Value| {
+            let frame = wire::encode(&CastMessage {
+                source: from.into(),
+                destination: SENDER.into(),
+                namespace: ns.into(),
+                payload: payload.to_string(),
+            })
+            .unwrap();
+            tls.write_all(&frame).unwrap();
+        };
+        let app = json!({"status": {"applications": [{"appId": "CC1AD845", "sessionId": "s1",
+            "transportId": "t1", "namespaces": [{"name": MEDIA}, {"name": READER}]}]}});
+        let mut seen = Vec::new();
+        let mut fetched = None;
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 4096];
+        loop {
+            let read = match tls.read(&mut chunk) {
+                Ok(0) | Err(_) => return (seen, fetched),
+                Ok(read) => read,
+            };
+            buffer.extend_from_slice(&chunk[..read]);
+            while let Some(message) = wire::take_frame(&mut buffer).unwrap() {
+                let payload: Value = serde_json::from_str(&message.payload).unwrap();
+                match (
+                    message.namespace.as_str(),
+                    payload["type"].as_str().unwrap(),
+                ) {
+                    (RECEIVER, "GET_STATUS") => reply(
+                        &mut tls,
+                        RECEIVER_ID,
+                        RECEIVER,
+                        json!({"type": "RECEIVER_STATUS",
+                            "status": {"applications": []}}),
+                    ),
+                    (RECEIVER, "LAUNCH") => {
+                        let mut status = app.clone();
+                        status["type"] = "RECEIVER_STATUS".into();
+                        reply(&mut tls, RECEIVER_ID, RECEIVER, status)
+                    }
+                    (MEDIA, "GET_STATUS") => reply(
+                        &mut tls,
+                        "t1",
+                        MEDIA,
+                        json!({"type": "MEDIA_STATUS", "status": []}),
+                    ),
+                    (MEDIA, "LOAD") => {
+                        fetched = Some(fetch(payload["media"]["contentId"].as_str().unwrap()));
+                        reply(
+                            &mut tls,
+                            "t1",
+                            MEDIA,
+                            json!({"type": "MEDIA_STATUS", "status": [{
+                            "mediaSessionId": 1, "playerState": "PLAYING", "currentTime": 12.0,
+                            "playbackRate": 1.0, "media": {"duration": 100.0}}]}),
+                        );
+                        reply(
+                            &mut tls,
+                            "t1",
+                            READER,
+                            json!({"v": 1, "type": "need",
+                            "session": "abc", "from": 40}),
+                        );
+                    }
+                    (RECEIVER, "STOP") => {
+                        seen.push(message);
+                        return (seen, fetched);
+                    }
+                    _ => {}
+                }
+                seen.push(message);
+            }
+        }
+    });
+    (address, device)
+}
+
+fn wait_for(session: &Session, what: impl Fn(&Snapshot) -> bool) -> Snapshot {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let state = session.snapshot();
+        if what(&state) {
+            return state;
+        }
+        assert!(Instant::now() < deadline, "timed out in {state:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn session_launches_loads_and_stops_against_a_scripted_device() {
+    // The real media server on loopback: the device fetches the URL the LOAD carries.
+    let track =
+        std::env::temp_dir().join(format!("papercut-cast-client-{}.wav", std::process::id()));
+    std::fs::write(&track, b"RIFF-track-bytes").unwrap();
+    let server = MediaServer::start(std::net::Ipv4Addr::LOCALHOST.into(), track.clone()).unwrap();
+    let (address, device) = fake_device();
+    let session = Session::start(address, "CC1AD845").unwrap();
+    session.load(server.url(), "Book".into(), 12.0).unwrap();
+    let state = wait_for(&session, |s| s.status == "playing" && s.need.is_some());
+    assert!(state.connected && state.reader);
+    assert_eq!(state.need.as_ref().unwrap().from, Some(40));
+    assert_eq!(state.need.as_ref().unwrap().seq, 1, "numbered from 1");
+    session
+        .send_reader(r#"{"v":1,"type":"window"}"#.into())
+        .unwrap();
+    session.seek(50.0).unwrap();
+    assert!(
+        session.snapshot().current_time >= 50.0,
+        "seek moves the clock at once"
+    );
+    session.stop().unwrap();
+    let (seen, fetched) = device.join().unwrap();
+    let _ = std::fs::remove_file(&track);
+    let response = String::from_utf8(fetched.expect("device fetched the track")).unwrap();
+    assert!(response.starts_with("HTTP/1.1 206 "), "{response}");
+    assert!(
+        response.contains("Content-Type: audio/wav\r\n"),
+        "{response}"
+    );
+    assert!(response.ends_with("\r\n\r\nRIFF-track-bytes"), "{response}");
+    let kinds: Vec<_> = seen
+        .iter()
+        .map(|m| {
+            let payload: Value = serde_json::from_str(&m.payload).unwrap_or_default();
+            format!(
+                "{} {}",
+                m.destination,
+                payload["type"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    let expected = [
+        "receiver-0 CONNECT",
+        "receiver-0 GET_STATUS",
+        "receiver-0 LAUNCH",
+        "t1 CONNECT",
+        "t1 GET_STATUS",
+        "t1 LOAD",
+        "t1 window",
+        "t1 SEEK",
+        "receiver-0 STOP",
+    ];
+    let filtered: Vec<_> = kinds.iter().filter(|k| !k.ends_with("PING")).collect();
+    assert_eq!(filtered, expected, "{kinds:?}");
+    let load: Value = serde_json::from_str(
+        &seen
+            .iter()
+            .find(|m| m.payload.contains("LOAD"))
+            .unwrap()
+            .payload,
+    )
+    .unwrap();
+    assert_eq!(load["media"]["contentType"], "audio/wav");
+    assert_eq!(load["currentTime"], 12.0);
+    let stop = seen.last().unwrap();
+    assert!(stop.payload.contains(r#""sessionId":"s1""#));
+}
+
+#[test]
+fn unreachable_device_ends_in_an_error_without_hanging() {
+    // Bound then dropped: nothing listens, so each attempt is refused at once.
+    let address = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let session = Session::start(address, "CC1AD845").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while session.snapshot().error.is_none() {
+        assert!(Instant::now() < deadline, "no error after retries");
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(session.snapshot().status, "error");
+}

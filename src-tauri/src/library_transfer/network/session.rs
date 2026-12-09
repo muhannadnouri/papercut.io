@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use super::endpoints::{still_available, TransferInterface};
+use crate::lan::interfaces::{still_available, LanInterface};
 
 #[derive(Default)]
 pub(super) struct TransferControl {
@@ -135,7 +135,7 @@ pub(super) struct NetworkWatch {
 
 impl NetworkWatch {
     // shortcut: identical-address network changes need OS identity notifications with the discovery adapters.
-    pub fn start(control: Arc<TransferControl>, network: TransferInterface) -> Self {
+    pub fn start(control: Arc<TransferControl>, network: LanInterface) -> Self {
         Self::observe(control, move || still_available(&network))
     }
 

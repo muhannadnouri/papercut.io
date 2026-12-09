@@ -29,7 +29,11 @@ const linux = process.platform === 'linux'
 const { values } = parseArgs({
   options: {
     artifact: { type: 'string' },
-    case: { type: 'string' },
+    // Repeat to pick several cases, e.g. `--case DS-001 --case DS-015`; none runs all.
+    case: {
+      type: 'string',
+      multiple: true,
+    },
   },
 })
 const casesDir = fileURLToPath(new URL('./cases/', import.meta.url))
@@ -47,8 +51,10 @@ for (const file of readdirSync(casesDir).sort()) {
 if (!cases.size) {
   throw Error('No desktop smoke cases found')
 }
-if (values.case !== undefined && !cases.has(values.case)) {
-  throw Error('Unknown desktop smoke case ' + values.case + '. Available: ' + [...cases.keys()].join(', '))
+const unknown = values.case?.find(id => !cases.has(id))
+// `!== undefined`: an empty `--case ""` is unknown too, not "no filter".
+if (unknown !== undefined) {
+  throw Error('Unknown desktop smoke case ' + unknown + '. Available: ' + [...cases.keys()].join(', '))
 }
 if (!linux && process.platform !== 'win32') {
   throw Error('Desktop smoke supports Linux and Windows.')
@@ -174,7 +180,7 @@ function archiveWindowsCaseStores(id) {
 
 let previousCase
 for (const [id, file] of cases) {
-  if (values.case === undefined || values.case === id) {
+  if (!values.case || values.case.includes(id)) {
     if (!linux && previousCase) {
       archiveWindowsCaseStores(previousCase)
     }

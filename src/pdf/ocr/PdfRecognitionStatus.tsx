@@ -1,3 +1,4 @@
+import { RetryIcon } from '../../components/icons'
 import { Trans } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { ReactNode } from 'react'
@@ -172,14 +173,6 @@ export function PdfRecognitionStatus({
         </div>
       )}
     </div>
-  )
-}
-
-function RetryIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />
-    </svg>
   )
 }
 

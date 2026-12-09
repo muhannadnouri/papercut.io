@@ -56,7 +56,7 @@ From the checkout:
 npm run smoke:desktop
 ```
 
-To run just the reading case, use `npm run smoke:desktop -- --case DS-001`. Case IDs are case-sensitive. An unknown ID stops the command before it builds. The permanent CI dispatch runs the full suite once per OS. Use the focused command locally to diagnose one case. To exercise a specific build already produced by the caller, use `npm run smoke:desktop -- --artifact PATH`. Pass the Linux AppImage or the Windows app.exe with its resources and DLLs in place. The supplied artifact's provenance is the caller's responsibility.
+To run just the reading case, use `npm run smoke:desktop -- --case DS-001`. Repeat `--case` to run several, for example `--case DS-001 --case DS-015`. Case IDs are case-sensitive. An unknown ID stops the command before it builds. The permanent CI dispatch runs the full suite once per OS. Use the focused command locally to diagnose one case. To exercise a specific build already produced by the caller, use `npm run smoke:desktop -- --artifact PATH`. Pass the Linux AppImage or the Windows app.exe with its resources and DLLs in place. The supplied artifact's provenance is the caller's responsibility.
 
 The terminal records the checkout revision, dirty state, artifact, app PIDs, current step and timings. Each case prints its report directory before launching the driver, for example `papercut-smoke-report-…/DS-001/`. Driver output is in `driver.log`. On UI failure the worker attempts to capture `failure.png` and `visible.txt` before it closes the session. See `failure.txt` for the step and exception. If teardown also fails, the command log labels the secondary cleanup failure and retains the original error. A teardown failure alone fails the run. Windows profile removal retries transient file locks. Profiles and reports are separate so the report survives cleanup.
 
@@ -74,7 +74,7 @@ The fixture checks that real keyboard input retained its paragraph breaks and th
 
 Extend the existing CI workflow's dispatch choices and change-detection logic with `desktop-smoke`. Schedule only the relevant Linux and Windows desktop smoke builds for that scope. Reuse build prerequisites and caches, build once per platform, and feed the exact resulting artifact to stage 3. Keep both results when one fails. Upload bounded failure evidence with the tested SHA. Preserve existing push, PR and dispatch behavior for other scopes.
 
-**Acceptance.** Manually dispatch the existing workflow on a pushed feature branch before opening its PR. Verify the selected SHA on both legs, successful report collection, and independent failure reporting. Record the run URL. Ordinary frontend changes need no automatic desktop smoke run.
+**Acceptance.** Manually dispatch the existing workflow on a pushed feature branch before opening its PR. Verify the selected SHA on both legs, successful report collection, and independent failure reporting. Record the run URL. Ordinary frontend changes need no automatic desktop smoke run (superseded by section 14: PRs that change app code run a fast group).
 
 ### Run on a pushed branch
 
@@ -146,6 +146,7 @@ Keep one independently runnable user journey per file in `scripts/desktop/cases/
 | `DS-010` | `DS-010-stop-and-play-from-beginning.mjs` | Stop playback in the final passage, then start from the beginning and verify the opening chunk. |
 | `DS-011` | `DS-011-forward-two-bundles.mjs` | Deliver two bundle paths in one launch and reopen both from the original process. |
 | `DS-014` | `DS-014-unavailable-playback-target.mjs` | Select an unnarrated passage, verify idle feedback, then explicitly play from the beginning. |
+| `DS-015` | `DS-015-cast-menu.mjs` | Cast menu without a TV: save-first hint on unsaved text, a device search state on a saved audiobook, TV background switches, Escape focus, choice kept after restart. |
 
 Export `phases` as a nonempty array of functions. The worker validates this before starting the driver. Use the filename prefix as the case ID in the owner checklist, log lines and per-case report directories. Keep the ID when wording changes, never recycle it, and reject duplicate IDs. Keep fixture content, selectors and outcome assertions with their case. Keep artifact preparation, session lifecycle, process cleanup and failure capture in the shared runner. Add function comments where platform constraints or fixture intent need explanation.
 
@@ -259,6 +260,12 @@ Use `npm run smoke:desktop -- --case DS-007` for one case, substituting its ID a
 
 - **DS-011** delivers Harbor Signals and Lantern Field Notes together to a second invocation of the executable. The original reader opens the second book. Library must show one entry per title and each entry must open its own known text in the original process. File-manager registration, cold start and requests delivered during a separate busy operation still need their own checks.
 - **DS-014** selects the revised colophon in Harbor Office Notes. This separate fixture pairs a newer source edition with the original saved narration. Its opening passage still matches, while the revised closing note has no corresponding audio. The case requires the unmatched-passage notice and observes half a second of idle controls without a playing status or active highlight. Explicit **Play from beginning** must then start near zero in chunk one, highlight the harbor office opening passage and advance the meter. The fixture uses silent audio.
+
+## 14. Fast group on pull requests, and the cast menu
+
+A PR to `main` that changes app code (`src/`, `src-tauri/src/`, plugins, lockfiles, Tauri config, `scripts/desktop/`) runs the smoke matrix on Linux and Windows with a fast group: `--case DS-001 --case DS-006 --case DS-007 --case DS-010 --case DS-015`. Reading, play from selection, pause and resume, stop and replay, and the cast menu. Docs, site and metadata changes skip it. Manual dispatch with `validation_scope=desktop-smoke` still runs every case. Cost per PR run, from the stage 4 timings: about 7 minutes on Linux and 13 minutes on Windows, mostly the build.
+
+**DS-015** needs no TV: CI runners have none, and their network decides whether the search reports devices, none, or unavailable, so any of those answers passes. Phase one pastes text and expects the save-first hint, then checks Escape returns focus to the cast button. Phase two imports Harbor Signals, expects a search state instead of the hint, turns **Show Background** off and checks **Animate Background** turns off and disables and the choice is saved. Phase three restarts, reopens the pasted text from Library and checks the choice held. Casting to a device stays in the owner's Stage 6 QA (`docs/chromecast-casting.md`).
 
 ## macOS feasibility
 

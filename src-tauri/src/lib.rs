@@ -1,6 +1,8 @@
 mod app_reset;
+mod cast; // cast: casting feature module, see docs/chromecast-casting.md
 mod document_scanner;
 mod document_uploads;
+mod lan;
 mod library_transfer;
 mod native_tts;
 #[cfg(any(
@@ -45,6 +47,7 @@ pub fn run() {
         .manage(document_uploads::DocumentUploadState::default())
         .manage(library_transfer::LibraryTransferState::default())
         .manage(native_tts::NativeTtsState::default())
+        .manage(cast::CastState::default()) // cast: session and discovery state
         .manage(search_embeddings::SearchEmbeddingState::default())
         .manage(document_uploads::semantic::SemanticIndexState::default())
         .invoke_handler(tauri::generate_handler![
@@ -124,6 +127,19 @@ pub fn run() {
             native_tts::commands::tts_get_imported_audiobook_metadata,
             native_tts::commands::tts_delete_audiobook_native,
             native_tts::commands::tts_probe_silma_sidecar,
+            // cast: casting commands, see docs/chromecast-casting.md
+            cast::commands::cast_discover_start,
+            cast::commands::cast_discover_status,
+            cast::commands::cast_discover_stop,
+            cast::commands::cast_connect,
+            cast::commands::cast_load,
+            cast::commands::cast_play,
+            cast::commands::cast_pause,
+            cast::commands::cast_seek,
+            cast::commands::cast_set_rate,
+            cast::commands::cast_send,
+            cast::commands::cast_get_state,
+            cast::commands::cast_disconnect,
         ])
         .setup(|app| {
             let erased = app_reset::finish_pending_wipe(app.handle());
@@ -156,6 +172,7 @@ pub fn run() {
             if matches!(&event, tauri::RunEvent::Exit) {
                 app.state::<library_transfer::LibraryTransferState>()
                     .set_backgrounded(true);
+                app.state::<cast::CastState>().stop(std::time::Duration::from_secs(1)); // cast: stop the TV on quit
             }
             if matches!(&event, tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main") {
                 app.state::<library_transfer::LibraryTransferState>().cancel_network_sessions("closed");

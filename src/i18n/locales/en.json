@@ -674,6 +674,34 @@
       "empty": "No Nearby Sessions Found."
     }
   },
+  "cast": {
+    "title": "Cast to a TV",
+    "button": {
+      "error": "Casting problem. Open for details."
+    },
+    "devices": "Cast devices",
+    "searching": "Looking for Cast devices on your network…",
+    "noDevices": "No Cast devices found. Make sure the TV and this computer are on the same Wi-Fi network.",
+    "saveFirst": "Save this audiobook to cast it. Casting plays the saved audio on your TV.",
+    "unsupported": "Casting isn't available on this device yet.",
+    "denied": "Papercut needs permission to find devices on your local network.",
+    "discoveryFailed": "Couldn't search for Cast devices. Close this and try again.",
+    "connecting": "Connecting to {{device}}…",
+    "connected": "Casting to {{device}}",
+    "connectedHint": "Pause, skip and change speed here. The TV shows the passage being read.",
+    "stop": "Stop",
+    "cancel": "Cancel",
+    "errorConnect": "Couldn't connect to {{device}}. Check that it's on and on the same network.",
+    "errorLost": "Lost connection to {{device}}. Playback paused on this device.",
+    "retry": "Try Again",
+    "dismiss": "Dismiss",
+    "background": {
+      "title": "TV Background",
+      "show": "Show Background",
+      "animate": "Animate Background"
+    },
+    "privacy": "While casting, the audiobook is shared on your local network so the TV can play it."
+  },
   "reader": {
     "expandSection": "Expand {{label}}",
     "collapseSection": "Collapse {{label}}",

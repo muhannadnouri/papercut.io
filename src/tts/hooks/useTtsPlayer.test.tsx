@@ -24,6 +24,8 @@ import type {
 import i18n from '../../i18n'
 import { AudioControls } from '../components/AudioControls'
 import { createPlayAnywherePlayback } from '../playAnywhere/usePlayAnywherePlayback'
+import { castAudio } from '../../cast/castAudio'
+import * as castSession from '../../cast/useCastSession'
 
 vi.mock('../api/nativeTts', async importOriginal => ({
   ...await importOriginal<typeof import('../api/nativeTts')>(),
@@ -32,17 +34,54 @@ vi.mock('../api/nativeTts', async importOriginal => ({
   prepareNativeAudiobookPlayback: vi.fn(),
   resetNativeTtsCapabilities: vi.fn(),
 }))
-vi.mock('../playback/nativeMobileAudio', () => ({
-  initializeNativeAudio: vi.fn(),
-  setNativeAudioSource: vi.fn(),
-  setNativeAudioRate: vi.fn(),
-  seekNativeAudio: vi.fn(),
-  playNativeAudio: vi.fn(),
-  pauseNativeAudio: vi.fn(),
-  getNativeAudioState: vi.fn(),
-  stopNativeAudio: vi.fn(),
-  disposeNativeAudio: vi.fn(),
+vi.mock('../playback/nativeMobileAudio', () => {
+  const fns = {
+    initializeNativeAudio: vi.fn(),
+    setNativeAudioSource: vi.fn(),
+    setNativeAudioRate: vi.fn(),
+    seekNativeAudio: vi.fn(),
+    playNativeAudio: vi.fn(),
+    pauseNativeAudio: vi.fn(),
+    getNativeAudioState: vi.fn(),
+    stopNativeAudio: vi.fn(),
+    disposeNativeAudio: vi.fn(),
+  }
+  return {
+    ...fns,
+    nativeMobileAudio: {
+      initialize: fns.initializeNativeAudio,
+      setSource: fns.setNativeAudioSource,
+      setRate: fns.setNativeAudioRate,
+      seek: fns.seekNativeAudio,
+      play: fns.playNativeAudio,
+      pause: fns.pauseNativeAudio,
+      getState: fns.getNativeAudioState,
+      stop: fns.stopNativeAudio,
+      dispose: fns.disposeNativeAudio,
+    },
+  }
+})
+// cast: the TV output and session are mocked here; their own tests live in src/cast/.
+const castListeners = vi.hoisted(() => [] as Array<(change: 'started' | 'stopped' | 'lost') => void>)
+vi.mock('../../cast/castAudio', () => ({
+  castAudio: {
+    initialize: vi.fn(),
+    setSource: vi.fn(),
+    setRate: vi.fn(),
+    seek: vi.fn(),
+    play: vi.fn(),
+    pause: vi.fn(),
+    getState: vi.fn(),
+    stop: vi.fn(),
+    dispose: vi.fn(),
+    setReader: vi.fn(),
+  },
 }))
+vi.mock('../../cast/useCastSession', () => ({
+  isCasting: vi.fn(),
+  onCastChange: vi.fn(),
+}))
+vi.mock('../../cast/CastButton', () => ({ CastButton: () => null }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 type SavedChunk = NonNullable<Awaited<ReturnType<typeof api.getNativeSavedAudiobookChunk>>>
 const chunks: TtsChunk[] = Array.from({ length: 8 }, (_, i) => ({
@@ -971,5 +1010,95 @@ describe('command epoch and start tickets', () => {
     expect(player.state.status).toBe('playing')
     expect(player.state.currentChunkIndex).toBe(platform === 'linux' ? 6 : 5)
     expect(settled).toHaveBeenCalledExactlyOnceWith('superseded')
+  })
+})
+
+describe('cast playback', () => {
+  let casting: boolean
+  beforeEach(() => {
+    casting = false
+    castListeners.length = 0
+    vi.mocked(castSession.isCasting).mockImplementation(() => casting)
+    vi.mocked(castSession.onCastChange).mockImplementation(listener => {
+      castListeners.push(listener)
+      return () => {
+        castListeners.splice(castListeners.indexOf(listener), 1)
+      }
+    })
+    // The TV behaves like the platform player: same state, same acknowledgements.
+    vi.mocked(castAudio.initialize).mockImplementation(async () => nativeState())
+    vi.mocked(castAudio.setSource).mockImplementation(async () => nativeState())
+    vi.mocked(castAudio.setRate).mockImplementation(async () => nativeState())
+    vi.mocked(castAudio.seek).mockImplementation(async target => {
+      position = target
+      return nativeState()
+    })
+    vi.mocked(castAudio.play).mockImplementation(async () => {
+      playing = true
+      return nativeState()
+    })
+    vi.mocked(castAudio.pause).mockImplementation(async () => {
+      playing = false
+      return nativeState()
+    })
+    vi.mocked(castAudio.getState).mockImplementation(async () => nativeState())
+    vi.mocked(castAudio.stop).mockResolvedValue()
+    vi.mocked(castAudio.dispose).mockResolvedValue()
+  })
+  const announce = async (change: 'started' | 'stopped' | 'lost') => {
+    await act(async () => castListeners.forEach(listener => listener(change)))
+    await frame()
+  }
+
+  it('plays a desktop audiobook on the TV through the remote branch, with its text', async () => {
+    casting = true
+    await mount('linux')
+    await start(4)
+    expect(castAudio.setReader).toHaveBeenCalledWith(playback, chunks)
+    expect(castAudio.seek).toHaveBeenCalledWith(10, expect.any(Function))
+    expect(vi.mocked(castAudio.seek).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(castAudio.play).mock.invocationCallOrder[0])
+    expect(native.playNativeAudio).not.toHaveBeenCalled()
+    expect(audio.play).not.toHaveBeenCalled()
+    expect(player.state.status).toBe('playing')
+    expect(player.state.currentChunkIndex).toBe(4)
+  })
+
+  it('moves local playback to the TV at the same chunk when casting starts', async () => {
+    await mount('linux')
+    await start(3)
+    expect(castAudio.play).not.toHaveBeenCalled()
+    casting = true
+    await announce('started')
+    expect(castAudio.seek).toHaveBeenCalledWith(6, expect.any(Function))
+    expect(castAudio.play).toHaveBeenCalled()
+    expect(player.state.currentChunkIndex).toBe(3)
+  })
+
+  it('returns here, not to an error, when casting stops while the TV track is still preparing', async () => {
+    const prepared = deferred<api.NativeAudiobookPlayback>()
+    vi.mocked(api.prepareNativeAudiobookPlayback).mockReturnValueOnce(prepared.promise)
+    casting = true
+    await mount('linux')
+    await start(4)
+    casting = false
+    await announce('stopped')
+    await act(async () => prepared.resolve(playback))
+    await frame()
+    expect(castAudio.play).not.toHaveBeenCalled()
+    expect(audio.play).toHaveBeenCalled()
+    expect(player.state.status).not.toBe('error')
+    expect(player.state.currentChunkIndex).toBe(4)
+  })
+
+  it('returns to this device paused at the same chunk when the TV connection is lost', async () => {
+    casting = true
+    await mount('linux')
+    await start(5)
+    casting = false
+    vi.mocked(audio.play).mockClear()
+    await announce('lost')
+    expect(castAudio.stop).toHaveBeenCalled()
+    expect(audio.play).not.toHaveBeenCalled()
+    expect(player.state.status).toBe('paused')
   })
 })

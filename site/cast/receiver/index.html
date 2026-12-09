@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Papercut Cast Receiver</title>
+  <link rel="stylesheet" href="receiver.css">
+  <!-- Loads Google's receiver library only on a Cast device; see receiver.js. -->
+  <script type="module" src="receiver.js"></script>
+</head>
+<body data-state="idle">
+  <p class="browser-note">
+    This page runs on a Cast device. Cast from the Papercut app.
+    <a href="/">trypapercut.app</a>
+  </p>
+  <div class="brand"><img src="/assets/papercut-icon.png" alt="" width="96" height="96"><span>Papercut</span></div>
+  <header id="title" dir="auto"></header>
+  <main id="stage">
+    <p id="previous" class="line side" dir="auto"></p>
+    <p id="current" class="line" dir="auto"></p>
+    <p id="next" class="line side" dir="auto"></p>
+  </main>
+  <div id="status"><span class="pause" aria-hidden="true"></span><span class="spinner" aria-hidden="true"></span><span id="message"></span></div>
+  <pre id="log" hidden></pre>
+  <!-- Google's player element: CAF plays the audio through it (hidden; audio only). -->
+  <cast-media-player></cast-media-player>
+</body>
+</html>

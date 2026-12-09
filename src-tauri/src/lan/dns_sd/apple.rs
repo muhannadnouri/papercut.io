@@ -8,7 +8,7 @@ use std::sync::{
     mpsc, Arc,
 };
 
-use super::{Adapter, Config, Event, Status, ADDRESSES, EVENTS, PEERS, SERVICE};
+use super::{Adapter, Config, Event, Status, ADDRESSES, EVENTS, PEERS, TXT_BYTES, TXT_ENTRIES};
 
 type Ref = *mut c_void;
 type BrowseCallback = unsafe extern "C" fn(
@@ -187,8 +187,11 @@ enum Signal {
         state: Status,
     },
 }
+/// Per-request state handed to Bonjour as the callback context. Boxed inside its
+/// `Handle`, so it outlives every callback for that request.
 struct Context {
     index: u32,
+    service: &'static str,
     name: String,
     token: u64,
     send: mpsc::SyncSender<Signal>,
@@ -237,7 +240,7 @@ struct Peer {
     txt: Vec<Vec<u8>>,
     addresses: Vec<IpAddr>,
 }
-pub(super) struct Bonjour {
+pub struct Bonjour {
     config: Config,
     api: Api,
     send: mpsc::SyncSender<Signal>,
@@ -276,6 +279,7 @@ impl Bonjour {
             api: self.api,
             context: Box::new(Context {
                 index: self.config.interface_index,
+                service: self.config.service.kind(),
                 name,
                 token,
                 send: self.send.clone(),
@@ -328,7 +332,7 @@ impl Bonjour {
                             0,
                             self.config.interface_index,
                             c_name.as_ptr(),
-                            c"_papercut-xfer._tcp".as_ptr(),
+                            self.config.service.0.as_ptr(),
                             c"local.".as_ptr(),
                             resolved,
                             ptr::from_mut(resolve.context.as_mut()).cast(),
@@ -458,7 +462,7 @@ impl Adapter for Bonjour {
                 &mut handle.raw,
                 0,
                 self.config.interface_index,
-                c"_papercut-xfer._tcp".as_ptr(),
+                self.config.service.0.as_ptr(),
                 c"local.".as_ptr(),
                 browsed,
                 ptr::from_mut(handle.context.as_mut()).cast(),
@@ -473,25 +477,21 @@ impl Adapter for Bonjour {
             self.next += 1;
             let mut handle = self.handle(self.config.name.clone(), self.next);
             let name = CString::new(self.config.name.as_str()).map_err(|_| Status::Unavailable)?;
-            let txt: Vec<u8> = [
-                b"v=1".as_slice(),
-                b"p=PCLAN004",
-                if self.config.mode == super::Mode::Push {
-                    b"m=push"
-                } else {
-                    b"m=pull"
-                },
-            ]
-            .into_iter()
-            .flat_map(|v| std::iter::once(v.len() as u8).chain(v.iter().copied()))
-            .collect();
+            let records = self.config.txt_records();
+            if records.iter().any(|v| v.len() > 255) {
+                return Err(Status::Unavailable);
+            }
+            let txt: Vec<u8> = records
+                .iter()
+                .flat_map(|v| std::iter::once(v.len() as u8).chain(v.iter().copied()))
+                .collect();
             check(unsafe {
                 (self.api.register)(
                     &mut handle.raw,
                     0,
                     self.config.interface_index,
                     name.as_ptr(),
-                    c"_papercut-xfer._tcp".as_ptr(),
+                    self.config.service.0.as_ptr(),
                     c"local.".as_ptr(),
                     ptr::null(),
                     self.config.port.to_be(),
@@ -556,6 +556,8 @@ unsafe fn text(value: *const c_char, limit: usize) -> Option<String> {
         .ok()
         .map(str::to_owned)
 }
+/// Bonjour browse callback: forwards add/remove of instances of the configured
+/// service type on our interface. Runs on the worker inside `DNSServiceProcessResult`.
 unsafe extern "C" fn browsed(
     _: Ref,
     flags: u32,
@@ -573,7 +575,7 @@ unsafe extern "C" fn browsed(
     if unsafe { text(kind, 64) }
         .as_deref()
         .map(|v| v.trim_end_matches('.'))
-        != Some(SERVICE)
+        != Some(ctx.service)
         || unsafe { text(domain, 64) }.as_deref() != Some("local.")
     {
         return;
@@ -585,6 +587,8 @@ unsafe extern "C" fn browsed(
         });
     }
 }
+/// Bonjour resolve callback: forwards host, port and TXT for one instance, or an
+/// Invalid signal when the host is not `.local` or the TXT exceeds the shared bounds.
 unsafe extern "C" fn resolved(
     _: Ref,
     _: u32,
@@ -602,7 +606,7 @@ unsafe extern "C" fn resolved(
         return;
     }
     let host = unsafe { text(host, 253) }.filter(|h| h.to_ascii_lowercase().ends_with(".local."));
-    let fields = if len <= 512 && (len == 0 || !txt.is_null()) {
+    let fields = if len as usize <= TXT_BYTES && (len == 0 || !txt.is_null()) {
         parse_txt(if len == 0 {
             &[]
         } else {
@@ -626,10 +630,13 @@ unsafe extern "C" fn resolved(
         });
     }
 }
+/// Splits a raw DNS-SD TXT blob (length-prefixed strings) into fields, failing
+/// closed on a truncated field or more than `TXT_ENTRIES` fields.
+/// Example: `b"\x03v=1\x06m=push"` → `[b"v=1", b"m=push"]`.
 fn parse_txt(mut bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
     let mut fields = Vec::new();
     while let Some((&length, rest)) = bytes.split_first() {
-        if fields.len() == 3 || length as usize > rest.len() {
+        if fields.len() == TXT_ENTRIES || length as usize > rest.len() {
             return None;
         }
         fields.push(rest[..length as usize].to_vec());

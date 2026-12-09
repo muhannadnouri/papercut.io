@@ -315,6 +315,11 @@ fn request_blocking(app: &tauri::AppHandle) -> Result<AppResetOutcome, String> {
     if let Some(code) = active_job(app) {
         return blocked(code);
     }
+    // cast: stop the TV and the audiobook's media server before its files are
+    // erased. Waits up to 1 s like app exit: the restart below can end the process
+    // before a queued STOP is written, and the exit handler then has no session left.
+    app.state::<crate::cast::CastState>()
+        .stop(std::time::Duration::from_secs(1));
 
     let (data, cache) = roots(app)?;
     write_marker(&data, PENDING_NATIVE)

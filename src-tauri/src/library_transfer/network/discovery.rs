@@ -11,29 +11,16 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{endpoints, lock, v4, LibraryTransferState, Mode, Phase, TransferInterface};
+use super::{endpoints, lock, v4, LibraryTransferState, Mode, Phase};
+use crate::lan::dns_sd::{self, label, Adapter, Event, Status, ADDRESSES, EVENTS, PEERS};
+use crate::lan::interfaces::{self, LanInterface};
 use crate::library_transfer::{diagnostics::Trace, LibraryTransferResult};
 
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(any(target_os = "macos", target_os = "ios", all(test, unix)))]
-mod apple;
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(any(windows, test))]
-mod windows;
 
-// Android and Windows own their native service strings; Unix host tests also compile the Apple adapter.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "macos",
-    target_os = "ios",
-    all(test, unix)
-))]
-const SERVICE: &str = "_papercut-xfer._tcp";
-const PEERS: usize = 64;
-const ADDRESSES: usize = 8;
-const EVENTS: usize = 128;
+// The Android plugin owns its own copy of this service string.
+const SERVICE: dns_sd::Service = dns_sd::Service(c"_papercut-xfer._tcp");
 const BROWSE: Duration = Duration::from_secs(30);
 const RETAIN: Duration = Duration::from_secs(60);
 static WORKERS: AtomicUsize = AtomicUsize::new(0);
@@ -56,20 +43,6 @@ impl Drop for WorkerSlot {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Status {
-    Starting,
-    Searching,
-    Finished,
-    Advertising,
-    Idle,
-    Unavailable,
-    Denied,
-    Unsupported,
-    Limited,
-}
-
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Peer {
@@ -87,29 +60,6 @@ pub struct Snapshot {
     pub peers: Vec<Peer>,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-enum Event {
-    Peer {
-        name: String,
-        source: String,
-        addresses: Vec<String>,
-        port: u16,
-        txt: Vec<Vec<u8>>,
-    },
-    Lost {
-        name: String,
-        source: String,
-    },
-    Ready {
-        name: String,
-    },
-    Error {
-        state: Status,
-    },
-    NetworkChanged,
-}
-
 struct Record {
     sources: BTreeMap<String, Vec<SocketAddr>>,
     seen: Instant,
@@ -120,6 +70,9 @@ struct Book {
     records: BTreeMap<String, Record>,
 }
 
+/// Transfer discovery settings. Serialized as-is to the Android plugin
+/// (`discoveryStart`), so field names are part of that contract; desktop backends
+/// receive the narrower `dns_sd::Config` from `system()`.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Config {
@@ -132,15 +85,9 @@ struct Config {
     mode: Mode,
 }
 
-trait Adapter {
-    fn browse(&mut self) -> Result<(), Status>;
-    fn publish(&mut self, enabled: bool) -> Result<(), Status>;
-    fn poll(&mut self) -> Result<Vec<Event>, Status>;
-}
-
 struct Task {
     config: Config,
-    network: TransferInterface,
+    network: LanInterface,
     stop: AtomicBool,
     book: Mutex<Book>,
     protocol: Option<Arc<v4::Session>>,
@@ -183,7 +130,7 @@ impl Book {
     fn apply(
         &mut self,
         event: Event,
-        network: &TransferInterface,
+        network: &LanInterface,
         mode: Mode,
         now: Instant,
     ) -> Result<(), Status> {
@@ -289,28 +236,45 @@ impl Book {
         }
     }
 }
-fn label(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 63 && !name.chars().any(char::is_control)
+/// The one transfer TXT schema, advertised by `Config::system` and required by
+/// `metadata`: protocol version, pairing protocol id, and which side is offering.
+/// Example: `Mode::Push` → `v=1`, `p=PCLAN004`, `m=push`.
+fn txt(mode: Mode) -> Vec<(String, String)> {
+    let mode = if mode == Mode::Push { "push" } else { "pull" };
+    [("v", "1"), ("p", "PCLAN004"), ("m", mode)]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .into()
 }
-fn metadata(txt: &[Vec<u8>], mode: Mode) -> bool {
-    if txt.len() != 3 || txt.iter().map(|v| v.len() + 1).sum::<usize>() > 512 {
+/// True when a discovered TXT record is exactly the transfer schema for `mode`:
+/// three fields, each present once, within 512 bytes. Anything else (another
+/// protocol version, the opposite mode, extra fields) hides the peer.
+fn metadata(record: &[Vec<u8>], mode: Mode) -> bool {
+    if record.len() != 3 || record.iter().map(|v| v.len() + 1).sum::<usize>() > 512 {
         return false;
     }
-    let expected = [
-        b"v=1".as_slice(),
-        b"p=PCLAN004",
-        if mode == Mode::Push {
-            b"m=push"
-        } else {
-            b"m=pull"
-        },
-    ];
-    expected.iter().all(|value| {
-        txt.iter()
-            .filter(|field| field.as_slice() == *value)
+    txt(mode).iter().all(|(key, value)| {
+        let value = format!("{key}={value}");
+        record
+            .iter()
+            .filter(|field| field.as_slice() == value.as_bytes())
             .count()
             == 1
     })
+}
+impl Config {
+    /// Adapts this transfer config for the shared desktop DNS-SD backends. Android
+    /// serializes `Config` itself to its plugin, so it never calls this.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
+    fn system(&self) -> dns_sd::Config {
+        dns_sd::Config {
+            service: SERVICE,
+            interface_index: self.interface_index,
+            addresses: self.addresses.clone(),
+            name: self.name.clone(),
+            port: self.port,
+            txt: txt(self.mode),
+        }
+    }
 }
 
 impl Job {
@@ -320,7 +284,7 @@ impl Job {
     pub fn start(
         app: tauri::AppHandle,
         id: u64,
-        network: TransferInterface,
+        network: LanInterface,
         mode: Mode,
         protocol: Option<Arc<v4::Session>>,
         port: u16,
@@ -363,17 +327,11 @@ impl Job {
             .name("transfer-discovery".into())
             .spawn(move || {
                 let _slot = slot;
-                #[cfg(target_os = "linux")]
-                let result = linux::Avahi::new(&worker.config)
-                    .and_then(|adapter| run(adapter, &worker, Instant::now() + BROWSE));
                 #[cfg(target_os = "android")]
                 let result = android::Nsd::new(&app, &worker.config)
                     .and_then(|adapter| run(adapter, &worker, Instant::now() + BROWSE));
-                #[cfg(any(target_os = "macos", target_os = "ios"))]
-                let result = apple::Bonjour::new(&worker.config)
-                    .and_then(|adapter| run(adapter, &worker, Instant::now() + BROWSE));
-                #[cfg(windows)]
-                let result = windows::Windows::new(&worker.config)
+                #[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios", windows))]
+                let result = dns_sd::System::new(&worker.config.system())
                     .and_then(|adapter| run(adapter, &worker, Instant::now() + BROWSE));
                 #[cfg(not(any(
                     target_os = "linux",
@@ -429,7 +387,7 @@ fn run(mut adapter: impl Adapter, task: &Task, deadline: Instant) -> Result<Stat
             return Ok(Status::Idle);
         }
         if checked.elapsed() >= Duration::from_millis(250) {
-            if !endpoints::still_available(&task.network) {
+            if !interfaces::still_available(&task.network) {
                 return Err(Status::Unavailable);
             }
             checked = Instant::now();
@@ -495,7 +453,7 @@ pub fn library_transfer_discovery_start(
 ) -> LibraryTransferResult<Snapshot> {
     let epoch = state.check_foreground()?;
     let network =
-        endpoints::select_interface(&endpoints::interfaces()?, Some(&request.interface_id))?;
+        endpoints::select_interface(&interfaces::interfaces()?, Some(&request.interface_id))?;
     let foreground = lock(&state.backgrounded)?;
     if *foreground || state.visibility_epoch.load(Ordering::Acquire) != epoch {
         return Err("App visibility changed. Retry discovery.".into());
@@ -547,7 +505,7 @@ pub fn library_transfer_discovery_select(
         .as_ref()
         .filter(|job| job.task.config.id == id)
         .ok_or("Discovery expired. Refresh nearby sessions.")?;
-    if !endpoints::still_available(&job.task.network) {
+    if !interfaces::still_available(&job.task.network) {
         return Err("The selected network changed. Refresh nearby sessions.".into());
     }
     let snapshot = job.snapshot()?;

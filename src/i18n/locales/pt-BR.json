@@ -681,6 +681,34 @@
       "empty": "Nenhuma sessão próxima encontrada."
     }
   },
+  "cast": {
+    "title": "Transmitir para uma TV",
+    "button": {
+      "error": "Problema na transmissão. Abra para ver detalhes."
+    },
+    "devices": "Dispositivos Cast",
+    "searching": "Procurando dispositivos Cast na sua rede…",
+    "noDevices": "Nenhum dispositivo Cast encontrado. Verifique se a TV e este computador estão na mesma rede Wi-Fi.",
+    "saveFirst": "Salve este audiolivro para transmiti-lo. A transmissão reproduz o áudio salvo na sua TV.",
+    "unsupported": "A transmissão ainda não está disponível neste dispositivo.",
+    "denied": "O Papercut precisa de permissão para encontrar dispositivos na sua rede local.",
+    "discoveryFailed": "Não foi possível procurar dispositivos Cast. Feche e tente novamente.",
+    "connecting": "Conectando a {{device}}…",
+    "connected": "Transmitindo para {{device}}",
+    "connectedHint": "Pause, pule e mude a velocidade aqui. A TV mostra o trecho sendo lido.",
+    "stop": "Parar",
+    "cancel": "Cancelar",
+    "errorConnect": "Não foi possível conectar a {{device}}. Verifique se está ligado e na mesma rede.",
+    "errorLost": "Conexão com {{device}} perdida. Reprodução pausada neste dispositivo.",
+    "retry": "Tentar Novamente",
+    "dismiss": "Dispensar",
+    "background": {
+      "title": "Fundo da TV",
+      "show": "Mostrar Fundo",
+      "animate": "Animar Fundo"
+    },
+    "privacy": "Durante a transmissão, o audiolivro é compartilhado na sua rede local para que a TV possa reproduzi-lo."
+  },
   "reader": {
     "expandSection": "Expandir {{label}}",
     "collapseSection": "Recolher {{label}}",

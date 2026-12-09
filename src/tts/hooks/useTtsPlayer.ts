@@ -17,17 +17,16 @@ import {
   summarizeTtsCapabilities,
 } from '../diagnostics/TtsDiagnostics'
 import {
-  disposeNativeAudio,
-  getNativeAudioState,
-  initializeNativeAudio,
-  pauseNativeAudio,
-  playNativeAudio,
-  seekNativeAudio,
-  setNativeAudioRate,
-  setNativeAudioSource,
-  stopNativeAudio,
+  nativeMobileAudio,
   type NativeAudioState,
+  type RemoteAudio,
 } from '../playback/nativeMobileAudio'
+// cast: the TV is the other remote output; see docs/chromecast-casting.md.
+import { castAudio } from '../../cast/castAudio'
+import {
+  isCasting,
+  onCastChange,
+} from '../../cast/useCastSession'
 import { BrowserAudioCache } from '../playback/browserAudioCache'
 import {
   DEFAULT_PLAYBACK_RATE,
@@ -104,6 +103,24 @@ const EMPTY_PLAYBACK_STATE = {
   | 'currentChunkDuration'
 >
 
+/**
+ * The remote output a playback drives: the TV while that playback is cast, else
+ * the mobile platform player. Chosen once per playback (`speak`), so a command
+ * never reaches the other output halfway through.
+ */
+function remote(castMode: { current: boolean }): RemoteAudio {
+  return castMode.current ? castAudio : nativeMobileAudio
+}
+
+/**
+ * Remote playback keeps polling while the window is hidden only when casting: a
+ * phone's platform player reports again on return, but the TV needs its text
+ * windows answered whether or not this window is visible.
+ */
+function backgrounded(castMode: { current: boolean }): boolean {
+  return !castMode.current && document.visibilityState !== 'visible'
+}
+
 export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
   const [state, setState] = useState<TtsPlayerState>({
     status: 'idle',
@@ -139,6 +156,8 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
   const preloadTargetRef = useRef<PreloadTarget | null>(null)
   const preloadInFlightRef = useRef(false)
   const mobileModeRef = useRef(false)
+  // cast: true when the current remote playback goes to the TV (see `remote`).
+  const castModeRef = useRef(false)
   const nativeMobilePlatformRef = useRef(false)
   const mobilePlaybackRef = useRef<NativeAudiobookPlayback | null>(null)
   const mobileQueuedIndexRef = useRef<number | null>(null)
@@ -243,7 +262,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       resetMobileForegroundSync()
       mobilePlaybackRef.current = null
       mobileModeRef.current = false
-      void stopNativeAudio().catch((err: unknown) => {
+      void remote(castModeRef).stop().catch((err: unknown) => {
         logTtsDiagnostic('[tts-playback] native reset failed', { error: nativeTtsErrorDetail(err) }, 'warn')
       })
       finishPlayback()
@@ -313,7 +332,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       if (
         generation !== mobilePollGenerationRef.current ||
         !mobileModeRef.current ||
-        document.visibilityState !== 'visible'
+        backgrounded(castModeRef)
       ) {
         return
       }
@@ -325,11 +344,11 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
     async function poll() {
       try {
         if (!mobileNavigationInFlightRef.current) {
-          const nativeState = await getNativeAudioState()
+          const nativeState = await remote(castModeRef).getState()
           if (
             generation !== mobilePollGenerationRef.current ||
             !mobileModeRef.current ||
-            document.visibilityState !== 'visible' ||
+            backgrounded(castModeRef) ||
             mobileNavigationInFlightRef.current
           ) {
             return
@@ -354,7 +373,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
   // After lock/background, read native state once before any UI command. Concurrent
   // callers share one promise so several taps cannot launch duplicate bridge calls.
   const syncMobileForegroundState = useCallback((): Promise<void> => {
-    if (startingRef.current || !mobileModeRef.current || document.visibilityState !== 'visible') {
+    if (startingRef.current || !mobileModeRef.current || backgrounded(castModeRef)) {
       return Promise.resolve()
     }
     if (mobileForegroundReadyRef.current) {
@@ -369,10 +388,10 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
     stopMobilePolling()
     const generation = mobilePollGenerationRef.current
     const task: Promise<void> = (async () => {
-      const nativeState = await getNativeAudioState()
+      const nativeState = await remote(castModeRef).getState()
       if (
         generation !== mobilePollGenerationRef.current ||
-        document.visibilityState !== 'visible' ||
+        backgrounded(castModeRef) ||
         !mobileModeRef.current
       ) {
         return
@@ -675,14 +694,14 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
             seekSeconds = chunkSeekSeconds(timing, withinChunkOffsetRef.current.fraction)
             withinChunkOffsetRef.current = null
           }
-          const nativeState = await seekNativeAudio(seekSeconds, current)
+          const nativeState = await remote(castModeRef).seek(seekSeconds, current)
           if (!current()) {
             continue
           }
           updateNativePlaybackState(nativeState)
           if (playAfterSeek) {
             pausedRef.current = false
-            const played = await playNativeAudio(() => current() && !pausedRef.current)
+            const played = await remote(castModeRef).play(() => current() && !pausedRef.current)
             if (!current() || pausedRef.current) {
               continue
             }
@@ -868,7 +887,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       audioRef.current.playbackRate = playbackRateRef.current
     }
     if (mobileModeRef.current && nativeAudioInitializedRef.current) {
-      void setNativeAudioRate(playbackRateRef.current).catch((err: unknown) => {
+      void remote(castModeRef).setRate(playbackRateRef.current).catch((err: unknown) => {
         logTtsDiagnostic('[tts-playback] native rate update failed', { error: nativeTtsErrorDetail(err) }, 'warn')
       })
     }
@@ -938,7 +957,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
 
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') {
+      if (backgrounded(castModeRef)) {
         resetMobileForegroundSync()
         return
       }
@@ -956,7 +975,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       }
       if (nativeAudioInitializedRef.current) {
         nativeAudioInitializedRef.current = false
-        void disposeNativeAudio().catch((err: unknown) => {
+        void remote(castModeRef).dispose().catch((err: unknown) => {
           logTtsDiagnostic('[tts-playback] native dispose failed', { error: nativeTtsErrorDetail(err) }, 'warn')
         })
       }
@@ -1016,13 +1035,16 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       throw new Error(i18n.t('tts.status.nativePlaybackFailed'))
     }
     mobilePlaybackRef.current = playback
+    if (castModeRef.current) {
+      castAudio.setReader(playback, chunks)
+    }
     nativeAudioInitializedRef.current = true
-    await initializeNativeAudio()
+    await remote(castModeRef).initialize()
     if (!current()) {
       return
     }
     const sourceAt = performance.now()
-    await setNativeAudioSource({
+    await remote(castModeRef).setSource({
       src: playback.audioUrl,
       title: playback.title || options.title || 'Papercut Audiobook',
       artist: 'Papercut',
@@ -1031,7 +1053,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
     if (!current()) {
       return
     }
-    await setNativeAudioRate(playbackRateRef.current, current)
+    await remote(castModeRef).setRate(playbackRateRef.current, current)
     if (!current()) {
       return
     }
@@ -1044,7 +1066,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       chunkIndex: startIndex,
       seekSeconds: Math.round(seekSeconds * 100) / 100,
     })
-    const target = await seekNativeAudio(seekSeconds, current)
+    const target = await remote(castModeRef).seek(seekSeconds, current)
     if (!current()) {
       return
     }
@@ -1057,7 +1079,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
       return
     }
     pausedRef.current = false
-    const played = await playNativeAudio(() => current() && !pausedRef.current)
+    const played = await remote(castModeRef).play(() => current() && !pausedRef.current)
     if (!current() || pausedRef.current) {
       return
     }
@@ -1094,7 +1116,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
     mobilePendingIndexRef.current = null
     mobileNavigationInFlightRef.current = false
     const nativeCleanup = mobileModeRef.current && nativeAudioInitializedRef.current
-      ? stopNativeAudio()
+      ? remote(castModeRef).stop()
       : Promise.resolve()
     mobileModeRef.current = false
     clearBrowserAudioCache()
@@ -1123,7 +1145,9 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
           return
         }
         nativeMobilePlatformRef.current = isNativeMobilePlatform(capabilities.platform)
-        if (nativeMobilePlatformRef.current) {
+        // cast: a saved audiobook goes to the TV while casting, through the same branch.
+        castModeRef.current = !nativeMobilePlatformRef.current && isCasting()
+        if (nativeMobilePlatformRef.current || castModeRef.current) {
           return startNativePlayback(speakableChunks, options, nextJobId, startIndex, epoch)
         }
         startingRef.current = false
@@ -1164,7 +1188,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
           if (current()) {
             pausedRef.current = true
           }
-          return pauseNativeAudio(current)
+          return remote(castModeRef).pause(current)
         })
         .then(nativeState => {
           if (current()) {
@@ -1206,7 +1230,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
           if (current()) {
             pausedRef.current = false
           }
-          return playNativeAudio(current)
+          return remote(castModeRef).play(current)
         })
         .then(nativeState => {
           if (current()) {
@@ -1391,7 +1415,7 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
     optionsRef.current = null
     audioRef.current?.pause()
     if (shouldStopNativeAudio) {
-      void stopNativeAudio().catch((err: unknown) => {
+      void remote(castModeRef).stop().catch((err: unknown) => {
         logTtsDiagnostic('[tts-playback] native reset failed', { error: nativeTtsErrorDetail(err) }, 'warn')
       })
     }
@@ -1412,6 +1436,27 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
 
   // Unmount supersedes any pending start; replacing (not just aborting) keeps StrictMode's remount usable.
   useEffect(() => beginCommand, [beginCommand])
+
+  // cast: starting or ending casting moves the current playback to the other output
+  // at the same chunk: to the TV when casting starts, back here when it stops. Paused
+  // stays paused, and a lost connection lands paused so audio never bursts out here.
+  useEffect(() => onCastChange((change) => {
+    // A start still preparing has no playing chunk yet: hand over the chunk it asked for.
+    // speak() starts a new job, so the old start's remaining steps stop.
+    const index = currentPlayingIndexRef.current ?? (startingRef.current ? nextPlayIndexRef.current : null)
+    const options = optionsRef.current
+    if (index === null || !options || chunksRef.current.length === 0) {
+      return
+    }
+    const wasPaused = pausedRef.current
+    logTtsDiagnostic('[cast] handing playback over', {
+      change,
+      chunkIndex: index,
+    })
+    if (speak(sourceChunksRef.current, options, index) && (wasPaused || change === 'lost')) {
+      pause()
+    }
+  }), [pause, speak])
 
   return {
     state,
