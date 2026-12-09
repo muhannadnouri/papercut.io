@@ -1,6 +1,6 @@
 # Chromecast Casting Plan
 
-Status: Plan approved 2026-12-08. Stage 0 owner prerequisites pending; Stage 1 spike in progress on `feature/casting`.
+Status: Desktop (Stages 1–6) merged 2026-12-09 in PR 117; release items pending. Stage 7 (Android) planned on `task/cast-android-ios`, awaiting approval.
 
 This document is the single source of truth for casting Papercut narration to a
 Google Cast device (Chromecast, Google TV, Cast-enabled TVs). It records the
@@ -792,18 +792,116 @@ Acceptance criteria:
 
 ### Stage 7: Android Sender
 
-- [ ] Use the existing Android discovery adapter for `_googlecast._tcp`.
-- [ ] `mediaPlayback` foreground service with a notification while casting.
-- [ ] Interaction with `tauri-plugin-native-audio`: local playback paused and
-      not fighting the cast session for media focus.
-- [ ] QA: screen off for 30 minutes while casting; app swiped away; Doze.
+Stage status: Planned 2026-12-09 on `task/cast-android-ios`; awaiting owner
+approval of the decisions below. Desktop (Stages 1–6) merged in PR 117.
+
+What already works on Android, unchanged: the Rust Cast client, wire format,
+media server and receiver (`cargo check` for `aarch64-linux-android` is clean),
+`cast_load`'s audiobook-folder check (Android also stores `playback.wav` under
+the audiobooks folder and passes a `file://` URL), and the reader protocol.
+
+What blocks Android today:
+
+| Gap | Where | Why it matters |
+| --- | --- | --- |
+| No Android browse | `cast/discovery.rs` runs a stub on Android | The picker would never list a TV |
+| Cast button hidden | `CastButton.tsx` returns `null` on mobile user agents | No way to start casting |
+| Cast mode off on mobile | `useTtsPlayer.ts`: `castModeRef = !nativeMobilePlatform && isCasting()` | Playback would stay on the phone's speaker |
+| The process sleeps | No foreground service of ours; Wi-Fi and CPU may sleep with the screen off | Android kills or freezes the media server and heartbeat; the TV stalls |
+| The WebView pauses in the background | `castAudio.ts` answers the receiver's `need` from JS polling | With the screen off, nothing sends the next text window; the TV's text stops after ~30 chunks while audio plays on |
+
+#### Proposed design (decisions for the owner)
+
+1. **Discovery: reuse the library-transfer Android NSD bridge, made
+   service-agnostic** (the Android half of what Stage 1.5 did for desktop).
+   `TransferDiscovery.kt` takes the service type as an argument and stops
+   enforcing transfer's 3-field TXT schema in Kotlin; Rust already rejects any
+   transfer record that is not exactly that schema (`library_transfer` tests
+   keep proving it). TXT bounds become the shared `lan::dns_sd` ones (16
+   fields, 1024 bytes). Cast's `discovery.rs` gets an Android `browse` through
+   that bridge, which needs the `AppHandle`, so `Discovery::start` takes it.
+   Like library transfer: **Android 14 (API 34) or newer**; older phones see
+   "Casting isn't available on this device yet." (existing `unsupported` text).
+   *Alternative rejected:* a second NSD copy in a cast plugin; two copies of
+   fiddly callback lifetime code.
+
+2. **Rust answers the TV's text requests.** When casting starts, the frontend
+   hands Rust the whole reader book once (timings and chunk text; a long book
+   is a few MB, kept only for the session). The session worker answers each
+   `need` itself and resends the current window when the look changes. This
+   removes the JS polling dependency, so the TV keeps its text with the
+   screen off. Desktop gets the same code path (one path, not two), and
+   `castAudio.ts` loses its window bookkeeping. `cast_send` and the `need`
+   field in `cast_get_state` go away; the theme/background change becomes a
+   `cast_set_look` command.
+
+3. **A `cast` Android plugin** (`src-tauri/plugins/cast/`, Android only, same
+   layout as `library-transfer`) running a foreground service while casting:
+   - type `mediaPlayback` (the phone is the media source; matches the
+     permission the native audio plugin already declares). Play's
+     foreground-service declaration needs a short video of casting; F-Droid
+     needs nothing extra;
+   - holds a partial wake lock and a high-performance Wi-Fi lock for the
+     session, so the media server and heartbeat keep running with the screen
+     off;
+   - notification "Casting to <TV>" with **Stop** (stops the TV and the media
+     server through `CastState::stop`) and tap-to-open; `POST_NOTIFICATIONS`
+     is already requested by the native audio plugin, and without it the
+     service still runs (Android only hides the notification);
+   - started from `cast_connect` (the user just tapped, so starting a
+     foreground service is allowed) and stopped by every path that ends the
+     session (Stop, lost device, app reset, notification Stop).
+
+4. **Local player hands over cleanly.** On Android the cast branch replaces
+   the native audio plugin for the session, exactly as on desktop: `speak()`
+   already stops the previous output, which ends the native plugin's media
+   session and notification, so only the cast notification shows. When
+   casting stops, playback returns to the native player paused at the same
+   chunk (desktop behaviour). Lock-screen play/pause for the TV is **not** in
+   scope: it would mean replacing the native plugin's MediaSession player,
+   which we do not own; the cast notification's Stop covers the acceptance
+   criterion.
+
+5. **iOS stays deferred** (Platform Matrix): suspension kills the media server
+   within minutes, and no background mode fits "serve audio to another
+   device" without App Store risk. The cast button stays hidden on iOS.
+
+#### Checklist
+
+- [ ] Shared NSD bridge: service type argument, Kotlin TXT schema check moved
+      to Rust bounds; library-transfer Robolectric and Rust tests still pass.
+- [ ] Cast Android browse through the bridge; `Discovery::start(app)`.
+- [ ] Rust-held reader book: `cast_set_reader` (once per load) and
+      `cast_set_look`; the worker answers `need`; remove `cast_send` and the
+      JS window code; port the `castAudio` window tests to Rust.
+- [ ] `src-tauri/plugins/cast/` foreground service, wake and Wi-Fi locks,
+      notification with Stop; Robolectric test for start/stop; seam in
+      `lib.rs` (plugin registration, `// cast:` marker).
+- [ ] Frontend: show the cast button on Android (hide on iOS); allow cast mode
+      on Android in `useTtsPlayer`; tests mirror the desktop cast-branch tests.
+- [ ] Docs: Platform Matrix, seams table, removal notes.
+- [ ] Owner QA on an Android 14+ phone (below).
+
+Owner QA:
+
+- [ ] Devices appear in the picker within 5 s; cast starts in under 5 s.
+- [ ] Screen off for 60 minutes: audio and TV text keep going.
+- [ ] Doze (`adb shell dumpsys deviceidle force-idle`) for 10 minutes: still
+      casting.
+- [ ] App swiped away from recents: the TV stops and the notification goes
+      (stopping on swipe is simpler and safer than casting with no app).
+- [ ] Notification Stop: TV returns home; app shows casting stopped.
+- [ ] Stop in the app: playback returns to the phone paused at the same chunk.
+- [ ] Library transfer on the same phone still finds and pairs devices.
+- [ ] Play and F-Droid variants both build and pass their checks.
 
 Acceptance criteria:
 
 - Cast continues for at least 60 minutes with the screen off on owner test
-  phones.
+  phones, with the TV's text in step.
 - Stopping from the notification stops the TV and the media server.
 - Play and F-Droid build variants both build and pass their checks.
+- Library transfer behaviour unchanged.
 
 ### Stage 8: Evidence-Driven Follow-Ups (Not Scheduled)
 
