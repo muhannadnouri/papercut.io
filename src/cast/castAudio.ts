@@ -8,10 +8,10 @@
 //   where to start, and the first play sends LOAD (no audible jump from 0).
 // - The device rejects rate changes until media is loaded, so the wanted rate is
 //   kept and applied from getState once the device reports a different one.
-// - getState also feeds the TV its text: the first window once the receiver is
-//   ready, then one window per `need` the receiver sends, and a fresh window
-//   when the app theme or the TV background choice changes, so the TV follows
-//   within a poll.
+// - The TV's text: the book goes to Rust right before LOAD (`cast_set_reader`)
+//   and the session worker answers the receiver's requests itself, so a paused
+//   WebView (Android, screen off) cannot starve the TV. getState only passes
+//   on changes of the app theme or the TV background (`cast_set_look`).
 import type {
   NativeAudioSetSourcePayload,
   NativeAudioState,
@@ -23,14 +23,10 @@ import { createSerializedPlayer } from '../tts/playback/serializedPlayer'
 import type { TtsChunk } from '../tts/types'
 import {
   castApi,
+  type CastLook,
+  type CastReaderChunk,
   type CastState,
 } from './castApi'
-import {
-  chunkIndexAt,
-  readerWindow,
-  type ReaderBook,
-  type ReaderLook,
-} from './readerWindow'
 import { tvWave } from './tvBackground'
 
 const IDLE: NativeAudioState = {
@@ -47,9 +43,7 @@ let loaded = false
 let startAt = 0
 let rate = 1
 let rateInFlight = false
-let book: ReaderBook | null = null
-let firstWindowSent = false
-let answered = 0
+let book: CastReaderChunk[] | null = null
 let sentLook = ''
 
 /** Strips the cast-only fields; the player only knows `NativeAudioState`. */
@@ -76,41 +70,31 @@ function toNative(state: CastState | null): NativeAudioState {
  * How the TV should look now: the theme the app resolved (useTheme sets it on
  * <html>; dark when unset) and the cast menu's background choice.
  */
-function look(): ReaderLook {
+function look(): CastLook {
   return {
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
     wave: tvWave(),
   }
 }
 
-/** Sends the window starting at chunk `from`, in the current look. */
-function send(from: number) {
-  if (!book) {
+/** Tells the session the current look when it differs from the last one sent. */
+function syncLook() {
+  const now = look()
+  const key = JSON.stringify(now)
+  if (key === sentLook) {
     return
   }
-  const now = look()
-  sentLook = JSON.stringify(now)
-  void castApi.send(readerWindow(book, from, now)).catch((err: unknown) => {
-    logTtsDiagnostic('[cast] text window failed', { error: String(err) }, 'warn')
+  sentLook = key
+  void castApi.setLook(now).catch((err: unknown) => {
+    sentLook = ''
+    logTtsDiagnostic('[cast] TV look update failed', { error: String(err) }, 'warn')
   })
 }
 
-/** Keeps the TV's text and speed in step with what the player asked for. */
+/** Keeps the TV's look and speed in step with what the app and player want. */
 function reconcile(state: CastState) {
-  if (book && state.reader) {
-    // Only after our LOAD: LOAD wipes the receiver's text, so a window sent
-    // before it (connecting while paused polls first) would be lost.
-    if (loaded && !firstWindowSent && state.status !== 'loading') {
-      firstWindowSent = true
-      send(chunkIndexAt(book, state.currentTime))
-    }
-    const need = state.need
-    if (need && need.seq > answered && need.session === book.session) {
-      answered = need.seq
-      send(need.from ?? chunkIndexAt(book, need.atSec ?? 0))
-    } else if (firstWindowSent && sentLook !== JSON.stringify(look())) {
-      send(chunkIndexAt(book, state.currentTime))
-    }
+  if (loaded) {
+    syncLook()
   }
   const hasMedia = state.status === 'playing' || (state.status === 'idle' && state.duration > 0)
   if (loaded && hasMedia && Math.abs(state.rate - rate) > 0.01 && !rateInFlight) {
@@ -135,8 +119,6 @@ const player = createSerializedPlayer<NativeAudioState, NativeAudioSetSourcePayl
     source = next
     loaded = false
     startAt = 0
-    firstWindowSent = false
-    answered = 0
     return toNative(null)
   },
   seekTo: async (position) => {
@@ -152,9 +134,16 @@ const player = createSerializedPlayer<NativeAudioState, NativeAudioSetSourcePayl
       if (!source) {
         throw new Error('No audiobook to cast')
       }
+      // Text and look first: the worker sends the first window once LOAD is answered.
+      if (book) {
+        await castApi.setReader(book).catch((err: unknown) => {
+          logTtsDiagnostic('[cast] TV text unavailable', { error: String(err) }, 'warn')
+        })
+      }
+      sentLook = ''
+      syncLook()
       await castApi.load(source.src, source.title ?? '', startAt)
       loaded = true
-      firstWindowSent = false
       return {
         ...toNative(null),
         status: 'loading',
@@ -186,25 +175,18 @@ const player = createSerializedPlayer<NativeAudioState, NativeAudioSetSourcePayl
 }))
 
 /**
- * Gives the TV the book's text for this playback: timing from the prepared track,
- * text from the chunks the player reads. A fresh session token makes the receiver
- * drop windows from any earlier playback.
+ * Keeps the book's text for this playback (timing from the prepared track, text
+ * from the chunks the player reads); the next LOAD hands it to Rust, which gives
+ * it a fresh session token so the receiver drops windows from earlier playbacks.
+ *
+ * Example: `setReader(playback, chunks)` then `play()` → `cast_set_reader` → `cast_load`.
  */
 function setReader(playback: NativeAudiobookPlayback, chunks: readonly TtsChunk[]): void {
-  const token = new Uint8Array(16)
-  crypto.getRandomValues(token)
-  book = {
-    session: Array.from(token, byte => byte.toString(16).padStart(2, '0')).join(''),
-    audioDurationSec: playback.audioDurationSec,
-    chunks: playback.chunks.map((timing, i) => ({
-      i,
-      startSec: timing.startSec,
-      durationSec: timing.durationSec,
-      text: chunks[timing.index]?.text ?? '',
-    })),
-  }
-  firstWindowSent = false
-  answered = 0
+  book = playback.chunks.map(timing => ({
+    startSec: timing.startSec,
+    durationSec: timing.durationSec,
+    text: chunks[timing.index]?.text ?? '',
+  }))
 }
 
 export const castAudio: RemoteAudio & { setReader: typeof setReader } = {

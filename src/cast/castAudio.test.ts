@@ -24,7 +24,8 @@ vi.mock('./castApi', () => ({
     pause: vi.fn(),
     seek: vi.fn(),
     setRate: vi.fn(),
-    send: vi.fn(),
+    setReader: vi.fn(),
+    setLook: vi.fn(),
     getState: vi.fn(),
   },
 }))
@@ -46,7 +47,6 @@ const chunks = [0, 1, 2].map(i => ({
   text: 'Text ' + i,
 }))
 let device: CastState
-const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
 beforeEach(async () => {
   vi.resetAllMocks()
@@ -58,12 +58,12 @@ beforeEach(async () => {
     buffering: false,
     rate: 1,
     connected: true,
-    reader: false,
-    need: null,
+    ended: false,
   }
   vi.mocked(castApi.getState).mockImplementation(async () => device)
   vi.mocked(castApi.load).mockResolvedValue()
-  vi.mocked(castApi.send).mockResolvedValue()
+  vi.mocked(castApi.setReader).mockResolvedValue()
+  vi.mocked(castApi.setLook).mockResolvedValue()
   vi.mocked(castApi.setRate).mockResolvedValue()
   await castAudio.dispose()
 })
@@ -102,103 +102,58 @@ describe('cast audio', () => {
     expect(castApi.setRate).toHaveBeenCalledWith(1.5)
   })
 
-  it('holds the first window until its LOAD, since LOAD wipes the receiver text', async () => {
+  it('hands the book text and look to Rust right before its LOAD', async () => {
+    window.localStorage.clear()
+    resetTvBackgroundForTests()
     castAudio.setReader(playback, chunks)
     await castAudio.setSource({ src: playback.audioUrl })
-    // Connected while paused: the receiver is ready and idle before any LOAD.
-    device = {
-      ...device,
-      status: 'idle',
-      reader: true,
-    }
     await castAudio.getState()
-    expect(castApi.send).not.toHaveBeenCalled()
+    expect(castApi.setReader).not.toHaveBeenCalled()
     await castAudio.play()
-    await castAudio.getState()
-    await flush()
-    expect(castApi.send).toHaveBeenCalledOnce()
-  })
-
-  it('sends the first window when the receiver is ready, then answers each need once', async () => {
-    castAudio.setReader(playback, chunks)
-    await castAudio.setSource({ src: playback.audioUrl })
-    await castAudio.play()
-    device = {
-      ...device,
-      status: 'playing',
-      isPlaying: true,
-      currentTime: 14,
-      reader: true,
-    }
-    await castAudio.getState()
-    await flush()
-    const first = JSON.parse(vi.mocked(castApi.send).mock.calls[0][0])
-    expect(first).toMatchObject({
-      from: 1,
-      total: 3,
-    })
-    expect(first.chunks[0]).toEqual({
-      i: 1,
-      startSec: 10,
+    expect(castApi.setReader).toHaveBeenCalledExactlyOnceWith([0, 1, 2].map(i => ({
+      startSec: i * 10,
       durationSec: 10,
-      text: 'Text 1',
+      text: 'Text ' + i,
+    })))
+    expect(castApi.setLook).toHaveBeenCalledExactlyOnceWith({
+      theme: 'dark',
+      wave: 'moving',
     })
-    device = {
-      ...device,
-      need: {
-        seq: 1,
-        session: first.session,
-        from: null,
-        atSec: 25,
-      },
-    }
-    await castAudio.getState()
-    await castAudio.getState()
-    expect(castApi.send).toHaveBeenCalledTimes(2)
-    expect(JSON.parse(vi.mocked(castApi.send).mock.calls[1][0]).from).toBe(2)
-    device = {
-      ...device,
-      need: {
-        seq: 2,
-        session: 'someone-else',
-        from: 0,
-        atSec: null,
-      },
-    }
-    await castAudio.getState()
-    expect(castApi.send).toHaveBeenCalledTimes(2)
+    const order = (fn: unknown) => vi.mocked(fn as () => void).mock.invocationCallOrder[0]
+    expect(order(castApi.setReader)).toBeLessThan(order(castApi.load))
   })
 
-  it('resends the window when the app theme or TV background changes, so the TV follows', async () => {
+  it('still loads when Rust refuses the text, so audio plays without it', async () => {
+    vi.mocked(castApi.setReader).mockRejectedValue('The audiobook is too long to show on the TV')
+    castAudio.setReader(playback, chunks)
+    await castAudio.setSource({ src: playback.audioUrl })
+    await castAudio.play()
+    expect(castApi.load).toHaveBeenCalledOnce()
+  })
+
+  it('passes theme and TV background changes on once, so the TV follows', async () => {
     window.localStorage.clear()
     resetTvBackgroundForTests()
     castAudio.setReader(playback, chunks)
     await castAudio.setSource({ src: playback.audioUrl })
     await castAudio.play()
-    device = {
-      ...device,
-      status: 'playing',
-      isPlaying: true,
-      currentTime: 14,
-      reader: true,
-    }
     await castAudio.getState()
-    expect(JSON.parse(vi.mocked(castApi.send).mock.calls[0][0])).toMatchObject({
-      theme: 'dark',
-      wave: 'moving',
-    })
+    expect(castApi.setLook).toHaveBeenCalledOnce()
     document.documentElement.dataset.theme = 'light'
     try {
       await castAudio.getState()
       await castAudio.getState()
-      expect(castApi.send).toHaveBeenCalledTimes(2)
-      expect(JSON.parse(vi.mocked(castApi.send).mock.calls[1][0])).toMatchObject({
+      expect(castApi.setLook).toHaveBeenCalledTimes(2)
+      expect(castApi.setLook).toHaveBeenLastCalledWith({
         theme: 'light',
-        from: 1,
+        wave: 'moving',
       })
       setTvBackground({ show: false })
       await castAudio.getState()
-      expect(JSON.parse(vi.mocked(castApi.send).mock.calls[2][0]).wave).toBe('off')
+      expect(castApi.setLook).toHaveBeenLastCalledWith({
+        theme: 'light',
+        wave: 'off',
+      })
     } finally {
       delete document.documentElement.dataset.theme
     }

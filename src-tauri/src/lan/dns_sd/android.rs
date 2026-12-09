@@ -1,9 +1,16 @@
-use super::{Adapter, Config, Event, Status};
+//! Android DNS-SD through the library-transfer plugin's Kotlin `NsdManager` bridge.
+//!
+//! One bridge serves every service type it allows (`SERVICES` in
+//! `TransferDiscovery.kt`): library transfer browses and advertises
+//! `_papercut-xfer._tcp`, casting browses `_googlecast._tcp`. The plugin keeps
+//! one slot per service type, so the two never cut each other off.
+use super::{Adapter, Event, Service, Status};
 use serde::Deserialize;
 
-pub(super) struct Nsd {
-    app: tauri::AppHandle,
-    config: Config,
+pub struct Nsd<R: tauri::Runtime> {
+    app: tauri::AppHandle<R>,
+    /// `discoveryStart` arguments, `service` and `id` included.
+    args: serde_json::Value,
     started: bool,
 }
 #[derive(Deserialize)]
@@ -14,16 +21,30 @@ struct Response {
 struct StartResponse {
     state: Status,
 }
-impl Nsd {
-    pub fn new(app: &tauri::AppHandle, config: &Config) -> Result<Self, Status> {
+impl<R: tauri::Runtime> Nsd<R> {
+    /// `args` must carry the plugin's `DiscoveryArgs` fields (`id`, `interfaceName`,
+    /// `interfaceIndex`, `addresses`, and for advertising `name`, `port`, `mode`);
+    /// `service` is set here.
+    ///
+    /// Example: `Nsd::new(&app, Service(c"_googlecast._tcp"), json!({"id": 3, …}))`.
+    pub fn new(
+        app: &tauri::AppHandle<R>,
+        service: Service,
+        mut args: serde_json::Value,
+    ) -> Result<Self, Status> {
+        args["service"] = service.0.to_str().map_err(|_| Status::Unavailable)?.into();
         Ok(Self {
             app: app.clone(),
-            config: config.clone(),
+            args,
             started: false,
         })
     }
+    /// The `{id, service}` pair that names this request to `discoveryPoll`/`discoveryStop`.
+    fn target(&self) -> serde_json::Value {
+        serde_json::json!({"id": self.args["id"], "service": self.args["service"]})
+    }
     fn start(&mut self, browse: bool) -> Result<(), Status> {
-        let mut args = serde_json::to_value(&self.config).map_err(|_| Status::Unavailable)?;
+        let mut args = self.args.clone();
         args["browse"] = browse.into();
         let response: StartResponse =
             tauri_plugin_library_transfer::discovery_call(&self.app, "discoveryStart", args)
@@ -39,7 +60,7 @@ impl Nsd {
             let result: Result<(), _> = tauri_plugin_library_transfer::discovery_call(
                 &self.app,
                 "discoveryStop",
-                serde_json::json!({"id":self.config.id}),
+                self.target(),
             );
             self.started = false;
             result.map_err(|_| Status::Unavailable)?;
@@ -47,7 +68,7 @@ impl Nsd {
         Ok(())
     }
 }
-impl Adapter for Nsd {
+impl<R: tauri::Runtime> Adapter for Nsd<R> {
     fn browse(&mut self) -> Result<(), Status> {
         self.start(true)
     }
@@ -65,13 +86,13 @@ impl Adapter for Nsd {
         let response: Response = tauri_plugin_library_transfer::discovery_call(
             &self.app,
             "discoveryPoll",
-            serde_json::json!({"id":self.config.id}),
+            self.target(),
         )
         .map_err(|_| Status::Unavailable)?;
         Ok(response.events)
     }
 }
-impl Drop for Nsd {
+impl<R: tauri::Runtime> Drop for Nsd<R> {
     fn drop(&mut self) {
         let _ = self.stop();
     }

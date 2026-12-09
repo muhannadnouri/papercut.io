@@ -138,7 +138,6 @@ fn receiver_status_and_need_parsing_are_bounded() {
     assert_eq!(
         parse_need(&need),
         Some(Need {
-            seq: 0,
             session: "abc".into(),
             from: Some(140),
             at_sec: None,
@@ -180,22 +179,30 @@ fn fetch(url: &str) -> Vec<u8> {
     response
 }
 
+/// TLS for a scripted device: a fresh self-signed certificate, as the sender
+/// checks only handshake signatures.
+fn server_config() -> ServerConfig {
+    let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
+    ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certified.cert.der().clone()], key)
+        .unwrap()
+}
+
 /// What the scripted device received, and its fetch of the LOADed track.
 type Seen = (Vec<CastMessage>, Option<Vec<u8>>);
 
 /// A scripted Cast device: answers the launch handshake like a real receiver, then
-/// reports playback, sends one `need`, and records everything the sender wrote.
-/// On LOAD it fetches the media URL like a real device and returns that response too.
-fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
-    let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
-    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
-    let config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(vec![certified.cert.der().clone()], key)
-            .unwrap();
+/// reports playback and records everything the sender wrote. On LOAD it fetches
+/// the media URL like a real device and returns that response too. On the first
+/// text window it asks for chunk 40 twice, under a stale session (must be ignored)
+/// and under the window's own; `answered` fires when the second window arrives.
+fn fake_device() -> (SocketAddr, mpsc::Receiver<()>, thread::JoinHandle<Seen>) {
+    let (answered, answered_rx) = mpsc::channel();
+    let config = server_config();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let device = thread::spawn(move || {
@@ -259,17 +266,28 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
                             &mut tls,
                             "t1",
                             MEDIA,
-                            json!({"type": "MEDIA_STATUS", "status": [{
+                            json!({"type": "MEDIA_STATUS", "requestId": payload["requestId"], "status": [{
                             "mediaSessionId": 1, "playerState": "PLAYING", "currentTime": 12.0,
                             "playbackRate": 1.0, "media": {"duration": 100.0}}]}),
                         );
-                        reply(
-                            &mut tls,
-                            "t1",
-                            READER,
-                            json!({"v": 1, "type": "need",
-                            "session": "abc", "from": 40}),
-                        );
+                    }
+                    (READER, "window") => {
+                        let windows = seen
+                            .iter()
+                            .filter(|m: &&CastMessage| m.namespace == READER)
+                            .count();
+                        if windows == 0 {
+                            for session in ["stale", payload["session"].as_str().unwrap()] {
+                                reply(
+                                    &mut tls,
+                                    "t1",
+                                    READER,
+                                    json!({"v": 1, "type": "need", "session": session, "from": 40}),
+                                );
+                            }
+                        } else {
+                            let _ = answered.send(());
+                        }
                     }
                     (RECEIVER, "STOP") => {
                         seen.push(message);
@@ -281,7 +299,7 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
             }
         }
     });
-    (address, device)
+    (address, answered_rx, device)
 }
 
 fn wait_for(session: &Session, what: impl Fn(&Snapshot) -> bool) -> Snapshot {
@@ -303,16 +321,23 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
         std::env::temp_dir().join(format!("papercut-cast-client-{}.wav", std::process::id()));
     std::fs::write(&track, b"RIFF-track-bytes").unwrap();
     let server = MediaServer::start(std::net::Ipv4Addr::LOCALHOST.into(), track.clone()).unwrap();
-    let (address, device) = fake_device();
-    let session = Session::start(address, "CC1AD845").unwrap();
+    let (address, answered, device) = fake_device();
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
+    // Chunks every 2 s, so the load at 12 s opens on chunk 6.
+    let chunks = (0..100)
+        .map(|i| crate::cast::reader::Chunk {
+            start_sec: f64::from(i) * 2.0,
+            duration_sec: 2.0,
+            text: format!("Chunk {i}"),
+        })
+        .collect();
+    session.set_reader(chunks).unwrap();
     session.load(server.url(), "Book".into(), 12.0).unwrap();
-    let state = wait_for(&session, |s| s.status == "playing" && s.need.is_some());
-    assert!(state.connected && state.reader);
-    assert_eq!(state.need.as_ref().unwrap().from, Some(40));
-    assert_eq!(state.need.as_ref().unwrap().seq, 1, "numbered from 1");
-    session
-        .send_reader(r#"{"v":1,"type":"window"}"#.into())
-        .unwrap();
+    let state = wait_for(&session, |s| s.status == "playing");
+    assert!(state.connected);
+    answered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the worker answered the need without the frontend");
     session.seek(50.0).unwrap();
     assert!(
         session.snapshot().current_time >= 50.0,
@@ -347,6 +372,7 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
         "t1 GET_STATUS",
         "t1 LOAD",
         "t1 window",
+        "t1 window",
         "t1 SEEK",
         "receiver-0 STOP",
     ];
@@ -362,6 +388,21 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
     .unwrap();
     assert_eq!(load["media"]["contentType"], "audio/wav");
     assert_eq!(load["currentTime"], 12.0);
+    let windows: Vec<Value> = seen
+        .iter()
+        .filter(|m| m.namespace == READER)
+        .map(|m| serde_json::from_str(&m.payload).unwrap())
+        .collect();
+    assert_eq!(
+        windows[0]["from"], 6,
+        "first window opens at the load position"
+    );
+    assert_eq!(
+        windows[1]["from"], 40,
+        "answers the need, not the stale one"
+    );
+    assert_eq!(windows[0]["session"], windows[1]["session"]);
+    assert_eq!(windows[0]["session"].as_str().unwrap().len(), 32);
     let stop = seen.last().unwrap();
     assert!(stop.payload.contains(r#""sessionId":"s1""#));
 }
@@ -373,11 +414,130 @@ fn unreachable_device_ends_in_an_error_without_hanging() {
         .unwrap()
         .local_addr()
         .unwrap();
-    let session = Session::start(address, "CC1AD845").unwrap();
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
     let deadline = Instant::now() + Duration::from_secs(12);
     while session.snapshot().error.is_none() {
         assert!(Instant::now() < deadline, "no error after retries");
         thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(session.snapshot().status, "error");
+}
+
+/// A device that drops the link on the first `drop_on` message ("LOAD" or
+/// "window") without answering it, then accepts the reconnect with Papercut still
+/// running and, if `playing`, media loaded. Hangs up after the second link's
+/// window. Returns the `[LOADs, windows]` each connection received.
+///
+/// Example: `dropping_device("LOAD", false)` is a TV that never got the `LOAD`.
+fn dropping_device(
+    drop_on: &'static str,
+    playing: bool,
+) -> (SocketAddr, thread::JoinHandle<[[usize; 2]; 2]>) {
+    let config = Arc::new(server_config());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let device = thread::spawn(move || {
+        let mut counts = [[0; 2]; 2];
+        for (link, [loads, windows]) in counts.iter_mut().enumerate() {
+            let (socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut tls = StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), socket);
+            let reply = |tls: &mut StreamOwned<ServerConnection, TcpStream>,
+                         from: &str,
+                         ns: &str,
+                         payload: Value| {
+                let frame = wire::encode(&CastMessage {
+                    source: from.into(),
+                    destination: SENDER.into(),
+                    namespace: ns.into(),
+                    payload: payload.to_string(),
+                })
+                .unwrap();
+                tls.write_all(&frame).unwrap();
+            };
+            let app = json!({"type": "RECEIVER_STATUS", "status": {"applications": [{
+                "appId": "CC1AD845", "sessionId": "s1", "transportId": "t1",
+                "namespaces": [{"name": MEDIA}, {"name": READER}]}]}});
+            let (mut buffer, mut chunk) = (Vec::new(), [0u8; 4096]);
+            'link: loop {
+                let read = match tls.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => read,
+                };
+                buffer.extend_from_slice(&chunk[..read]);
+                while let Some(message) = wire::take_frame(&mut buffer).unwrap() {
+                    let payload: Value = serde_json::from_str(&message.payload).unwrap();
+                    let kind = payload["type"].as_str().unwrap();
+                    *loads += usize::from(kind == "LOAD");
+                    *windows += usize::from(kind == "window");
+                    if kind == if link == 0 { drop_on } else { "window" } {
+                        break 'link;
+                    }
+                    match (message.namespace.as_str(), kind) {
+                        // Papercut is already running on both links.
+                        (RECEIVER, "GET_STATUS") => {
+                            reply(&mut tls, RECEIVER_ID, RECEIVER, app.clone())
+                        }
+                        (MEDIA, "LOAD") => reply(
+                            &mut tls,
+                            "t1",
+                            MEDIA,
+                            json!({
+                            "type": "MEDIA_STATUS", "requestId": payload["requestId"],
+                            "status": [{"mediaSessionId": 1, "playerState": "PLAYING",
+                                "currentTime": 0.0, "media": {"duration": 100.0}}]}),
+                        ),
+                        (MEDIA, "GET_STATUS") if link == 1 && playing => reply(
+                            &mut tls,
+                            "t1",
+                            MEDIA,
+                            json!({
+                            "type": "MEDIA_STATUS", "status": [{"mediaSessionId": 1,
+                                "playerState": "PLAYING", "currentTime": 4.0,
+                                "media": {"duration": 100.0}}]}),
+                        ),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        counts
+    });
+    (address, device)
+}
+
+/// Loads a ten-chunk book on a `dropping_device` and returns what it counted.
+///
+/// Example: `load_across_a_drop("window", true)` → `[[1, 1], [0, 1]]`.
+fn load_across_a_drop(drop_on: &'static str, playing: bool) -> [[usize; 2]; 2] {
+    let (address, device) = dropping_device(drop_on, playing);
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
+    let chunks = (0..10)
+        .map(|i| crate::cast::reader::Chunk {
+            start_sec: f64::from(i) * 2.0,
+            duration_sec: 2.0,
+            text: format!("Chunk {i}"),
+        })
+        .collect();
+    session.set_reader(chunks).unwrap();
+    session
+        .load("http://127.0.0.1:1/a.wav".into(), "Book".into(), 0.0)
+        .unwrap();
+    device.join().unwrap()
+}
+
+#[test]
+fn resends_the_text_window_after_the_link_drops_with_it_in_flight() {
+    // The answered LOAD must not go out again: it would restart the audio.
+    assert_eq!(load_across_a_drop("window", true), [[1, 1], [0, 1]]);
+}
+
+#[test]
+fn resends_a_load_the_device_never_answered() {
+    // The reply was lost (the TV is playing), or the LOAD itself was (it is idle).
+    for playing in [true, false] {
+        assert_eq!(load_across_a_drop("LOAD", playing), [[1, 0], [1, 1]]);
+    }
 }

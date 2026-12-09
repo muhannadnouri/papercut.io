@@ -14,14 +14,23 @@ import app.tauri.plugin.Plugin
 @InvokeArg
 class ObserveArgs { lateinit var onState: Channel }
 
+/**
+ * One service's discovery state. Each service type has its own slot, so the cast
+ * picker's browse never cuts off a library-transfer browse or advertisement, and
+ * each keeps its own id order and cleanup wait.
+ */
+private class Slot {
+    var discovery: TransferDiscovery? = null
+    var latestId = 0L
+    var pending: DiscoveryArgs? = null
+    var cleanupDeadline = 0L
+}
+
 @TauriPlugin
 class LibraryTransferPlugin(private val activity: Activity) : Plugin(activity) {
     private var channel: Channel? = null
     private var stopped = false
-    private var discovery: TransferDiscovery? = null
-    private var latestDiscoveryId = 0L
-    private var pendingDiscovery: DiscoveryArgs? = null
-    private var cleanupDeadline = 0L
+    private val slots = mutableMapOf<String, Slot>()
 
     @Command
     fun discoveryStart(invoke: Invoke) = activity.runOnUiThread {
@@ -30,46 +39,52 @@ class LibraryTransferPlugin(private val activity: Activity) : Plugin(activity) {
 
     internal fun startDiscovery(args: DiscoveryArgs): String {
         if (Build.VERSION.SDK_INT < 34) return "unsupported"
-        if (stopped || args.id <= 0 || args.id < latestDiscoveryId) return "unavailable"
-        latestDiscoveryId = args.id
-        pendingDiscovery = args
-        cleanupDeadline = SystemClock.elapsedRealtime() + 5_000
-        discovery?.stop()
-        return if (discovery?.released == false) "starting" else beginDiscovery()
+        if (args.service !in SERVICES) return "unavailable"
+        val slot = slots.getOrPut(args.service) { Slot() }
+        if (stopped || args.id <= 0 || args.id < slot.latestId) return "unavailable"
+        slot.latestId = args.id
+        slot.pending = args
+        slot.cleanupDeadline = SystemClock.elapsedRealtime() + 5_000
+        slot.discovery?.stop()
+        return if (slot.discovery?.released == false) "starting" else beginDiscovery(slot)
     }
 
-    private fun beginDiscovery(): String {
-        val args = pendingDiscovery ?: return "unavailable"
-        pendingDiscovery = null
-        return TransferDiscovery(activity, args, activity.mainExecutor).also { discovery = it }.start()
+    private fun beginDiscovery(slot: Slot): String {
+        val args = slot.pending ?: return "unavailable"
+        slot.pending = null
+        return TransferDiscovery(activity, args, activity.mainExecutor).also { slot.discovery = it }.start()
     }
 
     @Command
     fun discoveryPoll(invoke: Invoke) = activity.runOnUiThread {
-        invoke.resolve(JSObject().put("events", pollDiscovery(invoke.parseArgs(DiscoveryId::class.java).id)))
+        val target = invoke.parseArgs(DiscoveryId::class.java)
+        invoke.resolve(JSObject().put("events", pollDiscovery(target.id, target.service)))
     }
 
-    internal fun pollDiscovery(id: Long): org.json.JSONArray {
-        pendingDiscovery?.takeIf { it.id == id }?.let {
+    internal fun pollDiscovery(id: Long, service: String = TRANSFER): org.json.JSONArray {
+        val slot = slots[service] ?: return org.json.JSONArray()
+        slot.pending?.takeIf { it.id == id }?.let {
             val state = when {
-                SystemClock.elapsedRealtime() >= cleanupDeadline -> { pendingDiscovery = null; "unavailable" }
-                discovery?.released == false -> return org.json.JSONArray()
-                else -> beginDiscovery()
+                SystemClock.elapsedRealtime() >= slot.cleanupDeadline -> { slot.pending = null; "unavailable" }
+                slot.discovery?.released == false -> return org.json.JSONArray()
+                else -> beginDiscovery(slot)
             }
             if (state != "starting") return org.json.JSONArray().put(JSObject().put("kind", "error").put("state", state))
         }
-        return if (discovery?.args?.id == id) discovery!!.poll() else org.json.JSONArray()
+        return if (slot.discovery?.args?.id == id) slot.discovery!!.poll() else org.json.JSONArray()
     }
 
     @Command
     fun discoveryStop(invoke: Invoke) = activity.runOnUiThread {
-        stopDiscovery(invoke.parseArgs(DiscoveryId::class.java).id)
+        val target = invoke.parseArgs(DiscoveryId::class.java)
+        stopDiscovery(target.id, target.service)
         invoke.resolve()
     }
 
-    internal fun stopDiscovery(id: Long) {
-        if (pendingDiscovery?.id == id) pendingDiscovery = null
-        if (discovery?.args?.id == id) discovery?.stop()
+    internal fun stopDiscovery(id: Long, service: String = TRANSFER) {
+        val slot = slots[service] ?: return
+        if (slot.pending?.id == id) slot.pending = null
+        if (slot.discovery?.args?.id == id) slot.discovery?.stop()
     }
 
     @Command
@@ -83,8 +98,7 @@ class LibraryTransferPlugin(private val activity: Activity) : Plugin(activity) {
     override fun onStop() {
         if (!activity.isChangingConfigurations) {
             stopped = true
-            pendingDiscovery = null
-            discovery?.stop()
+            slots.values.forEach { it.pending = null; it.discovery?.stop() }
             channel?.sendObject(true)
         }
     }

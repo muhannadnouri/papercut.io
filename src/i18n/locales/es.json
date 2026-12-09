@@ -687,8 +687,8 @@
       "error": "Problema al enviar. Ábrelo para ver detalles."
     },
     "devices": "Dispositivos Cast",
-    "searching": "Buscando dispositivos Cast en tu red…",
-    "noDevices": "No se encontraron dispositivos Cast. Asegúrate de que la TV y este ordenador estén en la misma red Wi-Fi.",
+    "searching": "Buscando dispositivos…",
+    "noDevices": "No se encontraron dispositivos Cast. Asegúrate de que la TV y este dispositivo estén en la misma red Wi-Fi.",
     "saveFirst": "Guarda este audiolibro para enviarlo. Al enviar se reproduce el audio guardado en tu TV.",
     "unsupported": "El envío aún no está disponible en este dispositivo.",
     "denied": "Papercut necesita permiso para encontrar dispositivos en tu red local.",
@@ -697,6 +697,7 @@
     "connected": "Enviando a {{device}}",
     "connectedHint": "Pausa, salta y cambia la velocidad aquí. La TV muestra el pasaje que se está leyendo.",
     "stop": "Detener",
+    "notificationChannel": "Transmisión",
     "cancel": "Cancelar",
     "errorConnect": "No se pudo conectar con {{device}}. Comprueba que esté encendido y en la misma red.",
     "errorLost": "Se perdió la conexión con {{device}}. Reproducción en pausa en este dispositivo.",

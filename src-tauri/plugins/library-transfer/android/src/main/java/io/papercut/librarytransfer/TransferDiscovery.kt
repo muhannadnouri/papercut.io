@@ -23,11 +23,25 @@ class DiscoveryArgs {
     var port: Int = 0
     var mode: String = ""
     var browse: Boolean = false
+    /** DNS-SD type; only `SERVICES` are accepted. Defaults to library transfer's. */
+    var service: String = TRANSFER
 }
 @InvokeArg
-class DiscoveryId { var id: Long = 0 }
+class DiscoveryId { var id: Long = 0; var service: String = TRANSFER }
 
-// Constructed only on API 34+. All callbacks and commands run on the activity thread.
+const val TRANSFER = "_papercut-xfer._tcp"
+/** Types this bridge serves: library transfer (browse and advertise) and casting (browse). */
+val SERVICES = setOf(TRANSFER, "_googlecast._tcp")
+
+/**
+ * One network-scoped NSD browse or advertisement for `args.service`.
+ *
+ * Records leave here only within the shared DNS-SD bounds (`lan::dns_sd`: 16 TXT
+ * entries, 1024 bytes, no null values); each Rust caller checks its own schema
+ * (library transfer requires exactly its 3 fields). Advertising is transfer-only.
+ *
+ * Constructed only on API 34+. All callbacks and commands run on the activity thread.
+ */
 class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, private val executor: Executor) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -43,8 +57,9 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
     fun start(): String {
         if (Build.VERSION.SDK_INT < 34) return "unsupported"
         if (args.id <= 0 || args.interfaceName.length > 128 || args.interfaceIndex <= 0 ||
-            args.addresses.isEmpty() || args.addresses.size > 8 || args.mode !in listOf("push", "pull") ||
-            (!args.browse && (args.port !in 1024..65535 || !label(args.name)))) return "unavailable"
+            args.addresses.isEmpty() || args.addresses.size > 8 || args.service !in SERVICES ||
+            (!args.browse && (args.service != TRANSFER || args.mode !in listOf("push", "pull") ||
+                args.port !in 1024..65535 || !label(args.name)))) return "unavailable"
         return try {
             if (NetworkInterface.getByName(args.interfaceName)?.index != args.interfaceIndex) return "unavailable"
             val matches = connectivity.allNetworks.filter { candidate ->
@@ -76,7 +91,7 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
             override fun onStartDiscoveryFailed(type: String, code: Int) { handles.remove(this); error("unavailable") }
             override fun onStopDiscoveryFailed(type: String, code: Int) { error("unavailable") }
             override fun onServiceFound(info: NsdServiceInfo) {
-                if (closed || info.network != network || info.serviceType.trimEnd('.') != TYPE || !label(info.serviceName)) return
+                if (closed || info.network != network || info.serviceType.trimEnd('.') != args.service || !label(info.serviceName)) return
                 val name = info.serviceName
                 if (services.containsKey(name)) return
                 if (services.size == 64 || handles.size >= 65) { error("limited"); return }
@@ -89,9 +104,9 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
                     override fun onServiceLost() { if (services[name] === this) lost(name) }
                     override fun onServiceUpdated(value: NsdServiceInfo) {
                         if (closed || services[name] !== this || value.network != network || value.serviceName != name) return
-                        if (value.hostAddresses.size > 8 || value.attributes.size != 3 ||
+                        if (value.hostAddresses.size > 8 || value.attributes.size > TXT_ENTRIES ||
                             value.attributes.values.any { it == null } ||
-                            value.attributes.entries.sumOf { it.key.toByteArray(Charsets.UTF_8).size + it.value.size + 2 } > 512) {
+                            value.attributes.entries.sumOf { it.key.toByteArray(Charsets.UTF_8).size + it.value.size + 2 } > TXT_BYTES) {
                             emit(JSONObject().put("kind", "lost").put("name", name).put("source", "android"))
                             return
                         }
@@ -114,7 +129,7 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
             override fun onServiceLost(info: NsdServiceInfo) { if (info.network == network) lost(info.serviceName) }
         }
         browser = listener; handles.add(listener)
-        try { nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, network, executor, listener) }
+        try { nsd.discoverServices(args.service, NsdManager.PROTOCOL_DNS_SD, network, executor, listener) }
         catch (error: Exception) { handles.remove(listener); throw error }
     }
     private fun lost(name: String) {
@@ -135,7 +150,7 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
             override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) { error("unavailable") }
         }
         val info = NsdServiceInfo().apply {
-            serviceName = args.name; serviceType = TYPE; port = args.port; setNetwork(this@TransferDiscovery.network)
+            serviceName = args.name; serviceType = TRANSFER; port = args.port; setNetwork(this@TransferDiscovery.network)
             setAttribute("v", "1"); setAttribute("p", "PCLAN004"); setAttribute("m", args.mode)
         }
         registration = listener; handles.add(listener)
@@ -158,5 +173,9 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
         services.values.toList().forEach { try { nsd.unregisterServiceInfoCallback(it) } catch (_: Exception) { /* Keep pending handles bounded until process exit. */ } }
         services.clear()
     }
-    companion object { private const val TYPE = "_papercut-xfer._tcp" }
+    companion object {
+        // Shared DNS-SD bounds; keep in step with `lan::dns_sd::{TXT_ENTRIES, TXT_BYTES}`.
+        private const val TXT_ENTRIES = 16
+        private const val TXT_BYTES = 1024
+    }
 }

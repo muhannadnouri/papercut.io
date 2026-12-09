@@ -687,8 +687,8 @@
       "error": "Problema di trasmissione. Apri per i dettagli."
     },
     "devices": "Dispositivi Cast",
-    "searching": "Ricerca di dispositivi Cast sulla rete…",
-    "noDevices": "Nessun dispositivo Cast trovato. Verifica che la TV e questo computer siano sulla stessa rete Wi-Fi.",
+    "searching": "Ricerca di dispositivi…",
+    "noDevices": "Nessun dispositivo Cast trovato. Verifica che la TV e questo dispositivo siano sulla stessa rete Wi-Fi.",
     "saveFirst": "Salva questo audiolibro per trasmetterlo. La trasmissione riproduce l'audio salvato sulla TV.",
     "unsupported": "La trasmissione non è ancora disponibile su questo dispositivo.",
     "denied": "Papercut ha bisogno dell'autorizzazione per trovare i dispositivi sulla rete locale.",
@@ -697,6 +697,7 @@
     "connected": "Trasmissione su {{device}}",
     "connectedHint": "Metti in pausa, salta e cambia velocità da qui. La TV mostra il passaggio in lettura.",
     "stop": "Interrompi",
+    "notificationChannel": "Trasmissione",
     "cancel": "Annulla",
     "errorConnect": "Impossibile connettersi a {{device}}. Verifica che sia acceso e sulla stessa rete.",
     "errorLost": "Connessione con {{device}} persa. Riproduzione in pausa su questo dispositivo.",

@@ -387,7 +387,8 @@ fn respond_empty(stream: &mut impl Write, code: u16, headers: &[(&str, String)])
 }
 
 /// 128 random bits as 32 hex characters, from the OS CSPRNG.
-fn random_token() -> io::Result<String> {
+/// 128 random bits as 32 hex characters: media URL tokens and reader sessions.
+pub(super) fn random_token() -> io::Result<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| io::Error::other("no system randomness"))?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())

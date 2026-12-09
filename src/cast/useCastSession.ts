@@ -2,6 +2,7 @@
 // the cast button shows. A small external store, so the player hook can read it
 // without React (`isCasting`) and components subscribe with `useCastSession`.
 import { useSyncExternalStore } from 'react'
+import i18n from '../i18n'
 import { logTtsDiagnostic } from '../tts/diagnostics/TtsDiagnostics'
 import {
   castApi,
@@ -147,6 +148,11 @@ function watchSession(current: number) {
       if (current !== generation) {
         return
       }
+      // Stopped from the Android notification while the app was away: no error.
+      if (session?.ended) {
+        void disconnectCast()
+        return
+      }
       if (!session || session.error) {
         const failed = state.phase === 'connecting' ? 'connect' : 'lost'
         logTtsDiagnostic('[cast] session ended', { error: session?.error ?? 'no session' }, 'warn')
@@ -196,7 +202,11 @@ export async function connectCast(device: CastDevice): Promise<void> {
     retrying: false,
   })
   try {
-    await castApi.connect(device.id)
+    await castApi.connect(device.id, {
+      title: i18n.t('cast.connected', { device: device.name }),
+      stop: i18n.t('cast.stop'),
+      channel: i18n.t('cast.notificationChannel'),
+    })
     if (current === generation) {
       watchSession(current)
     }

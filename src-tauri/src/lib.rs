@@ -39,6 +39,7 @@ pub fn run() {
         .plugin(tauri_plugin_native_audio::init())
         .plugin(tauri_plugin_document_scanner::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_cast::init(|app| app.state::<cast::CastState>().end())) // cast: Android keep-alive; notification Stop
         .plugin(tauri_plugin_library_transfer::init(|app, backgrounded| {
             app.state::<library_transfer::LibraryTransferState>()
                 .set_backgrounded(backgrounded);
@@ -137,7 +138,8 @@ pub fn run() {
             cast::commands::cast_pause,
             cast::commands::cast_seek,
             cast::commands::cast_set_rate,
-            cast::commands::cast_send,
+            cast::commands::cast_set_reader,
+            cast::commands::cast_set_look,
             cast::commands::cast_get_state,
             cast::commands::cast_disconnect,
         ])

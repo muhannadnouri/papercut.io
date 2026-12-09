@@ -48,9 +48,10 @@ const tv2 = {
   id: 'tv2',
   name: 'Bedroom TV',
 }
-const session = (connected: boolean, error: string | null = null) => ({
+const session = (connected: boolean, error: string | null = null, ended = false) => ({
   connected,
   error,
+  ended,
 }) as unknown as CastState
 let changes: string[]
 
@@ -117,6 +118,24 @@ it('tells the player when casting starts, is stopped, and is lost', async () => 
     phase: 'error',
     error: 'lost',
   })
+})
+
+it('ends quietly when Stop was pressed in the Android notification', async () => {
+  await connectCast(tv1)
+  expect(castApi.connect).toHaveBeenCalledWith('tv1', {
+    title: 'Casting to Living Room TV',
+    stop: 'Stop',
+    channel: 'Casting',
+  })
+  await vi.advanceTimersByTimeAsync(1_000)
+  vi.mocked(castApi.getState).mockResolvedValue(session(false, null, true))
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(useCastSession()).toMatchObject({
+    phase: 'off',
+    error: null,
+  })
+  expect(castApi.disconnect).toHaveBeenCalledOnce()
+  expect(changes).toEqual(['started', 'stopped'])
 })
 
 it('reports a refused connect without claiming casting started', async () => {

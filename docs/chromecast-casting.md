@@ -1,6 +1,6 @@
 # Chromecast Casting Plan
 
-Status: Plan approved 2026-12-08. Stage 0 owner prerequisites pending; Stage 1 spike in progress on `feature/casting`.
+Status: Desktop (Stages 1–6) merged 2026-12-09 in PR 117; release items pending. Stage 7 (Android) approved and in progress on `task/cast-android-ios`.
 
 This document is the single source of truth for casting Papercut narration to a
 Google Cast device (Chromecast, Google TV, Cast-enabled TVs). It records the
@@ -146,12 +146,16 @@ HTTPS.
    track at `http://<lan-ip>:<port>/<128-bit-token>/playback.wav`.
 4. Sender sends media `LOAD` with that URL, `contentType: audio/wav`, metadata
    (title, artist "Papercut"), and `currentTime` at the start chunk.
-5. Sender sends the first text window on `urn:x-cast:io.papercut.reader`.
+5. The Rust session worker sends the first text window on
+   `urn:x-cast:io.papercut.reader` once the device answers the `LOAD` (the
+   frontend handed it the book with `cast_set_reader` just before).
 6. Receiver plays, maps its own `currentTime` to a chunk with its copy of
    `findPlaybackChunk`, and renders the focused view. Text changes with no
    network delay.
 7. When fewer than 5 chunks remain ahead in its window, or after a seek outside
-   the window, the receiver sends `need`; sender replies with a new window.
+   the window, the receiver sends `need`; the Rust worker replies with a new
+   window straight away, with no WebView round trip (it may be paused on
+   Android with the screen off).
 8. Sender polls media status (same cadence as native mobile) and feeds
    `useTtsPlayer`, so the desktop reader and highlights follow the TV.
 9. Stop, device disconnect, or app close: sender sends `STOP`, closes the
@@ -176,15 +180,17 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   `LOAD` and ignores other sessions until the next `LOAD`.
 - `theme` (`light` | `dark`, default dark) mirrors the app theme: same
   layout, the app's light or dark colours and a matching pre-baked wave. The
-  sender resends the current window when the app theme changes.
+  sender resends the current window when the app theme changes
+  (`cast_set_look`).
 - `wave` (`moving` | `still` | `off`, default still) is the cast menu's TV
   background choice: the dot wave drifting slowly (transform only), still, or
   hidden. Resent on change like `theme`.
 - `atSec` exists because only the sender holds the full timing table; the
   receiver cannot map a far seek to a chunk index by itself.
-- The Rust client numbers each `need` it receives (`seq`) and exposes the
-  latest in `cast_get_state`; the sender answers each `seq` once, so polling
-  never resends a window.
+- The Rust worker holds the book (`cast/reader.rs`) and answers each `need`
+  whose session matches the current book; others are ignored. The book is
+  bounded (200 000 chunks, 32 MB of text) and checked for finite, ascending
+  timing when the WebView hands it over.
 
 - Window size: 30 chunks, trimmed so the serialized message stays under 48 KB
   (headroom under the 64 KB limit). A single chunk too large for that limit is
@@ -275,9 +281,9 @@ top-level `libraryTransfer` i18n block). Tests sit next to the code they test.
 | Owned by casting (delete the folder to remove) | Contents |
 | --- | --- |
 | `src/cast/` | Adapter, session hook, cast button, device picker, CSS, and their tests |
-| `src-tauri/src/cast/` | `mod.rs` (state + command exports), `discovery.rs` (Cast TXT parsing on top of the shared browser), `client.rs`, `media_server.rs`, `commands.rs`, and their tests |
+| `src-tauri/src/cast/` | `mod.rs` (state + command exports), `discovery.rs` (Cast TXT parsing on top of the shared browser), `client.rs`, `reader.rs` (the book text the worker sends the TV), `keep_alive.rs` (Android service following the session), `media_server.rs`, `commands.rs`, and their tests |
 | `site/cast/receiver/` | Receiver page, CSS, JS |
-| `src-tauri/plugins/cast/` | Android only (Stage 7): foreground service while casting, following the `library-transfer` plugin layout. Not created for the desktop MVP |
+| `src-tauri/plugins/cast/` | Android `mediaPlayback` foreground service while casting (wake and Wi-Fi locks, "Casting to <TV>" notification with Stop), its Robolectric test; an empty plugin elsewhere |
 | `docs/chromecast-casting.md` | This plan |
 
 Shared modules (owned by nobody, used by casting and existing features). These
@@ -287,7 +293,7 @@ duplicated and removing casting leaves them intact:
 | Shared module | Extracted from | Used by |
 | --- | --- | --- |
 | `src-tauri/src/lan/interfaces.rs` | `library_transfer/network/endpoints.rs`: interface listing (`LanInterface`, formerly `TransferInterface`), the private/link-local address policy, and network-change detection | Library transfer; casting's discovery interface |
-| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` desktop backends (Avahi, Bonjour, Windows DNS-SD), their `Adapter` trait, events and status, with the service type (`&'static CStr`) and TXT pairs passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`). Android discovery stays in the library-transfer plugin until Stage 7 |
+| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` desktop backends (Avahi, Bonjour, Windows DNS-SD), their `Adapter` trait, events and status, with the service type (`&'static CStr`) and TXT pairs passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`). Android: `lan::dns_sd::Nsd` through the library-transfer plugin's NSD bridge, one slot per service type |
 | `src/tts/playback/serializedPlayer.ts` | `nativeMobileAudio.ts`: the one-at-a-time command queue, superseded-request guard, and shared initialization | `nativeMobileAudio.ts` and `src/cast/castAudio.ts`, each a few lines on top |
 | `src-tauri/src/lan/tls.rs` | `library_transfer/network/security.rs`: the certificate verifier that accepts any chain but still checks handshake signatures (`SignatureOnlyVerifier`) | Library transfer (trust comes from the PAKE afterwards); the Cast client (no sender-verifiable device identity) |
 | `src/tts/playback/playbackTimeline.ts` | `playbackState.ts`: `findPlaybackChunk`, `chunkSeekSeconds` | The app and the generated receiver `timeline.js` |
@@ -316,7 +322,9 @@ marked with a `// cast:` comment so `grep -rn "cast:"` finds them all.
 
 | Seam | Change | Removing casting |
 | --- | --- | --- |
-| `src-tauri/src/lib.rs` | `mod cast;`, `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!`, `stop(1 s)` on `RunEvent::Exit` so quitting stops the TV | Delete those lines |
+| `src-tauri/src/lib.rs` | `mod cast;`, `.plugin(tauri_plugin_cast::init(…))` (notification Stop → `CastState::end`), `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!`, `stop(1 s)` on `RunEvent::Exit` so quitting stops the TV | Delete those lines |
+| `src-tauri/Cargo.toml`, `licensing/android-third-party-notices.md`, `.github/workflows/ci.yml` | `tauri-plugin-cast` path dependency, its notices entry, its JVM tests in the Android job | Delete those entries |
+| `src-tauri/plugins/library-transfer/` (Kotlin) | `_googlecast._tcp` in the NSD bridge's `SERVICES` allowlist | Remove it from the set |
 | `src/tts/hooks/useTtsPlayer.ts` | `castModeRef` and one branch that picks `src/cast/castAudio.ts` | Delete the branch |
 | `src/tts/components/AudioControls.tsx` | Renders `<CastButton />` | Delete the line and import |
 | `src-tauri/src/app_reset.rs` | `CastState::stop()` before erasing, so no file stays served to a TV | Delete the call |
@@ -341,7 +349,7 @@ Rules that keep it isolated:
 | Platform | Plan | Reason |
 | --- | --- | --- |
 | Linux, macOS, Windows | MVP (Stages 1–6) | No backgrounding limits; discovery adapters exist; owner's development platform |
-| Android | Stage 7 | Same Rust client and discovery adapter. Needs a `mediaPlayback` foreground service while casting so the OS does not kill the process and the media server with it. No Play Services dependency, so F-Droid builds keep working |
+| Android 14+ | Stage 7 (built, owner QA pending) | Same Rust client; discovery through the shared NSD bridge (per-network browse needs API 34, older versions report `unsupported`). A `mediaPlayback` foreground service with wake and Wi-Fi locks keeps the session, the media server and the text windows going with the screen off. No Play Services dependency, so F-Droid builds keep working |
 | iOS | Deferred | Backgrounded apps are suspended within seconds to minutes, killing the media server; workarounds risk App Store rejection. Also needs Local Network permission and `NSBonjourServices` |
 
 ## Security, Privacy, And Accessibility
@@ -792,18 +800,156 @@ Acceptance criteria:
 
 ### Stage 7: Android Sender
 
-- [ ] Use the existing Android discovery adapter for `_googlecast._tcp`.
-- [ ] `mediaPlayback` foreground service with a notification while casting.
-- [ ] Interaction with `tauri-plugin-native-audio`: local playback paused and
-      not fighting the cast session for media focus.
-- [ ] QA: screen off for 30 minutes while casting; app swiped away; Doze.
+Stage status: Approved 2026-12-09; in progress on `task/cast-android-ios`.
+Desktop (Stages 1–6) merged in PR 117.
+
+What already works on Android, unchanged: the Rust Cast client, wire format,
+media server and receiver (`cargo check` for `aarch64-linux-android` is clean),
+`cast_load`'s audiobook-folder check (Android also stores `playback.wav` under
+the audiobooks folder and passes a `file://` URL), and the reader protocol.
+
+What blocks Android today:
+
+| Gap | Where | Why it matters |
+| --- | --- | --- |
+| No Android browse | `cast/discovery.rs` runs a stub on Android | The picker would never list a TV |
+| Cast button hidden | `CastButton.tsx` returns `null` on mobile user agents | No way to start casting |
+| Cast mode off on mobile | `useTtsPlayer.ts`: `castModeRef = !nativeMobilePlatform && isCasting()` | Playback would stay on the phone's speaker |
+| The process sleeps | No foreground service of ours; Wi-Fi and CPU may sleep with the screen off | Android kills or freezes the media server and heartbeat; the TV stalls |
+| The WebView pauses in the background | `castAudio.ts` answers the receiver's `need` from JS polling | With the screen off, nothing sends the next text window; the TV's text stops after ~30 chunks while audio plays on |
+
+#### Proposed design (decisions for the owner)
+
+1. **Discovery: reuse the library-transfer Android NSD bridge, made
+   service-agnostic** (the Android half of what Stage 1.5 did for desktop).
+   `TransferDiscovery.kt` takes the service type as an argument and stops
+   enforcing transfer's 3-field TXT schema in Kotlin; Rust already rejects any
+   transfer record that is not exactly that schema (`library_transfer` tests
+   keep proving it). TXT bounds become the shared `lan::dns_sd` ones (16
+   fields, 1024 bytes). Cast's `discovery.rs` gets an Android `browse` through
+   that bridge, which needs the `AppHandle`, so `Discovery::start` takes it.
+   Like library transfer: **Android 14 (API 34) or newer**; older phones see
+   "Casting isn't available on this device yet." (existing `unsupported` text).
+   *Alternative rejected:* a second NSD copy in a cast plugin; two copies of
+   fiddly callback lifetime code.
+
+2. **Rust answers the TV's text requests.** When casting starts, the frontend
+   hands Rust the whole reader book once: timings and chunk **text**, never
+   audio, kept only for the session. Text is small next to its audio: the
+   stitched WAV runs about 48 KB per second (24 kHz mono 16-bit), so a 1.3 GB
+   audiobook is about 7.5 hours, roughly 70,000 words or 0.4 MB of text (about
+   0.8 MB for Arabic in UTF-8). That is one IPC message, sent once per load; a
+   chunk count cap still bounds it. The session worker answers each
+   `need` itself and resends the current window when the look changes. This
+   removes the JS polling dependency, so the TV keeps its text with the
+   screen off. Desktop gets the same code path (one path, not two), and
+   `castAudio.ts` loses its window bookkeeping. `cast_send` and the `need`
+   field in `cast_get_state` go away; the theme/background change becomes a
+   `cast_set_look` command.
+
+3. **A `cast` Android plugin** (`src-tauri/plugins/cast/`, Android only, same
+   layout as `library-transfer`) running a foreground service while casting:
+   - type `mediaPlayback` (the phone is the media source; matches the
+     permission the native audio plugin already declares). Play's
+     foreground-service declaration needs a short video of casting; F-Droid
+     needs nothing extra;
+   - holds a partial wake lock and a high-performance Wi-Fi lock for the
+     session, so the media server and heartbeat keep running with the screen
+     off;
+   - notification "Casting to <TV>" with **Stop** (stops the TV and the media
+     server through `CastState::stop`) and tap-to-open; `POST_NOTIFICATIONS`
+     is already requested by the native audio plugin, and without it the
+     service still runs (Android only hides the notification);
+   - started from `cast_connect` (the user just tapped, so starting a
+     foreground service is allowed) and stopped by every path that ends the
+     session (Stop, lost device, app reset, notification Stop).
+
+4. **Local player hands over cleanly.** On Android the cast branch replaces
+   the native audio plugin for the session, exactly as on desktop: `speak()`
+   already stops the previous output, which ends the native plugin's media
+   session and notification, so only the cast notification shows. When
+   casting stops, playback returns to the native player paused at the same
+   chunk (desktop behaviour). Lock-screen play/pause for the TV is **not** in
+   scope: it would mean replacing the native plugin's MediaSession player,
+   which we do not own; the cast notification's Stop covers the acceptance
+   criterion.
+
+5. **Large audiobooks (1 GB and more).** The audio never passes through
+   memory, IPC or the WebView: the media server streams `playback.wav` from
+   disk in ranges (`io::copy` of the requested range), and the TV seeks by
+   byte offset, so file size only costs disk reads. Limits that do apply:
+   - the WAV format caps one track at 4 GiB, about 24.8 hours at this rate;
+     stitching already refuses anything bigger (`bundle/wav.rs`), so casting
+     inherits that ceiling;
+   - preparing the stitched track for a big book takes a while on a phone the
+     first time (existing behaviour; the button shows the loading state);
+   - phone storage and Wi-Fi throughput (about 0.4 Mbit/s of audio) are the
+     real costs, both small for Wi-Fi.
+   Desktop tested only a 70-minute book (about 200 MB), so a 1 GB+ book is an
+   explicit QA row on both platforms.
+
+6. **iOS stays deferred** (Platform Matrix): suspension kills the media server
+   within minutes, and no background mode fits "serve audio to another
+   device" without App Store risk. The cast button stays hidden on iOS.
+
+#### Checklist
+
+- [x] Shared NSD bridge: service type argument (allowlist: transfer, cast),
+      one plugin slot per service, shared TXT bounds in Kotlin; the Rust NSD
+      adapter moved to `lan::dns_sd::Nsd`. Robolectric 12 tests, Rust 339.
+- [x] Cast Android browse through the bridge; `Discovery::start(app)`; one
+      browse loop for every platform. `cargo check` for Android clean.
+- [x] Rust-held reader book: `cast_set_reader` (once per load) and
+      `cast_set_look`; the worker answers `need`; `cast_send`, `need` in
+      `cast_get_state` and `readerWindow.ts` removed; window tests ported to
+      `cast/reader.rs`; the scripted-device test checks a stale-session `need`
+      is ignored.
+- [x] `src-tauri/plugins/cast/` foreground service, wake and Wi-Fi locks,
+      notification with Stop; Robolectric test for start/stop; seam in
+      `lib.rs` (plugin registration, `// cast:` marker). The service follows
+      the session's worker (`on_closed`), so every end path stops it; the
+      notification's Stop ends the session quietly (`ended`, no error); the
+      notification text comes translated from the frontend.
+- [x] Frontend: show the cast button on Android (hide on iOS); allow cast mode
+      on Android in `useTtsPlayer` (phone player → TV → phone at the same
+      chunk; iOS stays local); "no devices" hint says "this device", not
+      "this computer".
+- [x] Docs: Platform Matrix, seams table, removal notes.
+- [x] PR 118 review fixes: swiping the app away ends the session through the
+      notification-Stop route (`onTaskRemoved`, reported once), since Android
+      may keep the process alive; Android browses one adapter, Wi-Fi first
+      (the NSD bridge runs one browse per service type); the text window is
+      resent after every reconnect (the receiver only asks once it holds
+      one); a `LOAD` whose link drops before the TV answers is sent again
+      after reconnecting; the keep-alive restarts the service for each new
+      session even with the same notice. Declined with reasons on the PR: reserving search
+      ids before spawn, waiting for the TV before reporting a start, and
+      refreshing the TV position before handing back.
+- [ ] Owner QA on an Android 14+ phone (below).
+
+Owner QA:
+
+- [ ] Devices appear in the picker within 5 s; cast starts in under 5 s.
+- [ ] Screen off for 60 minutes: audio and TV text keep going.
+- [ ] A 1 GB+ audiobook (7+ hours): starts within 5 s once its track is
+      prepared, seeks near the end and back within 2 s, TV text right after
+      each seek. Repeat on desktop (not covered by Stage 6).
+- [ ] Doze (`adb shell dumpsys deviceidle force-idle`) for 10 minutes: still
+      casting.
+- [ ] App swiped away from recents: the TV stops and the notification goes
+      (stopping on swipe is simpler and safer than casting with no app).
+- [ ] Notification Stop: TV returns home; app shows casting stopped.
+- [ ] Stop in the app: playback returns to the phone paused at the same chunk.
+- [ ] Library transfer on the same phone still finds and pairs devices.
+- [ ] Play and F-Droid variants both build and pass their checks.
 
 Acceptance criteria:
 
 - Cast continues for at least 60 minutes with the screen off on owner test
-  phones.
+  phones, with the TV's text in step.
 - Stopping from the notification stops the TV and the media server.
 - Play and F-Droid build variants both build and pass their checks.
+- Library transfer behaviour unchanged.
 
 ### Stage 8: Evidence-Driven Follow-Ups (Not Scheduled)
 
@@ -820,6 +966,7 @@ compressed audio for weak networks.
 | 2026-12-08 | Custom receiver app ID `5F1799E5` (unpublished); test device Chromecast 3rd gen | Product owner |
 | 2026-12-08 | TV follows the app theme; wave background with Show/Animate switches; wave stepped 10×/s for this device's ~30 fps ceiling | Product owner |
 | 2026-12-08 | Google Cast for Audio enabled in the console | Product owner |
+| 2026-12-09 | Desktop merged (PR 117). Stage 7 plan approved: shared NSD bridge, Rust answers the TV's text requests, cast foreground service, iOS deferred, 1 GB+ books in QA | Product owner |
 
 ## References
 

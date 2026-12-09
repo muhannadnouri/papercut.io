@@ -71,6 +71,49 @@ class TransferDiscoveryTest {
         assertEquals(selected, nsd.browsers.single().network)
     }
 
+    private fun castArgs(id: Long = 1) = args(id).also { it.service = "_googlecast._tcp"; it.mode = "" }
+    // A real Chromecast TXT record has about a dozen fields, more than transfer's three.
+    private fun chromecast() = NsdServiceInfo().apply {
+        serviceName = "Chromecast-abc"; serviceType = "_googlecast._tcp"; port = 8009
+        network = selected; hostAddresses = listOf(InetAddress.getByName("192.168.1.79"))
+        for ((key, value) in listOf("id" to "abc123", "cd" to "C0FF", "rm" to "", "ve" to "05", "md" to "Chromecast",
+            "ic" to "/setup/icon.png", "fn" to "Living Room TV", "ca" to "201221", "st" to "0", "bs" to "FA8F", "nf" to "1", "rs" to "")) {
+            setAttribute(key, value)
+        }
+    }
+
+    @Test fun castBrowsesGooglecastAndPassesFullTxtRecordsWithinSharedBounds() {
+        val discovery = TransferDiscovery(activity, castArgs(), activity.mainExecutor)
+        assertEquals("starting", discovery.start())
+        assertEquals("_googlecast._tcp", nsd.browsers.single().type)
+        nsd.browsers.single().listener.onServiceFound(service())
+        assertTrue("another service type is ignored", nsd.callbacks.isEmpty())
+        nsd.browsers.single().listener.onServiceFound(chromecast())
+        nsd.callbacks.single().onServiceUpdated(chromecast())
+        val peer = discovery.poll().getJSONObject(0)
+        assertEquals("peer", peer.getString("kind")); assertEquals(12, peer.getJSONArray("txt").length())
+        nsd.callbacks.single().onServiceUpdated(chromecast().apply { for (n in 0 until 5) setAttribute("x$n", "1") })
+        assertEquals("over 16 entries is dropped", "lost", discovery.poll().getJSONObject(0).getString("kind"))
+    }
+
+    @Test fun castCannotAdvertiseAndUnknownServicesAreRefused() {
+        assertEquals("unavailable", TransferDiscovery(activity, castArgs().also { it.browse = false }, activity.mainExecutor).start())
+        assertEquals("unavailable", TransferDiscovery(activity, args().also { it.service = "_ssh._tcp" }, activity.mainExecutor).start())
+        assertTrue(nsd.publications.isEmpty() && nsd.browsers.isEmpty())
+    }
+
+    @Test fun castAndTransferKeepSeparateSlots() {
+        val plugin = LibraryTransferPlugin(activity)
+        assertEquals("starting", plugin.startDiscovery(args(5)))
+        // A lower cast id is fine: ids are ordered per service.
+        assertEquals("starting", plugin.startDiscovery(castArgs(1)))
+        assertEquals(2, nsd.browsers.size)
+        plugin.stopDiscovery(1, "_googlecast._tcp")
+        nsd.browsers.first().listener.onServiceFound(service())
+        nsd.callbacks.single().onServiceUpdated(service())
+        assertEquals("transfer still browsing", "peer", plugin.pollDiscovery(5).getJSONObject(0).getString("kind"))
+    }
+
     @Test fun nullTxtUpdateRemovesThePriorRowWithoutCrashingAndValidUpdatesRecover() {
         val discovery = browser()
         val callback = nsd.callbacks.single()
@@ -201,15 +244,15 @@ class TransferDiscoveryTest {
 // Capture real API arguments; callbacks are deliberately driven separately to expose ordering races.
 @Implements(NsdManager::class)
 class TestNsdManager {
-    data class Browse(val network: Network, val listener: NsdManager.DiscoveryListener)
+    data class Browse(val network: Network, val listener: NsdManager.DiscoveryListener, val type: String)
     data class Publication(val info: NsdServiceInfo, val listener: NsdManager.RegistrationListener)
     val browsers = mutableListOf<Browse>()
     val publications = mutableListOf<Publication>()
     val callbacks = mutableListOf<NsdManager.ServiceInfoCallback>()
     val stoppedCallbacks = mutableSetOf<NsdManager.ServiceInfoCallback>()
     @Implementation fun discoverServices(type: String, protocol: Int, network: Network, executor: Executor, listener: NsdManager.DiscoveryListener) {
-        assertEquals("_papercut-xfer._tcp", type); assertEquals(NsdManager.PROTOCOL_DNS_SD, protocol)
-        browsers.add(Browse(network, listener))
+        assertTrue(type in SERVICES); assertEquals(NsdManager.PROTOCOL_DNS_SD, protocol)
+        browsers.add(Browse(network, listener, type))
     }
     @Implementation fun registerService(info: NsdServiceInfo, protocol: Int, executor: Executor, listener: NsdManager.RegistrationListener) {
         publications.add(Publication(info, listener))
