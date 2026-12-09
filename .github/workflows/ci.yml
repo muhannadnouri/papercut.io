@@ -448,9 +448,9 @@ jobs:
       - name: Build Tauri app
         run: npm run desktop
 
-      - name: Test native transfer discovery adapters
+      - name: Test native DNS-SD discovery adapters
         if: matrix.platform != 'linux'
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features library_transfer::network::discovery
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features -- library_transfer::network::discovery lan::dns_sd
 
       - name: Verify AppImage media bundle
         if: matrix.platform == 'linux'
