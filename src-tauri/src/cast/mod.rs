@@ -9,6 +9,7 @@ mod wire;
 
 use std::net::SocketAddr;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 
 /// Casting's Tauri state: at most one browse and one session at a time.
 ///
@@ -49,24 +50,17 @@ impl CastState {
     }
 
     /// Ends casting: stops the app on the TV, hangs up and closes the media server.
-    /// Also called by app reset so no file stays served while data is erased.
-    pub fn stop(&self) {
-        let active = self.active.lock().unwrap_or_else(|p| p.into_inner()).take();
-        if let Some(active) = active {
-            let _ = active.session.stop();
-        }
-    }
-
-    /// `stop` for app exit: also waits up to a second for the `STOP` to reach
-    /// the TV, which otherwise plays its buffer and then shows a playback error
-    /// once the media server is gone. Returns at once when not casting.
-    pub fn stop_on_exit(&self) {
+    /// Returns at once when not casting.
+    ///
+    /// `wait` bounds how long to wait for the `STOP` to reach the TV. App exit
+    /// passes 1 s: otherwise the TV plays its buffer, then shows a playback error
+    /// once the media server is gone. Everything else passes `Duration::ZERO`,
+    /// including app reset, so no file stays served while data is erased.
+    pub fn stop(&self, wait: Duration) {
         let active = self.active.lock().unwrap_or_else(|p| p.into_inner()).take();
         if let Some(active) = active {
             if active.session.stop().is_ok() {
-                active
-                    .session
-                    .wait_closed(std::time::Duration::from_secs(1));
+                active.session.wait_closed(wait);
             }
         }
     }

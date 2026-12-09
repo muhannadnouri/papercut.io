@@ -13,6 +13,7 @@ use crate::lan::interfaces;
 use serde::Deserialize;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tauri::State;
 
 /// The Papercut Custom Web Receiver (Google Cast SDK Developer Console), served from
@@ -55,7 +56,7 @@ pub fn cast_connect(state: State<'_, CastState>, device_id: String) -> Result<()
         .as_ref()
         .and_then(|discovery| discovery.address(&device_id))
         .ok_or("That Cast device is no longer available. Search again.")?;
-    state.stop();
+    state.stop(Duration::ZERO);
     let session = Session::start(address, APP_ID).map_err(|_| "Could not start casting")?;
     *state.active()? = Some(super::Active {
         address,
@@ -158,7 +159,7 @@ pub fn cast_get_state(state: State<'_, CastState>) -> Result<Option<client::Snap
 /// Stops playback on the TV and releases the session and media server.
 #[tauri::command]
 pub fn cast_disconnect(state: State<'_, CastState>) -> Result<(), String> {
-    state.stop();
+    state.stop(Duration::ZERO);
     Ok(())
 }
 
@@ -409,7 +410,7 @@ mod tests {
     /// - `takeover`: play and report what the session says when another sender
     ///   takes the TV (run the other sender meanwhile).
     /// - `two`: two sessions to one device, like two Papercut apps on a network.
-    /// - `quit`: play, then do what the app does on exit (`stop_on_exit`) and end
+    /// - `quit`: play, then do what the app does on exit (`stop` with a 1 s wait) and end
     ///   the process.
     ///
     /// `PAPERCUT_CAST_QA=end PAPERCUT_CAST_TEST_WAV=… cargo test --lib manual_stage6_qa -- --ignored --nocapture`
@@ -563,8 +564,8 @@ mod tests {
                     server: Some(server),
                 });
                 let since = Instant::now();
-                state.stop_on_exit();
-                log(since, "QUIT: stop_on_exit returned, exiting".into());
+                state.stop(Duration::from_secs(1));
+                log(since, "QUIT: stop returned, exiting".into());
                 std::process::exit(0);
             }
             other => panic!("unknown scenario {other}"),

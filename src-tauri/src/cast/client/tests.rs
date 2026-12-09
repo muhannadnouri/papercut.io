@@ -180,13 +180,13 @@ fn fetch(url: &str) -> Vec<u8> {
     response
 }
 
+/// What the scripted device received, and its fetch of the LOADed track.
+type Seen = (Vec<CastMessage>, Option<Vec<u8>>);
+
 /// A scripted Cast device: answers the launch handshake like a real receiver, then
 /// reports playback, sends one `need`, and records everything the sender wrote.
 /// On LOAD it fetches the media URL like a real device and returns that response too.
-fn fake_device() -> (
-    SocketAddr,
-    thread::JoinHandle<(Vec<CastMessage>, Option<Vec<u8>>)>,
-) {
+fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
     let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
     let config =

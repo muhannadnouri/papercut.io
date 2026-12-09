@@ -172,7 +172,7 @@ pub fn run() {
             if matches!(&event, tauri::RunEvent::Exit) {
                 app.state::<library_transfer::LibraryTransferState>()
                     .set_backgrounded(true);
-                app.state::<cast::CastState>().stop_on_exit(); // cast: stop the TV on quit
+                app.state::<cast::CastState>().stop(std::time::Duration::from_secs(1)); // cast: stop the TV on quit
             }
             if matches!(&event, tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } if label == "main") {
                 app.state::<library_transfer::LibraryTransferState>().cancel_network_sessions("closed");
