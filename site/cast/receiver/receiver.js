@@ -211,8 +211,9 @@ function fit(stage, current) {
   stage.classList.remove('crowded')
   for (const crowded of [false, true]) {
     stage.classList.toggle('crowded', crowded)
-    for (let size = FONT_MAX_VH; size >= FONT_MIN_VH; size -= 0.4) {
-      current.style.fontSize = `${size}vh`
+    // Whole steps: summing 0.4s drifts below FONT_MIN_VH and skips the floor size.
+    for (let step = 0; step <= Math.round((FONT_MAX_VH - FONT_MIN_VH) / 0.4); step += 1) {
+      current.style.fontSize = `${(FONT_MAX_VH - step * 0.4).toFixed(1)}vh`
       if (stage.scrollHeight <= stage.clientHeight) {
         return
       }
