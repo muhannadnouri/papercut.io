@@ -317,7 +317,7 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
     std::fs::write(&track, b"RIFF-track-bytes").unwrap();
     let server = MediaServer::start(std::net::Ipv4Addr::LOCALHOST.into(), track.clone()).unwrap();
     let (address, answered, device) = fake_device();
-    let session = Session::start(address, "CC1AD845").unwrap();
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
     // Chunks every 2 s, so the load at 12 s opens on chunk 6.
     let chunks = (0..100)
         .map(|i| crate::cast::reader::Chunk {
@@ -409,7 +409,7 @@ fn unreachable_device_ends_in_an_error_without_hanging() {
         .unwrap()
         .local_addr()
         .unwrap();
-    let session = Session::start(address, "CC1AD845").unwrap();
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
     let deadline = Instant::now() + Duration::from_secs(12);
     while session.snapshot().error.is_none() {
         assert!(Instant::now() < deadline, "no error after retries");

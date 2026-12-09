@@ -135,6 +135,9 @@ pub struct Snapshot {
     pub error: Option<String>,
     /// The device runs the app and the media channel is open.
     pub connected: bool,
+    /// The session ended without an error: someone pressed Stop (in the app or
+    /// in the Android notification). The UI ends casting quietly.
+    pub ended: bool,
 }
 
 /// A live session. Dropping it closes the command channel; the worker notices within
@@ -149,13 +152,22 @@ pub struct Session {
 impl Session {
     /// Starts the worker and returns at once; progress and failures show up in
     /// `snapshot`. `app_id` is the receiver to launch, e.g. `"CC1AD845"`.
-    pub fn start(address: SocketAddr, app_id: &'static str) -> io::Result<Self> {
+    /// `on_closed` runs on the worker thread once the session is over for any
+    /// reason (stop, drop, error, takeover); Android ends its keep-alive there.
+    pub fn start(
+        address: SocketAddr,
+        app_id: &'static str,
+        on_closed: impl FnOnce() + Send + 'static,
+    ) -> io::Result<Self> {
         let (commands, inbox) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
         let worker = shared.clone();
         thread::Builder::new()
             .name("cast-session".into())
-            .spawn(move || run(address, app_id, &inbox, &worker))?;
+            .spawn(move || {
+                run(address, app_id, &inbox, &worker);
+                on_closed();
+            })?;
         Ok(Self { commands, shared })
     }
 
@@ -283,6 +295,7 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
         rate: 1.0,
         error: shared.error.clone(),
         connected: shared.transport.is_some() && !shared.closed,
+        ended: shared.closed && shared.error.is_none(),
     };
     if let Some(player) = &shared.player {
         out.duration = player.duration;

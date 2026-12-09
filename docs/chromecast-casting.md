@@ -281,9 +281,9 @@ top-level `libraryTransfer` i18n block). Tests sit next to the code they test.
 | Owned by casting (delete the folder to remove) | Contents |
 | --- | --- |
 | `src/cast/` | Adapter, session hook, cast button, device picker, CSS, and their tests |
-| `src-tauri/src/cast/` | `mod.rs` (state + command exports), `discovery.rs` (Cast TXT parsing on top of the shared browser), `client.rs`, `media_server.rs`, `commands.rs`, and their tests |
+| `src-tauri/src/cast/` | `mod.rs` (state + command exports), `discovery.rs` (Cast TXT parsing on top of the shared browser), `client.rs`, `reader.rs` (the book text the worker sends the TV), `keep_alive.rs` (Android service following the session), `media_server.rs`, `commands.rs`, and their tests |
 | `site/cast/receiver/` | Receiver page, CSS, JS |
-| `src-tauri/plugins/cast/` | Android only (Stage 7): foreground service while casting, following the `library-transfer` plugin layout. Not created for the desktop MVP |
+| `src-tauri/plugins/cast/` | Android `mediaPlayback` foreground service while casting (wake and Wi-Fi locks, "Casting to <TV>" notification with Stop), its Robolectric test; an empty plugin elsewhere |
 | `docs/chromecast-casting.md` | This plan |
 
 Shared modules (owned by nobody, used by casting and existing features). These
@@ -293,7 +293,7 @@ duplicated and removing casting leaves them intact:
 | Shared module | Extracted from | Used by |
 | --- | --- | --- |
 | `src-tauri/src/lan/interfaces.rs` | `library_transfer/network/endpoints.rs`: interface listing (`LanInterface`, formerly `TransferInterface`), the private/link-local address policy, and network-change detection | Library transfer; casting's discovery interface |
-| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` desktop backends (Avahi, Bonjour, Windows DNS-SD), their `Adapter` trait, events and status, with the service type (`&'static CStr`) and TXT pairs passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`). Android discovery stays in the library-transfer plugin until Stage 7 |
+| `src-tauri/src/lan/dns_sd/` | `library_transfer/network/discovery/` desktop backends (Avahi, Bonjour, Windows DNS-SD), their `Adapter` trait, events and status, with the service type (`&'static CStr`) and TXT pairs passed in | Library transfer (browse and advertise); casting (browse `_googlecast._tcp`). Android: `lan::dns_sd::Nsd` through the library-transfer plugin's NSD bridge, one slot per service type |
 | `src/tts/playback/serializedPlayer.ts` | `nativeMobileAudio.ts`: the one-at-a-time command queue, superseded-request guard, and shared initialization | `nativeMobileAudio.ts` and `src/cast/castAudio.ts`, each a few lines on top |
 | `src-tauri/src/lan/tls.rs` | `library_transfer/network/security.rs`: the certificate verifier that accepts any chain but still checks handshake signatures (`SignatureOnlyVerifier`) | Library transfer (trust comes from the PAKE afterwards); the Cast client (no sender-verifiable device identity) |
 | `src/tts/playback/playbackTimeline.ts` | `playbackState.ts`: `findPlaybackChunk`, `chunkSeekSeconds` | The app and the generated receiver `timeline.js` |
@@ -322,7 +322,9 @@ marked with a `// cast:` comment so `grep -rn "cast:"` finds them all.
 
 | Seam | Change | Removing casting |
 | --- | --- | --- |
-| `src-tauri/src/lib.rs` | `mod cast;`, `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!`, `stop(1 s)` on `RunEvent::Exit` so quitting stops the TV | Delete those lines |
+| `src-tauri/src/lib.rs` | `mod cast;`, `.plugin(tauri_plugin_cast::init(…))` (notification Stop → `CastState::end`), `.manage(cast::CastState::default())`, the `cast::commands::*` entries in `generate_handler!`, `stop(1 s)` on `RunEvent::Exit` so quitting stops the TV | Delete those lines |
+| `src-tauri/Cargo.toml`, `licensing/android-third-party-notices.md`, `.github/workflows/ci.yml` | `tauri-plugin-cast` path dependency, its notices entry, its JVM tests in the Android job | Delete those entries |
+| `src-tauri/plugins/library-transfer/` (Kotlin) | `_googlecast._tcp` in the NSD bridge's `SERVICES` allowlist | Remove it from the set |
 | `src/tts/hooks/useTtsPlayer.ts` | `castModeRef` and one branch that picks `src/cast/castAudio.ts` | Delete the branch |
 | `src/tts/components/AudioControls.tsx` | Renders `<CastButton />` | Delete the line and import |
 | `src-tauri/src/app_reset.rs` | `CastState::stop()` before erasing, so no file stays served to a TV | Delete the call |
@@ -902,9 +904,12 @@ What blocks Android today:
       `cast_get_state` and `readerWindow.ts` removed; window tests ported to
       `cast/reader.rs`; the scripted-device test checks a stale-session `need`
       is ignored.
-- [ ] `src-tauri/plugins/cast/` foreground service, wake and Wi-Fi locks,
+- [x] `src-tauri/plugins/cast/` foreground service, wake and Wi-Fi locks,
       notification with Stop; Robolectric test for start/stop; seam in
-      `lib.rs` (plugin registration, `// cast:` marker).
+      `lib.rs` (plugin registration, `// cast:` marker). The service follows
+      the session's worker (`on_closed`), so every end path stops it; the
+      notification's Stop ends the session quietly (`ended`, no error); the
+      notification text comes translated from the frontend.
 - [ ] Frontend: show the cast button on Android (hide on iOS); allow cast mode
       on Android in `useTtsPlayer`; tests mirror the desktop cast-branch tests.
 - [ ] Docs: Platform Matrix, seams table, removal notes.

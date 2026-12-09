@@ -49,6 +49,7 @@ tauri-plugin-fs = "2"
 tauri-plugin-native-audio = "=1.0.5"
 tauri-plugin-document-scanner = { path = "plugins/document-scanner" }
 tauri-plugin-library-transfer = { path = "plugins/library-transfer" }
+tauri-plugin-cast = { path = "plugins/cast" }
 base64 = "0.22"
 getrandom = "0.3"
 hmac = "0.12"

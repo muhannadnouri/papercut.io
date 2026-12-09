@@ -85,6 +85,7 @@ beforeEach(() => {
     buffering: false,
     rate: 1,
     connected,
+    ended: false,
   }))
 })
 afterEach(() => {
@@ -109,7 +110,7 @@ it('finds devices only while open, connects, announces progress and stops', asyn
 
   await press(device[0])
   await tick(0)
-  expect(castApi.connect).toHaveBeenCalledWith('tv1')
+  expect(castApi.connect).toHaveBeenCalledWith('tv1', expect.objectContaining({ stop: 'Stop' }))
   expect(dialog()).toBeNull()
   expect(castApi.discoverStop).toHaveBeenCalled()
   expect(button().getAttribute('aria-label')).toBe('cast.connecting:Living Room TV')

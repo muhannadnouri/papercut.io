@@ -24,6 +24,15 @@ export interface CastDiscovery {
 /** `NativeAudioState` plus what only a cast session has. */
 export interface CastState extends NativeAudioState {
   connected: boolean
+  /** Stopped without an error, e.g. from the Android notification's Stop. */
+  ended: boolean
+}
+
+/** The Android "Casting to <TV>" notification's text, in the app's language. */
+export interface CastNotice {
+  title: string
+  stop: string
+  channel: string
 }
 
 /** One chunk of the book text the TV shows (`reader::Chunk` in Rust). */
@@ -43,7 +52,10 @@ export const castApi = {
   discoverStart: () => invoke<CastDiscovery>('cast_discover_start'),
   discoverStatus: () => invoke<CastDiscovery | null>('cast_discover_status'),
   discoverStop: () => invoke<void>('cast_discover_stop'),
-  connect: (deviceId: string) => invoke<void>('cast_connect', { deviceId }),
+  connect: (deviceId: string, notice: CastNotice) => invoke<void>('cast_connect', {
+    deviceId,
+    notice,
+  }),
   load: (audioUrl: string, title: string, startSec: number) =>
     invoke<void>('cast_load', {
       request: {

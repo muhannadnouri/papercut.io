@@ -4,12 +4,13 @@
 pub mod client;
 pub mod commands;
 pub mod discovery;
+pub mod keep_alive;
 pub mod media_server;
 pub mod reader;
 mod wire;
 
 use std::net::SocketAddr;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Casting's Tauri state: at most one browse and one session at a time.
@@ -20,6 +21,8 @@ use std::time::Duration;
 pub struct CastState {
     discovery: Mutex<Option<discovery::Discovery>>,
     active: Mutex<Option<Active>>,
+    /// Android's foreground service, following the session (`keep_alive.rs`).
+    keep_alive: Arc<keep_alive::KeepAlive>,
 }
 
 /// The current session and the media server that feeds it. The server is created
@@ -41,6 +44,18 @@ impl CastState {
         self.active
             .lock()
             .map_err(|_| "Casting is unavailable".into())
+    }
+
+    /// The Android notification's Stop: stops the TV and closes the media server,
+    /// but keeps the session so the next poll reports it `ended` (no error) and the
+    /// UI ends casting quietly once the WebView runs again.
+    pub fn end(&self) {
+        if let Ok(mut active) = self.active() {
+            if let Some(active) = active.as_mut() {
+                let _ = active.session.stop();
+                active.server = None;
+            }
+        }
     }
 
     fn with_session(

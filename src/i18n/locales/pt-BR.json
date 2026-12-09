@@ -697,6 +697,7 @@
     "connected": "Transmitindo para {{device}}",
     "connectedHint": "Pause, pule e mude a velocidade aqui. A TV mostra o trecho sendo lido.",
     "stop": "Parar",
+    "notificationChannel": "Transmissão",
     "cancel": "Cancelar",
     "errorConnect": "Não foi possível conectar a {{device}}. Verifique se está ligado e na mesma rede.",
     "errorLost": "Conexão com {{device}} perdida. Reprodução pausada neste dispositivo.",

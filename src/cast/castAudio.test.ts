@@ -58,6 +58,7 @@ beforeEach(async () => {
     buffering: false,
     rate: 1,
     connected: true,
+    ended: false,
   }
   vi.mocked(castApi.getState).mockImplementation(async () => device)
   vi.mocked(castApi.load).mockResolvedValue()

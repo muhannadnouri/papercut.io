@@ -8,6 +8,7 @@
 //! `cast_disconnect`. The session worker answers the TV's text requests itself.
 use super::client::{self, Session};
 use super::discovery::{self, Discovery};
+use super::keep_alive::Notice;
 use super::media_server::MediaServer;
 use super::reader::{Chunk, Look};
 use super::CastState;
@@ -54,15 +55,40 @@ pub fn cast_discover_stop(state: State<'_, CastState>) -> Result<(), String> {
 
 /// Connects to a device the running browse found. Ends any current session first
 /// (stopping its app on the TV) so only one device ever receives the book.
+/// `notice` is the Android notification text, translated by the frontend.
+///
+/// Example: `invoke('cast_connect', {deviceId, notice: {title: 'Casting to Den',
+/// stop: 'Stop', channel: 'Casting'}})`.
 #[tauri::command]
-pub fn cast_connect(state: State<'_, CastState>, device_id: String) -> Result<(), String> {
+pub fn cast_connect<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, CastState>,
+    device_id: String,
+    notice: Notice,
+) -> Result<(), String> {
     let address = state
         .discovery()?
         .as_ref()
         .and_then(|discovery| discovery.address(&device_id))
         .ok_or("That Cast device is no longer available. Search again.")?;
     state.stop(Duration::ZERO);
-    let session = Session::start(address, APP_ID).map_err(|_| "Could not start casting")?;
+    // Android: a foreground service keeps the session running with the screen
+    // off, from now until this session's worker ends, however it ends.
+    let keep = state.keep_alive.clone();
+    let generation = keep.hold(notice);
+    keep.sync(&app);
+    let on_closed = {
+        let (keep, app) = (keep.clone(), app.clone());
+        move || {
+            keep.release(generation);
+            keep.sync(&app);
+        }
+    };
+    let session = Session::start(address, APP_ID, on_closed).map_err(|_| {
+        keep.release(generation);
+        keep.sync(&app);
+        "Could not start casting"
+    })?;
     *state.active()? = Some(super::Active {
         address,
         session,
@@ -327,7 +353,7 @@ mod tests {
             .collect();
 
         let device = first_device();
-        let session = Session::start(device.address, APP_ID).unwrap();
+        let session = Session::start(device.address, APP_ID, || {}).unwrap();
         let server = MediaServer::start(route_to(device.address).unwrap(), wav).unwrap();
         session.set_reader(chunks).unwrap();
         session
@@ -379,7 +405,7 @@ mod tests {
         // Like cast_connect + cast_load + cast_play: session, media server, LOAD.
         let start = |at: f64| {
             let tap = Instant::now();
-            let session = Session::start(device.address, APP_ID).unwrap();
+            let session = Session::start(device.address, APP_ID, || {}).unwrap();
             let server =
                 MediaServer::start(route_to(device.address).unwrap(), wav.clone()).unwrap();
             wait(&session, "connected", 20, &|s| s.connected);
