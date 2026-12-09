@@ -1,4 +1,5 @@
 use super::*;
+use crate::cast::media_server::MediaServer;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection};
 use std::net::TcpListener;
@@ -158,9 +159,34 @@ fn receiver_status_and_need_parsing_are_bounded() {
     }
 }
 
+/// Fetches `url` the way a Chromecast opens a track (`Range: bytes=0-`, `Host` from
+/// the URL) and returns the raw HTTP response.
+///
+/// Example: `fetch("http://127.0.0.1:41023/9f2c…/playback.wav")` → `b"HTTP/1.1 206 …"`.
+fn fetch(url: &str) -> Vec<u8> {
+    let (host, path) = url
+        .strip_prefix("http://")
+        .unwrap()
+        .split_once('/')
+        .unwrap();
+    let mut stream = TcpStream::connect(host).unwrap();
+    write!(
+        stream,
+        "GET /{path} HTTP/1.1\r\nHost: {host}\r\nRange: bytes=0-\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    response
+}
+
 /// A scripted Cast device: answers the launch handshake like a real receiver, then
 /// reports playback, sends one `need`, and records everything the sender wrote.
-fn fake_device() -> (SocketAddr, thread::JoinHandle<Vec<CastMessage>>) {
+/// On LOAD it fetches the media URL like a real device and returns that response too.
+fn fake_device() -> (
+    SocketAddr,
+    thread::JoinHandle<(Vec<CastMessage>, Option<Vec<u8>>)>,
+) {
     let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
     let config =
@@ -194,11 +220,12 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Vec<CastMessage>>) {
         let app = json!({"status": {"applications": [{"appId": "CC1AD845", "sessionId": "s1",
             "transportId": "t1", "namespaces": [{"name": MEDIA}, {"name": READER}]}]}});
         let mut seen = Vec::new();
+        let mut fetched = None;
         let mut buffer = Vec::new();
         let mut chunk = [0u8; 4096];
         loop {
             let read = match tls.read(&mut chunk) {
-                Ok(0) | Err(_) => return seen,
+                Ok(0) | Err(_) => return (seen, fetched),
                 Ok(read) => read,
             };
             buffer.extend_from_slice(&chunk[..read]);
@@ -227,6 +254,7 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Vec<CastMessage>>) {
                         json!({"type": "MEDIA_STATUS", "status": []}),
                     ),
                     (MEDIA, "LOAD") => {
+                        fetched = Some(fetch(payload["media"]["contentId"].as_str().unwrap()));
                         reply(
                             &mut tls,
                             "t1",
@@ -245,7 +273,7 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Vec<CastMessage>>) {
                     }
                     (RECEIVER, "STOP") => {
                         seen.push(message);
-                        return seen;
+                        return (seen, fetched);
                     }
                     _ => {}
                 }
@@ -270,15 +298,14 @@ fn wait_for(session: &Session, what: impl Fn(&Snapshot) -> bool) -> Snapshot {
 
 #[test]
 fn session_launches_loads_and_stops_against_a_scripted_device() {
+    // The real media server on loopback: the device fetches the URL the LOAD carries.
+    let track =
+        std::env::temp_dir().join(format!("papercut-cast-client-{}.wav", std::process::id()));
+    std::fs::write(&track, b"RIFF-track-bytes").unwrap();
+    let server = MediaServer::start(std::net::Ipv4Addr::LOCALHOST.into(), track.clone()).unwrap();
     let (address, device) = fake_device();
     let session = Session::start(address, "CC1AD845").unwrap();
-    session
-        .load(
-            "http://192.168.1.2:9/x/playback.wav".into(),
-            "Book".into(),
-            12.0,
-        )
-        .unwrap();
+    session.load(server.url(), "Book".into(), 12.0).unwrap();
     let state = wait_for(&session, |s| s.status == "playing" && s.need.is_some());
     assert!(state.connected && state.reader);
     assert_eq!(state.need.as_ref().unwrap().from, Some(40));
@@ -292,7 +319,15 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
         "seek moves the clock at once"
     );
     session.stop().unwrap();
-    let seen = device.join().unwrap();
+    let (seen, fetched) = device.join().unwrap();
+    let _ = std::fs::remove_file(&track);
+    let response = String::from_utf8(fetched.expect("device fetched the track")).unwrap();
+    assert!(response.starts_with("HTTP/1.1 206 "), "{response}");
+    assert!(
+        response.contains("Content-Type: audio/wav\r\n"),
+        "{response}"
+    );
+    assert!(response.ends_with("\r\n\r\nRIFF-track-bytes"), "{response}");
     let kinds: Vec<_> = seen
         .iter()
         .map(|m| {
