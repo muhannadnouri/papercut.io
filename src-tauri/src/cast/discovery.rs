@@ -184,11 +184,7 @@ impl Discovery {
     /// show up in `snapshot`. `app` reaches the Android NSD bridge; desktop
     /// backends do not need it.
     pub fn start<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Self, String> {
-        let adapters: Vec<_> = interfaces::interfaces()?
-            .into_iter()
-            .filter(|adapter| adapter.automatic)
-            .take(MAX_ADAPTERS)
-            .collect();
+        let adapters = choose(interfaces::interfaces()?, cfg!(target_os = "android"));
         if adapters.is_empty() {
             return Err("Connect to Wi-Fi or Ethernet to find Cast devices".into());
         }
@@ -280,6 +276,22 @@ fn backend<R: tauri::Runtime>(
     dns_sd::Nsd::new(app, SERVICE, args)
 }
 
+/// The adapters to browse: automatic ones, at most `MAX_ADAPTERS`. With `single`
+/// (Android) only one, Wi-Fi first: the NSD bridge runs one browse per service
+/// type, so a second adapter's browse would cut the first one off.
+///
+/// Example: `[eth0, wlan0]` → both on desktop, `[wlan0]` on Android.
+fn choose(mut adapters: Vec<LanInterface>, single: bool) -> Vec<LanInterface> {
+    adapters.retain(|adapter| adapter.automatic);
+    if single {
+        // Stable sort: `wlan*` first, otherwise the system's order.
+        adapters.sort_by_key(|adapter| !adapter.name.starts_with("wlan"));
+        adapters.truncate(1);
+    }
+    adapters.truncate(MAX_ADAPTERS);
+    adapters
+}
+
 /// One adapter's browse loop: poll the backend every 100 ms until stopped, the
 /// adapter disappears, or `LIFETIME` runs out (then `Finished`, devices kept).
 fn browse(
@@ -314,6 +326,26 @@ fn browse(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_browses_one_adapter_wifi_first() {
+        let named = |name: &str, automatic| LanInterface {
+            name: name.into(),
+            automatic,
+            ..adapter()
+        };
+        let names = |list: Vec<LanInterface>| list.into_iter().map(|a| a.name).collect::<Vec<_>>();
+        let found = || {
+            vec![
+                named("eth0", true),
+                named("tun0", false),
+                named("wlan0", true),
+            ]
+        };
+        assert_eq!(names(choose(found(), false)), ["eth0", "wlan0"]);
+        assert_eq!(names(choose(found(), true)), ["wlan0"]);
+        assert_eq!(names(choose(vec![named("eth0", true)], true)), ["eth0"]);
+    }
 
     fn adapter() -> LanInterface {
         LanInterface {

@@ -179,6 +179,19 @@ fn fetch(url: &str) -> Vec<u8> {
     response
 }
 
+/// TLS for a scripted device: a fresh self-signed certificate, as the sender
+/// checks only handshake signatures.
+fn server_config() -> ServerConfig {
+    let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
+    ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certified.cert.der().clone()], key)
+        .unwrap()
+}
+
 /// What the scripted device received, and its fetch of the LOADed track.
 type Seen = (Vec<CastMessage>, Option<Vec<u8>>);
 
@@ -189,15 +202,7 @@ type Seen = (Vec<CastMessage>, Option<Vec<u8>>);
 /// and under the window's own; `answered` fires when the second window arrives.
 fn fake_device() -> (SocketAddr, mpsc::Receiver<()>, thread::JoinHandle<Seen>) {
     let (answered, answered_rx) = mpsc::channel();
-    let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
-    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
-    let config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(vec![certified.cert.der().clone()], key)
-            .unwrap();
+    let config = server_config();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let device = thread::spawn(move || {
@@ -416,4 +421,107 @@ fn unreachable_device_ends_in_an_error_without_hanging() {
         thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(session.snapshot().status, "error");
+}
+
+/// A device that drops the link right after the first text window (as if it was
+/// lost in flight), then accepts the reconnect with Papercut still running.
+/// Returns how many windows each connection received.
+fn dropping_device() -> (SocketAddr, thread::JoinHandle<[usize; 2]>) {
+    let config = Arc::new(server_config());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let device = thread::spawn(move || {
+        let mut windows = [0; 2];
+        for (link, count) in windows.iter_mut().enumerate() {
+            let (socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut tls = StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), socket);
+            let reply = |tls: &mut StreamOwned<ServerConnection, TcpStream>,
+                         from: &str,
+                         ns: &str,
+                         payload: Value| {
+                let frame = wire::encode(&CastMessage {
+                    source: from.into(),
+                    destination: SENDER.into(),
+                    namespace: ns.into(),
+                    payload: payload.to_string(),
+                })
+                .unwrap();
+                tls.write_all(&frame).unwrap();
+            };
+            let app = json!({"type": "RECEIVER_STATUS", "status": {"applications": [{
+                "appId": "CC1AD845", "sessionId": "s1", "transportId": "t1",
+                "namespaces": [{"name": MEDIA}, {"name": READER}]}]}});
+            let (mut buffer, mut chunk) = (Vec::new(), [0u8; 4096]);
+            'link: loop {
+                let read = match tls.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => read,
+                };
+                buffer.extend_from_slice(&chunk[..read]);
+                while let Some(message) = wire::take_frame(&mut buffer).unwrap() {
+                    let payload: Value = serde_json::from_str(&message.payload).unwrap();
+                    match (
+                        message.namespace.as_str(),
+                        payload["type"].as_str().unwrap(),
+                    ) {
+                        // Papercut is already running on both links.
+                        (RECEIVER, "GET_STATUS") => {
+                            reply(&mut tls, RECEIVER_ID, RECEIVER, app.clone())
+                        }
+                        (MEDIA, "LOAD") => reply(
+                            &mut tls,
+                            "t1",
+                            MEDIA,
+                            json!({
+                            "type": "MEDIA_STATUS", "requestId": payload["requestId"],
+                            "status": [{"mediaSessionId": 1, "playerState": "PLAYING",
+                                "currentTime": 0.0, "media": {"duration": 100.0}}]}),
+                        ),
+                        (MEDIA, "GET_STATUS") if link == 1 => reply(
+                            &mut tls,
+                            "t1",
+                            MEDIA,
+                            json!({
+                            "type": "MEDIA_STATUS", "status": [{"mediaSessionId": 1,
+                                "playerState": "PLAYING", "currentTime": 4.0,
+                                "media": {"duration": 100.0}}]}),
+                        ),
+                        (READER, "window") => {
+                            *count += 1;
+                            break 'link;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        windows
+    });
+    (address, device)
+}
+
+#[test]
+fn resends_the_text_window_after_the_link_drops_with_it_in_flight() {
+    let (address, device) = dropping_device();
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
+    let chunks = (0..10)
+        .map(|i| crate::cast::reader::Chunk {
+            start_sec: f64::from(i) * 2.0,
+            duration_sec: 2.0,
+            text: format!("Chunk {i}"),
+        })
+        .collect();
+    session.set_reader(chunks).unwrap();
+    session
+        .load("http://127.0.0.1:1/a.wav".into(), "Book".into(), 0.0)
+        .unwrap();
+    assert_eq!(
+        device.join().unwrap(),
+        [1, 1],
+        "the reconnect carries the window again"
+    );
+    drop(session);
 }

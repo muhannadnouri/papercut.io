@@ -14,8 +14,11 @@ pub use tauri_plugin_cast::Notice;
 pub struct KeepAlive {
     /// The latest hold's generation and its notice (`None` once released).
     wanted: Mutex<(u64, Option<Notice>)>,
-    /// What the plugin shows now; also serializes `apply` calls.
-    shown: Mutex<Option<Notice>>,
+    /// What the plugin was last told, with its generation, so a new session always
+    /// (re)starts the service, even with the same text: the old one may have been
+    /// stopped by its notification's Stop or by Android meanwhile. Also serializes
+    /// `apply` calls.
+    shown: Mutex<(u64, Option<Notice>)>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -48,11 +51,12 @@ impl KeepAlive {
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub fn apply(&self, show: impl FnOnce(Option<&Notice>) -> Result<(), String>) {
         let mut shown = lock(&self.shown);
-        let wanted = lock(&self.wanted).1.clone();
-        if *shown == wanted {
+        let wanted = lock(&self.wanted).clone();
+        // A released generation and "nothing shown" are the same state.
+        if *shown == wanted || (shown.1.is_none() && wanted.1.is_none()) {
             return;
         }
-        match show(wanted.as_ref()) {
+        match show(wanted.1.as_ref()) {
             Ok(()) => *shown = wanted,
             Err(err) => log::warn!("Cast keep-alive unavailable: {err}"),
         }
@@ -107,6 +111,18 @@ mod tests {
         assert_eq!(applied(&keep), Some(Some("Casting to Kitchen".into())));
         keep.release(second);
         assert_eq!(applied(&keep), Some(None));
+    }
+
+    #[test]
+    fn a_new_session_restarts_the_service_even_with_the_same_text() {
+        let keep = KeepAlive::default();
+        let first = keep.hold(notice("Den"));
+        applied(&keep);
+        // Stop in the notification: the service ended itself; reconnect before the
+        // release is applied.
+        keep.release(first);
+        keep.hold(notice("Den"));
+        assert_eq!(applied(&keep), Some(Some("Casting to Den".into())));
     }
 
     #[test]

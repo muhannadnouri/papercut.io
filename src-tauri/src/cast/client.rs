@@ -367,6 +367,9 @@ fn run(address: SocketAddr, app_id: &str, commands: &Receiver<Command>, shared: 
             let mut state = lock(shared);
             state.transport = None;
             state.reader = false;
+            // The link may have dropped with a window in flight, and the receiver
+            // only asks for text once it holds one: resend after reconnecting.
+            state.window_due = state.book.is_some();
             if failures > RECONNECTS {
                 state.error = Some("Lost connection to the Cast device".into());
                 break;

@@ -62,4 +62,15 @@ class CastServiceTest {
         assertTrue(service.isStoppedBySelf)
         assertEquals(null, ShadowPowerManager.getLatestWakeLock()?.takeIf { it.isHeld })
     }
+
+    @Test
+    fun swipingTheAppAwayEndsCastingOnceLikeStop() {
+        var stopped = 0
+        CastService.onStop = { stopped += 1 }
+        val controller = Robolectric.buildService(CastService::class.java, startIntent()).create().startCommand(0, 1)
+        controller.get().onTaskRemoved(Intent())
+        controller.withIntent(Intent().setAction(CastService.ACTION_STOP)).startCommand(0, 2)
+        assertEquals("reported once", 1, stopped)
+        assertTrue(shadowOf(controller.get()).isStoppedBySelf)
+    }
 }

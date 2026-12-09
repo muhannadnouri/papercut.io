@@ -21,8 +21,9 @@ import android.os.PowerManager
  *
  * Flow: `start(context, title, stop, channel)` → foreground with a "Casting to
  * <TV>" notification (tap opens the app, Stop ends casting via `onStop`), a
- * partial wake lock and a high-performance Wi-Fi lock → `stop(context)` or Stop
- * or the task being swiped away (`stopWithTask`) → `onDestroy` releases both.
+ * partial wake lock and a high-performance Wi-Fi lock → `stop(context)`, Stop,
+ * or the app being swiped away (`onTaskRemoved`, same `onStop` route, so the TV
+ * stops even if Android keeps the process alive) → `onDestroy` releases both.
  */
 class CastService : Service() {
     private var wake: PowerManager.WakeLock? = null
@@ -32,8 +33,7 @@ class CastService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            onStop?.invoke()
-            stopSelf()
+            end()
             return START_NOT_STICKY
         }
         val title = intent?.getStringExtra(EXTRA_TITLE).orEmpty()
@@ -53,6 +53,18 @@ class CastService : Service() {
         }
         acquire()
         return START_NOT_STICKY
+    }
+
+    /** Swiping the app from recents ends casting exactly like the notification's Stop. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        end()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    /** Tells Rust once (Stop and a swipe may both arrive), then stops the service. */
+    private fun end() {
+        onStop?.also { onStop = null }?.invoke()
+        stopSelf()
     }
 
     override fun onDestroy() {
