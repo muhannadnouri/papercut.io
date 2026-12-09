@@ -687,7 +687,7 @@
       "error": "Problema na transmissão. Abra para ver detalhes."
     },
     "devices": "Dispositivos Cast",
-    "searching": "Procurando dispositivos Cast na sua rede…",
+    "searching": "Procurando dispositivos…",
     "noDevices": "Nenhum dispositivo Cast encontrado. Verifique se a TV e este computador estão na mesma rede Wi-Fi.",
     "saveFirst": "Salve este audiolivro para transmiti-lo. A transmissão reproduz o áudio salvo na sua TV.",
     "unsupported": "A transmissão ainda não está disponível neste dispositivo.",

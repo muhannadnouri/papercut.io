@@ -687,7 +687,7 @@
       "error": "Problema al enviar. Ábrelo para ver detalles."
     },
     "devices": "Dispositivos Cast",
-    "searching": "Buscando dispositivos Cast en tu red…",
+    "searching": "Buscando dispositivos…",
     "noDevices": "No se encontraron dispositivos Cast. Asegúrate de que la TV y este ordenador estén en la misma red Wi-Fi.",
     "saveFirst": "Guarda este audiolibro para enviarlo. Al enviar se reproduce el audio guardado en tu TV.",
     "unsupported": "El envío aún no está disponible en este dispositivo.",

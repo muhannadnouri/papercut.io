@@ -17,7 +17,7 @@ const showRow = '//label[contains(@class,"cast-switch-row") and .//span[normaliz
 const animateInput = '//label[contains(@class,"cast-switch-row") and .//span[normalize-space(.)="Animate Background"]]//input'
 // Any answer from the native search counts; which one depends on the runner's network.
 const searchAnswers = [
-  'Looking for Cast devices on your network',
+  'Searching for devices',
   'No Cast devices found.',
   'Casting isn\'t available on this device yet.',
   'Couldn\'t search for Cast devices.',

@@ -687,7 +687,7 @@
       "error": "Problema di trasmissione. Apri per i dettagli."
     },
     "devices": "Dispositivi Cast",
-    "searching": "Ricerca di dispositivi Cast sulla rete…",
+    "searching": "Ricerca di dispositivi…",
     "noDevices": "Nessun dispositivo Cast trovato. Verifica che la TV e questo computer siano sulla stessa rete Wi-Fi.",
     "saveFirst": "Salva questo audiolibro per trasmetterlo. La trasmissione riproduce l'audio salvato sulla TV.",
     "unsupported": "La trasmissione non è ancora disponibile su questo dispositivo.",
