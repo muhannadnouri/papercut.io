@@ -615,8 +615,8 @@ Evidence:
   transport `CONNECT`, `LOAD`, reader message, `SEEK`, `STOP`) and an
   unreachable device ending in an error after its retries. Full Rust lib suite
   336 passed; Android `aarch64` check clean.
-- Owner-network smoke (`PAPERCUT_CAST_TEST_WAV=… cargo test --lib
-  manual_cast_smoke -- --ignored --nocapture`) on the Stage 1 Chromecast:
+- Owner-network smoke (`PAPERCUT_CAST_QA=controls PAPERCUT_CAST_TEST_WAV=… cargo
+  test --lib manual_stage6_qa -- --ignored --nocapture`; was `manual_cast_smoke`) on the Stage 1 Chromecast:
   found in 0.3 s; playing 3.5 s after connect; seek, rate 1.5, pause and stop
   all confirmed by the device's media status.
 - Not yet observed: pulling the device's power or Wi-Fi. The code path is the

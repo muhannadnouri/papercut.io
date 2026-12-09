@@ -205,6 +205,8 @@ fn route_to(device: SocketAddr) -> std::io::Result<IpAddr> {
 mod tests {
     use super::*;
     use std::fs;
+    use std::thread::sleep;
+    use std::time::Instant;
 
     #[test]
     fn only_playback_tracks_inside_the_audiobooks_folder_can_be_served() {
@@ -238,71 +240,51 @@ mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
-    /// Owner smoke against a real device, through the same pieces the commands use:
-    /// discovery → session → media server → load, then play, seek, rate, pause, stop.
-    ///
-    /// `PAPERCUT_CAST_TEST_WAV=/path/playback.wav cargo test --lib manual_cast_smoke -- --ignored --nocapture`
-    #[test]
-    #[ignore = "needs a Cast device on the LAN"]
-    fn manual_cast_smoke() {
-        use std::thread::sleep;
-        use std::time::{Duration, Instant};
-        let wav = PathBuf::from(
-            std::env::var("PAPERCUT_CAST_TEST_WAV").expect("set PAPERCUT_CAST_TEST_WAV"),
-        );
-        let started = Instant::now();
+    /// The first Cast device on the LAN, for the owner tests below; fails after 10 s.
+    fn first_device() -> discovery::Device {
         let discovery = Discovery::start().unwrap();
-        let device = loop {
+        let since = Instant::now();
+        loop {
             if let Some(device) = discovery.snapshot().devices.first().cloned() {
-                break device;
+                println!(
+                    "found {} ({}) in {:?}",
+                    device.name,
+                    device.model,
+                    since.elapsed()
+                );
+                return device;
             }
             assert!(
-                started.elapsed() < Duration::from_secs(10),
+                since.elapsed() < Duration::from_secs(10),
                 "{:?}",
                 discovery.snapshot().status
             );
             sleep(Duration::from_millis(100));
-        };
-        println!(
-            "found {} ({}) in {:?}",
-            device.name,
-            device.model,
-            started.elapsed()
-        );
-        let session = Session::start(device.address, APP_ID).unwrap();
-        let server = MediaServer::start(route_to(device.address).unwrap(), wav).unwrap();
-        session
-            .load(server.url(), "Papercut smoke".into(), 30.0)
-            .unwrap();
-        let wait = |label: &str, what: &dyn Fn(&client::Snapshot) -> bool| {
-            let since = Instant::now();
-            loop {
-                let state = session.snapshot();
-                if what(&state) {
-                    println!("{label}: {:?} {state:?}", since.elapsed());
-                    return;
-                }
-                assert!(
-                    since.elapsed() < Duration::from_secs(20),
-                    "{label}: {state:?}"
-                );
-                sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// Polls `session` every 50 ms until `what` holds and returns that snapshot;
+    /// fails after `limit` seconds, naming `label`.
+    ///
+    /// Example: `wait(&session, "paused", 20, &|s| s.status == "idle")`.
+    fn wait(
+        session: &Session,
+        label: &str,
+        limit: u64,
+        what: &dyn Fn(&client::Snapshot) -> bool,
+    ) -> client::Snapshot {
+        let since = Instant::now();
+        loop {
+            let state = session.snapshot();
+            if what(&state) {
+                return state;
             }
-        };
-        wait("playing", &|s| s.status == "playing" && !s.buffering);
-        sleep(Duration::from_secs(3));
-        session.seek(120.0).unwrap();
-        wait("seeked", &|s| {
-            s.status == "playing" && !s.buffering && s.current_time >= 120.0
-        });
-        session.set_rate(1.5).unwrap();
-        wait("rate", &|s| s.rate == 1.5);
-        sleep(Duration::from_secs(3));
-        session.pause().unwrap();
-        wait("paused", &|s| s.status == "idle");
-        session.stop().unwrap();
-        sleep(Duration::from_secs(1));
-        drop(server);
+            assert!(
+                since.elapsed() < Duration::from_secs(limit),
+                "{label}: {state:?}"
+            );
+            sleep(Duration::from_millis(50));
+        }
     }
 
     /// Owner smoke of the Papercut receiver: launch, load, answer the receiver's
@@ -314,8 +296,6 @@ mod tests {
     #[ignore = "needs a registered Cast test device on the LAN"]
     fn manual_receiver_smoke() {
         use serde_json::{json, Value};
-        use std::thread::sleep;
-        use std::time::{Duration, Instant};
         let var =
             |name| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("set {name}")));
         let wav = var("PAPERCUT_CAST_TEST_WAV");
@@ -341,15 +321,7 @@ mod tests {
                 .unwrap_or(0)
         };
 
-        let started = Instant::now();
-        let discovery = Discovery::start().unwrap();
-        let device = loop {
-            if let Some(device) = discovery.snapshot().devices.first().cloned() {
-                break device;
-            }
-            assert!(started.elapsed() < Duration::from_secs(10));
-            sleep(Duration::from_millis(100));
-        };
+        let device = first_device();
         let session = Session::start(device.address, APP_ID).unwrap();
         let server = MediaServer::start(route_to(device.address).unwrap(), wav).unwrap();
         session
@@ -406,6 +378,8 @@ mod tests {
     /// Stage 6 QA against a real device, one scenario per run (`PAPERCUT_CAST_QA`):
     /// - `first-audio`: time from connect (after the picker found the device) to
     ///   audio playing, then process memory and CPU over 60 s of casting.
+    /// - `controls`: start at 30 s, then seek to 120 s, rate 1.5 and pause, each
+    ///   confirmed by the device's media status.
     /// - `end`: start 20 s before the end of the track and wait for `ended`.
     /// - `takeover`: play and report what the session says when another sender
     ///   takes the TV (run the other sender meanwhile).
@@ -417,8 +391,6 @@ mod tests {
     #[test]
     #[ignore = "needs a registered Cast test device on the LAN"]
     fn manual_stage6_qa() {
-        use std::thread::sleep;
-        use std::time::{Duration, Instant};
         let scenario = std::env::var("PAPERCUT_CAST_QA").expect("set PAPERCUT_CAST_QA");
         let wav = PathBuf::from(
             std::env::var("PAPERCUT_CAST_TEST_WAV").expect("set PAPERCUT_CAST_TEST_WAV"),
@@ -426,32 +398,7 @@ mod tests {
         let log = |since: Instant, what: String| {
             println!("{:>6.1}s {what}", since.elapsed().as_secs_f64())
         };
-        let discovery = Discovery::start().unwrap();
-        let found = Instant::now();
-        let device = loop {
-            if let Some(device) = discovery.snapshot().devices.first().cloned() {
-                break device;
-            }
-            assert!(found.elapsed() < Duration::from_secs(10));
-            sleep(Duration::from_millis(100));
-        };
-        let wait = |session: &Session,
-                    label: &str,
-                    limit: u64,
-                    what: &dyn Fn(&client::Snapshot) -> bool| {
-            let since = Instant::now();
-            loop {
-                let state = session.snapshot();
-                if what(&state) {
-                    return state;
-                }
-                assert!(
-                    since.elapsed() < Duration::from_secs(limit),
-                    "{label}: {state:?}"
-                );
-                sleep(Duration::from_millis(50));
-            }
-        };
+        let device = first_device();
         // Like cast_connect + cast_load + cast_play: session, media server, LOAD.
         let start = |at: f64| {
             let tap = Instant::now();
@@ -505,6 +452,22 @@ mod tests {
                     (ticks_after - ticks) as f64 / 100.0 / since.elapsed().as_secs_f64() * 100.0;
                 println!("memory before {before}, casting {rss}, after 60 s {rss_after}; CPU {cpu:.2}% of one core");
                 println!("final {:?}", session.snapshot());
+                session.stop().unwrap();
+            }
+            "controls" => {
+                let (session, _server) = start(30.0);
+                let since = Instant::now();
+                session.seek(120.0).unwrap();
+                wait(&session, "seeked", 20, &|s| {
+                    s.status == "playing" && !s.buffering && s.current_time >= 120.0
+                });
+                log(since, "seeked to 120 s".into());
+                session.set_rate(1.5).unwrap();
+                wait(&session, "rate", 20, &|s| s.rate == 1.5);
+                log(since, "rate 1.5".into());
+                session.pause().unwrap();
+                wait(&session, "paused", 20, &|s| s.status == "idle");
+                log(since, "paused".into());
                 session.stop().unwrap();
             }
             "end" => {
