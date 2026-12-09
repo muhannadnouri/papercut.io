@@ -920,8 +920,9 @@ What blocks Android today:
       may keep the process alive; Android browses one adapter, Wi-Fi first
       (the NSD bridge runs one browse per service type); the text window is
       resent after every reconnect (the receiver only asks once it holds
-      one); the keep-alive restarts the service for each new session even
-      with the same notice. Declined with reasons on the PR: reserving search
+      one); a `LOAD` whose link drops before the TV answers is sent again
+      after reconnecting; the keep-alive restarts the service for each new
+      session even with the same notice. Declined with reasons on the PR: reserving search
       ids before spawn, waiting for the TV before reporting a start, and
       refreshing the TV position before handing back.
 - [ ] Owner QA on an Android 14+ phone (below).

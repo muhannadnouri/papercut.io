@@ -417,7 +417,11 @@ fn connect(address: SocketAddr) -> io::Result<Stream> {
 /// One connection's event loop: alternate between the command queue, the
 /// heartbeat and reading frames until the session ends or the link breaks.
 ///
-/// `pending` holds a `LOAD` across reconnects until the app's transport is known.
+/// `pending` holds a `LOAD` until the device answers it, so one whose link drops
+/// first (the `LOAD` or its reply was lost) is sent again after reconnecting.
+///
+/// Example: `LOAD` sent, link drops, reconnect → `LOAD` again; had the device
+/// answered before the drop, only the text window is resent.
 fn drive(
     mut stream: Stream,
     app_id: &str,
@@ -440,6 +444,8 @@ fn drive(
     let mut chunk = [0u8; 16 * 1024];
     let mut heard = false;
     let mut launched = false;
+    // Request id of `pending` once it was sent on this link.
+    let mut sent: Option<u64> = None;
     let mut last_ping = Instant::now();
     let mut last_heard = Instant::now();
     loop {
@@ -451,6 +457,7 @@ fn drive(
             };
             if let Command::Load { .. } = command {
                 *pending = Some(command);
+                sent = None;
                 continue;
             }
             match link.command(command, shared) {
@@ -461,13 +468,13 @@ fn drive(
         }
         let transport = lock(shared).transport.clone();
         if let (Some(transport), Some(Command::Load { url, title, start })) =
-            (&transport, pending.as_ref())
+            (&transport, pending.as_ref().filter(|_| sent.is_none()))
         {
             if let Err(err) = link.request(transport, MEDIA, load_message(url, title, *start)) {
                 return lost(err.to_string(), heard);
             }
-            lock(shared).own_load = Some(link.request);
-            *pending = None;
+            sent = Some(link.request);
+            lock(shared).own_load = sent;
         }
         if let Err(err) = link.send_due_window(shared) {
             return lost(err.to_string(), heard);
@@ -505,8 +512,14 @@ fn drive(
             if let Err(err) = link.handle(&message, app_id, &mut launched, shared) {
                 return lost(err.to_string(), heard);
             }
-            if lock(shared).error.is_some() {
+            let state = lock(shared);
+            if state.error.is_some() {
                 return Exit::Done;
+            }
+            // Answered, or replaced by a newer `load`: nothing left to resend.
+            if sent.is_some() && state.own_load != sent {
+                *pending = None;
+                sent = None;
             }
         }
     }

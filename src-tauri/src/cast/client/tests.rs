@@ -423,16 +423,22 @@ fn unreachable_device_ends_in_an_error_without_hanging() {
     assert_eq!(session.snapshot().status, "error");
 }
 
-/// A device that drops the link right after the first text window (as if it was
-/// lost in flight), then accepts the reconnect with Papercut still running.
-/// Returns how many windows each connection received.
-fn dropping_device() -> (SocketAddr, thread::JoinHandle<[usize; 2]>) {
+/// A device that drops the link on the first `drop_on` message ("LOAD" or
+/// "window") without answering it, then accepts the reconnect with Papercut still
+/// running and, if `playing`, media loaded. Hangs up after the second link's
+/// window. Returns the `[LOADs, windows]` each connection received.
+///
+/// Example: `dropping_device("LOAD", false)` is a TV that never got the `LOAD`.
+fn dropping_device(
+    drop_on: &'static str,
+    playing: bool,
+) -> (SocketAddr, thread::JoinHandle<[[usize; 2]; 2]>) {
     let config = Arc::new(server_config());
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let device = thread::spawn(move || {
-        let mut windows = [0; 2];
-        for (link, count) in windows.iter_mut().enumerate() {
+        let mut counts = [[0; 2]; 2];
+        for (link, [loads, windows]) in counts.iter_mut().enumerate() {
             let (socket, _) = listener.accept().unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(5)))
@@ -463,10 +469,13 @@ fn dropping_device() -> (SocketAddr, thread::JoinHandle<[usize; 2]>) {
                 buffer.extend_from_slice(&chunk[..read]);
                 while let Some(message) = wire::take_frame(&mut buffer).unwrap() {
                     let payload: Value = serde_json::from_str(&message.payload).unwrap();
-                    match (
-                        message.namespace.as_str(),
-                        payload["type"].as_str().unwrap(),
-                    ) {
+                    let kind = payload["type"].as_str().unwrap();
+                    *loads += usize::from(kind == "LOAD");
+                    *windows += usize::from(kind == "window");
+                    if kind == if link == 0 { drop_on } else { "window" } {
+                        break 'link;
+                    }
+                    match (message.namespace.as_str(), kind) {
                         // Papercut is already running on both links.
                         (RECEIVER, "GET_STATUS") => {
                             reply(&mut tls, RECEIVER_ID, RECEIVER, app.clone())
@@ -480,7 +489,7 @@ fn dropping_device() -> (SocketAddr, thread::JoinHandle<[usize; 2]>) {
                             "status": [{"mediaSessionId": 1, "playerState": "PLAYING",
                                 "currentTime": 0.0, "media": {"duration": 100.0}}]}),
                         ),
-                        (MEDIA, "GET_STATUS") if link == 1 => reply(
+                        (MEDIA, "GET_STATUS") if link == 1 && playing => reply(
                             &mut tls,
                             "t1",
                             MEDIA,
@@ -489,23 +498,21 @@ fn dropping_device() -> (SocketAddr, thread::JoinHandle<[usize; 2]>) {
                                 "playerState": "PLAYING", "currentTime": 4.0,
                                 "media": {"duration": 100.0}}]}),
                         ),
-                        (READER, "window") => {
-                            *count += 1;
-                            break 'link;
-                        }
                         _ => {}
                     }
                 }
             }
         }
-        windows
+        counts
     });
     (address, device)
 }
 
-#[test]
-fn resends_the_text_window_after_the_link_drops_with_it_in_flight() {
-    let (address, device) = dropping_device();
+/// Loads a ten-chunk book on a `dropping_device` and returns what it counted.
+///
+/// Example: `load_across_a_drop("window", true)` → `[[1, 1], [0, 1]]`.
+fn load_across_a_drop(drop_on: &'static str, playing: bool) -> [[usize; 2]; 2] {
+    let (address, device) = dropping_device(drop_on, playing);
     let session = Session::start(address, "CC1AD845", || {}).unwrap();
     let chunks = (0..10)
         .map(|i| crate::cast::reader::Chunk {
@@ -518,10 +525,19 @@ fn resends_the_text_window_after_the_link_drops_with_it_in_flight() {
     session
         .load("http://127.0.0.1:1/a.wav".into(), "Book".into(), 0.0)
         .unwrap();
-    assert_eq!(
-        device.join().unwrap(),
-        [1, 1],
-        "the reconnect carries the window again"
-    );
-    drop(session);
+    device.join().unwrap()
+}
+
+#[test]
+fn resends_the_text_window_after_the_link_drops_with_it_in_flight() {
+    // The answered LOAD must not go out again: it would restart the audio.
+    assert_eq!(load_across_a_drop("window", true), [[1, 1], [0, 1]]);
+}
+
+#[test]
+fn resends_a_load_the_device_never_answered() {
+    // The reply was lost (the TV is playing), or the LOAD itself was (it is idle).
+    for playing in [true, false] {
+        assert_eq!(load_across_a_drop("LOAD", playing), [[1, 0], [1, 1]]);
+    }
 }
