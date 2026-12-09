@@ -16,14 +16,18 @@ use std::ffi::CStr;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(any(target_os = "macos", target_os = "ios", all(test, unix)))]
 mod apple;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(any(windows, test))]
 mod windows;
+#[cfg(target_os = "android")]
+pub use android::Nsd;
 
-/// The desktop system backend for this platform. Android uses its own plugin bridge.
+/// The desktop system backend for this platform. Android uses `Nsd` (plugin bridge).
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use apple::Bonjour as System;
 #[cfg(target_os = "linux")]

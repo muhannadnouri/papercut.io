@@ -16,9 +16,6 @@ use crate::lan::dns_sd::{self, label, Adapter, Event, Status, ADDRESSES, EVENTS,
 use crate::lan::interfaces::{self, LanInterface};
 use crate::library_transfer::{diagnostics::Trace, LibraryTransferResult};
 
-#[cfg(target_os = "android")]
-mod android;
-
 // The Android plugin owns its own copy of this service string.
 const SERVICE: dns_sd::Service = dns_sd::Service(c"_papercut-xfer._tcp");
 const BROWSE: Duration = Duration::from_secs(30);
@@ -328,7 +325,9 @@ impl Job {
             .spawn(move || {
                 let _slot = slot;
                 #[cfg(target_os = "android")]
-                let result = android::Nsd::new(&app, &worker.config)
+                let result = serde_json::to_value(&worker.config)
+                    .map_err(|_| Status::Unavailable)
+                    .and_then(|args| dns_sd::Nsd::new(&app, SERVICE, args))
                     .and_then(|adapter| run(adapter, &worker, Instant::now() + BROWSE));
                 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios", windows))]
                 let result = dns_sd::System::new(&worker.config.system())

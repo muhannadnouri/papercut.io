@@ -5,8 +5,6 @@
 //! are untrusted network input: names and TXT values are length-checked, addresses
 //! must be local, and a device's address never leaves Rust, so the webview can
 //! only connect to something discovery actually found.
-// Android browsing arrives in Stage 7 (NSD plugin); until then only the stub runs there.
-#![cfg_attr(target_os = "android", allow(dead_code, unused_imports))]
 use crate::lan::dns_sd::{self, Event, Status, ADDRESSES, EVENTS, PEERS};
 use crate::lan::interfaces::{self, LanInterface};
 use serde::Serialize;
@@ -182,8 +180,10 @@ pub struct Discovery {
 
 impl Discovery {
     /// Starts browsing on every automatic adapter. Fails only if there is none;
-    /// backend failures (Avahi missing, permission denied) show up in `snapshot`.
-    pub fn start() -> Result<Self, String> {
+    /// backend failures (Avahi missing, permission denied, Android before 14)
+    /// show up in `snapshot`. `app` reaches the Android NSD bridge; desktop
+    /// backends do not need it.
+    pub fn start<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Self, String> {
         let adapters: Vec<_> = interfaces::interfaces()?
             .into_iter()
             .filter(|adapter| adapter.automatic)
@@ -203,10 +203,12 @@ impl Discovery {
         };
         for adapter in adapters {
             let (stop, book) = (discovery.stop.clone(), discovery.book.clone());
+            let app = app.clone();
             thread::Builder::new()
                 .name("cast-discovery".into())
                 .spawn(move || {
-                    let result = browse(&adapter, &stop, &book);
+                    let result = backend(&app, &adapter)
+                        .and_then(|backend| browse(backend, &adapter, &stop, &book));
                     let mut book = lock(&book);
                     book.running -= 1;
                     let state = result.unwrap_or_else(|state| state);
@@ -244,19 +246,48 @@ fn lock(book: &Mutex<Book>) -> std::sync::MutexGuard<'_, Book> {
     book.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// One adapter's browse loop: poll the backend every 100 ms until stopped, the
-/// adapter disappears, or `LIFETIME` runs out (then `Finished`, devices kept).
+/// This platform's DNS-SD backend for one adapter, browsing `_googlecast._tcp`.
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "ios", windows))]
-fn browse(adapter: &LanInterface, stop: &AtomicBool, book: &Mutex<Book>) -> Result<Status, Status> {
-    use dns_sd::Adapter;
-    let mut backend = dns_sd::System::new(&dns_sd::Config {
+fn backend<R: tauri::Runtime>(
+    _: &tauri::AppHandle<R>,
+    adapter: &LanInterface,
+) -> Result<dns_sd::System, Status> {
+    dns_sd::System::new(&dns_sd::Config {
         service: SERVICE,
         interface_index: adapter.index,
         addresses: Vec::new(),
         name: String::new(),
         port: 0,
         txt: Vec::new(),
-    })?;
+    })
+}
+
+/// Android 14+ browses through the shared NSD bridge (`lan::dns_sd::Nsd`), scoped
+/// to the adapter's network; older Android reports `Unsupported`.
+#[cfg(target_os = "android")]
+fn backend<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    adapter: &LanInterface,
+) -> Result<dns_sd::Nsd<R>, Status> {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let args = serde_json::json!({
+        // Ids only need to rise per service; the plugin keeps a slot per type.
+        "id": NEXT_ID.fetch_add(1, Ordering::Relaxed),
+        "interfaceName": adapter.name,
+        "interfaceIndex": adapter.index,
+        "addresses": adapter.addresses.iter().take(ADDRESSES).map(ToString::to_string).collect::<Vec<_>>(),
+    });
+    dns_sd::Nsd::new(app, SERVICE, args)
+}
+
+/// One adapter's browse loop: poll the backend every 100 ms until stopped, the
+/// adapter disappears, or `LIFETIME` runs out (then `Finished`, devices kept).
+fn browse(
+    mut backend: impl dns_sd::Adapter,
+    adapter: &LanInterface,
+    stop: &AtomicBool,
+    book: &Mutex<Book>,
+) -> Result<Status, Status> {
     backend.browse()?;
     let deadline = Instant::now() + LIFETIME;
     while !stop.load(Ordering::Acquire) {
@@ -278,13 +309,6 @@ fn browse(adapter: &LanInterface, stop: &AtomicBool, book: &Mutex<Book>) -> Resu
         thread::sleep(Duration::from_millis(100));
     }
     Ok(Status::Idle)
-}
-
-/// Android casting is Stage 7; other targets have no DNS-SD backend.
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
-fn browse(_: &LanInterface, _: &AtomicBool, _: &Mutex<Book>) -> Result<Status, Status> {
-    let _ = SERVICE;
-    Err(Status::Unsupported)
 }
 
 #[cfg(test)]

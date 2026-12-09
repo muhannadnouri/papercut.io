@@ -23,10 +23,13 @@ const APP_ID: &str = "5F1799E5";
 
 /// Starts browsing (or keeps the running browse) and returns what it has so far.
 #[tauri::command]
-pub fn cast_discover_start(state: State<'_, CastState>) -> Result<discovery::Snapshot, String> {
+pub fn cast_discover_start(
+    app: tauri::AppHandle,
+    state: State<'_, CastState>,
+) -> Result<discovery::Snapshot, String> {
     let mut discovery = state.discovery()?;
     if discovery.is_none() {
-        *discovery = Some(Discovery::start()?);
+        *discovery = Some(Discovery::start(&app)?);
     }
     Ok(discovery
         .as_ref()
@@ -242,7 +245,8 @@ mod tests {
 
     /// The first Cast device on the LAN, for the owner tests below; fails after 10 s.
     fn first_device() -> discovery::Device {
-        let discovery = Discovery::start().unwrap();
+        let app = tauri::test::mock_app();
+        let discovery = Discovery::start(app.handle()).unwrap();
         let since = Instant::now();
         loop {
             if let Some(device) = discovery.snapshot().devices.first().cloned() {

@@ -1,6 +1,6 @@
 # Chromecast Casting Plan
 
-Status: Desktop (Stages 1–6) merged 2026-12-09 in PR 117; release items pending. Stage 7 (Android) planned on `task/cast-android-ios`, awaiting approval.
+Status: Desktop (Stages 1–6) merged 2026-12-09 in PR 117; release items pending. Stage 7 (Android) approved and in progress on `task/cast-android-ios`.
 
 This document is the single source of truth for casting Papercut narration to a
 Google Cast device (Chromecast, Google TV, Cast-enabled TVs). It records the
@@ -792,8 +792,8 @@ Acceptance criteria:
 
 ### Stage 7: Android Sender
 
-Stage status: Planned 2026-12-09 on `task/cast-android-ios`; awaiting owner
-approval of the decisions below. Desktop (Stages 1–6) merged in PR 117.
+Stage status: Approved 2026-12-09; in progress on `task/cast-android-ios`.
+Desktop (Stages 1–6) merged in PR 117.
 
 What already works on Android, unchanged: the Rust Cast client, wire format,
 media server and receiver (`cargo check` for `aarch64-linux-android` is clean),
@@ -886,9 +886,11 @@ What blocks Android today:
 
 #### Checklist
 
-- [ ] Shared NSD bridge: service type argument, Kotlin TXT schema check moved
-      to Rust bounds; library-transfer Robolectric and Rust tests still pass.
-- [ ] Cast Android browse through the bridge; `Discovery::start(app)`.
+- [x] Shared NSD bridge: service type argument (allowlist: transfer, cast),
+      one plugin slot per service, shared TXT bounds in Kotlin; the Rust NSD
+      adapter moved to `lan::dns_sd::Nsd`. Robolectric 12 tests, Rust 339.
+- [x] Cast Android browse through the bridge; `Discovery::start(app)`; one
+      browse loop for every platform. `cargo check` for Android clean.
 - [ ] Rust-held reader book: `cast_set_reader` (once per load) and
       `cast_set_look`; the worker answers `need`; remove `cast_send` and the
       JS window code; port the `castAudio` window tests to Rust.
@@ -939,6 +941,7 @@ compressed audio for weak networks.
 | 2026-12-08 | Custom receiver app ID `5F1799E5` (unpublished); test device Chromecast 3rd gen | Product owner |
 | 2026-12-08 | TV follows the app theme; wave background with Show/Animate switches; wave stepped 10×/s for this device's ~30 fps ceiling | Product owner |
 | 2026-12-08 | Google Cast for Audio enabled in the console | Product owner |
+| 2026-12-09 | Desktop merged (PR 117). Stage 7 plan approved: shared NSD bridge, Rust answers the TV's text requests, cast foreground service, iOS deferred, 1 GB+ books in QA | Product owner |
 
 ## References
 
