@@ -681,7 +681,7 @@
     },
     "devices": "Cast devices",
     "searching": "Searching for devices…",
-    "noDevices": "No Cast devices found. Make sure the TV and this computer are on the same Wi-Fi network.",
+    "noDevices": "No Cast devices found. Make sure the TV and this device are on the same Wi-Fi network.",
     "saveFirst": "Save this audiobook to cast it. Casting plays the saved audio on your TV.",
     "unsupported": "Casting isn't available on this device yet.",
     "denied": "Papercut needs permission to find devices on your local network.",

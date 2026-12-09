@@ -688,7 +688,7 @@
     },
     "devices": "Appareils Cast",
     "searching": "Recherche d'appareils…",
-    "noDevices": "Aucun appareil Cast trouvé. Vérifiez que la TV et cet ordinateur sont sur le même réseau Wi-Fi.",
+    "noDevices": "Aucun appareil Cast trouvé. Vérifiez que la TV et cet appareil sont sur le même réseau Wi-Fi.",
     "saveFirst": "Enregistrez ce livre audio pour le caster. Le cast lit l'audio enregistré sur votre TV.",
     "unsupported": "Le cast n'est pas encore disponible sur cet appareil.",
     "denied": "Papercut a besoin d'une autorisation pour trouver les appareils de votre réseau local.",

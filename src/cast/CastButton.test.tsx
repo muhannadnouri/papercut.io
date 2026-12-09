@@ -220,3 +220,19 @@ it('turns the TV background off, which disables and clears the animation switch'
     animate: true,
   })
 })
+
+it('shows on Android phones and stays hidden on iOS, where casting is deferred', async () => {
+  const agent = vi.spyOn(navigator, 'userAgent', 'get')
+  try {
+    agent.mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36')
+    await render()
+    expect(document.querySelector('button')).not.toBeNull()
+    unmount?.()
+    document.body.replaceChildren()
+    agent.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148')
+    await render()
+    expect(document.querySelector('button')).toBeNull()
+  } finally {
+    agent.mockRestore()
+  }
+})

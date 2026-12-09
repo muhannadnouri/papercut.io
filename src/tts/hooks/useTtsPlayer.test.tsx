@@ -1074,6 +1074,33 @@ describe('cast playback', () => {
     expect(player.state.currentChunkIndex).toBe(3)
   })
 
+  it('moves Android playback from the phone player to the TV and back at the same chunk', async () => {
+    await mount('android')
+    await start(3)
+    expect(native.playNativeAudio).toHaveBeenCalled()
+    expect(castAudio.play).not.toHaveBeenCalled()
+    casting = true
+    await announce('started')
+    expect(native.stopNativeAudio).toHaveBeenCalled()
+    expect(castAudio.seek).toHaveBeenCalledWith(6, expect.any(Function))
+    expect(castAudio.play).toHaveBeenCalled()
+    expect(player.state.currentChunkIndex).toBe(3)
+    const phonePlays = vi.mocked(native.playNativeAudio).mock.calls.length
+    casting = false
+    await announce('stopped')
+    expect(castAudio.stop).toHaveBeenCalled()
+    expect(native.playNativeAudio).toHaveBeenCalledTimes(phonePlays + 1)
+    expect(player.state.currentChunkIndex).toBe(3)
+  })
+
+  it('keeps iOS on the phone player even while a cast session exists', async () => {
+    casting = true
+    await mount('ios')
+    await start(2)
+    expect(castAudio.play).not.toHaveBeenCalled()
+    expect(native.playNativeAudio).toHaveBeenCalled()
+  })
+
   it('returns here, not to an error, when casting stops while the TV track is still preparing', async () => {
     const prepared = deferred<api.NativeAudiobookPlayback>()
     vi.mocked(api.prepareNativeAudiobookPlayback).mockReturnValueOnce(prepared.promise)

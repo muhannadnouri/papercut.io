@@ -349,7 +349,7 @@ Rules that keep it isolated:
 | Platform | Plan | Reason |
 | --- | --- | --- |
 | Linux, macOS, Windows | MVP (Stages 1–6) | No backgrounding limits; discovery adapters exist; owner's development platform |
-| Android | Stage 7 | Same Rust client and discovery adapter. Needs a `mediaPlayback` foreground service while casting so the OS does not kill the process and the media server with it. No Play Services dependency, so F-Droid builds keep working |
+| Android 14+ | Stage 7 (built, owner QA pending) | Same Rust client; discovery through the shared NSD bridge (per-network browse needs API 34, older versions report `unsupported`). A `mediaPlayback` foreground service with wake and Wi-Fi locks keeps the session, the media server and the text windows going with the screen off. No Play Services dependency, so F-Droid builds keep working |
 | iOS | Deferred | Backgrounded apps are suspended within seconds to minutes, killing the media server; workarounds risk App Store rejection. Also needs Local Network permission and `NSBonjourServices` |
 
 ## Security, Privacy, And Accessibility
@@ -910,9 +910,11 @@ What blocks Android today:
       the session's worker (`on_closed`), so every end path stops it; the
       notification's Stop ends the session quietly (`ended`, no error); the
       notification text comes translated from the frontend.
-- [ ] Frontend: show the cast button on Android (hide on iOS); allow cast mode
-      on Android in `useTtsPlayer`; tests mirror the desktop cast-branch tests.
-- [ ] Docs: Platform Matrix, seams table, removal notes.
+- [x] Frontend: show the cast button on Android (hide on iOS); allow cast mode
+      on Android in `useTtsPlayer` (phone player → TV → phone at the same
+      chunk; iOS stays local); "no devices" hint says "this device", not
+      "this computer".
+- [x] Docs: Platform Matrix, seams table, removal notes.
 - [ ] Owner QA on an Android 14+ phone (below).
 
 Owner QA:

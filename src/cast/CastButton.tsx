@@ -18,7 +18,7 @@ import {
   StopIcon,
 } from '../components/icons'
 import { WarningIcon } from '../components/WarningIcon/WarningIcon'
-import { isMobileUserAgent } from '../utils/platform'
+import { isIOSWebKit } from '../utils/platform'
 import {
   connectCast,
   disconnectCast,
@@ -64,7 +64,8 @@ export function CastButton({ canCast }: CastButtonProps) {
     return stopCastDiscovery
   }, [open])
 
-  if (isMobileUserAgent()) {
+  // iOS casting is deferred (Stage 7, decision 6); desktop and Android cast.
+  if (isIOSWebKit()) {
     return null
   }
 
