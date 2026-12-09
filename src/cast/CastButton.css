@@ -234,6 +234,19 @@
   outline-offset: -3px;
 }
 
+/* Same hover treatment as the Playback menu (AudioControls.css). */
+@media (hover: hover) and (pointer: fine) {
+  .cast-action:hover {
+    background: var(--accent-hover);
+  }
+
+  .cast-action-quiet:hover,
+  .cast-switch-row:hover:not(:has(input:disabled)) {
+    background: var(--surface-accent);
+    color: var(--accent-ink);
+  }
+}
+
 .cast-switch-row:has(input:disabled) {
   color: var(--text-soft);
   cursor: not-allowed;
