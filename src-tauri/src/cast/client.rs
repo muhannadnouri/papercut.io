@@ -8,10 +8,15 @@
 //! 3. Send any queued `LOAD`; from then on media commands go to the app.
 //! 4. Every message updates `Shared`, which `snapshot` maps to the frontend's
 //!    `NativeAudioState` shape so the player polls it like native mobile audio.
+//! 5. The worker sends the TV its text itself (`reader::Book`): the first window
+//!    once our `LOAD` is answered, one per `need`, and the current one again when
+//!    the look changes. No JavaScript is involved, so a paused WebView (Android
+//!    with the screen off) cannot starve the TV of text.
 //!
 //! A dropped connection is retried a few times; the app keeps running on the
 //! device, so a reconnect finds it again in step 2 and resumes without reloading.
 //! Commands are queued on a channel and executed by the worker in order.
+use super::reader::{Book, Chunk, Look};
 use super::wire::{self, CastMessage};
 use crate::lan::tls::SignatureOnlyVerifier;
 use rustls::pki_types::ServerName;
@@ -60,7 +65,6 @@ enum Command {
     Pause,
     Seek(f64),
     Rate(f64),
-    Reader(String),
     /// Stops the receiver app on the TV, then closes the connection.
     Stop,
 }
@@ -80,10 +84,16 @@ struct Shared {
     /// `apply_media_status`). Separate from `loading`, which other statuses clear.
     own_load: Option<u64>,
     player: Option<Player>,
+    /// The book the TV shows for the current playback (`set_reader`).
+    book: Option<Book>,
+    look: Look,
+    /// The TV needs the window at the current position: after our `LOAD` (which
+    /// wipes the receiver's text) and after a look change. Sent once the device
+    /// has answered the `LOAD` and the receiver accepts reader messages.
+    window_due: bool,
     /// How many `MEDIA_STATUS` messages the device sent. The owner QA uses it to
     /// tell a device-confirmed position from the clock `seek` moves at once.
     media_statuses: u64,
-    need: Option<Need>,
     error: Option<String>,
     closed: bool,
 }
@@ -103,12 +113,8 @@ struct Player {
 /// `from` (its window is running low), or the window around playback position
 /// `at_sec` (a seek left the window; only the sender's full timing table can map
 /// a time to a chunk). Exactly one of the two is set.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Need {
-    /// Counts requests within the session, so pollers answer each one once even
-    /// when the receiver repeats an identical request after a lost reply.
-    pub seq: u64,
     pub session: String,
     pub from: Option<u32>,
     pub at_sec: Option<f64>,
@@ -129,9 +135,6 @@ pub struct Snapshot {
     pub error: Option<String>,
     /// The device runs the app and the media channel is open.
     pub connected: bool,
-    /// The receiver page declared the reader namespace and accepts text windows.
-    pub reader: bool,
-    pub need: Option<Need>,
 }
 
 /// A live session. Dropping it closes the command channel; the worker notices within
@@ -163,6 +166,7 @@ impl Session {
         let mut state = lock(&self.shared);
         state.loading = true;
         state.own_load = Some(0);
+        state.window_due = true;
         drop(state);
         self.send(Command::Load { url, title, start })
     }
@@ -186,13 +190,25 @@ impl Session {
     pub fn set_rate(&self, rate: f64) -> Result<(), String> {
         self.send_media(Command::Rate(finite(rate)?.clamp(0.5, 2.0)))
     }
-    /// Sends one JSON message on the reader namespace. The receiver must have
-    /// declared the namespace, otherwise the device would drop it silently.
-    pub fn send_reader(&self, payload: String) -> Result<(), String> {
-        if !lock(&self.shared).reader {
-            return Err("The Cast receiver does not accept reader text yet".into());
+    /// Hands the worker the book for the next `LOAD`, under a fresh session token
+    /// (the receiver adopts it from the first window and ignores older ones).
+    /// The first window goes out once that `LOAD` is answered.
+    ///
+    /// Example: `set_reader(chunks)` then `load(url, title, 12.0)` → the TV shows
+    /// the window around 12 s as soon as it starts playing.
+    pub fn set_reader(&self, chunks: Vec<Chunk>) -> Result<(), String> {
+        let session = super::media_server::random_token().map_err(|e| e.to_string())?;
+        lock(&self.shared).book = Some(Book::new(session, chunks)?);
+        Ok(())
+    }
+    /// Changes the TV's theme and background; the current window is resent with
+    /// it if media is already loaded.
+    pub fn set_look(&self, look: Look) {
+        let mut state = lock(&self.shared);
+        if state.look != look {
+            state.look = look;
+            state.window_due |= state.book.is_some() && state.player.is_some();
         }
-        self.send(Command::Reader(payload))
     }
     /// Stops the app on the TV and ends the session.
     pub fn stop(&self) -> Result<(), String> {
@@ -267,8 +283,6 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
         rate: 1.0,
         error: shared.error.clone(),
         connected: shared.transport.is_some() && !shared.closed,
-        reader: shared.reader,
-        need: shared.need.clone(),
     };
     if let Some(player) = &shared.player {
         out.duration = player.duration;
@@ -439,6 +453,9 @@ fn drive(
             lock(shared).own_load = Some(link.request);
             *pending = None;
         }
+        if let Err(err) = link.send_due_window(shared) {
+            return lost(err.to_string(), heard);
+        }
         if last_ping.elapsed() >= PING_EVERY {
             if let Err(err) = link.send(RECEIVER_ID, HEARTBEAT, json!({"type": "PING"})) {
                 return lost(err.to_string(), heard);
@@ -489,14 +506,46 @@ struct Link<'a> {
 
 impl Link<'_> {
     fn send(&mut self, destination: &str, namespace: &str, payload: Value) -> io::Result<()> {
+        self.send_raw(destination, namespace, payload.to_string())
+    }
+
+    /// Sends an already serialized payload (reader windows are built as text).
+    fn send_raw(&mut self, destination: &str, namespace: &str, payload: String) -> io::Result<()> {
         let frame = wire::encode(&CastMessage {
             source: SENDER.into(),
             destination: destination.into(),
             namespace: namespace.into(),
-            payload: payload.to_string(),
+            payload,
         })?;
         self.stream.write_all(&frame)?;
         self.stream.flush()
+    }
+
+    /// Sends the window at the current position when one is due (see
+    /// `Shared::window_due`): only after our `LOAD` was answered, so the
+    /// receiver's reset on `LOAD` cannot wipe it, and only once the receiver
+    /// declared the reader namespace (the device drops unknown namespaces).
+    fn send_due_window(&mut self, shared: &Mutex<Shared>) -> io::Result<()> {
+        let window = {
+            let mut state = lock(shared);
+            let ready = state.window_due
+                && state.reader
+                && !state.loading
+                && state.own_load.is_none()
+                && state.player.is_some();
+            let (Some(transport), Some(book)) = (state.transport.clone(), state.book.as_ref())
+            else {
+                return Ok(());
+            };
+            if !ready {
+                return Ok(());
+            }
+            let at = snapshot(&state, Instant::now()).current_time;
+            let window = book.window(book.index_at(at), state.look);
+            state.window_due = false;
+            (transport, window)
+        };
+        self.send_raw(&window.0, READER, window.1)
     }
 
     /// Sends a message that carries a fresh `requestId`, as receiver and media
@@ -555,16 +604,6 @@ impl Link<'_> {
                 MEDIA,
                 media(json!({"type": "SET_PLAYBACK_RATE", "playbackRate": rate})),
             )?,
-            Command::Reader(payload) => {
-                let frame = wire::encode(&CastMessage {
-                    source: SENDER.into(),
-                    destination: transport,
-                    namespace: READER.into(),
-                    payload,
-                })?;
-                self.stream.write_all(&frame)?;
-                self.stream.flush()?;
-            }
             Command::Load { .. } | Command::Stop => {}
         }
         Ok(true)
@@ -647,10 +686,24 @@ impl Link<'_> {
                 }
             }
             (READER, "need") => {
-                if let Some(mut need) = parse_need(&payload) {
-                    let mut state = lock(shared);
-                    need.seq = state.need.as_ref().map_or(1, |last| last.seq + 1);
-                    state.need = Some(need);
+                if let Some(need) = parse_need(&payload) {
+                    let window = {
+                        let state = lock(shared);
+                        state
+                            .book
+                            .as_ref()
+                            .filter(|book| book.session == need.session)
+                            .map(|book| {
+                                let from = need.from.map_or_else(
+                                    || book.index_at(need.at_sec.unwrap_or(0.0)),
+                                    |from| from as usize,
+                                );
+                                book.window(from, state.look)
+                            })
+                    };
+                    if let Some(window) = window {
+                        self.send_raw(&message.source, READER, window)?;
+                    }
                 }
             }
             _ => {}
@@ -761,7 +814,6 @@ fn parse_need(payload: &Value) -> Option<Need> {
         .as_f64()
         .filter(|t| t.is_finite() && *t >= 0.0);
     (from.is_some() != at_sec.is_some()).then(|| Need {
-        seq: 0,
         session: session.into(),
         from,
         at_sec,

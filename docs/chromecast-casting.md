@@ -146,12 +146,16 @@ HTTPS.
    track at `http://<lan-ip>:<port>/<128-bit-token>/playback.wav`.
 4. Sender sends media `LOAD` with that URL, `contentType: audio/wav`, metadata
    (title, artist "Papercut"), and `currentTime` at the start chunk.
-5. Sender sends the first text window on `urn:x-cast:io.papercut.reader`.
+5. The Rust session worker sends the first text window on
+   `urn:x-cast:io.papercut.reader` once the device answers the `LOAD` (the
+   frontend handed it the book with `cast_set_reader` just before).
 6. Receiver plays, maps its own `currentTime` to a chunk with its copy of
    `findPlaybackChunk`, and renders the focused view. Text changes with no
    network delay.
 7. When fewer than 5 chunks remain ahead in its window, or after a seek outside
-   the window, the receiver sends `need`; sender replies with a new window.
+   the window, the receiver sends `need`; the Rust worker replies with a new
+   window straight away, with no WebView round trip (it may be paused on
+   Android with the screen off).
 8. Sender polls media status (same cadence as native mobile) and feeds
    `useTtsPlayer`, so the desktop reader and highlights follow the TV.
 9. Stop, device disconnect, or app close: sender sends `STOP`, closes the
@@ -176,15 +180,17 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   `LOAD` and ignores other sessions until the next `LOAD`.
 - `theme` (`light` | `dark`, default dark) mirrors the app theme: same
   layout, the app's light or dark colours and a matching pre-baked wave. The
-  sender resends the current window when the app theme changes.
+  sender resends the current window when the app theme changes
+  (`cast_set_look`).
 - `wave` (`moving` | `still` | `off`, default still) is the cast menu's TV
   background choice: the dot wave drifting slowly (transform only), still, or
   hidden. Resent on change like `theme`.
 - `atSec` exists because only the sender holds the full timing table; the
   receiver cannot map a far seek to a chunk index by itself.
-- The Rust client numbers each `need` it receives (`seq`) and exposes the
-  latest in `cast_get_state`; the sender answers each `seq` once, so polling
-  never resends a window.
+- The Rust worker holds the book (`cast/reader.rs`) and answers each `need`
+  whose session matches the current book; others are ignored. The book is
+  bounded (200 000 chunks, 32 MB of text) and checked for finite, ascending
+  timing when the WebView hands it over.
 
 - Window size: 30 chunks, trimmed so the serialized message stays under 48 KB
   (headroom under the 64 KB limit). A single chunk too large for that limit is
@@ -891,9 +897,11 @@ What blocks Android today:
       adapter moved to `lan::dns_sd::Nsd`. Robolectric 12 tests, Rust 339.
 - [x] Cast Android browse through the bridge; `Discovery::start(app)`; one
       browse loop for every platform. `cargo check` for Android clean.
-- [ ] Rust-held reader book: `cast_set_reader` (once per load) and
-      `cast_set_look`; the worker answers `need`; remove `cast_send` and the
-      JS window code; port the `castAudio` window tests to Rust.
+- [x] Rust-held reader book: `cast_set_reader` (once per load) and
+      `cast_set_look`; the worker answers `need`; `cast_send`, `need` in
+      `cast_get_state` and `readerWindow.ts` removed; window tests ported to
+      `cast/reader.rs`; the scripted-device test checks a stale-session `need`
+      is ignored.
 - [ ] `src-tauri/plugins/cast/` foreground service, wake and Wi-Fi locks,
       notification with Stop; Robolectric test for start/stop; seam in
       `lib.rs` (plugin registration, `// cast:` marker).

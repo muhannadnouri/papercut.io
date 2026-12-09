@@ -138,7 +138,6 @@ fn receiver_status_and_need_parsing_are_bounded() {
     assert_eq!(
         parse_need(&need),
         Some(Need {
-            seq: 0,
             session: "abc".into(),
             from: Some(140),
             at_sec: None,
@@ -184,9 +183,12 @@ fn fetch(url: &str) -> Vec<u8> {
 type Seen = (Vec<CastMessage>, Option<Vec<u8>>);
 
 /// A scripted Cast device: answers the launch handshake like a real receiver, then
-/// reports playback, sends one `need`, and records everything the sender wrote.
-/// On LOAD it fetches the media URL like a real device and returns that response too.
-fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
+/// reports playback and records everything the sender wrote. On LOAD it fetches
+/// the media URL like a real device and returns that response too. On the first
+/// text window it asks for chunk 40 twice, under a stale session (must be ignored)
+/// and under the window's own; `answered` fires when the second window arrives.
+fn fake_device() -> (SocketAddr, mpsc::Receiver<()>, thread::JoinHandle<Seen>) {
+    let (answered, answered_rx) = mpsc::channel();
     let certified = rcgen::generate_simple_self_signed(["cast.local".to_string()]).unwrap();
     let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der()));
     let config =
@@ -259,17 +261,28 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
                             &mut tls,
                             "t1",
                             MEDIA,
-                            json!({"type": "MEDIA_STATUS", "status": [{
+                            json!({"type": "MEDIA_STATUS", "requestId": payload["requestId"], "status": [{
                             "mediaSessionId": 1, "playerState": "PLAYING", "currentTime": 12.0,
                             "playbackRate": 1.0, "media": {"duration": 100.0}}]}),
                         );
-                        reply(
-                            &mut tls,
-                            "t1",
-                            READER,
-                            json!({"v": 1, "type": "need",
-                            "session": "abc", "from": 40}),
-                        );
+                    }
+                    (READER, "window") => {
+                        let windows = seen
+                            .iter()
+                            .filter(|m: &&CastMessage| m.namespace == READER)
+                            .count();
+                        if windows == 0 {
+                            for session in ["stale", payload["session"].as_str().unwrap()] {
+                                reply(
+                                    &mut tls,
+                                    "t1",
+                                    READER,
+                                    json!({"v": 1, "type": "need", "session": session, "from": 40}),
+                                );
+                            }
+                        } else {
+                            let _ = answered.send(());
+                        }
                     }
                     (RECEIVER, "STOP") => {
                         seen.push(message);
@@ -281,7 +294,7 @@ fn fake_device() -> (SocketAddr, thread::JoinHandle<Seen>) {
             }
         }
     });
-    (address, device)
+    (address, answered_rx, device)
 }
 
 fn wait_for(session: &Session, what: impl Fn(&Snapshot) -> bool) -> Snapshot {
@@ -303,16 +316,23 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
         std::env::temp_dir().join(format!("papercut-cast-client-{}.wav", std::process::id()));
     std::fs::write(&track, b"RIFF-track-bytes").unwrap();
     let server = MediaServer::start(std::net::Ipv4Addr::LOCALHOST.into(), track.clone()).unwrap();
-    let (address, device) = fake_device();
+    let (address, answered, device) = fake_device();
     let session = Session::start(address, "CC1AD845").unwrap();
+    // Chunks every 2 s, so the load at 12 s opens on chunk 6.
+    let chunks = (0..100)
+        .map(|i| crate::cast::reader::Chunk {
+            start_sec: f64::from(i) * 2.0,
+            duration_sec: 2.0,
+            text: format!("Chunk {i}"),
+        })
+        .collect();
+    session.set_reader(chunks).unwrap();
     session.load(server.url(), "Book".into(), 12.0).unwrap();
-    let state = wait_for(&session, |s| s.status == "playing" && s.need.is_some());
-    assert!(state.connected && state.reader);
-    assert_eq!(state.need.as_ref().unwrap().from, Some(40));
-    assert_eq!(state.need.as_ref().unwrap().seq, 1, "numbered from 1");
-    session
-        .send_reader(r#"{"v":1,"type":"window"}"#.into())
-        .unwrap();
+    let state = wait_for(&session, |s| s.status == "playing");
+    assert!(state.connected);
+    answered
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the worker answered the need without the frontend");
     session.seek(50.0).unwrap();
     assert!(
         session.snapshot().current_time >= 50.0,
@@ -347,6 +367,7 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
         "t1 GET_STATUS",
         "t1 LOAD",
         "t1 window",
+        "t1 window",
         "t1 SEEK",
         "receiver-0 STOP",
     ];
@@ -362,6 +383,21 @@ fn session_launches_loads_and_stops_against_a_scripted_device() {
     .unwrap();
     assert_eq!(load["media"]["contentType"], "audio/wav");
     assert_eq!(load["currentTime"], 12.0);
+    let windows: Vec<Value> = seen
+        .iter()
+        .filter(|m| m.namespace == READER)
+        .map(|m| serde_json::from_str(&m.payload).unwrap())
+        .collect();
+    assert_eq!(
+        windows[0]["from"], 6,
+        "first window opens at the load position"
+    );
+    assert_eq!(
+        windows[1]["from"], 40,
+        "answers the need, not the stale one"
+    );
+    assert_eq!(windows[0]["session"], windows[1]["session"]);
+    assert_eq!(windows[0]["session"].as_str().unwrap().len(), 32);
     let stop = seen.last().unwrap();
     assert!(stop.payload.contains(r#""sessionId":"s1""#));
 }

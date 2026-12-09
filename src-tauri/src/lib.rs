@@ -137,7 +137,8 @@ pub fn run() {
             cast::commands::cast_pause,
             cast::commands::cast_seek,
             cast::commands::cast_set_rate,
-            cast::commands::cast_send,
+            cast::commands::cast_set_reader,
+            cast::commands::cast_set_look,
             cast::commands::cast_get_state,
             cast::commands::cast_disconnect,
         ])

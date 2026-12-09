@@ -2,6 +2,7 @@
 // The webview never talks to the Cast device or the media server itself; Rust does.
 import { invoke } from '@tauri-apps/api/core'
 import type { NativeAudioState } from '../tts/playback/nativeMobileAudio'
+import type { TvWave } from './tvBackground'
 
 /** A device found by discovery. Its network address stays in Rust. */
 export interface CastDevice {
@@ -20,19 +21,22 @@ export interface CastDiscovery {
   devices: CastDevice[]
 }
 
-/** A receiver's request for text: the window from chunk `from`, or around `atSec`. */
-export interface CastNeed {
-  seq: number
-  session: string
-  from: number | null
-  atSec: number | null
-}
-
 /** `NativeAudioState` plus what only a cast session has. */
 export interface CastState extends NativeAudioState {
   connected: boolean
-  reader: boolean
-  need: CastNeed | null
+}
+
+/** One chunk of the book text the TV shows (`reader::Chunk` in Rust). */
+export interface CastReaderChunk {
+  startSec: number
+  durationSec: number
+  text: string
+}
+
+/** How the TV looks: the app theme it mirrors and the background wave. */
+export interface CastLook {
+  theme: 'light' | 'dark'
+  wave: TvWave
 }
 
 export const castApi = {
@@ -52,7 +56,8 @@ export const castApi = {
   pause: () => invoke<void>('cast_pause'),
   seek: (seconds: number) => invoke<void>('cast_seek', { seconds }),
   setRate: (rate: number) => invoke<void>('cast_set_rate', { rate }),
-  send: (payload: string) => invoke<void>('cast_send', { payload }),
+  setReader: (chunks: CastReaderChunk[]) => invoke<void>('cast_set_reader', { chunks }),
+  setLook: (look: CastLook) => invoke<void>('cast_set_look', { look }),
   getState: () => invoke<CastState | null>('cast_get_state'),
   disconnect: () => invoke<void>('cast_disconnect'),
 }

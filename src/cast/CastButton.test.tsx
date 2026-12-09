@@ -85,8 +85,6 @@ beforeEach(() => {
     buffering: false,
     rate: 1,
     connected,
-    reader: false,
-    need: null,
   }))
 })
 afterEach(() => {

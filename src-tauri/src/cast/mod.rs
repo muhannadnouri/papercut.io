@@ -5,6 +5,7 @@ pub mod client;
 pub mod commands;
 pub mod discovery;
 pub mod media_server;
+pub mod reader;
 mod wire;
 
 use std::net::SocketAddr;
