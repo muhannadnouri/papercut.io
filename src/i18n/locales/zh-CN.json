@@ -682,7 +682,7 @@
     "connecting": "正在连接 {{device}}…",
     "connected": "正在投射到 {{device}}",
     "connectedHint": "可在此暂停、跳转和调整语速。电视会显示正在朗读的段落。",
-    "stop": "停止投射",
+    "stop": "停止",
     "cancel": "取消",
     "errorConnect": "无法连接 {{device}}。请检查它是否已开启并在同一网络中。",
     "errorLost": "与 {{device}} 的连接已断开。已在此设备上暂停播放。",

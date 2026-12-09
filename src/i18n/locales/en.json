@@ -689,7 +689,7 @@
     "connecting": "Connecting to {{device}}…",
     "connected": "Casting to {{device}}",
     "connectedHint": "Pause, skip and change speed here. The TV shows the passage being read.",
-    "stop": "Stop Casting",
+    "stop": "Stop",
     "cancel": "Cancel",
     "errorConnect": "Couldn't connect to {{device}}. Check that it's on and on the same network.",
     "errorLost": "Lost connection to {{device}}. Playback paused on this device.",

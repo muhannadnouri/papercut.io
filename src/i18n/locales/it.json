@@ -696,7 +696,7 @@
     "connecting": "Connessione a {{device}}…",
     "connected": "Trasmissione su {{device}}",
     "connectedHint": "Metti in pausa, salta e cambia velocità da qui. La TV mostra il passaggio in lettura.",
-    "stop": "Interrompi Trasmissione",
+    "stop": "Interrompi",
     "cancel": "Annulla",
     "errorConnect": "Impossibile connettersi a {{device}}. Verifica che sia acceso e sulla stessa rete.",
     "errorLost": "Connessione con {{device}} persa. Riproduzione in pausa su questo dispositivo.",
