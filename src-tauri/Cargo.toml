@@ -82,6 +82,8 @@ icu_normalizer = { version = "2.1", default-features = false, features = ["compi
 kuchikiki = "=0.8.8-speedreader"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 tauri-plugin-opener = "=2.5.3"
+# cast: libopus translated to Rust, so no target needs a C build of it.
+unsafe-libopus = "=0.2.0"
 
 [dev-dependencies]
 # Exercise the same pinned downloader used by the build script without adding a runtime dependency.
@@ -102,6 +104,9 @@ dbus = "=0.9.12"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_NetworkManagement_Dns", "Win32_System_LibraryLoader"] }
+
+[profile.dev.package.unsafe-libopus]
+opt-level = 3
 
 [profile.dev.package.image]
 opt-level = 2
