@@ -59,3 +59,7 @@ private_keys/
 *.keystore
 *.jks.base64
 keystore.properties
+# Android plugin build output.
+src-tauri/plugins/*/android/.gradle/
+src-tauri/plugins/*/android/.tauri/
+src-tauri/plugins/*/android/build/
