@@ -402,6 +402,87 @@ mod tests {
         drop(server);
     }
 
+    /// Owner QA of holding: streams a book, waits for the TV to hold it, seeks, hangs up
+    /// without stopping it, waits, then rejoins and takes over again. `PAPERCUT_CAST_APP`
+    /// joins a receiver page opened some other way (e.g. a local copy of it). Same
+    /// inputs as `manual_receiver_smoke`.
+    #[test]
+    #[ignore = "needs a registered Cast test device on the LAN"]
+    fn manual_hold_qa() {
+        use serde_json::Value;
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let wav = PathBuf::from(var("PAPERCUT_CAST_TEST_WAV"));
+        let table: Value =
+            serde_json::from_slice(&fs::read(var("PAPERCUT_CAST_TEST_CHUNKS")).unwrap()).unwrap();
+        let chunks: Vec<Chunk> = table["chunks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| Chunk {
+                start_sec: c["start"].as_f64().unwrap(),
+                duration_sec: c["dur"].as_f64().unwrap(),
+                text: c["text"].as_str().unwrap().into(),
+            })
+            .collect();
+        let app_id: &'static str =
+            std::env::var("PAPERCUT_CAST_APP").map_or(APP_ID, |id| Box::leak(id.into_boxed_str()));
+        let device = first_device();
+        let since = Instant::now();
+        let log = |what: &str, state: &client::Snapshot| {
+            println!("{:>6.1}s {what}: {state:?}", since.elapsed().as_secs_f64())
+        };
+        let bind = route_to(device.address).unwrap();
+        let server = MediaServer::start(bind, wav.clone()).unwrap();
+        let track = Track {
+            id: "qa-book".into(),
+            wav,
+            url: server.url(),
+            title: "Papercut hold QA".into(),
+            bind,
+        };
+        let session = Session::start(device.address, app_id, || {}).unwrap();
+        wait(&session, "connected", 30, &|s| s.connected);
+        session.set_reader(chunks.clone()).unwrap();
+        session.set_track(Some(track.clone()));
+        session
+            .load(track.url.clone(), track.title.clone(), 600.0)
+            .unwrap();
+        log(
+            "streaming",
+            &wait(&session, "playing", 30, &|s| s.is_playing),
+        );
+        log(
+            "held",
+            &wait(&session, "held", 180, &|s| s.held && s.is_playing),
+        );
+        session.seek(900.0).unwrap();
+        sleep(Duration::from_secs(5));
+        log("seeked to 900", &session.snapshot());
+        session.seek(10.0).unwrap();
+        sleep(Duration::from_secs(8));
+        log("seeked to 10", &session.snapshot());
+        log(
+            "held again",
+            &wait(&session, "held", 180, &|s| s.held && s.is_playing),
+        );
+        drop(session);
+        drop(server);
+        sleep(Duration::from_secs(30));
+        let session = Session::rejoin(device.address, app_id, || {}).unwrap();
+        log(
+            "rejoined",
+            &wait(&session, "rejoined", 30, &|s| s.held && s.is_playing),
+        );
+        session.set_reader(chunks).unwrap();
+        println!("attached: {}", session.attach(&track));
+        session.pause().unwrap();
+        log(
+            "paused",
+            &wait(&session, "paused", 10, &|s| s.status == "idle"),
+        );
+        drop(session);
+    }
+
     /// Stage 6 QA against a real device, one scenario per run (`PAPERCUT_CAST_QA`):
     /// - `first-audio`: time from connect (after the picker found the device) to
     ///   audio playing, then process memory and CPU over 60 s of casting.

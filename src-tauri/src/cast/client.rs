@@ -394,6 +394,8 @@ impl Shared {
         self.own_load = Some(0);
         self.window_due = true;
         let held = self.media.as_ref().is_some_and(|m| m.hold.is_some());
+        // What the TV has now says nothing about the new load.
+        self.media = None;
         let player = self.player.as_ref().filter(|_| held);
         Command::Load {
             url,
@@ -1007,9 +1009,18 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         if id < ours {
             return;
         }
-        // Swapping to a section it holds, the TV loads by itself.
-        let hold = &status["media"]["customData"]["hold"];
-        let swapped = !state.offered.is_empty() && hold == state.offered.as_str();
+    }
+    let media = [&status["media"], &status["extendedStatus"]["media"]];
+    if let Some(media) = media.into_iter().find(|media| media.is_object()) {
+        state.media = parse_media(media);
+    }
+    if let (Some(id), Some(ours)) = (id, state.media_session) {
+        // Swapping to a section it holds, the TV loads by itself. It names the section
+        // in the status that ends the stream, before the one with the new id.
+        let swapped = state
+            .media
+            .as_ref()
+            .is_some_and(|media| media.hold.as_ref() == Some(&state.offered));
         if id > ours && state.own_load.is_none() && !swapped {
             state.error = Some("Another app took over the Cast device".into());
         }
@@ -1022,9 +1033,6 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
     }
     let previous = state.player.take();
     let mut player_state = status["playerState"].as_str().unwrap_or("IDLE").to_string();
-    if status["media"].is_object() {
-        state.media = parse_media(&status["media"]);
-    }
     let held = state.media.as_ref().filter(|media| media.hold.is_some());
     let offset = state.media.as_ref().map_or(0.0, |media| media.offset);
     // Swapping to a held section, the TV reports the stream interrupted, then

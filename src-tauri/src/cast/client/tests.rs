@@ -131,13 +131,16 @@ fn a_held_section_keeps_the_book_clock_and_is_not_a_takeover() {
         }),
         ..Shared::default()
     };
-    // The order a real Chromecast reports its own swap in.
-    for (id, player, idle, seconds, expected) in [
-        (1, "IDLE", json!("INTERRUPTED"), 0.0, 605.0),
-        (2, "BUFFERING", Value::Null, 0.0, 605.0),
-        (2, "PLAYING", Value::Null, 306.0, 606.0),
-    ] {
-        apply_media_status(&mut state, &status(id, player, idle, seconds, "token"), at);
+    // How a real Chromecast reports its own swap: the stream ended, with the section
+    // it is loading; the new session, buffering at 0; then the section, in full.
+    let full = status(2, "PLAYING", Value::Null, 306.0, "token");
+    let ended = json!({"status": [{"mediaSessionId": 1, "playerState": "IDLE",
+        "idleReason": "INTERRUPTED", "currentTime": 0,
+        "extendedStatus": {"playerState": "LOADING", "media": full["status"][0]["media"]}}]});
+    let buffering = json!({"status": [{"mediaSessionId": 2, "playerState": "BUFFERING",
+        "currentTime": 0}]});
+    for (status, expected) in [(&ended, 605.0), (&buffering, 605.0), (&full, 606.0)] {
+        apply_media_status(&mut state, status, at);
         let out = snapshot(&state, at);
         assert_eq!((out.status, out.current_time), ("playing", expected));
         assert_eq!((out.duration, out.held, out.error), (5000.0, true, None));
