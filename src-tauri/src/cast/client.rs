@@ -855,12 +855,7 @@ impl Link<'_> {
             }
             at
         };
-        let sent = self.command(Command::Seek(at), shared);
-        if sent.is_err() {
-            // For after the reconnect.
-            lock(shared).seek_due.get_or_insert(at);
-        }
-        sent.map(|_| ())
+        self.command(Command::Seek(at), shared).map(|_| ())
     }
 
     /// Sends a message that carries a fresh `requestId`, as receiver and media
