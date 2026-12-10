@@ -343,6 +343,8 @@ impl Session {
             state.seek_due = Some(seconds);
             return Ok(());
         }
+        // Newer than one still waiting to be sent.
+        state.seek_due = None;
         if let Some(media) = held {
             if !(media.offset..media.end).contains(&seconds) {
                 let track = state.track.clone().ok_or("Cast the audiobook again")?;
@@ -839,7 +841,8 @@ impl Link<'_> {
     fn send_due_seek(&mut self, shared: &Mutex<Shared>) -> io::Result<()> {
         let at = {
             let mut state = lock(shared);
-            if state.own_load.is_some() || state.media_session.is_none() {
+            let ready = state.transport.is_some() && state.media_session.is_some();
+            if state.own_load.is_some() || !ready {
                 return Ok(());
             }
             let Some(at) = state.seek_due.take() else {
@@ -852,7 +855,12 @@ impl Link<'_> {
             }
             at
         };
-        self.command(Command::Seek(at), shared).map(|_| ())
+        let sent = self.command(Command::Seek(at), shared);
+        if sent.is_err() {
+            // For after the reconnect.
+            lock(shared).seek_due.get_or_insert(at);
+        }
+        sent.map(|_| ())
     }
 
     /// Sends a message that carries a fresh `requestId`, as receiver and media

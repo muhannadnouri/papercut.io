@@ -204,6 +204,12 @@ fn a_seek_waits_for_our_load_and_a_new_load_plays() {
     session.seek(500.0).unwrap();
     assert!(inbox.try_recv().is_err(), "not sent to the old session");
     assert_eq!(lock(&session.shared).seek_due, Some(500.0));
+    // The LOAD is answered, then a newer seek comes before the worker sends that one.
+    lock(&session.shared).own_load = None;
+    session.seek(700.0).unwrap();
+    assert!(matches!(inbox.try_recv(), Ok(Command::Seek(at)) if at == 700.0));
+    assert_eq!(lock(&session.shared).seek_due, None);
+    lock(&session.shared).seek_due = Some(500.0);
     // Pressing Play on another book.
     if let Some(player) = &mut lock(&session.shared).player {
         player.state = "PAUSED".into();
