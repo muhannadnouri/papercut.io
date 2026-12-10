@@ -806,6 +806,22 @@ fn hands_the_tv_a_section_and_streams_on_where_it_ends() {
 }
 
 #[test]
+fn rejoining_is_connected_once_the_tv_reports_its_media() {
+    let playing = json!({"status": [{"mediaSessionId": 1, "playerState": "PLAYING"}]});
+    for status in [json!({"status": []}), playing] {
+        let mut state = Shared {
+            transport: Some("t1".into()),
+            rejoining: true,
+            ..Shared::default()
+        };
+        assert!(!snapshot(&state, Instant::now()).connected);
+        apply_media_status(&mut state, &status, Instant::now());
+        let out = snapshot(&state, Instant::now());
+        assert_eq!((out.connected, out.error), (true, None));
+    }
+}
+
+#[test]
 fn rejoining_never_opens_papercut_on_the_tv() {
     let (address, _answered, device) = fake_device();
     let session = Session::rejoin(address, "CC1AD845", || {}).unwrap();

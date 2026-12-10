@@ -107,7 +107,9 @@ struct Shared {
     offered: String,
     /// The stream is taking over from a held section; the book goes on unseen.
     resuming: bool,
-    /// The link dropped and the TV has not reported its media since.
+    /// Joining a TV that may be playing already (`Session::rejoin`, or after the link
+    /// dropped), and it has not reported its media yet. Not `connected` until then:
+    /// Play must know whether to take over (`Session::attach`).
     rejoining: bool,
     /// The book the TV shows for the current playback (`set_reader`).
     book: Option<Book>,
@@ -263,7 +265,10 @@ impl Session {
         on_closed: impl FnOnce() + Send + 'static,
     ) -> io::Result<Self> {
         let (commands, inbox) = mpsc::channel();
-        let shared = Arc::new(Mutex::new(Shared::default()));
+        let shared = Arc::new(Mutex::new(Shared {
+            rejoining: !launch,
+            ..Shared::default()
+        }));
         let worker = shared.clone();
         thread::Builder::new()
             .name("cast-session".into())
@@ -479,7 +484,7 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
         buffering: false,
         rate: 1.0,
         error: shared.error.clone(),
-        connected: shared.transport.is_some() && !shared.closed,
+        connected: shared.transport.is_some() && !shared.rejoining && !shared.closed,
         ended: shared.closed && shared.error.is_none(),
         held: shared
             .media
@@ -1067,6 +1072,7 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         if state.rejoining && state.media_session.is_some() && state.own_load.is_none() {
             state.error = Some("The Cast device stopped playing".into());
         }
+        state.rejoining = false;
         return;
     };
     state.rejoining = false;
