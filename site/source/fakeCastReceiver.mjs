@@ -18,10 +18,13 @@ export function installFakeCast(window) {
   const listeners = {}
   const fake = {
     time: NaN,
+    state: 'IDLE',
+    senders: [],
     duration: 0,
     sent: [],
     interceptor: null,
     message: null,
+    loaded: null,
   }
   const player = {
     setMessageInterceptor: (_type, handler) => {
@@ -32,6 +35,12 @@ export function installFakeCast(window) {
     },
     getCurrentTimeSec: () => fake.time,
     getDurationSec: () => fake.duration,
+    getPlayerState: () => fake.state,
+    getPlaybackRate: () => 1.5,
+    getMediaInformation: () => ({ metadata: { title: 'A Book' } }),
+    load: async (load) => {
+      fake.loaded = fake.interceptor(load)
+    },
   }
   const context = {
     getPlayerManager: () => player,
@@ -40,6 +49,10 @@ export function installFakeCast(window) {
     },
     sendCustomMessage: (_namespace, _sender, data) => fake.sent.push(data),
     start: () => {},
+    getSenders: () => fake.senders,
+    addEventListener: (type, handler) => {
+      listeners[type] = handler
+    },
   }
   window.cast = {
     framework: {
@@ -55,8 +68,14 @@ export function installFakeCast(window) {
           ERROR: 'error',
         },
       },
-      messages: { MessageType: { LOAD: 'LOAD' } },
-      system: { MessageType: { JSON: 'json' } },
+      messages: {
+        MessageType: { LOAD: 'LOAD' },
+        LoadRequestData: class {},
+      },
+      system: {
+        MessageType: { JSON: 'json' },
+        EventType: { SENDER_CONNECTED: 'senderconnected' },
+      },
     },
   }
   Object.defineProperty(window.navigator, 'userAgent', {
@@ -71,6 +90,7 @@ export function installFakeCast(window) {
     fake.duration = durationSec
     listeners.loadcomplete()
   }
+  fake.emit = (type) => listeners[type]()
   fake.deliver = (data) => fake.message({ data })
   return fake
 }
