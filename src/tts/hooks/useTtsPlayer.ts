@@ -1146,8 +1146,8 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
         }
         nativeMobilePlatformRef.current = isNativeMobilePlatform(capabilities.platform)
         // cast: a saved audiobook goes to the TV while casting, through the same branch
-        // (desktop and Android; iOS casting is deferred).
-        castModeRef.current = capabilities.platform !== 'ios' && isCasting()
+        // on every platform.
+        castModeRef.current = isCasting()
         if (nativeMobilePlatformRef.current || castModeRef.current) {
           return startNativePlayback(speakableChunks, options, nextJobId, startIndex, epoch)
         }

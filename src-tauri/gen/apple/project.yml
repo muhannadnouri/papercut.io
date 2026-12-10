@@ -56,7 +56,7 @@ targets:
         CFBundleVersion: "1.11.3"
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Papercut uses the camera only when you choose to scan document pages.
-        NSLocalNetworkUsageDescription: Papercut uses your local network only when you choose to transfer a library between nearby devices.
+        NSLocalNetworkUsageDescription: Papercut uses your local network only when you choose to transfer a library between nearby devices or play an audiobook on a TV.
         UIBackgroundModes:
           - audio
     entitlements:
