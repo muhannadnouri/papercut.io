@@ -220,6 +220,12 @@ const COMPONENTS = [
     title: "BSD and BSD-style licenses",
     required: true,
     entries: [{
+      file: join(ROOT, "src-tauri/licensing/rust/unsafe-libopus-0.2.0-LICENSE"),
+      attribution: "libopus, translated to Rust (unsafe-libopus 0.2.0)",
+    }, {
+      file: join(ROOT, "src-tauri/licensing/rust/arrayref-0.3.9-LICENSE"),
+      attribution: "arrayref 0.3.9",
+    }, {
       file: join(SHERPA_DEPS, "eigen-src/COPYING.BSD"),
       attribution: "Eigen (Sherpa fetched dependency) BSD components",
     }, {

@@ -16,6 +16,15 @@ import {
   setTvBackground,
 } from './tvBackground'
 import { castAudio } from './castAudio'
+import {
+  clearRejoined,
+  isRejoined,
+} from './useCastSession'
+
+vi.mock('./useCastSession', () => ({
+  isRejoined: vi.fn(),
+  clearRejoined: vi.fn(),
+}))
 
 vi.mock('./castApi', () => ({
   castApi: {
@@ -59,12 +68,15 @@ beforeEach(async () => {
     rate: 1,
     connected: true,
     ended: false,
+    held: false,
+    sending: false,
   }
   vi.mocked(castApi.getState).mockImplementation(async () => device)
   vi.mocked(castApi.load).mockResolvedValue()
   vi.mocked(castApi.setReader).mockResolvedValue()
   vi.mocked(castApi.setLook).mockResolvedValue()
   vi.mocked(castApi.setRate).mockResolvedValue()
+  vi.mocked(isRejoined).mockReturnValue(false)
   await castAudio.dispose()
 })
 
@@ -80,10 +92,21 @@ describe('cast audio', () => {
     expect(castApi.seek).not.toHaveBeenCalled()
     expect(castApi.setRate).not.toHaveBeenCalled()
     const played = await castAudio.play()
-    expect(castApi.load).toHaveBeenCalledExactlyOnceWith(playback.audioUrl, 'Book', 12)
+    expect(castApi.load).toHaveBeenCalledExactlyOnceWith(playback.audioUrl, 'Book', 12, false)
     expect(played.status).toBe('loading')
     await castAudio.play()
     expect(castApi.play).toHaveBeenCalledOnce()
+  })
+
+  it('keeps taking over the TV until a load succeeds', async () => {
+    vi.mocked(isRejoined).mockReturnValue(true)
+    vi.mocked(castApi.load).mockRejectedValueOnce(new Error('no network'))
+    await castAudio.setSource({ src: playback.audioUrl })
+    await expect(castAudio.play()).rejects.toThrow()
+    expect(clearRejoined).not.toHaveBeenCalled()
+    await castAudio.play()
+    expect(castApi.load).toHaveBeenLastCalledWith(playback.audioUrl, '', 0, true)
+    expect(clearRejoined).toHaveBeenCalledOnce()
   })
 
   it('applies the wanted rate once the device has media', async () => {

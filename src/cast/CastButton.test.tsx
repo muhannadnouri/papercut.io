@@ -86,6 +86,8 @@ beforeEach(() => {
     rate: 1,
     connected,
     ended: false,
+    held: false,
+    sending: false,
   }))
 })
 afterEach(() => {
@@ -110,7 +112,7 @@ it('finds devices only while open, connects, announces progress and stops', asyn
 
   await press(device[0])
   await tick(0)
-  expect(castApi.connect).toHaveBeenCalledWith('tv1', expect.objectContaining({ stop: 'Stop' }))
+  expect(castApi.connect).toHaveBeenCalledWith('tv1', expect.objectContaining({ stop: 'Stop' }), false)
   expect(dialog()).toBeNull()
   expect(castApi.discoverStop).toHaveBeenCalled()
   expect(button().getAttribute('aria-label')).toBe('cast.connecting:Living Room TV')
@@ -221,17 +223,12 @@ it('turns the TV background off, which disables and clears the animation switch'
   })
 })
 
-it('shows on Android phones and stays hidden on iOS, where casting is deferred', async () => {
+it('shows on phones', async () => {
   const agent = vi.spyOn(navigator, 'userAgent', 'get')
   try {
-    agent.mockReturnValue('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36')
-    await render()
-    expect(document.querySelector('button')).not.toBeNull()
-    unmount?.()
-    document.body.replaceChildren()
     agent.mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148')
     await render()
-    expect(document.querySelector('button')).toBeNull()
+    expect(document.querySelector('button')).not.toBeNull()
   } finally {
     agent.mockRestore()
   }

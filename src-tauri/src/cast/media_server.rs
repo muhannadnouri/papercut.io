@@ -1,10 +1,11 @@
-//! A one-file HTTP server that lets a Cast device fetch the audiobook track.
+//! A small HTTP server that lets a Cast device fetch the audiobook track, or a
+//! section of it to hold (`section.rs`).
 //!
 //! A Chromecast loads media itself, over plain HTTP, from a URL the sender gives it.
 //! It cannot trust a certificate issued to a home computer, so HTTPS is not an
 //! option; the controls here are what keep that exposure small:
 //!
-//! - one file, at one random 128-bit token path, `GET`/`HEAD` only;
+//! - only the named items, each under one random 128-bit token path, `GET`/`HEAD` only;
 //! - bound to one local address (the one that routes to the chosen device), on an
 //!   ephemeral port, and alive only for the cast session (dropping it stops it);
 //! - `Host` must be exactly the bound `ip:port`, which defeats DNS rebinding from a
@@ -42,6 +43,37 @@ const ACCEPT_POLL: Duration = Duration::from_millis(50);
 /// shut down; they end within milliseconds, this only bounds a stuck one.
 const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 const FILE_NAME: &str = "playback.wav";
+pub const SECTION_AUDIO: &str = "section.ogg";
+pub const SECTION_TEXT: &str = "section.json";
+
+/// One thing the server hands out, at `/<token>/<name>`.
+struct Item {
+    name: &'static str,
+    kind: &'static str,
+    body: Body,
+}
+
+enum Body {
+    File(PathBuf),
+    Bytes(Vec<u8>),
+}
+
+trait Source: Read + Seek {}
+impl<T: Read + Seek> Source for T {}
+
+impl Body {
+    /// Opens the content and tells its size.
+    fn open(&self) -> io::Result<(Box<dyn Source + '_>, u64)> {
+        Ok(match self {
+            Self::File(path) => {
+                let file = File::open(path)?;
+                let size = file.metadata()?.len();
+                (Box::new(file), size)
+            }
+            Self::Bytes(bytes) => (Box::new(io::Cursor::new(bytes)), bytes.len() as u64),
+        })
+    }
+}
 
 /// A running server for one cast session. Dropping it stops accepting connections,
 /// releases the port, and cuts every open connection, so no audio is sent and no
@@ -64,14 +96,46 @@ impl MediaServer {
         if !File::open(&file)?.metadata()?.is_file() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
         }
+        Self::serve(
+            bind,
+            vec![Item {
+                name: FILE_NAME,
+                kind: "audio/wav",
+                body: Body::File(file),
+            }],
+        )
+    }
+
+    /// Starts serving a section's audio and text from memory, as `SECTION_AUDIO` and
+    /// `SECTION_TEXT`. Any web page may read them, because the TV's page downloads
+    /// them with `fetch`; the secret token is what keeps them private.
+    ///
+    /// Example: `MediaServer::start_section(bind, ogg, json)?.url_of(SECTION_AUDIO)`.
+    pub fn start_section(bind: IpAddr, audio: Vec<u8>, text: String) -> io::Result<Self> {
+        let item = |name, kind, body| Item {
+            name,
+            kind,
+            body: Body::Bytes(body),
+        };
+        Self::serve(
+            bind,
+            vec![
+                item(SECTION_AUDIO, "audio/ogg", audio),
+                item(SECTION_TEXT, "application/json", text.into_bytes()),
+            ],
+        )
+    }
+
+    /// Opens the port and starts the accept loop for `items`.
+    fn serve(bind: IpAddr, items: Vec<Item>) -> io::Result<Self> {
         let listener = TcpListener::bind((bind, 0))?;
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
         let token = random_token()?;
         let stop = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(Shared {
-            file,
-            path: format!("/{token}/{FILE_NAME}"),
+            items,
+            token: token.clone(),
             host: address.to_string(),
             connections: AtomicUsize::new(0),
             open: Mutex::new(HashMap::new()),
@@ -94,7 +158,12 @@ impl MediaServer {
     /// The URL to hand to the Cast device in its `LOAD` request. It contains the
     /// secret token, so it must never be logged.
     pub fn url(&self) -> String {
-        format!("http://{}/{}/{FILE_NAME}", self.address, self.token)
+        self.url_of(FILE_NAME)
+    }
+
+    /// Like `url`, for the item called `name`.
+    pub fn url_of(&self, name: &str) -> String {
+        format!("http://{}/{}/{name}", self.address, self.token)
     }
 }
 
@@ -122,8 +191,8 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 struct Shared {
-    file: PathBuf,
-    path: String,
+    items: Vec<Item>,
+    token: String,
     host: String,
     connections: AtomicUsize,
     /// A handle to each open connection, so drop can shut it down.
@@ -211,9 +280,15 @@ fn serve(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
     let Some(request) = parse_request(&head) else {
         return respond_empty(stream, 400, &[]);
     };
+    let item = request
+        .path
+        .strip_prefix('/')
+        .and_then(|path| path.split_once('/'))
+        .filter(|(token, _)| *token == shared.token)
+        .and_then(|(_, name)| shared.items.iter().find(|item| item.name == name));
     let status = if request.method != "GET" && request.method != "HEAD" {
         405
-    } else if request.path != shared.path {
+    } else if item.is_none() {
         404
     } else if request.host.as_deref() != Some(shared.host.as_str()) {
         421
@@ -236,8 +311,10 @@ fn serve(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
         return respond_empty(stream, status, &allow);
     }
 
-    let mut file = File::open(&shared.file)?;
-    let size = file.metadata()?.len();
+    let Some(item) = item else {
+        return Ok(());
+    };
+    let (mut body, size) = item.body.open()?;
     let (code, start, end) = match request.range.as_deref().map(|r| parse_range(r, size)) {
         None => (200, 0, size.saturating_sub(1)),
         Some(Some((start, end))) => (206, start, end),
@@ -247,18 +324,21 @@ fn serve(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
     };
     let length = if size == 0 { 0 } else { end - start + 1 };
     let mut headers = vec![
-        ("Content-Type", "audio/wav".to_string()),
+        ("Content-Type", item.kind.to_string()),
         ("Accept-Ranges", "bytes".to_string()),
         ("Cache-Control", "no-store".to_string()),
         ("Content-Length", length.to_string()),
     ];
+    if matches!(item.body, Body::Bytes(_)) {
+        headers.push(("Access-Control-Allow-Origin", "*".to_string()));
+    }
     if code == 206 {
         headers.push(("Content-Range", format!("bytes {start}-{end}/{size}")));
     }
     write_head(stream, code, &headers)?;
     if request.method == "GET" && length > 0 {
-        file.seek(SeekFrom::Start(start))?;
-        io::copy(&mut file.take(length), stream)?;
+        body.seek(SeekFrom::Start(start))?;
+        io::copy(&mut body.take(length), stream)?;
     }
     stream.flush()
 }

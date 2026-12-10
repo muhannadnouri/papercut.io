@@ -24,6 +24,10 @@ export interface CastSessionState {
   discovery: CastDiscovery | null
   /** Retry is waiting for the search to find the device again (see `retryCast`). */
   retrying: boolean
+  /** The TV plays from its own memory, so this app may sleep or leave. */
+  held: boolean
+  /** The book is being sent to the TV's memory: this app must stay awake. */
+  sending: boolean
 }
 
 /** How casting changed, for the player to hand playback over. */
@@ -31,6 +35,9 @@ export type CastChange = 'started' | 'stopped' | 'lost'
 
 const POLL_MS = 1000
 const CONNECT_TIMEOUT_MS = 20_000
+/** The TV that plays from its own memory, to find again if this app is closed. */
+const DEVICE_KEY = 'papercut.cast.device.v1'
+const REJOIN_TIMEOUT_MS = 15_000
 
 let state: CastSessionState = {
   phase: 'off',
@@ -38,6 +45,8 @@ let state: CastSessionState = {
   error: null,
   discovery: null,
   retrying: false,
+  held: false,
+  sending: false,
 }
 const listeners = new Set<() => void>()
 const changeListeners = new Set<(change: CastChange) => void>()
@@ -47,6 +56,12 @@ let sessionTimer: number | null = null
 let discoveryRun = 0
 // Bumped by every connect/disconnect so a late poll from an older session is ignored.
 let generation = 0
+// Looking for the TV an earlier run of the app left playing (see `rejoinCast`).
+let rejoining = false
+// Back on that TV: the first playback takes over what it plays.
+let rejoined = false
+// The picker wants the search, apart from `rejoinCast`.
+let pickerOpen = false
 
 function setState(next: Partial<CastSessionState>) {
   const wasCasting = state.phase === 'connected'
@@ -83,8 +98,80 @@ export function onCastChange(listener: (change: CastChange) => void): () => void
   return () => changeListeners.delete(listener)
 }
 
+/** Remembers the TV that plays on its own; `null` forgets it. */
+function saveDevice(device: CastDevice | null): void {
+  try {
+    if (device) {
+      window.localStorage.setItem(DEVICE_KEY, JSON.stringify(device))
+    } else {
+      window.localStorage.removeItem(DEVICE_KEY)
+    }
+  } catch {
+    // Without storage the app cannot find the TV again by itself; casting still works.
+  }
+}
+
+function savedDevice(): CastDevice | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(DEVICE_KEY) ?? 'null') as Partial<CastDevice> | null
+    return typeof saved?.id === 'string' && typeof saved.name === 'string' ? saved as CastDevice : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Finds the TV again after the app was closed while it played on its own. Quiet:
+ * if it is gone or no longer plays Papercut, nothing happens and it is forgotten.
+ * A phone that only slept needs none of this; its session reconnects in Rust.
+ *
+ * Example: app reopened → `rejoinCast()` → the button says "Casting to Den" → Play
+ * on that book takes over at the TV's position.
+ */
+export function rejoinCast(): void {
+  const device = savedDevice()
+  if (!device || state.phase !== 'off' || rejoining) {
+    return
+  }
+  rejoining = true
+  setState({ device })
+  search()
+  window.setTimeout(() => {
+    if (rejoining && state.phase === 'off') {
+      rejoining = false
+      saveDevice(null)
+      releaseSearch()
+    }
+  }, REJOIN_TIMEOUT_MS)
+}
+
+/** Whether the next playback should take over what the TV plays, until `clearRejoined`. */
+export function isRejoined(): boolean {
+  return rejoined
+}
+
+/** A playback reached the TV, so later ones load as usual. */
+export function clearRejoined(): void {
+  rejoined = false
+}
+
 /** Searches for devices until `stopCastDiscovery`; the picker calls these on open/close. */
 export function startCastDiscovery(): void {
+  pickerOpen = true
+  search()
+}
+
+/** The picker closed. A search for `rejoinCast` goes on. */
+export function stopCastDiscovery(): void {
+  pickerOpen = false
+  if (state.retrying) {
+    setState({ retrying: false })
+  }
+  releaseSearch()
+}
+
+/** Starts the one search, for the picker or `rejoinCast`. */
+function search(): void {
   if (discoveryTimer !== null) {
     return
   }
@@ -103,6 +190,8 @@ export function startCastDiscovery(): void {
       const done = !!found && found.status !== 'starting' && found.status !== 'searching'
       if (state.retrying && state.device && (done || found?.devices.some(d => d.id === state.device?.id))) {
         void connectCast(state.device)
+      } else if (rejoining && state.phase === 'off' && found?.devices.some(d => d.id === state.device?.id)) {
+        void connectCast(state.device!, true)
       }
     } catch (err) {
       if (run !== discoveryRun) {
@@ -121,18 +210,26 @@ export function startCastDiscovery(): void {
   discoveryTimer = window.setTimeout(() => void poll(true), 0)
 }
 
-export function stopCastDiscovery(): void {
-  if (discoveryTimer === null) {
+/** Ends the search once neither the picker nor `rejoinCast` needs it. */
+function releaseSearch(): void {
+  if (discoveryTimer === null || pickerOpen || (rejoining && state.phase === 'off')) {
     return
   }
   window.clearTimeout(discoveryTimer)
   discoveryTimer = null
   discoveryRun += 1
-  setState({
-    discovery: null,
-    retrying: false,
-  })
+  setState({ discovery: null })
   void castApi.discoverStop().catch(() => {})
+}
+
+/** Ends casting with an error; without one when only looking for a TV (`rejoinCast`). */
+function fail(error: CastError) {
+  saveDevice(null)
+  setState(rejoining ? { phase: 'off' } : {
+    phase: 'error',
+    error,
+  })
+  rejoining = false
 }
 
 /**
@@ -157,21 +254,26 @@ function watchSession(current: number) {
         const failed = state.phase === 'connecting' ? 'connect' : 'lost'
         logTtsDiagnostic('[cast] session ended', { error: session?.error ?? 'no session' }, 'warn')
         void castApi.disconnect().catch(() => {})
-        setState({
-          phase: 'error',
-          error: failed,
-        })
+        fail(failed)
         return
       }
       if (session.connected && state.phase === 'connecting') {
+        rejoined = rejoining
+        rejoining = false
         setState({ phase: 'connected' })
       } else if (!session.connected && state.phase === 'connecting' && Date.now() - startedAt > CONNECT_TIMEOUT_MS) {
         void castApi.disconnect().catch(() => {})
-        setState({
-          phase: 'error',
-          error: 'connect',
-        })
+        fail('connect')
         return
+      }
+      if (session.held !== state.held || session.sending !== state.sending) {
+        if (session.held) {
+          saveDevice(state.device)
+        }
+        setState({
+          held: session.held,
+          sending: session.sending,
+        })
       }
     } catch (err) {
       logTtsDiagnostic('[cast] session poll failed', { error: String(err) }, 'warn')
@@ -191,33 +293,40 @@ function stopWatching() {
   }
 }
 
-/** Starts casting to `device`, replacing any current session. */
-export async function connectCast(device: CastDevice): Promise<void> {
+/**
+ * Starts casting to `device`, replacing any current session. With `rejoin` it only
+ * joins Papercut already playing there (see `rejoinCast`).
+ */
+export async function connectCast(device: CastDevice, rejoin = false): Promise<void> {
   stopWatching()
+  rejoining = rejoin
+  rejoined = false
   const current = generation
   setState({
     phase: 'connecting',
     device,
     error: null,
     retrying: false,
+    held: false,
+    sending: false,
   })
   try {
     await castApi.connect(device.id, {
       title: i18n.t('cast.connected', { device: device.name }),
       stop: i18n.t('cast.stop'),
       channel: i18n.t('cast.notificationChannel'),
-    })
+    }, rejoin)
     if (current === generation) {
       watchSession(current)
     }
   } catch (err) {
     logTtsDiagnostic('[cast] connect failed', { error: String(err) }, 'warn')
     if (current === generation) {
-      setState({
-        phase: 'error',
-        error: 'connect',
-      })
+      fail('connect')
     }
+  }
+  if (rejoin) {
+    releaseSearch()
   }
 }
 
@@ -239,6 +348,9 @@ export function retryCast(device: CastDevice): void {
 /** Stops casting: the TV stops and playback returns to this device. */
 export async function disconnectCast(): Promise<void> {
   stopWatching()
+  saveDevice(null)
+  rejoining = false
+  rejoined = false
   setState({
     phase: 'off',
     error: null,
@@ -278,7 +390,12 @@ export function resetCastSessionForTests(): void {
     error: null,
     discovery: null,
     retrying: false,
+    held: false,
+    sending: false,
   }
+  rejoining = false
+  rejoined = false
+  pickerOpen = false
   listeners.clear()
   changeListeners.clear()
 }

@@ -16,9 +16,12 @@ import {
   connectCast,
   disconnectCast,
   onCastChange,
+  rejoinCast,
   resetCastSessionForTests,
   startCastDiscovery,
   stopCastDiscovery,
+  clearRejoined,
+  isRejoined,
   useCastSession,
 } from './useCastSession'
 
@@ -126,7 +129,7 @@ it('ends quietly when Stop was pressed in the Android notification', async () =>
     title: 'Casting to Living Room TV',
     stop: 'Stop',
     channel: 'Casting',
-  })
+  }, false)
   await vi.advanceTimersByTimeAsync(1_000)
   vi.mocked(castApi.getState).mockResolvedValue(session(false, null, true))
   await vi.advanceTimersByTimeAsync(1_000)
@@ -181,4 +184,84 @@ it('drops a search reply that arrives after its picker closed', async () => {
   await vi.advanceTimersByTimeAsync(1000)
   expect(castApi.discoverStatus).toHaveBeenCalledOnce()
   stopCastDiscovery()
+})
+
+it('finds the TV it left playing on its own again, once, and gives up quietly', async () => {
+  const found = {
+    status: 'searching' as const,
+    devices: [tv1],
+  }
+  vi.mocked(castApi.discoverStart).mockResolvedValue(found)
+  vi.mocked(castApi.discoverStop).mockResolvedValue()
+  const reopen = async () => {
+    resetCastSessionForTests()
+    vi.clearAllMocks()
+    rejoinCast()
+    await vi.advanceTimersByTimeAsync(2000)
+  }
+  const held = {
+    ...session(true),
+    held: true,
+    sending: false,
+  }
+  vi.mocked(castApi.getState).mockResolvedValue(held)
+  await reopen()
+  expect(castApi.discoverStart).not.toHaveBeenCalled()
+
+  await connectCast(tv1)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(useCastSession()).toMatchObject({
+    phase: 'connected',
+    held: true,
+  })
+  await reopen()
+  expect(castApi.connect).toHaveBeenCalledWith('tv1', expect.anything(), true)
+  expect(castApi.discoverStop).toHaveBeenCalled()
+  expect(useCastSession().phase).toBe('connected')
+  expect(isRejoined()).toBe(true)
+  clearRejoined()
+  expect(isRejoined()).toBe(false)
+
+  // Opening and closing the picker does not end the search.
+  vi.mocked(castApi.discoverStatus).mockResolvedValue(found)
+  vi.mocked(castApi.discoverStart).mockResolvedValue({
+    status: 'searching',
+    devices: [],
+  })
+  resetCastSessionForTests()
+  vi.clearAllMocks()
+  rejoinCast()
+  startCastDiscovery()
+  await vi.advanceTimersByTimeAsync(0)
+  stopCastDiscovery()
+  expect(castApi.discoverStop).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(useCastSession().phase).toBe('connected')
+  expect(castApi.discoverStop).toHaveBeenCalledOnce()
+  vi.mocked(castApi.discoverStart).mockResolvedValue(found)
+
+  // The TV no longer runs Papercut: no error, and not tried again.
+  vi.mocked(castApi.getState).mockResolvedValue(session(false, 'not running'))
+  await reopen()
+  expect(useCastSession()).toMatchObject({
+    phase: 'off',
+    error: null,
+  })
+  await reopen()
+  expect(castApi.discoverStart).not.toHaveBeenCalled()
+})
+
+it('forgets the TV once casting is stopped', async () => {
+  vi.mocked(castApi.getState).mockResolvedValue({
+    ...session(true),
+    held: true,
+  })
+  await connectCast(tv1)
+  await vi.advanceTimersByTimeAsync(1000)
+  await disconnectCast()
+  resetCastSessionForTests()
+  vi.clearAllMocks()
+  rejoinCast()
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(castApi.discoverStart).not.toHaveBeenCalled()
 })

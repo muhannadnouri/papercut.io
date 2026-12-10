@@ -696,6 +696,8 @@
     "connecting": "Connexion à {{device}}…",
     "connected": "Cast sur {{device}}",
     "connectedHint": "Mettez en pause, passez et changez la vitesse ici. La TV affiche le passage en cours de lecture.",
+    "sending": "Envoi du livre audio vers la TV. Gardez Papercut ouvert un instant.",
+    "held": "La TV peut maintenant lire jusqu’à 4 heures toute seule. Vous pouvez verrouiller cet appareil ou le mettre en veille.",
     "stop": "Arrêter",
     "notificationChannel": "Diffusion",
     "cancel": "Annuler",

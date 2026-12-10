@@ -18,11 +18,11 @@ import {
   StopIcon,
 } from '../components/icons'
 import { WarningIcon } from '../components/WarningIcon/WarningIcon'
-import { isIOSWebKit } from '../utils/platform'
 import {
   connectCast,
   disconnectCast,
   dismissCastError,
+  rejoinCast,
   retryCast,
   startCastDiscovery,
   stopCastDiscovery,
@@ -48,7 +48,7 @@ interface CastButtonProps {
  * way to stop. Status changes are announced politely for screen readers.
  *
  * Searching only runs while the picker is open, so the app does not keep browsing
- * the network in the background. Desktop only until the Android sender (Stage 7).
+ * the network in the background.
  */
 export function CastButton({ canCast }: CastButtonProps) {
   const { t } = useTranslation()
@@ -64,10 +64,7 @@ export function CastButton({ canCast }: CastButtonProps) {
     return stopCastDiscovery
   }, [open])
 
-  // iOS casting is deferred (Stage 7, decision 6); desktop and Android cast.
-  if (isIOSWebKit()) {
-    return null
-  }
+  useEffect(rejoinCast, [])
 
   const device = session.device?.name ?? ''
   const label = buttonLabel(session, t)
@@ -150,6 +147,9 @@ function CastPickerBody({ session, canCast, close }: {
           <strong>{t(session.phase === 'connected' ? 'cast.connected' : 'cast.connecting', { device: device.name })}</strong>
         </p>
         {session.phase === 'connected' && <p className="cast-hint">{t('cast.connectedHint')}</p>}
+        {session.phase === 'connected' && (session.sending || session.held) && (
+          <p className="cast-hint" role="status">{t(session.held ? 'cast.held' : 'cast.sending')}</p>
+        )}
         <Button
           className="cast-action cast-action-stop"
           onPress={() => {

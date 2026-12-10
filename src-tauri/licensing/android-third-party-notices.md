@@ -9444,6 +9444,90 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Attribution:
 
+- libopus, translated to Rust (unsafe-libopus 0.2.0)
+
+```
+Copyright 2001-2011 Xiph.Org, Skype Limited, Octasic,
+                    Jean-Marc Valin, Timothy B. Terriberry,
+                    CSIRO, Gregory Maxwell, Mark Borgerding,
+                    Erik de Castro Lopo
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of Internet Society, IETF or IETF Trust, nor the
+names of specific contributors, may be used to endorse or promote
+products derived from this software without specific prior written
+permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Opus is subject to the royalty-free patent licenses which are
+specified at:
+
+Xiph.Org Foundation:
+https://datatracker.ietf.org/ipr/1524/
+
+Microsoft Corporation:
+https://datatracker.ietf.org/ipr/1914/
+
+Broadcom Corporation:
+https://datatracker.ietf.org/ipr/1526/
+```
+
+Attribution:
+
+- arrayref 0.3.9
+
+```
+Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the
+   distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+Attribution:
+
 - Eigen (Sherpa fetched dependency) BSD components
 
 ```
@@ -11668,8 +11752,9 @@ DEALINGS IN THE FONT SOFTWARE.
 - Rust packages under Apache-2.0 OR MIT OR Zlib: macro_rules_attribute 0.2.3, macro_rules_attribute-proc_macro 0.2.3
 - Rust packages under Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: linux-raw-sys 0.12.1, rustix 1.1.4
 - Rust packages under Apache-2.0/MIT: cesu8 1.1.0, fxhash 0.2.1, rayon-cond 0.4.0
+- Rust packages under BSD-2-Clause: arrayref 0.3.9
 - Rust packages under BSD-2-Clause OR Apache-2.0 OR MIT: zerocopy 0.8.40
-- Rust packages under BSD-3-Clause: alloc-no-stdlib 3.0.0, alloc-stdlib 0.3.0, curve25519-dalek 4.1.3, subtle 2.6.1, waken_snowball 0.1.0, zstd 0.14.4, zstd-safe 8.3.0
+- Rust packages under BSD-3-Clause: alloc-no-stdlib 3.0.0, alloc-stdlib 0.3.0, curve25519-dalek 4.1.3, subtle 2.6.1, unsafe-libopus 0.2.0, waken_snowball 0.1.0, zstd 0.14.4, zstd-safe 8.3.0
 - Rust packages under BSD-3-Clause AND BSD-2-Clause: zstd-sys 2.1.3+zstd.1.5.7
 - Rust packages under BSD-3-Clause AND MIT: brotli 9.1.1
 - Rust packages under BSD-3-Clause OR MIT OR Apache-2.0: num_enum 0.7.5, num_enum_derive 0.7.5

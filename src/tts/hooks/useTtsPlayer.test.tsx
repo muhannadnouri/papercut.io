@@ -1093,12 +1093,12 @@ describe('cast playback', () => {
     expect(player.state.currentChunkIndex).toBe(3)
   })
 
-  it('keeps iOS on the phone player even while a cast session exists', async () => {
+  it('plays on the TV, not the iPhone, while a cast session exists', async () => {
     casting = true
     await mount('ios')
     await start(2)
-    expect(castAudio.play).not.toHaveBeenCalled()
-    expect(native.playNativeAudio).toHaveBeenCalled()
+    expect(castAudio.play).toHaveBeenCalled()
+    expect(native.playNativeAudio).not.toHaveBeenCalled()
   })
 
   it('returns here, not to an error, when casting stops while the TV track is still preparing', async () => {

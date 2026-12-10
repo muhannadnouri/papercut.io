@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSBonjourServices</key>
-	<array><string>_papercut-xfer._tcp</string></array>
+	<array><string>_papercut-xfer._tcp</string><string>_googlecast._tcp</string></array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -29,7 +29,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Papercut uses the camera only when you choose to scan document pages.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Papercut uses your local network only when you choose to transfer a library between nearby devices.</string>
+	<string>Papercut uses your local network only when you choose to transfer a library between nearby devices or play an audiobook on a TV.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

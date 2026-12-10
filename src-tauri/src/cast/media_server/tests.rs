@@ -124,6 +124,27 @@ fn serves_full_head_and_ranged_reads_of_the_one_file() {
 }
 
 #[test]
+fn serves_a_section_to_the_tv_page_and_nothing_else_with_it() {
+    let server =
+        MediaServer::start_section(Ipv4Addr::LOCALHOST.into(), vec![7; 100], "{}".into()).unwrap();
+    let fetch = |name: &str| {
+        let host = server.address;
+        let path = format!("/{}/{name}", server.token);
+        send(
+            &server,
+            &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n"),
+        )
+    };
+    let (code, head, body) = fetch(SECTION_AUDIO);
+    assert_eq!((code, body), (200, vec![7; 100]));
+    assert!(head.contains("Content-Type: audio/ogg"));
+    assert!(head.contains("Access-Control-Allow-Origin: *"));
+    assert_eq!(fetch(SECTION_TEXT).2, b"{}");
+    assert_eq!(fetch(FILE_NAME).0, 404);
+    assert!(server.url_of(SECTION_AUDIO).ends_with("/section.ogg"));
+}
+
+#[test]
 fn rejects_wrong_token_method_host_and_oversized_or_malformed_heads() {
     let (server, _track) = server(10);
     let host = server.address;

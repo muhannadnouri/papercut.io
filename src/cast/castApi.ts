@@ -26,6 +26,10 @@ export interface CastState extends NativeAudioState {
   connected: boolean
   /** Stopped without an error, e.g. from the Android notification's Stop. */
   ended: boolean
+  /** The TV plays from its own memory, so this app may sleep or leave. */
+  held: boolean
+  /** The book is being sent to the TV's memory: this app must stay awake. */
+  sending: boolean
 }
 
 /** The Android "Casting to <TV>" notification's text, in the app's language. */
@@ -52,16 +56,18 @@ export const castApi = {
   discoverStart: () => invoke<CastDiscovery>('cast_discover_start'),
   discoverStatus: () => invoke<CastDiscovery | null>('cast_discover_status'),
   discoverStop: () => invoke<void>('cast_discover_stop'),
-  connect: (deviceId: string, notice: CastNotice) => invoke<void>('cast_connect', {
+  connect: (deviceId: string, notice: CastNotice, rejoin: boolean) => invoke<void>('cast_connect', {
     deviceId,
     notice,
+    rejoin,
   }),
-  load: (audioUrl: string, title: string, startSec: number) =>
+  load: (audioUrl: string, title: string, startSec: number, resume: boolean) =>
     invoke<void>('cast_load', {
       request: {
         audioUrl,
         title,
         startSec,
+        resume,
       },
     }),
   play: () => invoke<void>('cast_play'),

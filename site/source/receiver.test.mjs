@@ -172,3 +172,108 @@ test('a new LOAD forgets the old book and accepts a new session', async () => {
   await playAt(1.5)
   expect($('current').textContent).toBe('New 1')
 })
+
+const media = () => ({
+  contentUrl: 'http://tv/book.wav',
+  customData: {
+    id: 'b1',
+    offset: 0,
+    duration: 1000,
+  },
+})
+
+test('swaps to a section in memory where the stream was, then needs no app', async () => {
+  fake.interceptor({ media: media() })
+  fake.sent.length = 0
+  Object.assign(fake, {
+    state: 'PAUSED',
+    time: 605,
+  })
+  const message = {
+    v: 1,
+    type: 'hold',
+    hold: 'token',
+    id: 'b1',
+    offset: 300,
+    length: 400,
+    duration: 1000,
+    audio: 'http://tv/section.ogg',
+    text: 'http://tv/section.json',
+  }
+  const send = async (change = {}) => {
+    fake.deliver({
+      ...message,
+      ...change,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(20)
+  }
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+  await send()
+  expect(fake.loaded).toBeNull()
+
+  const text = window_(0, 299, { session: 's2' })
+  vi.stubGlobal('fetch', vi.fn(async (url) => new Response(url.endsWith('json') ? JSON.stringify(text) : 'audio')))
+  URL.createObjectURL = () => 'blob:held'
+  URL.revokeObjectURL = () => {}
+  await send({ id: 'another book' })
+  await send({ offset: 900 })
+  await send({ length: 305 })
+  // The app's look changed after it made the section.
+  document.body.dataset.theme = 'light'
+  expect(fake.loaded).toBeNull()
+  await send()
+  await vi.waitFor(() => expect(fake.loaded).toMatchObject({
+    currentTime: 305,
+    autoplay: false,
+    playbackRate: 1.5,
+    media: {
+      contentUrl: 'blob:held',
+      customData: {
+        hold: 'token',
+        offset: 300,
+      },
+    },
+  }))
+  vi.unstubAllGlobals()
+  expect(document.body.dataset.theme).toBe('light')
+  fake.emit('loadcomplete')
+  // Far apart, past one window's reach: held, so nothing is asked of the app, and a
+  // look change (from an app that does not know the session) drops nothing.
+  for (const [at, theme] of [[10.5, 'light'], [290.5, 'dark'], [10.5, 'dark']]) {
+    fake.deliver({
+      v: 1,
+      type: 'look',
+      theme,
+      wave: 'off',
+    })
+    expect(document.body.dataset).toMatchObject({
+      theme,
+      wave: 'off',
+    })
+    await playAt(at)
+    expect($('current').textContent).toBe(`Chunk ${Math.floor(at)}`)
+  }
+  expect(fake.sent).toEqual([])
+})
+
+test('remembers its place while no app watches, and resumes there once', async () => {
+  const start = (currentTime) => fake.interceptor({
+    media: media(),
+    currentTime,
+  }).currentTime
+  start(0)
+  fake.time = 605
+  fake.senders = ['phone']
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(start(20)).toBe(20)
+  fake.senders = []
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(start(20)).toBe(605)
+  expect(start(20)).toBe(20)
+  // An app that rejoins knows the position from then on.
+  await vi.advanceTimersByTimeAsync(10_000)
+  fake.deliver(window_(0, 2))
+  expect(start(20)).toBe(20)
+})

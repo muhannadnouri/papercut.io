@@ -115,6 +115,131 @@ fn media_session_we_did_not_load_is_a_takeover() {
 }
 
 #[test]
+fn a_held_section_keeps_the_book_clock_and_is_not_a_takeover() {
+    let at = Instant::now();
+    let status = |id: i64, player: &str, idle: Value, seconds: f64, hold: &str| {
+        json!({"status": [{"mediaSessionId": id, "playerState": player, "idleReason": idle,
+            "currentTime": seconds, "media": {"duration": 1000.0, "customData":
+                {"id": "b", "offset": 300.0, "duration": 5000.0, "hold": hold}}}]})
+    };
+    let mut state = Shared {
+        media_session: Some(1),
+        offered: "token".into(),
+        player: Some(Player {
+            current: 605.0,
+            ..player("PLAYING", None, at).player.unwrap()
+        }),
+        ..Shared::default()
+    };
+    // How a real Chromecast reports its own swap: the stream ended, with the section
+    // it is loading; the new session, buffering at 0; then the section, in full.
+    let full = status(2, "PLAYING", Value::Null, 306.0, "token");
+    let ended = json!({"status": [{"mediaSessionId": 1, "playerState": "IDLE",
+        "idleReason": "INTERRUPTED", "currentTime": 0,
+        "extendedStatus": {"playerState": "LOADING", "media": full["status"][0]["media"]}}]});
+    let buffering = json!({"status": [{"mediaSessionId": 2, "playerState": "BUFFERING",
+        "currentTime": 0}]});
+    // Held once it plays: until then it can still fail, and streaming needs the app.
+    for (status, expected, held) in [
+        (&ended, 605.0, false),
+        (&buffering, 605.0, false),
+        (&full, 606.0, true),
+    ] {
+        apply_media_status(&mut state, status, at);
+        let out = snapshot(&state, at);
+        assert_eq!((out.status, out.current_time), ("playing", expected));
+        assert_eq!((out.duration, out.held, out.error), (5000.0, held, None));
+    }
+    // Its end is not the book's, unless nothing can stream the rest.
+    apply_media_status(
+        &mut state,
+        &status(2, "IDLE", json!("FINISHED"), 0.0, "token"),
+        at,
+    );
+    assert_eq!(snapshot(&state, at).status, "ended");
+    state.track = Some(track());
+    assert_eq!(snapshot(&state, at).status, "playing");
+    // A section this app did not offer.
+    apply_media_status(
+        &mut state,
+        &status(3, "PLAYING", Value::Null, 0.0, "other"),
+        at,
+    );
+    assert!(state.error.is_some());
+}
+
+#[test]
+fn a_tv_that_ended_the_book_during_a_drop_ends_the_session() {
+    let empty = json!({"status": []});
+    let mut state = player("PAUSED", None, Instant::now());
+    state.media_session = Some(1);
+    apply_media_status(&mut state, &empty, Instant::now());
+    assert!(state.error.is_none());
+    state.rejoining = true;
+    apply_media_status(&mut state, &empty, Instant::now());
+    assert!(state.error.is_some());
+}
+
+#[test]
+fn a_seek_waits_for_our_load_and_a_new_load_plays() {
+    let (commands, inbox) = mpsc::channel();
+    let mut state = player("PAUSED", None, Instant::now());
+    state.media_session = Some(7);
+    state.media = Some(Media {
+        id: "b".into(),
+        offset: 300.0,
+        end: 1300.0,
+        duration: 5000.0,
+        hold: Some("token".into()),
+    });
+    state.track = Some(track());
+    let session = Session {
+        commands,
+        shared: Arc::new(Mutex::new(state)),
+    };
+    session.seek(20.0).unwrap(); // Outside the section: reloads, still paused.
+    assert!(
+        matches!(inbox.try_recv(), Ok(Command::Load { start, play: false, .. }) if start == 20.0)
+    );
+    session.seek(500.0).unwrap();
+    assert!(inbox.try_recv().is_err(), "not sent to the old session");
+    assert_eq!(lock(&session.shared).seek_due, Some(500.0));
+    // The LOAD is answered, then a newer seek comes before the worker sends that one.
+    lock(&session.shared).own_load = None;
+    session.seek(700.0).unwrap();
+    assert!(matches!(inbox.try_recv(), Ok(Command::Seek(at)) if at == 700.0));
+    assert_eq!(lock(&session.shared).seek_due, None);
+    lock(&session.shared).seek_due = Some(500.0);
+    // Pressing Play on another book.
+    if let Some(player) = &mut lock(&session.shared).player {
+        player.state = "PAUSED".into();
+    }
+    lock(&session.shared).media = Some(Media {
+        id: "b".into(),
+        offset: 0.0,
+        end: 10.0,
+        duration: 10.0,
+        hold: Some("token".into()),
+    });
+    session.load("u".into(), "t".into(), 0.0).unwrap();
+    assert!(matches!(
+        inbox.try_recv(),
+        Ok(Command::Load { play: true, .. })
+    ));
+    assert_eq!(lock(&session.shared).seek_due, None);
+}
+
+fn track() -> Track {
+    Track {
+        id: "b".into(),
+        wav: std::env::temp_dir().join(format!("papercut-hold-{}.wav", std::process::id())),
+        url: "http://127.0.0.1:1/a.wav".into(),
+        title: "Book".into(),
+        bind: std::net::Ipv4Addr::LOCALHOST.into(),
+    }
+}
+
+#[test]
 fn receiver_status_and_need_parsing_are_bounded() {
     let status = json!({"status": {"applications": [
         {"appId": "OTHER", "sessionId": "x", "transportId": "x"},
@@ -540,4 +665,174 @@ fn resends_a_load_the_device_never_answered() {
     for playing in [true, false] {
         assert_eq!(load_across_a_drop("LOAD", playing), [[1, 0], [1, 1]]);
     }
+}
+
+/// A TV that takes the section it is offered: answers a `LOAD`, downloads what
+/// `hold` names, reports it playing at 90 s of a 30-second-in section, then drops the
+/// link. On the next link it still plays; after a `SEEK` it reports the section
+/// finished at 50 s, and hangs up at the `LOAD` that follows. Returns what it got.
+fn holding_device(config: Arc<ServerConfig>, listener: TcpListener) -> Vec<Value> {
+    let mut seen = Vec::new();
+    let mut held = Value::Null;
+    for link in 0..2 {
+        let (socket, _) = listener.accept().unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut tls = StreamOwned::new(ServerConnection::new(config.clone()).unwrap(), socket);
+        let (mut buffer, mut chunk) = (Vec::new(), [0u8; 4096]);
+        'link: loop {
+            let read = match tls.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            buffer.extend_from_slice(&chunk[..read]);
+            while let Some(message) = wire::take_frame(&mut buffer).unwrap() {
+                let payload: Value = serde_json::from_str(&message.payload).unwrap();
+                let kind = payload["type"].as_str().unwrap().to_string();
+                seen.push(payload.clone());
+                let media = |id: i64, player: &str, idle: Value, at: f64, media: &Value| {
+                    Some((
+                        "t1",
+                        MEDIA,
+                        json!({"type": "MEDIA_STATUS", "requestId": payload["requestId"],
+                            "status": [{"mediaSessionId": id, "playerState": player,
+                                "idleReason": idle, "currentTime": at, "media": media}]}),
+                    ))
+                };
+                let reply = match (message.namespace.as_str(), kind.as_str()) {
+                    (RECEIVER, "GET_STATUS") => Some((
+                        RECEIVER_ID,
+                        RECEIVER,
+                        json!({"type": "RECEIVER_STATUS", "status": {"applications": [{
+                            "appId": "CC1AD845", "sessionId": "s1", "transportId": "t1",
+                            "namespaces": [{"name": MEDIA}, {"name": READER}]}]}}),
+                    )),
+                    (MEDIA, "LOAD") if link == 1 => return seen,
+                    (MEDIA, "LOAD") => media(1, "PLAYING", Value::Null, 0.0, &payload["media"]),
+                    (READER, "hold") => {
+                        for (key, kind) in [("audio", "audio/ogg"), ("text", "application/json")] {
+                            let body = fetch(payload[key].as_str().unwrap());
+                            assert!(String::from_utf8_lossy(&body).contains(kind));
+                        }
+                        held = json!({"duration": 50.0, "customData": {"id": payload["id"],
+                            "offset": 30.0, "duration": payload["duration"],
+                            "hold": payload["hold"]}});
+                        media(2, "PLAYING", Value::Null, 60.0, &held)
+                    }
+                    (MEDIA, "GET_STATUS") if link == 1 => {
+                        media(2, "PLAYING", Value::Null, 60.0, &held)
+                    }
+                    (MEDIA, "SEEK") if held.is_null() => None,
+                    (MEDIA, "SEEK") if link == 0 => break 'link,
+                    (MEDIA, "SEEK") => media(2, "IDLE", json!("FINISHED"), 0.0, &held),
+                    _ => None,
+                };
+                if let Some((source, namespace, payload)) = reply {
+                    let frame = wire::encode(&CastMessage {
+                        source: source.into(),
+                        destination: SENDER.into(),
+                        namespace: namespace.into(),
+                        payload: payload.to_string(),
+                    });
+                    tls.write_all(&frame.unwrap()).unwrap();
+                }
+            }
+        }
+    }
+    seen
+}
+
+#[test]
+fn hands_the_tv_a_section_and_streams_on_where_it_ends() {
+    let track = Track {
+        wav: std::env::temp_dir().join(format!("papercut-held-{}.wav", std::process::id())),
+        ..track()
+    };
+    // Two seconds of silence stand in for the 200-second book.
+    let mut wav = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+    wav.extend(24_000u32.to_le_bytes());
+    wav.extend(48_000u32.to_le_bytes());
+    wav.extend([2, 0, 16, 0]);
+    wav.extend(b"data");
+    wav.extend(96_000u32.to_le_bytes());
+    wav.resize(44 + 96_000, 0);
+    std::fs::write(&track.wav, wav).unwrap();
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let config = Arc::new(server_config());
+    let device = thread::spawn(move || holding_device(config, listener));
+    let session = Session::start(address, "CC1AD845", || {}).unwrap();
+    let chunks = (0..100)
+        .map(|i| crate::cast::reader::Chunk {
+            start_sec: f64::from(i) * 2.0,
+            duration_sec: 2.0,
+            text: format!("Chunk {i}"),
+        })
+        .collect();
+    session.set_reader(chunks).unwrap();
+    session.set_track(Some(track.clone()));
+    session
+        .load(track.url.clone(), track.title.clone(), 0.0)
+        .unwrap();
+    // Before the TV answered the LOAD: sent after it.
+    session.seek(5.0).unwrap();
+    let held = wait_for(&session, |s| s.held);
+    assert!(!held.sending);
+    assert!(
+        (90.0..95.0).contains(&held.current_time),
+        "in the book, not the section: {held:?}"
+    );
+    assert_eq!(held.duration, 200.0);
+    // This SEEK makes the TV drop the link; the session comes back to it.
+    session.seek(40.0).unwrap();
+    wait_for(&session, |s| !s.connected);
+    wait_for(&session, |s| s.connected && s.is_playing);
+    assert!(
+        session.attach(&track),
+        "the same book is still held: nothing to load"
+    );
+    session.seek(70.0).unwrap();
+    let seen = device.join().unwrap();
+    session.stop().unwrap();
+    std::fs::remove_file(&track.wav).unwrap();
+    let all = |kind: &str| -> Vec<&Value> { seen.iter().filter(|m| m["type"] == kind).collect() };
+    let seeks: Vec<_> = all("SEEK")
+        .iter()
+        .map(|m| m["currentTime"].clone())
+        .collect();
+    assert_eq!(seeks, [5.0, 10.0, 40.0], "on the loaded audio's clock");
+    let loads: Vec<_> = all("LOAD")
+        .iter()
+        .map(|m| m["currentTime"].clone())
+        .collect();
+    assert_eq!(loads, [0.0, 80.0], "streams on from the section's end");
+    assert_eq!(all("hold").len(), 1);
+}
+
+#[test]
+fn rejoining_is_connected_once_the_tv_reports_its_media() {
+    let playing = json!({"status": [{"mediaSessionId": 1, "playerState": "PLAYING"}]});
+    for status in [json!({"status": []}), playing] {
+        let mut state = Shared {
+            transport: Some("t1".into()),
+            rejoining: true,
+            ..Shared::default()
+        };
+        assert!(!snapshot(&state, Instant::now()).connected);
+        apply_media_status(&mut state, &status, Instant::now());
+        let out = snapshot(&state, Instant::now());
+        assert_eq!((out.connected, out.error), (true, None));
+    }
+}
+
+#[test]
+fn rejoining_never_opens_papercut_on_the_tv() {
+    let (address, _answered, device) = fake_device();
+    let session = Session::rejoin(address, "CC1AD845", || {}).unwrap();
+    wait_for(&session, |s| s.error.is_some());
+    drop(session);
+    let (seen, _) = device.join().unwrap();
+    assert!(!seen.iter().any(|m| m.payload.contains("LAUNCH")));
 }

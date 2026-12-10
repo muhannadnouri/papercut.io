@@ -7,6 +7,7 @@ pub mod discovery;
 pub mod keep_alive;
 pub mod media_server;
 pub mod reader;
+mod section;
 mod wire;
 
 use std::net::SocketAddr;

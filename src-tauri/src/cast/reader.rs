@@ -51,6 +51,14 @@ pub enum Wave {
     Off,
 }
 
+/// A part of the book for the TV to hold: where it starts, how long it is, and its
+/// text as the JSON the receiver page downloads.
+pub struct Section {
+    pub start: f64,
+    pub seconds: f64,
+    pub text: String,
+}
+
 /// The book for one playback: a fresh `session` token per book, so the receiver
 /// drops windows from any earlier playback.
 #[derive(Debug)]
@@ -90,6 +98,55 @@ impl Book {
         self.chunks
             .partition_point(|chunk| chunk.start_sec <= seconds)
             .saturating_sub(1)
+    }
+
+    /// The book's length in seconds.
+    pub fn seconds(&self) -> f64 {
+        self.chunks
+            .last()
+            .map_or(0.0, |chunk| chunk.start_sec + chunk.duration_sec)
+    }
+
+    /// The part of the book the TV should hold for someone listening at `seconds`:
+    /// whole chunks from five minutes before it (so skipping back stays inside), for
+    /// at most `limit` seconds. Chunk times count from the part's start.
+    ///
+    /// Example: at 2 h into a 6-hour book, with a limit of 4 h → 1:55 to 5:55.
+    pub fn section(&self, seconds: f64, limit: f64) -> Section {
+        let first = self.index_at(seconds - 300.0);
+        let start = self.chunks.get(first).map_or(0.0, |chunk| chunk.start_sec);
+        let chunks: Vec<_> = self
+            .chunks
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take_while(|(_, chunk)| chunk.start_sec + chunk.duration_sec <= start + limit)
+            .collect();
+        let end = chunks
+            .last()
+            .map_or(start, |(_, chunk)| chunk.start_sec + chunk.duration_sec);
+        let text = json!({
+            "v": 1,
+            "session": self.session,
+            "total": self.chunks.len(),
+            "chunks": chunks.iter().map(|(i, chunk)| json!({
+                "i": i,
+                "startSec": chunk.start_sec - start,
+                "durationSec": chunk.duration_sec,
+                "text": clip(&chunk.text, CHUNK_BYTES),
+            })).collect::<Vec<_>>(),
+        });
+        Section {
+            start,
+            seconds: end - start,
+            text: text.to_string(),
+        }
+    }
+
+    /// Changes only the TV's look, while it holds its own text. No session token: an
+    /// app back after being closed does not know the one that text came with.
+    pub fn look(look: Look) -> String {
+        json!({"v": 1, "type": "look", "theme": look.theme, "wave": look.wave}).to_string()
     }
 
     /// Serializes the window of up to 30 chunks starting at `from` (clamped to the
@@ -221,6 +278,22 @@ mod tests {
         assert_eq!(b.index_at(999.0), 9);
         assert_eq!(b.index_at(-1.0), 0);
         assert_eq!(book(0, |_| String::new()).index_at(3.0), 0);
+    }
+
+    #[test]
+    fn a_section_holds_whole_chunks_around_the_listener_on_its_own_clock() {
+        let b = book(1000, |i| format!("Chunk {i}"));
+        assert_eq!(b.seconds(), 2000.0);
+        let section = b.section(1000.5, 101.0);
+        assert_eq!((section.start, section.seconds), (700.0, 100.0));
+        let text = parse(&section.text);
+        assert_eq!(text["chunks"].as_array().unwrap().len(), 50);
+        assert_eq!(text["chunks"][0]["i"], 350);
+        assert_eq!(text["chunks"][1]["startSec"], 2.0);
+        // Near the start and the end of the book: what there is.
+        assert_eq!(b.section(100.0, 50.0).start, 0.0);
+        let last = b.section(1999.0, 9000.0);
+        assert_eq!(last.start + last.seconds, 2000.0);
     }
 
     #[test]
