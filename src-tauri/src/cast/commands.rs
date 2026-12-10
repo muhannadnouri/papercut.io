@@ -155,7 +155,10 @@ pub fn cast_load(
         title,
         bind,
     };
-    if !(request.resume && active.session.attach(&track)) {
+    if request.resume && active.session.attach(&track) {
+        // The TV may have been paused.
+        active.session.play()?;
+    } else {
         let (url, title) = (track.url.clone(), track.title.clone());
         active.session.set_track(Some(track));
         active.session.load(url, title, request.start_sec)?;

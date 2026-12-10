@@ -20,7 +20,8 @@ import {
   resetCastSessionForTests,
   startCastDiscovery,
   stopCastDiscovery,
-  takeRejoined,
+  clearRejoined,
+  isRejoined,
   useCastSession,
 } from './useCastSession'
 
@@ -217,7 +218,27 @@ it('finds the TV it left playing on its own again, once, and gives up quietly', 
   expect(castApi.connect).toHaveBeenCalledWith('tv1', expect.anything(), true)
   expect(castApi.discoverStop).toHaveBeenCalled()
   expect(useCastSession().phase).toBe('connected')
-  expect([takeRejoined(), takeRejoined()]).toEqual([true, false])
+  expect(isRejoined()).toBe(true)
+  clearRejoined()
+  expect(isRejoined()).toBe(false)
+
+  // Opening and closing the picker does not end the search.
+  vi.mocked(castApi.discoverStatus).mockResolvedValue(found)
+  vi.mocked(castApi.discoverStart).mockResolvedValue({
+    status: 'searching',
+    devices: [],
+  })
+  resetCastSessionForTests()
+  vi.clearAllMocks()
+  rejoinCast()
+  startCastDiscovery()
+  await vi.advanceTimersByTimeAsync(0)
+  stopCastDiscovery()
+  expect(castApi.discoverStop).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(useCastSession().phase).toBe('connected')
+  expect(castApi.discoverStop).toHaveBeenCalledOnce()
+  vi.mocked(castApi.discoverStart).mockResolvedValue(found)
 
   // The TV no longer runs Papercut: no error, and not tried again.
   vi.mocked(castApi.getState).mockResolvedValue(session(false, 'not running'))

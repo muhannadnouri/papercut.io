@@ -195,6 +195,7 @@ test('swaps to a section in memory where the stream was, then needs no app', asy
     hold: 'token',
     id: 'b1',
     offset: 300,
+    length: 400,
     duration: 1000,
     audio: 'http://tv/section.ogg',
     text: 'http://tv/section.json',
@@ -218,6 +219,9 @@ test('swaps to a section in memory where the stream was, then needs no app', asy
   URL.revokeObjectURL = () => {}
   await send({ id: 'another book' })
   await send({ offset: 900 })
+  await send({ length: 305 })
+  // The app's look changed after it made the section.
+  document.body.dataset.theme = 'light'
   expect(fake.loaded).toBeNull()
   await send()
   await vi.waitFor(() => expect(fake.loaded).toMatchObject({
@@ -233,14 +237,20 @@ test('swaps to a section in memory where the stream was, then needs no app', asy
     },
   }))
   vi.unstubAllGlobals()
+  expect(document.body.dataset.theme).toBe('light')
   fake.emit('loadcomplete')
   // Far apart, past one window's reach: held, so nothing is asked of the app, and a
-  // look change (a window with no chunks) drops nothing.
+  // look change (from an app that does not know the session) drops nothing.
   for (const [at, theme] of [[10.5, 'light'], [290.5, 'dark'], [10.5, 'dark']]) {
     fake.deliver({
-      ...window_(0, -1, { session: 's2' }),
-      total: 300,
+      v: 1,
+      type: 'look',
       theme,
+      wave: 'off',
+    })
+    expect(document.body.dataset).toMatchObject({
+      theme,
+      wave: 'off',
     })
     await playAt(at)
     expect($('current').textContent).toBe(`Chunk ${Math.floor(at)}`)

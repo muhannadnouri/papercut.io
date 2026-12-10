@@ -16,6 +16,7 @@ use super::super::section;
 use super::{lock, snapshot, Command, Link, Media, Shared, READER};
 use serde_json::json;
 use std::io;
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -112,6 +113,7 @@ impl Holder {
             self.reset();
             if failed {
                 self.phase = Phase::Failed;
+                state.offered.clear();
             }
             let at = if failed { at } else { media.end };
             return Ok(Some(stream(&mut state, at)));
@@ -126,7 +128,7 @@ impl Holder {
                 let Some(book) = state.book.as_ref().filter(|_| wanted) else {
                     return Ok(None);
                 };
-                let part = book.section(at, section::SECONDS, state.look);
+                let part = book.section(at, section::SECONDS);
                 // Not a book it can hold: say, one endless chunk.
                 if part.seconds < 1.0 {
                     self.phase = Phase::Failed;
@@ -180,7 +182,7 @@ impl Holder {
                 };
                 state.offered = token.clone();
                 drop(state);
-                let message = offer(&token, &media, encoded.start, &server);
+                let message = offer(&token, &media, encoded.start..encoded.end, &server);
                 self.phase = Phase::Offered {
                     token,
                     at: Instant::now(),
@@ -217,14 +219,15 @@ fn stream(state: &mut Shared, at: f64) -> Command {
     state.prepare_load(url, title, at)
 }
 
-/// The `hold` message for the receiver page.
-fn offer(token: &str, media: &Media, start: f64, server: &MediaServer) -> serde_json::Value {
+/// The `hold` message for the receiver page: `part` is where the section is in the book.
+fn offer(token: &str, media: &Media, part: Range<f64>, server: &MediaServer) -> serde_json::Value {
     json!({
         "v": 1,
         "type": "hold",
         "hold": token,
         "id": media.id,
-        "offset": start,
+        "offset": part.start,
+        "length": part.end - part.start,
         "duration": media.duration,
         "audio": server.url_of(SECTION_AUDIO),
         "text": server.url_of(SECTION_TEXT),

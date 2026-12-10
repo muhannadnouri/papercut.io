@@ -127,10 +127,23 @@ function isWindow(message, limit = MAX_CHUNKS_PER_WINDOW) {
       && typeof chunk.text === 'string')
 }
 
-/** Applies the window's look (app theme, background wave), merges its chunks, then drops chunks far from what is playing (≈3 windows kept). */
+/** Accepts only a well-formed v1 look, e.g. `{v:1, type:'look', theme:'dark', wave:'still'}`. */
+function isLook(message) {
+  return message?.v === 1
+    && message.type === 'look'
+    && ['light', 'dark'].includes(message.theme)
+    && ['moving', 'still', 'off'].includes(message.wave)
+}
+
+/** Shows the app's theme and the background wave a message carries. */
+function applyLook({ theme, wave }) {
+  body.dataset.theme = theme ?? 'dark'
+  body.dataset.wave = wave ?? 'still'
+}
+
+/** Applies the window's look, merges its chunks, then drops chunks far from what is playing (≈3 windows kept). */
 function acceptWindow(message) {
-  document.body.dataset.theme = message.theme ?? 'dark'
-  document.body.dataset.wave = message.wave ?? 'still'
+  applyLook(message)
   session = message.session
   total = message.total
   for (const chunk of message.chunks) {
@@ -187,7 +200,7 @@ async function download(url) {
 
 /**
  * Accepts only a well-formed v1 `hold`, e.g. `{v:1, type:'hold', hold:'9f2c…',
- * id:'0987…', offset:300, duration:24000, audio:'http://…/section.ogg', text:'http://…/section.json'}`.
+ * id:'0987…', offset:300, length:14400, duration:24000, audio:'http://…/section.ogg', text:'http://…/section.json'}`.
  */
 function isHold(message) {
   return message?.v === 1
@@ -195,6 +208,7 @@ function isHold(message) {
     && ['hold', 'id'].every((key) => typeof message[key] === 'string' && message[key].length <= 64)
     && ['audio', 'text'].every((key) => /^http:/.test(message[key]))
     && isInfo(message)
+    && isSeconds(message.length)
 }
 
 /** Whether `data` says which book is loaded and where in it: `{id, offset, duration}`. */
@@ -215,10 +229,13 @@ async function hold(message, makeLoad) {
   const text = {
     ...JSON.parse(await new Blob(json).text()),
     type: 'window',
+    // The look may have changed since the section was made.
+    theme: body.dataset.theme,
+    wave: body.dataset.wave,
   }
   const at = (info?.offset ?? 0) + currentTime() - message.offset
   const state = player.getPlayerState()
-  if (mine !== loads || info?.id !== message.id || state === 'IDLE' || !(at >= 0)) {
+  if (mine !== loads || info?.id !== message.id || state === 'IDLE' || !(at >= 0 && at < message.length)) {
     return
   }
   // The token of the text differs from the stream's.
@@ -483,6 +500,8 @@ async function start() {
     localStorage.removeItem(PLACE)
     if (isWindow(event.data)) {
       acceptWindow(event.data)
+    } else if (isLook(event.data)) {
+      applyLook(event.data)
     } else if (isHold(event.data)) {
       hold(event.data, () => new framework.messages.LoadRequestData()).catch((error) => log(`hold failed: ${error}`))
     } else {

@@ -213,13 +213,16 @@ locked or the computer asleep. One path for every platform:
 
 ```json
 { "v": 1, "type": "hold", "hold": "<token>", "id": "<book>", "offset": 300,
-  "duration": 24000, "audio": "http://…/section.ogg", "text": "http://…/section.json" }
+  "length": 14400, "duration": 24000, "audio": "http://…/section.ogg", "text": "http://…/section.json" }
 ```
 
 - Each load carries `media.customData` `{id, offset, duration, hold?}`. The TV repeats
   it in its statuses, so a returning app knows the book and the position.
 - Seeking outside the section streams again from there, then holds a new one.
-- If the TV cannot hold or play a section, the stream simply carries on.
+- If the TV cannot hold or play a section, the stream carries on, as long as the app
+  is awake to serve it.
+- While it holds its own text, the TV's look changes by
+  `{ "v": 1, "type": "look", "theme": "dark", "wave": "still" }`.
 - The TV closes Papercut after about 20 minutes paused. It remembers its place while
   no app is connected (`localStorage`: a hash of the book, and seconds) and the next
   cast of that book resumes there, unless the app is already further on.

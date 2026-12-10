@@ -139,11 +139,16 @@ fn a_held_section_keeps_the_book_clock_and_is_not_a_takeover() {
         "extendedStatus": {"playerState": "LOADING", "media": full["status"][0]["media"]}}]});
     let buffering = json!({"status": [{"mediaSessionId": 2, "playerState": "BUFFERING",
         "currentTime": 0}]});
-    for (status, expected) in [(&ended, 605.0), (&buffering, 605.0), (&full, 606.0)] {
+    // Held once it plays: until then it can still fail, and streaming needs the app.
+    for (status, expected, held) in [
+        (&ended, 605.0, false),
+        (&buffering, 605.0, false),
+        (&full, 606.0, true),
+    ] {
         apply_media_status(&mut state, status, at);
         let out = snapshot(&state, at);
         assert_eq!((out.status, out.current_time), ("playing", expected));
-        assert_eq!((out.duration, out.held, out.error), (5000.0, true, None));
+        assert_eq!((out.duration, out.held, out.error), (5000.0, held, None));
     }
     // Its end is not the book's, unless nothing can stream the rest.
     apply_media_status(
@@ -173,6 +178,49 @@ fn a_tv_that_ended_the_book_during_a_drop_ends_the_session() {
     state.rejoining = true;
     apply_media_status(&mut state, &empty, Instant::now());
     assert!(state.error.is_some());
+}
+
+#[test]
+fn a_seek_waits_for_our_load_and_a_new_load_plays() {
+    let (commands, inbox) = mpsc::channel();
+    let mut state = player("PAUSED", None, Instant::now());
+    state.media_session = Some(7);
+    state.media = Some(Media {
+        id: "b".into(),
+        offset: 300.0,
+        end: 1300.0,
+        duration: 5000.0,
+        hold: Some("token".into()),
+    });
+    state.track = Some(track());
+    let session = Session {
+        commands,
+        shared: Arc::new(Mutex::new(state)),
+    };
+    session.seek(20.0).unwrap(); // Outside the section: reloads, still paused.
+    assert!(
+        matches!(inbox.try_recv(), Ok(Command::Load { start, play: false, .. }) if start == 20.0)
+    );
+    session.seek(500.0).unwrap();
+    assert!(inbox.try_recv().is_err(), "not sent to the old session");
+    assert_eq!(lock(&session.shared).seek_due, Some(500.0));
+    // Pressing Play on another book.
+    if let Some(player) = &mut lock(&session.shared).player {
+        player.state = "PAUSED".into();
+    }
+    lock(&session.shared).media = Some(Media {
+        id: "b".into(),
+        offset: 0.0,
+        end: 10.0,
+        duration: 10.0,
+        hold: Some("token".into()),
+    });
+    session.load("u".into(), "t".into(), 0.0).unwrap();
+    assert!(matches!(
+        inbox.try_recv(),
+        Ok(Command::Load { play: true, .. })
+    ));
+    assert_eq!(lock(&session.shared).seek_due, None);
 }
 
 fn track() -> Track {
@@ -669,6 +717,7 @@ fn holding_device(config: Arc<ServerConfig>, listener: TcpListener) -> Vec<Value
                     (MEDIA, "GET_STATUS") if link == 1 => {
                         media(2, "PLAYING", Value::Null, 60.0, &held)
                     }
+                    (MEDIA, "SEEK") if held.is_null() => None,
                     (MEDIA, "SEEK") if link == 0 => break 'link,
                     (MEDIA, "SEEK") => media(2, "IDLE", json!("FINISHED"), 0.0, &held),
                     _ => None,
@@ -721,6 +770,8 @@ fn hands_the_tv_a_section_and_streams_on_where_it_ends() {
     session
         .load(track.url.clone(), track.title.clone(), 0.0)
         .unwrap();
+    // Before the TV answered the LOAD: sent after it.
+    session.seek(5.0).unwrap();
     let held = wait_for(&session, |s| s.held);
     assert!(!held.sending);
     assert!(
@@ -745,7 +796,7 @@ fn hands_the_tv_a_section_and_streams_on_where_it_ends() {
         .iter()
         .map(|m| m["currentTime"].clone())
         .collect();
-    assert_eq!(seeks, [10.0, 40.0], "on the section's clock");
+    assert_eq!(seeks, [5.0, 10.0, 40.0], "on the loaded audio's clock");
     let loads: Vec<_> = all("LOAD")
         .iter()
         .map(|m| m["currentTime"].clone())

@@ -37,8 +37,11 @@ const PAGE: usize = 50;
 pub fn encode(track: &Path, start: f64, seconds: f64, stop: &AtomicBool) -> io::Result<Vec<u8>> {
     let wav = Wav::open(track)?;
     let left = (wav.seconds() - start).min(seconds).max(0.0);
-    let frames = (left * 50.0).ceil() as usize;
-    if frames == 0 {
+    // Ogg's end position, in 48 kHz samples: players skip PRE_SKIP of them.
+    let playable = (left * 48_000.0).round() as u64;
+    let end = playable + u64::from(PRE_SKIP);
+    let frames = end.div_ceil(FRAME_48K) as usize;
+    if playable == 0 {
         return Err(invalid("nothing to encode"));
     }
     let cores = thread::available_parallelism()
@@ -61,7 +64,7 @@ pub fn encode(track: &Path, start: f64, seconds: f64, stop: &AtomicBool) -> io::
             })
             .collect::<io::Result<Vec<_>>>()
     })?;
-    Ok(mux(parts, wav.rate))
+    mux(parts, wav.rate, end, stop)
 }
 
 fn invalid(message: &str) -> io::Error {
@@ -181,12 +184,13 @@ impl Samples {
     }
 
     fn next(&mut self) -> io::Result<i16> {
-        let mut sample = [0u8; 2];
-        match self.file.read_exact(&mut sample) {
-            Ok(()) => Ok(i16::from_le_bytes(sample)),
-            Err(err) if err.kind() == io::ErrorKind::UnexpectedEof => Ok(0),
-            Err(err) => Err(err),
+        // Past the end; a file shorter than its header says is an error instead.
+        if self.file.limit() == 0 {
+            return Ok(0);
         }
+        let mut sample = [0u8; 2];
+        self.file.read_exact(&mut sample)?;
+        Ok(i16::from_le_bytes(sample))
     }
 
     fn fill(&mut self, out: &mut [i16]) -> io::Result<()> {
@@ -263,8 +267,14 @@ impl Drop for Encoder {
 const PRE_SKIP: u16 = 312;
 
 /// Wraps encoded frames in an Ogg Opus file (RFC 7845): two header pages, then a
-/// page a second, each ending at `granule` 48 kHz samples.
-fn mux(parts: Vec<(Vec<u8>, Vec<u16>)>, rate: u32) -> Vec<u8> {
+/// page a second, each ending at `granule` 48 kHz samples and the last at `end`.
+/// Fails once `stop` is set.
+fn mux(
+    parts: Vec<(Vec<u8>, Vec<u16>)>,
+    rate: u32,
+    end: u64,
+    stop: &AtomicBool,
+) -> io::Result<Vec<u8>> {
     let mut head = b"OpusHead\x01\x01".to_vec();
     head.extend(PRE_SKIP.to_le_bytes());
     head.extend(rate.to_le_bytes());
@@ -282,6 +292,9 @@ fn mux(parts: Vec<(Vec<u8>, Vec<u16>)>, rate: u32) -> Vec<u8> {
         let mut rest = &bytes[..];
         let pages = sizes.len().div_ceil(PAGE);
         for (page, sizes) in sizes.chunks(PAGE).enumerate() {
+            if stop.load(Ordering::Relaxed) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
             let packets: Vec<&[u8]> = sizes
                 .iter()
                 .map(|size| {
@@ -296,12 +309,12 @@ fn mux(parts: Vec<(Vec<u8>, Vec<u16>)>, rate: u32) -> Vec<u8> {
                 &mut out,
                 &mut number,
                 if last { 4 } else { 0 },
-                granule,
+                if last { end } else { granule },
                 &packets,
             );
         }
     }
-    out
+    Ok(out)
 }
 
 /// Appends one Ogg page (RFC 3533) of whole packets. `kind` is its header type: 2 for
@@ -411,13 +424,17 @@ mod tests {
             let track = tone(&format!("section-{rate}"), rate, 12, 1);
             let ogg = encode(&track, 2.0, 7.0, &AtomicBool::new(false)).unwrap();
             let (granule, packets) = demux(&ogg);
-            assert_eq!(granule, 7 * 48_000);
+            assert_eq!(granule - u64::from(PRE_SKIP), 7 * 48_000);
             assert!(packets[0].starts_with(b"OpusHead") && packets[1].starts_with(b"OpusTags"));
-            assert_eq!(packets.len(), 2 + 7 * 50);
+            // One more frame than 7 seconds, for what players skip.
+            assert_eq!(packets.len(), 2 + 7 * 50 + 1);
             assert!(ogg.len() < 7 * 6_000, "compressed: {}", ogg.len());
             // Past the end: what is left.
             let tail = encode(&track, 11.0, 7.0, &AtomicBool::new(false)).unwrap();
-            assert_eq!(demux(&tail).0, 48_000);
+            assert_eq!(demux(&tail).0 - u64::from(PRE_SKIP), 48_000);
+            // Not a whole number of frames.
+            let odd = encode(&track, 0.0, 1.005, &AtomicBool::new(false)).unwrap();
+            assert_eq!(demux(&odd).0 - u64::from(PRE_SKIP), 48_240);
             std::fs::remove_file(track).unwrap();
         }
     }
@@ -432,6 +449,15 @@ mod tests {
         let track = tone("stopped", RATE, 1, 1);
         assert!(encode(&track, 0.0, 1.0, &AtomicBool::new(true)).is_err());
         assert!(encode(&track, 5.0, 1.0, &AtomicBool::new(false)).is_err());
+        let part = (vec![0; 3], vec![3]);
+        assert!(mux(vec![part], RATE, 960, &AtomicBool::new(true)).is_err());
+        // Shorter than its header says.
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&track)
+            .unwrap();
+        file.set_len(44 + u64::from(RATE)).unwrap();
+        assert!(encode(&track, 0.0, 1.0, &AtomicBool::new(false)).is_err());
         std::fs::remove_file(track).unwrap();
     }
 

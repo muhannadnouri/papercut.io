@@ -60,6 +60,8 @@ let generation = 0
 let rejoining = false
 // Back on that TV: the first playback takes over what it plays.
 let rejoined = false
+// The picker wants the search, apart from `rejoinCast`.
+let pickerOpen = false
 
 function setState(next: Partial<CastSessionState>) {
   const wasCasting = state.phase === 'connected'
@@ -133,25 +135,43 @@ export function rejoinCast(): void {
   }
   rejoining = true
   setState({ device })
-  startCastDiscovery()
+  search()
   window.setTimeout(() => {
     if (rejoining && state.phase === 'off') {
       rejoining = false
       saveDevice(null)
-      stopCastDiscovery()
+      releaseSearch()
     }
   }, REJOIN_TIMEOUT_MS)
 }
 
-/** Whether the next playback should take over what the TV plays; asked once. */
-export function takeRejoined(): boolean {
-  const was = rejoined
+/** Whether the next playback should take over what the TV plays, until `clearRejoined`. */
+export function isRejoined(): boolean {
+  return rejoined
+}
+
+/** A playback reached the TV, so later ones load as usual. */
+export function clearRejoined(): void {
   rejoined = false
-  return was
 }
 
 /** Searches for devices until `stopCastDiscovery`; the picker calls these on open/close. */
 export function startCastDiscovery(): void {
+  pickerOpen = true
+  search()
+}
+
+/** The picker closed. A search for `rejoinCast` goes on. */
+export function stopCastDiscovery(): void {
+  pickerOpen = false
+  if (state.retrying) {
+    setState({ retrying: false })
+  }
+  releaseSearch()
+}
+
+/** Starts the one search, for the picker or `rejoinCast`. */
+function search(): void {
   if (discoveryTimer !== null) {
     return
   }
@@ -190,17 +210,15 @@ export function startCastDiscovery(): void {
   discoveryTimer = window.setTimeout(() => void poll(true), 0)
 }
 
-export function stopCastDiscovery(): void {
-  if (discoveryTimer === null) {
+/** Ends the search once neither the picker nor `rejoinCast` needs it. */
+function releaseSearch(): void {
+  if (discoveryTimer === null || pickerOpen || (rejoining && state.phase === 'off')) {
     return
   }
   window.clearTimeout(discoveryTimer)
   discoveryTimer = null
   discoveryRun += 1
-  setState({
-    discovery: null,
-    retrying: false,
-  })
+  setState({ discovery: null })
   void castApi.discoverStop().catch(() => {})
 }
 
@@ -301,14 +319,14 @@ export async function connectCast(device: CastDevice, rejoin = false): Promise<v
     if (current === generation) {
       watchSession(current)
     }
-    if (rejoin) {
-      stopCastDiscovery()
-    }
   } catch (err) {
     logTtsDiagnostic('[cast] connect failed', { error: String(err) }, 'warn')
     if (current === generation) {
       fail('connect')
     }
+  }
+  if (rejoin) {
+    releaseSearch()
   }
 }
 
@@ -377,6 +395,7 @@ export function resetCastSessionForTests(): void {
   }
   rejoining = false
   rejoined = false
+  pickerOpen = false
   listeners.clear()
   changeListeners.clear()
 }

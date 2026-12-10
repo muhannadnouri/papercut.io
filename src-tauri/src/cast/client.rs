@@ -116,6 +116,12 @@ struct Shared {
     /// wipes the receiver's text) and after a look change. Sent once the device
     /// has answered the `LOAD` and the receiver accepts reader messages.
     window_due: bool,
+    /// Where to seek, in the book, once our `LOAD` is answered: until then the TV's
+    /// media session is the one being replaced.
+    seek_due: Option<f64>,
+    /// The held section the TV has actually played, by its token: it may still fail
+    /// while loading.
+    confirmed: Option<String>,
     /// How many `MEDIA_STATUS` messages the device sent. The owner QA uses it to
     /// tell a device-confirmed position from the clock `seek` moves at once.
     media_statuses: u64,
@@ -274,6 +280,10 @@ impl Session {
     pub fn load(&self, url: String, title: String, start: f64) -> Result<(), String> {
         let mut state = lock(&self.shared);
         state.loads += 1;
+        // Pressing Play, so a pause in what was loaded before does not carry over.
+        if let Some(player) = state.player.as_mut().filter(|p| p.state == "PAUSED") {
+            player.state = "BUFFERING".into();
+        }
         let load = state.prepare_load(url, title, start);
         drop(state);
         self.send(load)
@@ -314,7 +324,8 @@ impl Session {
     }
     /// Seeks, and moves the extrapolated clock at once so the desktop highlight
     /// does not jump back while the device takes ~2 s to confirm. Outside a held
-    /// section the track is loaded again, at `seconds`.
+    /// section the track is loaded again, at `seconds`. While a `LOAD` waits for its
+    /// answer the seek waits too (`Shared::seek_due`).
     pub fn seek(&self, seconds: f64) -> Result<(), String> {
         let mut seconds = finite(seconds)?.max(0.0);
         let mut state = lock(&self.shared);
@@ -322,6 +333,10 @@ impl Session {
         if let Some(player) = &mut state.player {
             player.current = seconds;
             player.at = Instant::now();
+        }
+        if state.own_load.is_some() {
+            state.seek_due = Some(seconds);
+            return Ok(());
         }
         if let Some(media) = held {
             if !(media.offset..media.end).contains(&seconds) {
@@ -410,6 +425,7 @@ impl Shared {
         self.loading = true;
         self.own_load = Some(0);
         self.window_due = true;
+        self.seek_due = None;
         let held = self.media.as_ref().is_some_and(|m| m.hold.is_some());
         // What the TV has now says nothing about the new load.
         self.media = None;
@@ -465,7 +481,10 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
         error: shared.error.clone(),
         connected: shared.transport.is_some() && !shared.closed,
         ended: shared.closed && shared.error.is_none(),
-        held: shared.media.as_ref().is_some_and(|m| m.hold.is_some()),
+        held: shared
+            .media
+            .as_ref()
+            .is_some_and(|m| m.hold.is_some() && m.hold == shared.confirmed),
         sending: false,
     };
     out.sending = !out.held && !shared.closed && !shared.offered.is_empty();
@@ -489,7 +508,10 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
                 out.status = "playing";
                 out.buffering = true;
             }
-            ("IDLE", Some("ERROR")) if shared.track.is_some() && out.held => {
+            ("IDLE", Some("ERROR"))
+                if shared.track.is_some()
+                    && shared.media.as_ref().is_some_and(|m| m.hold.is_some()) =>
+            {
                 out.status = "playing";
                 out.buffering = true;
             }
@@ -677,6 +699,9 @@ fn drive(
                 Err(err) => return lost(err.to_string(), heard),
             }
         }
+        if let Err(err) = link.send_due_seek(shared) {
+            return lost(err.to_string(), heard);
+        }
         let transport = lock(shared).transport.clone();
         match holder.step(&mut link, shared) {
             Ok(None) => {}
@@ -792,7 +817,7 @@ impl Link<'_> {
             }
             let at = snapshot(&state, Instant::now()).current_time;
             let window = if state.media.as_ref().is_some_and(|m| m.hold.is_some()) {
-                book.look(state.look)
+                Book::look(state.look)
             } else {
                 book.window(book.index_at(at), state.look)
             };
@@ -800,6 +825,29 @@ impl Link<'_> {
             (transport, window)
         };
         self.send_raw(&window.0, READER, window.1)
+    }
+
+    /// Sends the seek that waited for our `LOAD` (see `Shared::seek_due`).
+    ///
+    /// Example: seek to 20 reloads the stream; seek to 500 before the TV answers →
+    /// one `SEEK` to 500 of the new stream.
+    fn send_due_seek(&mut self, shared: &Mutex<Shared>) -> io::Result<()> {
+        let at = {
+            let mut state = lock(shared);
+            if state.own_load.is_some() || state.media_session.is_none() {
+                return Ok(());
+            }
+            let Some(at) = state.seek_due.take() else {
+                return Ok(());
+            };
+            // The answer put the clock at the LOAD's start.
+            if let Some(player) = &mut state.player {
+                player.current = at;
+                player.at = Instant::now();
+            }
+            at
+        };
+        self.command(Command::Seek(at), shared).map(|_| ())
     }
 
     /// Sends a message that carries a fresh `requestId`, as receiver and media
@@ -938,6 +986,7 @@ impl Link<'_> {
                 let mut state = lock(shared);
                 state.loading = false;
                 state.own_load = None;
+                state.seek_due = None;
                 if kind != "INVALID_REQUEST" {
                     state.error = Some("The Cast device could not load the audiobook".into());
                 }
@@ -1067,6 +1116,10 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         .filter(|at| !swapping || *at > 0.0 || player_state != "BUFFERING")
         .filter(|_| !swapping || player_state != "IDLE")
         .map(|at| at + offset);
+    // `extendedStatus` describes media still loading.
+    if matches!(player_state.as_str(), "PLAYING" | "PAUSED") && status["extendedStatus"].is_null() {
+        state.confirmed = state.media.as_ref().and_then(|media| media.hold.clone());
+    }
     if player_state != "IDLE" || status["idleReason"].is_string() {
         state.loading = false;
     }
