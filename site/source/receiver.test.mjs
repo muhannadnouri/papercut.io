@@ -264,6 +264,6 @@ test('remembers its place while no app watches, and resumes there once', async (
   expect(start(20)).toBe(20)
   // An app that rejoins knows the position from then on.
   await vi.advanceTimersByTimeAsync(10_000)
-  fake.emit('senderconnected')
+  fake.deliver(window_(0, 2))
   expect(start(20)).toBe(20)
 })

@@ -105,6 +105,8 @@ struct Shared {
     loads: u64,
     /// The token of the last section `hold` offered the TV.
     offered: String,
+    /// The stream is taking over from a held section; the book goes on unseen.
+    resuming: bool,
     /// The link dropped and the TV has not reported its media since.
     rejoining: bool,
     /// The book the TV shows for the current playback (`set_reader`).
@@ -166,6 +168,19 @@ pub struct Track {
     pub title: String,
     /// The local address the TV can reach.
     pub bind: IpAddr,
+}
+
+impl Player {
+    /// The position at `now`: the device reports it only on changes.
+    fn position(&self, now: Instant) -> f64 {
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f64();
+        let moved = if self.state == "PLAYING" {
+            elapsed * self.rate
+        } else {
+            0.0
+        };
+        self.current + moved
+    }
 }
 
 /// A receiver's request for a text window: either the window starting at chunk
@@ -285,6 +300,8 @@ impl Session {
         if same && alive && state.error.is_none() {
             state.track = Some(track.clone());
             state.loads += 1;
+            // Tells the TV that Papercut is back.
+            state.window_due = true;
             return true;
         }
         false
@@ -396,13 +413,20 @@ impl Shared {
         let held = self.media.as_ref().is_some_and(|m| m.hold.is_some());
         // What the TV has now says nothing about the new load.
         self.media = None;
-        let player = self.player.as_ref().filter(|_| held);
+        let (mut play, mut rate) = (true, 1.0);
+        if let Some(player) = self.player.as_mut().filter(|_| held) {
+            (play, rate) = (player.state != "PAUSED", player.rate);
+            // The same book goes on: no jump to 0 while the TV loads it again.
+            self.resuming = true;
+            player.current = start;
+            player.state = "BUFFERING".into();
+        }
         Command::Load {
             url,
             title,
             start,
-            play: player.is_none_or(|player| player.state != "PAUSED"),
-            rate: player.map_or(1.0, |player| player.rate),
+            play,
+            rate,
             info: self.track.as_ref().zip(self.book.as_ref()).map(
                 |(track, book)| json!({"id": track.id, "offset": 0.0, "duration": book.seconds()}),
             ),
@@ -448,11 +472,9 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
     if let Some(player) = &shared.player {
         out.duration = player.duration;
         out.rate = player.rate;
-        out.current_time = player.current;
+        out.current_time = player.position(now);
         match (player.state.as_str(), player.idle_reason.as_deref()) {
             ("PLAYING", _) => {
-                let elapsed = now.saturating_duration_since(player.at).as_secs_f64();
-                out.current_time += elapsed * player.rate;
                 out.status = "playing";
                 out.is_playing = true;
             }
@@ -1025,7 +1047,9 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
             state.error = Some("Another app took over the Cast device".into());
         }
     }
+    let swapping = state.resuming || state.media.as_ref().is_some_and(|m| m.hold.is_some());
     if answers_our_load {
+        state.resuming = false;
         state.own_load = None;
     }
     if let Some(id) = id {
@@ -1033,16 +1057,15 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
     }
     let previous = state.player.take();
     let mut player_state = status["playerState"].as_str().unwrap_or("IDLE").to_string();
-    let held = state.media.as_ref().filter(|media| media.hold.is_some());
     let offset = state.media.as_ref().map_or(0.0, |media| media.offset);
-    // Swapping to a held section, the TV reports the stream interrupted, then
-    // buffers at 0 before its real position.
-    if held.is_some() && player_state == "IDLE" && status["idleReason"] == "INTERRUPTED" {
+    // Swapping to or from a held section, the TV reports the old audio interrupted,
+    // then buffers at 0 before its real position. The book goes on meanwhile.
+    if swapping && player_state == "IDLE" && status["idleReason"] == "INTERRUPTED" {
         player_state = "BUFFERING".into();
     }
     let reported = number(&status["currentTime"])
-        .filter(|at| held.is_none() || *at > 0.0 || player_state != "BUFFERING")
-        .filter(|_| held.is_none() || player_state != "IDLE")
+        .filter(|at| !swapping || *at > 0.0 || player_state != "BUFFERING")
+        .filter(|_| !swapping || player_state != "IDLE")
         .map(|at| at + offset);
     if player_state != "IDLE" || status["idleReason"].is_string() {
         state.loading = false;
@@ -1050,7 +1073,7 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
     state.player = Some(Player {
         idle_reason: status["idleReason"].as_str().map(str::to_string),
         current: reported
-            .or(previous.as_ref().map(|p| p.current))
+            .or(previous.as_ref().map(|p| p.position(now)))
             .unwrap_or(0.0),
         duration: state
             .media

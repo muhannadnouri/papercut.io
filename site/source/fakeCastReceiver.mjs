@@ -50,9 +50,6 @@ export function installFakeCast(window) {
     sendCustomMessage: (_namespace, _sender, data) => fake.sent.push(data),
     start: () => {},
     getSenders: () => fake.senders,
-    addEventListener: (type, handler) => {
-      listeners[type] = handler
-    },
   }
   window.cast = {
     framework: {
@@ -72,10 +69,7 @@ export function installFakeCast(window) {
         MessageType: { LOAD: 'LOAD' },
         LoadRequestData: class {},
       },
-      system: {
-        MessageType: { JSON: 'json' },
-        EventType: { SENDER_CONNECTED: 'senderconnected' },
-      },
+      system: { MessageType: { JSON: 'json' } },
     },
   }
   Object.defineProperty(window.navigator, 'userAgent', {

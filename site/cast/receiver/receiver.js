@@ -454,12 +454,6 @@ async function start() {
     setState('loading')
     return load
   })
-  // An app that joins sees the position itself; before any LOAD it is only starting.
-  context.addEventListener(framework.system.EventType.SENDER_CONNECTED, () => {
-    if (info) {
-      localStorage.removeItem(PLACE)
-    }
-  })
   player.addEventListener(events.PLAYER_LOAD_COMPLETE, () => {
     swapping = false
     duration = player.getDurationSec()
@@ -485,6 +479,8 @@ async function start() {
   })
 
   context.addCustomMessageListener(NAMESPACE, (event) => {
+    // Papercut is back, so it knows the position. (Other apps may connect too.)
+    localStorage.removeItem(PLACE)
     if (isWindow(event.data)) {
       acceptWindow(event.data)
     } else if (isHold(event.data)) {
