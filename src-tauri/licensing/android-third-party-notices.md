@@ -11668,8 +11668,9 @@ DEALINGS IN THE FONT SOFTWARE.
 - Rust packages under Apache-2.0 OR MIT OR Zlib: macro_rules_attribute 0.2.3, macro_rules_attribute-proc_macro 0.2.3
 - Rust packages under Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: linux-raw-sys 0.12.1, rustix 1.1.4
 - Rust packages under Apache-2.0/MIT: cesu8 1.1.0, fxhash 0.2.1, rayon-cond 0.4.0
+- Rust packages under BSD-2-Clause: arrayref 0.3.9
 - Rust packages under BSD-2-Clause OR Apache-2.0 OR MIT: zerocopy 0.8.40
-- Rust packages under BSD-3-Clause: alloc-no-stdlib 3.0.0, alloc-stdlib 0.3.0, curve25519-dalek 4.1.3, subtle 2.6.1, waken_snowball 0.1.0, zstd 0.14.4, zstd-safe 8.3.0
+- Rust packages under BSD-3-Clause: alloc-no-stdlib 3.0.0, alloc-stdlib 0.3.0, curve25519-dalek 4.1.3, subtle 2.6.1, unsafe-libopus 0.2.0, waken_snowball 0.1.0, zstd 0.14.4, zstd-safe 8.3.0
 - Rust packages under BSD-3-Clause AND BSD-2-Clause: zstd-sys 2.1.3+zstd.1.5.7
 - Rust packages under BSD-3-Clause AND MIT: brotli 9.1.1
 - Rust packages under BSD-3-Clause OR MIT OR Apache-2.0: num_enum 0.7.5, num_enum_derive 0.7.5

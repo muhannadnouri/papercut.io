@@ -1,6 +1,6 @@
 # Chromecast Casting Plan
 
-Status: Desktop (Stages 1–6) merged 2026-12-09 in PR 117; release items pending. Stage 7 (Android) approved and in progress on `task/cast-android-ios`.
+Status: Desktop (Stages 1–6) merged 2026-12-09 in PR 117; release items pending. Stage 7 (Android) merged in PR 118. Stage 8 (the TV holds the book, iPhone) built on `task/cast-whole-book`; QA on phones pending.
 
 This document is the single source of truth for casting Papercut narration to a
 Google Cast device (Chromecast, Google TV, Cast-enabled TVs). It records the
@@ -34,7 +34,7 @@ Deliberately out of scope for the MVP:
 
 - Casting while chunks are still being generated (live synthesis).
 - Android sender (Stage 7, after desktop ships).
-- iOS sender (deferred; see [Platform Matrix](#platform-matrix)).
+- iOS sender (Stage 8).
 - Official Google Cast sender SDKs, system cast button, lock-screen cast
   controls.
 - Word-level highlighting on the TV (possible later with the existing
@@ -198,6 +198,40 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
 - Receiver ignores messages whose `session` or `v` does not match.
 - Receiver keeps at most 3 windows in memory.
 
+### Holding A Section
+
+The TV keeps up to 4 hours of the book in memory, so it plays on with the phone
+locked or the computer asleep. One path for every platform:
+
+1. The TV streams the WAV, as above. Playback starts at once.
+2. The app encodes a section as Opus in memory (`cast/section.rs`), from 5 minutes
+   before the listener, and serves it with its text (`cast/client/hold.rs`).
+3. It sends `hold`. The TV downloads both while the stream plays, then loads its
+   copy at the same moment: a 2–5 second gap.
+4. The app may go. An hour in, if the book is longer than the section, a live app
+   repeats this. The stream takes over in between: a TV has no room for two sections.
+
+```json
+{ "v": 1, "type": "hold", "hold": "<token>", "id": "<book>", "offset": 300,
+  "duration": 24000, "audio": "http://…/section.ogg", "text": "http://…/section.json" }
+```
+
+- Each load carries `media.customData` `{id, offset, duration, hold?}`. The TV repeats
+  it in its statuses, so a returning app knows the book and the position.
+- Seeking outside the section streams again from there, then holds a new one.
+- If the TV cannot hold or play a section, the stream simply carries on.
+- The TV closes Papercut after about 20 minutes paused. It remembers its place while
+  no app is connected (`localStorage`: a hash of the book, and seconds) and the next
+  cast of that book resumes there, unless the app is already further on.
+- While the TV holds a section the app never gives up reconnecting. A reopened app
+  looks for that TV once, only joins (never launches) Papercut there, and the first
+  Play of that book takes over without reloading it.
+- Quitting the desktop app still stops the TV.
+
+Measured on a Chromecast 3rd gen: 60 MB (4 hours) plays, 80 MB does not; 2 h 4 min
+with no sender, no gaps. A 5-hour book was held, topped up, left and rejoined.
+Encoding 40 minutes takes 1.8 s on an 8-core PC; phones are unmeasured.
+
 ### Receiver Page
 
 - Location: `site/cast/receiver/` on the existing site, served at
@@ -211,7 +245,8 @@ Namespace: `urn:x-cast:io.papercut.reader`. JSON, versioned.
   app.") and a link to the home page. It is excluded from search
   (`noindex`, not linked from the site, not in any sitemap).
 - What the page contains: markup for the three-line view, styles, and script.
-  No book text, no audio, no user data, no analytics, no cookies, no storage.
+  No book text, no audio, no analytics, no cookies. Its only storage is the
+  place in the last book (see [Holding A Section](#holding-a-section)).
   Text and audio only exist in the Chromecast's memory while casting.
 - Layout: three stacked lines (previous, current, next) centered vertically.
   Previous and next at about 35% opacity and smaller type; current at full
@@ -350,7 +385,7 @@ Rules that keep it isolated:
 | --- | --- | --- |
 | Linux, macOS, Windows | MVP (Stages 1–6) | No backgrounding limits; discovery adapters exist; owner's development platform |
 | Android 14+ | Stage 7 (built, owner QA pending) | Same Rust client; discovery through the shared NSD bridge (per-network browse needs API 34, older versions report `unsupported`). A `mediaPlayback` foreground service with wake and Wi-Fi locks keeps the session, the media server and the text windows going with the screen off. No Play Services dependency, so F-Droid builds keep working |
-| iOS | Deferred | Backgrounded apps are suspended within seconds to minutes, killing the media server; workarounds risk App Store rejection. Also needs Local Network permission and `NSBonjourServices` |
+| iOS | Stage 8 (built, never run on a device) | Backgrounded apps are suspended, so the TV holds the book instead; the app must stay open until it does |
 
 ## Security, Privacy, And Accessibility
 
@@ -365,13 +400,14 @@ requests, DNS-SD records) is untrusted input.
 | Someone on the same network reads the book while it casts | 128-bit random token in the media URL, server alive only during the session, first-cast notice in the UI | Media travels as plain HTTP because Chromecasts cannot trust a local certificate. A device that can sniff Wi-Fi traffic can capture it. Same as VLC, Plex local playback and other local casting |
 | Someone guesses or scans for the media server | Exact token-path match, `GET`/`HEAD` only, one file, no listing, ephemeral port, bound only to the interface that routes to the chosen device, closed when the session ends | None meaningful |
 | A malicious web page uses DNS rebinding to reach the media server | Token is never exposed to web content; server also rejects requests whose `Host` is not the bound `ip:port` | None meaningful |
-| Malformed HTTP or Cast input crashes or exhausts the app | Strict request-line and `Range` parsing with fixed header-size limits, Cast frames capped at 64 KB, read/write timeouts, bounded connection count; all parsers unit-tested with malformed and overflow input; no `unsafe` | None meaningful |
-| A fake "Chromecast" on the network | Device certificates are not verified (devices present self-signed certificates; Google's device-authentication challenge is only implemented in the official SDKs). Discovery records are display-only | A fake device the user picks receives the media URL, which a network sniffer could already capture. Device-auth verification is a Stage 8 candidate |
-| Other phones on the network see or control the session | None possible: Cast has no per-sender authentication; any Cast sender on the network can see "Papercut is playing <title>" and pause it | Accepted; same for every Cast app. Title can be generic if the user prefers (setting, Stage 8 candidate) |
+| Malformed HTTP or Cast input crashes or exhausts the app | Strict request-line and `Range` parsing with fixed header-size limits, Cast frames capped at 64 KB, read/write timeouts, bounded connection count; all parsers unit-tested with malformed and overflow input | None meaningful |
+| A fake "Chromecast" on the network | Device certificates are not verified (devices present self-signed certificates; Google's device-authentication challenge is only implemented in the official SDKs). Discovery records are display-only | A fake device the user picks receives the media URL, which a network sniffer could already capture. Device-auth verification is a Stage 9 candidate |
+| Other phones on the network see or control the session | None possible: Cast has no per-sender authentication; any Cast sender on the network can see "Papercut is playing <title>" and pause it | Accepted; same for every Cast app. Title can be generic if the user prefers (setting, Stage 9 candidate) |
 | Forged messages to the receiver | Receiver checks version, schema and session token; renders with `textContent`, never `innerHTML` | None meaningful |
 | Receiver page tampered with or framed | Served by the existing HTTPS site; `netlify.toml` headers for `/cast/receiver/*`: CSP allowing only self and `www.gstatic.com` scripts, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` | Google's receiver library cannot be pinned with Subresource Integrity because Google updates it in place; this is Google's required loading method |
 | Logs leak book content | Logs record message types, sizes and states only; media token redacted | None meaningful |
-| Supply chain | No new Rust or npm dependencies; Cast client hand-written and tested | None meaningful |
+| Supply chain | Cast client hand-written and tested. One dependency: `unsafe-libopus`, libopus translated to Rust, which only encodes the app's own audio | None meaningful |
+| A web page reads a held section | Sections allow any origin, because the TV's page downloads them; the secret token path and the `Host` check still apply | None meaningful |
 
 Operating-system prompts: macOS and Windows may ask the user to allow incoming
 connections the first time the media server listens. The UI explains why before
@@ -951,11 +987,25 @@ Acceptance criteria:
 - Play and F-Droid build variants both build and pass their checks.
 - Library transfer behaviour unchanged.
 
-### Stage 8: Evidence-Driven Follow-Ups (Not Scheduled)
+### Stage 8: The TV Holds The Book, And iPhone
 
-Candidates, each needing its own owner decision: iOS sender, official Cast SDKs
+Design: [Holding A Section](#holding-a-section). Approved 2026-12-09.
+
+- [x] Receiver: hold a section, remember the place
+- [x] Rust: encode, serve, offer, top up, reconnect, rejoin
+- [x] Frontend: sending/held hints, rejoin on reopening
+- [x] iPhone: cast button, Cast discovery and local network text
+- [x] Tested on a Chromecast 3rd gen with a local copy of the receiver
+- [ ] iOS and Android builds (CI)
+- [ ] Owner QA with the published receiver: iPhone, Android, desktop asleep, a book
+      over 4 hours, phone left and returned, another TV model
+
+### Stage 9: Evidence-Driven Follow-Ups (Not Scheduled)
+
+Candidates, each needing its own owner decision: official Cast SDKs
 for system cast UI, live-synthesis casting, word highlighting on the TV,
-compressed audio for weak networks.
+iOS 27 lock-screen controls, removing the Android foreground service and (once
+phones pass) plain streaming.
 
 ## Decision Log
 
@@ -967,6 +1017,7 @@ compressed audio for weak networks.
 | 2026-12-08 | TV follows the app theme; wave background with Show/Animate switches; wave stepped 10×/s for this device's ~30 fps ceiling | Product owner |
 | 2026-12-08 | Google Cast for Audio enabled in the console | Product owner |
 | 2026-12-09 | Desktop merged (PR 117). Stage 7 plan approved: shared NSD bridge, Rust answers the TV's text requests, cast foreground service, iOS deferred, 1 GB+ books in QA | Product owner |
+| 2026-12-09 | Stage 8 approved: the TV holds the book on every platform, reconnect on return, 20-minute pause limit kept, Quit still stops the TV. Awake screens and silent audio rejected | Product owner |
 
 ## References
 
