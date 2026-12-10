@@ -28,6 +28,7 @@ import {
   type CastState,
 } from './castApi'
 import { tvWave } from './tvBackground'
+import { takeRejoined } from './useCastSession'
 
 const IDLE: NativeAudioState = {
   status: 'idle',
@@ -142,7 +143,7 @@ const player = createSerializedPlayer<NativeAudioState, NativeAudioSetSourcePayl
       }
       sentLook = ''
       syncLook()
-      await castApi.load(source.src, source.title ?? '', startAt)
+      await castApi.load(source.src, source.title ?? '', startAt, takeRejoined())
       loaded = true
       return {
         ...toNative(null),

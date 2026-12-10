@@ -59,6 +59,8 @@ beforeEach(async () => {
     rate: 1,
     connected: true,
     ended: false,
+    held: false,
+    sending: false,
   }
   vi.mocked(castApi.getState).mockImplementation(async () => device)
   vi.mocked(castApi.load).mockResolvedValue()
@@ -80,7 +82,7 @@ describe('cast audio', () => {
     expect(castApi.seek).not.toHaveBeenCalled()
     expect(castApi.setRate).not.toHaveBeenCalled()
     const played = await castAudio.play()
-    expect(castApi.load).toHaveBeenCalledExactlyOnceWith(playback.audioUrl, 'Book', 12)
+    expect(castApi.load).toHaveBeenCalledExactlyOnceWith(playback.audioUrl, 'Book', 12, false)
     expect(played.status).toBe('loading')
     await castAudio.play()
     expect(castApi.play).toHaveBeenCalledOnce()

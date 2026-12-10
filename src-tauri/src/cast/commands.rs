@@ -6,7 +6,7 @@
 //! `cast_set_reader(chunks)` → `cast_load(track)` → poll `cast_get_state` while
 //! `cast_play/pause/seek/set_rate` and `cast_set_look` follow the user →
 //! `cast_disconnect`. The session worker answers the TV's text requests itself.
-use super::client::{self, Session};
+use super::client::{self, Session, Track};
 use super::discovery::{self, Discovery};
 use super::keep_alive::Notice;
 use super::media_server::MediaServer;
@@ -56,6 +56,7 @@ pub fn cast_discover_stop(state: State<'_, CastState>) -> Result<(), String> {
 /// Connects to a device the running browse found. Ends any current session first
 /// (stopping its app on the TV) so only one device ever receives the book.
 /// `notice` is the Android notification text, translated by the frontend.
+/// With `rejoin` it only joins Papercut already running there (a returning app).
 ///
 /// Example: `invoke('cast_connect', {deviceId, notice: {title: 'Casting to Den',
 /// stop: 'Stop', channel: 'Casting'}})`.
@@ -65,6 +66,7 @@ pub fn cast_connect<R: tauri::Runtime>(
     state: State<'_, CastState>,
     device_id: String,
     notice: Notice,
+    rejoin: bool,
 ) -> Result<(), String> {
     let address = state
         .discovery()?
@@ -84,7 +86,12 @@ pub fn cast_connect<R: tauri::Runtime>(
             keep.sync(&app);
         }
     };
-    let session = Session::start(address, APP_ID, on_closed).map_err(|_| {
+    let session = if rejoin {
+        Session::rejoin(address, APP_ID, on_closed)
+    } else {
+        Session::start(address, APP_ID, on_closed)
+    }
+    .map_err(|_| {
         keep.release(generation);
         keep.sync(&app);
         "Could not start casting"
@@ -104,6 +111,8 @@ pub struct LoadRequest {
     audio_url: String,
     title: String,
     start_sec: f64,
+    /// Keep the TV playing as it is, if it already holds this audiobook.
+    resume: bool,
 }
 
 /// Serves the prepared audiobook track to the connected device and loads it.
@@ -131,11 +140,26 @@ pub fn cast_load(
     let mut active = state.active()?;
     let active = active.as_mut().ok_or("Not casting")?;
     let bind = route_to(active.address).map_err(|_| "No network route to the Cast device")?;
-    let server = MediaServer::start(bind, track)
+    let server = MediaServer::start(bind, track.clone())
         .map_err(|_| "Could not share the audiobook on the network")?;
-    active
-        .session
-        .load(server.url(), title, request.start_sec)?;
+    // The audiobook's folder is named by a hash of its identity.
+    let id = track
+        .parent()
+        .and_then(Path::file_name)
+        .map(|name| name.to_string_lossy().chars().take(64).collect())
+        .ok_or("That audiobook file cannot be cast")?;
+    let track = Track {
+        id,
+        wav: track,
+        url: server.url(),
+        title,
+        bind,
+    };
+    if !(request.resume && active.session.attach(&track)) {
+        let (url, title) = (track.url.clone(), track.title.clone());
+        active.session.set_track(Some(track));
+        active.session.load(url, title, request.start_sec)?;
+    }
     active.server = Some(server);
     Ok(())
 }

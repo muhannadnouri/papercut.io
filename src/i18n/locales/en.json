@@ -689,6 +689,8 @@
     "connecting": "Connecting to {{device}}…",
     "connected": "Casting to {{device}}",
     "connectedHint": "Pause, skip and change speed here. The TV shows the passage being read.",
+    "sending": "Sending the audiobook to the TV. Keep Papercut open for a moment.",
+    "held": "The TV can now play for up to 4 hours by itself. You can lock this device or put it to sleep.",
     "stop": "Stop",
     "notificationChannel": "Casting",
     "cancel": "Cancel",

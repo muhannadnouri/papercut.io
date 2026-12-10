@@ -13,9 +13,16 @@
 //!    the look changes. No JavaScript is involved, so a paused WebView (Android
 //!    with the screen off) cannot starve the TV of text.
 //!
-//! A dropped connection is retried a few times; the app keeps running on the
+//! 6. Meanwhile `hold` hands the TV a section of the book to keep in memory. From
+//!    then on it needs neither this app nor its media server.
+//!
+//! A dropped connection is retried a few times (for as long as it takes while the
+//! TV holds a section); the app keeps running on the
 //! device, so a reconnect finds it again in step 2 and resumes without reloading.
 //! Commands are queued on a channel and executed by the worker in order.
+mod hold;
+
+use self::hold::Holder;
 use super::reader::{Book, Chunk, Look};
 use super::wire::{self, CastMessage};
 use crate::lan::tls::SignatureOnlyVerifier;
@@ -24,7 +31,8 @@ use rustls::{ClientConfig, ClientConnection, StreamOwned};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -60,6 +68,11 @@ enum Command {
         url: String,
         title: String,
         start: f64,
+        /// Starts paused if not.
+        play: bool,
+        rate: f64,
+        /// `media.customData` (see `Media`), when the book's text is known.
+        info: Option<Value>,
     },
     Play,
     Pause,
@@ -84,6 +97,16 @@ struct Shared {
     /// `apply_media_status`). Separate from `loading`, which other statuses clear.
     own_load: Option<u64>,
     player: Option<Player>,
+    /// Which part of which book the TV has loaded; see `Media`.
+    media: Option<Media>,
+    /// The audiobook being cast, for `hold` and for seeks outside a held section.
+    track: Option<Track>,
+    /// Bumped by every `load`, so `hold` starts over.
+    loads: u64,
+    /// The token of the last section `hold` offered the TV.
+    offered: String,
+    /// The link dropped and the TV has not reported its media since.
+    rejoining: bool,
     /// The book the TV shows for the current playback (`set_reader`).
     book: Option<Book>,
     look: Look,
@@ -107,6 +130,42 @@ struct Player {
     duration: f64,
     rate: f64,
     at: Instant,
+}
+
+/// Which part of which book the TV has loaded, from the `media.customData` this app
+/// put there. It comes back in every status, so it also tells a returning app what
+/// the TV is playing. Example: `{"id":"0987…","offset":6900,"duration":21600,"hold":"9f2c…"}`.
+#[derive(Debug, Clone, PartialEq)]
+struct Media {
+    id: String,
+    /// Where the loaded audio starts in the book; 0 unless it is a held section.
+    offset: f64,
+    /// Where the loaded audio ends in the book, once the TV reports its length.
+    end: f64,
+    /// The book's length.
+    duration: f64,
+    /// The TV holds this section in memory: the token it was offered with.
+    hold: Option<String>,
+}
+
+impl Media {
+    /// The section ends before the book does.
+    fn more(&self) -> bool {
+        self.hold.is_some() && self.end + 1.0 < self.duration
+    }
+}
+
+/// The audiobook being cast.
+#[derive(Debug, Clone)]
+pub struct Track {
+    /// Names the book on the TV; the same for every cast of it.
+    pub id: String,
+    pub wav: PathBuf,
+    /// Where `wav` is being served, as the `LOAD` needs it.
+    pub url: String,
+    pub title: String,
+    /// The local address the TV can reach.
+    pub bind: IpAddr,
 }
 
 /// A receiver's request for a text window: either the window starting at chunk
@@ -138,6 +197,10 @@ pub struct Snapshot {
     /// The session ended without an error: someone pressed Stop (in the app or
     /// in the Android notification). The UI ends casting quietly.
     pub ended: bool,
+    /// The TV plays from its own memory, so this app may sleep or leave.
+    pub held: bool,
+    /// The book is being sent to the TV's memory: this app must stay awake.
+    pub sending: bool,
 }
 
 /// A live session. Dropping it closes the command channel; the worker notices within
@@ -159,13 +222,32 @@ impl Session {
         app_id: &'static str,
         on_closed: impl FnOnce() + Send + 'static,
     ) -> io::Result<Self> {
+        Self::open(address, app_id, true, on_closed)
+    }
+
+    /// Like `start`, but only joins an app already on the TV; the session fails if
+    /// there is none. For a returning app, which must not wake or take over a TV.
+    pub fn rejoin(
+        address: SocketAddr,
+        app_id: &'static str,
+        on_closed: impl FnOnce() + Send + 'static,
+    ) -> io::Result<Self> {
+        Self::open(address, app_id, false, on_closed)
+    }
+
+    fn open(
+        address: SocketAddr,
+        app_id: &'static str,
+        launch: bool,
+        on_closed: impl FnOnce() + Send + 'static,
+    ) -> io::Result<Self> {
         let (commands, inbox) = mpsc::channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
         let worker = shared.clone();
         thread::Builder::new()
             .name("cast-session".into())
             .spawn(move || {
-                run(address, app_id, &inbox, &worker);
+                run(address, app_id, launch, &inbox, &worker);
                 on_closed();
             })?;
         Ok(Self { commands, shared })
@@ -176,11 +258,36 @@ impl Session {
     /// for another sender taking over (see `apply_media_status`).
     pub fn load(&self, url: String, title: String, start: f64) -> Result<(), String> {
         let mut state = lock(&self.shared);
-        state.loading = true;
-        state.own_load = Some(0);
-        state.window_due = true;
+        state.loads += 1;
+        let load = state.prepare_load(url, title, start);
         drop(state);
-        self.send(Command::Load { url, title, start })
+        self.send(load)
+    }
+    /// Names the audiobook the next `load` plays, so the TV can hold it. Without
+    /// one (`None`) it only streams.
+    pub fn set_track(&self, track: Option<Track>) {
+        lock(&self.shared).track = track;
+    }
+    /// Takes charge of what the TV is already playing instead of loading `track`:
+    /// true if it holds a section of that book. Call after `set_reader`.
+    ///
+    /// Example: reopened app, TV at 1:10:05 of the same book → true, nothing reloads.
+    pub fn attach(&self, track: &Track) -> bool {
+        let mut state = lock(&self.shared);
+        let same = state
+            .media
+            .as_ref()
+            .is_some_and(|media| media.id == track.id && media.hold.is_some());
+        let alive = state
+            .player
+            .as_ref()
+            .is_some_and(|player| player.state != "IDLE");
+        if same && alive && state.error.is_none() {
+            state.track = Some(track.clone());
+            state.loads += 1;
+            return true;
+        }
+        false
     }
     pub fn play(&self) -> Result<(), String> {
         self.send_media(Command::Play)
@@ -189,13 +296,27 @@ impl Session {
         self.send_media(Command::Pause)
     }
     /// Seeks, and moves the extrapolated clock at once so the desktop highlight
-    /// does not jump back while the device takes ~2 s to confirm.
+    /// does not jump back while the device takes ~2 s to confirm. Outside a held
+    /// section the track is loaded again, at `seconds`.
     pub fn seek(&self, seconds: f64) -> Result<(), String> {
-        let seconds = finite(seconds)?.max(0.0);
-        if let Some(player) = &mut lock(&self.shared).player {
+        let mut seconds = finite(seconds)?.max(0.0);
+        let mut state = lock(&self.shared);
+        let held = state.media.clone().filter(|media| media.hold.is_some());
+        if let Some(player) = &mut state.player {
             player.current = seconds;
             player.at = Instant::now();
         }
+        if let Some(media) = held {
+            if !(media.offset..media.end).contains(&seconds) {
+                let track = state.track.clone().ok_or("Cast the audiobook again")?;
+                state.loads += 1;
+                let load = state.prepare_load(track.url, track.title, seconds);
+                drop(state);
+                return self.send(load);
+            }
+            seconds -= media.offset;
+        }
+        drop(state);
         self.send_media(Command::Seek(seconds))
     }
     /// Playback rate; Cast devices accept 0.5–2.0.
@@ -265,6 +386,28 @@ impl Session {
     }
 }
 
+impl Shared {
+    /// Marks a `LOAD` of ours as queued and returns it: at `start` seconds, playing
+    /// unless the TV is paused, at its current speed.
+    fn prepare_load(&mut self, url: String, title: String, start: f64) -> Command {
+        self.loading = true;
+        self.own_load = Some(0);
+        self.window_due = true;
+        let held = self.media.as_ref().is_some_and(|m| m.hold.is_some());
+        let player = self.player.as_ref().filter(|_| held);
+        Command::Load {
+            url,
+            title,
+            start,
+            play: player.is_none_or(|player| player.state != "PAUSED"),
+            rate: player.map_or(1.0, |player| player.rate),
+            info: self.track.as_ref().zip(self.book.as_ref()).map(
+                |(track, book)| json!({"id": track.id, "offset": 0.0, "duration": book.seconds()}),
+            ),
+        }
+    }
+}
+
 fn lock(shared: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
     shared
         .lock()
@@ -296,7 +439,10 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
         error: shared.error.clone(),
         connected: shared.transport.is_some() && !shared.closed,
         ended: shared.closed && shared.error.is_none(),
+        held: shared.media.as_ref().is_some_and(|m| m.hold.is_some()),
+        sending: false,
     };
+    out.sending = !out.held && !shared.closed && !shared.offered.is_empty();
     if let Some(player) = &shared.player {
         out.duration = player.duration;
         out.rate = player.rate;
@@ -309,6 +455,17 @@ fn snapshot(shared: &Shared, now: Instant) -> Snapshot {
                 out.is_playing = true;
             }
             ("BUFFERING", _) => {
+                out.status = "playing";
+                out.buffering = true;
+            }
+            // The held section ended or failed to play; `hold` streams on from here.
+            ("IDLE", Some("FINISHED"))
+                if shared.track.is_some() && shared.media.as_ref().is_some_and(Media::more) =>
+            {
+                out.status = "playing";
+                out.buffering = true;
+            }
+            ("IDLE", Some("ERROR")) if shared.track.is_some() && out.held => {
                 out.status = "playing";
                 out.buffering = true;
             }
@@ -345,12 +502,29 @@ enum Exit {
 /// Worker body: connect, drive, and reconnect up to `RECONNECTS` times in a row.
 /// A connection that delivered at least one message resets the count, so a long
 /// session survives occasional Wi-Fi drops while a dead device fails in ~30 s.
-fn run(address: SocketAddr, app_id: &str, commands: &Receiver<Command>, shared: &Mutex<Shared>) {
+/// While the TV holds a section it needs no app, so this keeps trying: the phone may
+/// be asleep or away from home for hours.
+fn run(
+    address: SocketAddr,
+    app_id: &str,
+    launch: bool,
+    commands: &Receiver<Command>,
+    shared: &Mutex<Shared>,
+) {
+    let mut holder = Holder::default();
     let mut failures = 0;
     let mut pending: Option<Command> = None;
     loop {
         let reason = match connect(address) {
-            Ok(stream) => match drive(stream, app_id, commands, shared, &mut pending) {
+            Ok(stream) => match drive(
+                stream,
+                app_id,
+                launch,
+                commands,
+                shared,
+                &mut pending,
+                &mut holder,
+            ) {
                 Exit::Done => break,
                 Exit::Lost { heard, reason } => {
                     if heard {
@@ -370,13 +544,23 @@ fn run(address: SocketAddr, app_id: &str, commands: &Receiver<Command>, shared: 
             // The link may have dropped with a window in flight, and the receiver
             // only asks for text once it holds one: resend after reconnecting.
             state.window_due = state.book.is_some();
-            if failures > RECONNECTS {
+            // Not extrapolated while nothing is heard: the TV may have been paused.
+            let frozen = snapshot(&state, Instant::now()).current_time;
+            let held = state.media.as_ref().is_some_and(|m| m.hold.is_some());
+            state.rejoining = true;
+            if let Some(player) = &mut state.player {
+                player.current = frozen;
+                if player.state == "PLAYING" {
+                    player.state = "BUFFERING".into();
+                }
+            }
+            if failures > RECONNECTS && !held {
                 state.error = Some("Lost connection to the Cast device".into());
                 break;
             }
         }
         // Back off, but keep listening so a dropped session ends promptly.
-        match commands.recv_timeout(BACKOFF * failures) {
+        match commands.recv_timeout(BACKOFF * failures.min(10)) {
             Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => break,
             Ok(load @ Command::Load { .. }) => pending = Some(load),
             Ok(_) | Err(RecvTimeoutError::Timeout) => {}
@@ -425,13 +609,16 @@ fn connect(address: SocketAddr) -> io::Result<Stream> {
 fn drive(
     mut stream: Stream,
     app_id: &str,
+    launch: bool,
     commands: &Receiver<Command>,
     shared: &Mutex<Shared>,
     pending: &mut Option<Command>,
+    holder: &mut Holder,
 ) -> Exit {
     let mut link = Link {
         stream: &mut stream,
         request: 0,
+        launch,
     };
     let lost = |reason: String, heard| Exit::Lost { heard, reason };
     if let Err(err) = link
@@ -467,10 +654,18 @@ fn drive(
             }
         }
         let transport = lock(shared).transport.clone();
-        if let (Some(transport), Some(Command::Load { url, title, start })) =
+        match holder.step(&mut link, shared) {
+            Ok(None) => {}
+            Ok(load) => {
+                *pending = load;
+                sent = None;
+            }
+            Err(err) => return lost(err.to_string(), heard),
+        }
+        if let (Some(transport), Some(load)) =
             (&transport, pending.as_ref().filter(|_| sent.is_none()))
         {
-            if let Err(err) = link.request(transport, MEDIA, load_message(url, title, *start)) {
+            if let Err(err) = link.request(transport, MEDIA, load_message(load)) {
                 return lost(err.to_string(), heard);
             }
             sent = Some(link.request);
@@ -531,6 +726,8 @@ const RECEIVER_ID: &str = "receiver-0";
 struct Link<'a> {
     stream: &'a mut Stream,
     request: u64,
+    /// Open Papercut on the TV if it is not (else only join it).
+    launch: bool,
 }
 
 impl Link<'_> {
@@ -570,7 +767,11 @@ impl Link<'_> {
                 return Ok(());
             }
             let at = snapshot(&state, Instant::now()).current_time;
-            let window = book.window(book.index_at(at), state.look);
+            let window = if state.media.as_ref().is_some_and(|m| m.hold.is_some()) {
+                book.look(state.look)
+            } else {
+                book.window(book.index_at(at), state.look)
+            };
             state.window_due = false;
             (transport, window)
         };
@@ -671,6 +872,9 @@ impl Link<'_> {
                             self.send(&app.transport, CONNECTION, json!({"type": "CONNECT"}))?;
                             self.request(&app.transport, MEDIA, json!({"type": "GET_STATUS"}))?;
                         }
+                    }
+                    None if !self.launch && state.app_session.is_none() => {
+                        state.error = Some("The Cast device is not running Papercut".into());
                     }
                     // Another sender replaced or stopped our app.
                     None if state.app_session.is_some() => {
@@ -786,8 +990,13 @@ fn parse_app(payload: &Value, app_id: &str) -> Option<App> {
 /// Example: ours is 7, no `LOAD` of ours pending: 8 → error; 6 → ignored.
 fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
     let Some(status) = payload["status"].as_array().and_then(|list| list.first()) else {
+        // Back after a dropped link, to a TV that ended the book meanwhile.
+        if state.rejoining && state.media_session.is_some() && state.own_load.is_none() {
+            state.error = Some("The Cast device stopped playing".into());
+        }
         return;
     };
+    state.rejoining = false;
     let number = |value: &Value| value.as_f64().filter(|n| n.is_finite() && *n >= 0.0);
     state.media_statuses += 1;
     let id = status["mediaSessionId"].as_i64();
@@ -798,7 +1007,10 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         if id < ours {
             return;
         }
-        if id > ours && state.own_load.is_none() {
+        // Swapping to a section it holds, the TV loads by itself.
+        let hold = &status["media"]["customData"]["hold"];
+        let swapped = !state.offered.is_empty() && hold == state.offered.as_str();
+        if id > ours && state.own_load.is_none() && !swapped {
             state.error = Some("Another app took over the Cast device".into());
         }
     }
@@ -809,16 +1021,34 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         state.media_session = Some(id);
     }
     let previous = state.player.take();
-    let player_state = status["playerState"].as_str().unwrap_or("IDLE").to_string();
+    let mut player_state = status["playerState"].as_str().unwrap_or("IDLE").to_string();
+    if status["media"].is_object() {
+        state.media = parse_media(&status["media"]);
+    }
+    let held = state.media.as_ref().filter(|media| media.hold.is_some());
+    let offset = state.media.as_ref().map_or(0.0, |media| media.offset);
+    // Swapping to a held section, the TV reports the stream interrupted, then
+    // buffers at 0 before its real position.
+    if held.is_some() && player_state == "IDLE" && status["idleReason"] == "INTERRUPTED" {
+        player_state = "BUFFERING".into();
+    }
+    let reported = number(&status["currentTime"])
+        .filter(|at| held.is_none() || *at > 0.0 || player_state != "BUFFERING")
+        .filter(|_| held.is_none() || player_state != "IDLE")
+        .map(|at| at + offset);
     if player_state != "IDLE" || status["idleReason"].is_string() {
         state.loading = false;
     }
     state.player = Some(Player {
         idle_reason: status["idleReason"].as_str().map(str::to_string),
-        current: number(&status["currentTime"])
+        current: reported
             .or(previous.as_ref().map(|p| p.current))
             .unwrap_or(0.0),
-        duration: number(&status["media"]["duration"])
+        duration: state
+            .media
+            .as_ref()
+            .map(|media| media.duration)
+            .or(number(&status["media"]["duration"]))
             .or(previous.as_ref().map(|p| p.duration))
             .unwrap_or(0.0),
         rate: number(&status["playbackRate"])
@@ -828,6 +1058,27 @@ fn apply_media_status(state: &mut Shared, payload: &Value, now: Instant) {
         state: player_state,
         at: now,
     });
+}
+
+/// The `customData` of a status's `media`, if this app's and sane.
+fn parse_media(media: &Value) -> Option<Media> {
+    let data = &media["customData"];
+    let number = |value: &Value| value.as_f64().filter(|n| n.is_finite() && *n >= 0.0);
+    let text = |value: &Value| {
+        value
+            .as_str()
+            .filter(|text| !text.is_empty() && text.len() <= 64)
+            .map(str::to_string)
+    };
+    let offset = number(&data["offset"])?;
+    let duration = number(&data["duration"])?;
+    Some(Media {
+        id: text(&data["id"])?,
+        offset,
+        end: number(&media["duration"]).map_or(duration, |length| offset + length),
+        duration,
+        hold: text(&data["hold"]),
+    })
 }
 
 /// Accepts `{"v":1,"type":"need","session":"…","from":140}` or
@@ -851,17 +1102,30 @@ fn parse_need(payload: &Value) -> Option<Need> {
 
 /// Media `LOAD` for the single stitched WAV. `BUFFERED` because the file has a
 /// known length; `metadataType` 3 is "music track", which shows title and artist.
-fn load_message(url: &str, title: &str, start: f64) -> Value {
+fn load_message(load: &Command) -> Value {
+    let Command::Load {
+        url,
+        title,
+        start,
+        play,
+        rate,
+        info,
+    } = load
+    else {
+        return Value::Null;
+    };
     json!({
         "type": "LOAD",
-        "autoplay": true,
+        "autoplay": play,
         "currentTime": start,
+        "playbackRate": rate,
         "media": {
             "contentId": url,
             "contentUrl": url,
             "contentType": "audio/wav",
             "streamType": "BUFFERED",
             "metadata": {"metadataType": 3, "title": title, "artist": "Papercut"},
+            "customData": info,
         },
     })
 }

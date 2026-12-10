@@ -696,6 +696,8 @@
     "connecting": "Conectando a {{device}}…",
     "connected": "Transmitindo para {{device}}",
     "connectedHint": "Pause, pule e mude a velocidade aqui. A TV mostra o trecho sendo lido.",
+    "sending": "Enviando o audiolivro para a TV. Mantenha o Papercut aberto por um momento.",
+    "held": "A TV já pode tocar por até 4 horas sozinha. Você pode bloquear ou suspender este dispositivo.",
     "stop": "Parar",
     "notificationChannel": "Transmissão",
     "cancel": "Cancelar",

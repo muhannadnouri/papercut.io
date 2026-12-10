@@ -682,6 +682,8 @@
     "connecting": "正在连接 {{device}}…",
     "connected": "正在投射到 {{device}}",
     "connectedHint": "可在此暂停、跳转和调整语速。电视会显示正在朗读的段落。",
+    "sending": "正在将有声书发送到电视。请让 Papercut 保持打开片刻。",
+    "held": "电视现在可以独立播放最多 4 小时。你可以锁定此设备或让其休眠。",
     "stop": "停止",
     "notificationChannel": "投屏",
     "cancel": "取消",
