@@ -50,6 +50,17 @@ impl<'a> Labels<'a> {
         }
     }
 
+    // Ranking always returns its best available matches. Require minimal
+    // source corroboration before promoting any of those matches into topics.
+    pub(super) fn corroborates_query(&self) -> bool {
+        self.query
+            .split_whitespace()
+            .filter_map(|word| self.phrases.get(word))
+            .fold(0u64, |documents, evidence| documents | evidence.documents)
+            .count_ones()
+            >= 2
+    }
+
     pub(super) fn best<'b>(
         &self,
         indices: &[usize],
@@ -153,7 +164,22 @@ fn visit<'a>(candidate: &Candidate<'a>, mut phrase: impl FnMut(&'a str, bool)) {
 }
 
 fn informative_heading(heading: &str) -> bool {
-    if !readable(heading) {
+    if !readable(heading)
+        || matches!(
+            key(heading).as_str(),
+            "introduction"
+                | "overview"
+                | "summary"
+                | "conclusion"
+                | "notes"
+                | "field notes"
+                | "مقدمة"
+                | "نظرة عامة"
+                | "ملخص"
+                | "خاتمة"
+                | "ملاحظات"
+        )
+    {
         return false;
     }
     let mut words = WORD.find_iter(heading);
@@ -203,9 +229,12 @@ fn useful_word(word: &str) -> bool {
                 | "as"
                 | "at"
                 | "be"
+                | "can"
                 | "by"
+                | "do"
                 | "for"
                 | "from"
+                | "how"
                 | "in"
                 | "is"
                 | "it"
@@ -214,10 +243,14 @@ fn useful_word(word: &str) -> bool {
                 | "or"
                 | "that"
                 | "the"
+                | "their"
+                | "they"
                 | "this"
                 | "to"
                 | "was"
                 | "were"
+                | "what"
+                | "which"
                 | "with"
                 | "في"
                 | "من"
@@ -232,5 +265,7 @@ fn useful_word(word: &str) -> bool {
                 | "ذلك"
                 | "التي"
                 | "الذي"
+                | "كيف"
+                | "كانت"
         )
 }

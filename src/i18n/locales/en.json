@@ -114,15 +114,15 @@
     },
     "exploration": {
       "unavailable": {
-        "too-few-results": "Map unavailable. At least four returned documents are needed.",
-        "time-budget": "Map skipped. Too little search time remained to group the results.",
-        "invalid-input": "Map unavailable. The data needed to group these results could not be validated.",
-        "no-distinct-groups": "Map unavailable. The returned passages did not form sufficiently distinct topic groups.",
-        "insufficient-labeled-groups": "Map unavailable. The topics did not meet the requirements for distinct, source-supported labels and result coverage."
+        "too-few-results": "Topics unavailable. At least four returned documents are needed.",
+        "time-budget": "Grouping skipped. Too little search time remained to group the results.",
+        "invalid-input": "Topics unavailable. The data needed to group these results could not be validated.",
+        "no-distinct-groups": "Topics unavailable. The returned passages did not form sufficiently distinct topic groups.",
+        "no-query-evidence": "Topics unavailable. Too few returned passages shared terms with the query.",
+        "insufficient-labeled-groups": "Topics unavailable. No topic had a distinct label supported by its passages."
       },
       "views": "Conceptual result view",
       "results": "Results",
-      "map": "Map",
       "title": "Concept Map",
       "groupedTitle": "Grouped results",
       "topics": "Retrieved topics",

@@ -119,15 +119,15 @@
     },
     "exploration": {
       "unavailable": {
-        "too-few-results": "Mappa non disponibile. Servono almeno quattro documenti nei risultati.",
-        "time-budget": "Mappa omessa. Il tempo di ricerca rimanente non bastava per raggruppare i risultati.",
-        "invalid-input": "Mappa non disponibile. Non è stato possibile convalidare i dati necessari per raggruppare questi risultati.",
-        "no-distinct-groups": "Mappa non disponibile. I passaggi recuperati non hanno formato gruppi tematici abbastanza distinti.",
-        "insufficient-labeled-groups": "Mappa non disponibile. I gruppi non soddisfacevano i requisiti di copertura dei risultati e di etichette distintive supportate dai passaggi."
+        "too-few-results": "Argomenti non disponibili. Servono almeno quattro documenti nei risultati.",
+        "time-budget": "Raggruppamento omesso. Il tempo di ricerca rimanente non bastava per raggruppare i risultati.",
+        "invalid-input": "Argomenti non disponibili. Non è stato possibile convalidare i dati necessari per raggruppare questi risultati.",
+        "no-distinct-groups": "Argomenti non disponibili. I passaggi recuperati non hanno formato gruppi tematici abbastanza distinti.",
+        "no-query-evidence": "Argomenti non disponibili. Troppi pochi passaggi contenevano termini della ricerca.",
+        "insufficient-labeled-groups": "Argomenti non disponibili. Nessun argomento aveva un’etichetta distintiva supportata dai suoi passaggi."
       },
       "views": "Vista dei risultati concettuali",
       "results": "Risultati",
-      "map": "Mappa",
       "title": "Mappa concettuale",
       "groupedTitle": "Risultati raggruppati",
       "topics": "Argomenti trovati",

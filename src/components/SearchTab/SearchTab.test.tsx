@@ -694,7 +694,7 @@ it('leaves validation feedback in charge rather than showing setup or no-results
   expect(value.onOpenSearchSettings).not.toHaveBeenCalled()
 })
 
-it('keeps the Results/Map presentation inside Conceptual and uses the submitted query', async () => {
+it('keeps the Results/Grouped results presentation inside Conceptual and uses the submitted query', async () => {
   const value = {
     ...props(),
     query: 'changed draft',
@@ -723,11 +723,11 @@ it('keeps the Results/Map presentation inside Conceptual and uses the submitted 
   }
   await render(value)
   await click(tab('conceptual'))
-  const mapTab = [...panel('conceptual').querySelectorAll<HTMLElement>('[role="tab"]')]
-    .find(node => node.textContent === 'search.exploration.map')!
-  expect(mapTab.getAttribute('aria-selected')).toBe('false')
-  await click(mapTab)
-  expect(mapTab.getAttribute('aria-selected')).toBe('true')
+  const groupsTab = [...panel('conceptual').querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find(node => node.textContent === 'search.exploration.groupedTitle')!
+  expect(groupsTab.getAttribute('aria-selected')).toBe('false')
+  await click(groupsTab)
+  expect(groupsTab.getAttribute('aria-selected')).toBe('true')
   expect(tab('conceptual').getAttribute('aria-selected')).toBe('true')
   expect(panel('conceptual').querySelector('.concept-map-query')?.textContent).toBe(value.submittedQuery)
   expect(value.onResultViewChange).toHaveBeenCalledExactlyOnceWith('conceptual')

@@ -43,7 +43,7 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
         .unwrap();
     }
     let input = request(json!({
-        "query":"changing habitats",
+        "query":"Coral bleaching and seed dispersal",
         "exactPhrases":["field records"],
         "documentUrls":["/uploads/a00000.html","/uploads/b00000.html","/uploads/c00000.html","/uploads/d00000.html","/uploads/e00000.html"],
         "limit":4
@@ -205,7 +205,7 @@ fn conceptual_exploration_scale() {
     let path = library.0.join("search.sqlite3");
     let mut db =
         Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    let input = request(json!({"query":"field topics"}));
+    let input = request(json!({"query":"Coral bleaching and other field topics"}));
     let mut query_vector = vec![0.0; DIMENSIONS];
     query_vector[0] = 1.0;
     let mut run = |collect, build| {

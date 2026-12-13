@@ -110,7 +110,8 @@ function score({ id, response, diagnostics }) {
     recallAt50: ratio(relevant.length, eligibleRelevant.length),
     ndcgAt10: ratio(gain(relevantAtTen), gain(Array(Math.min(10, eligibleRelevant.length)).fill(true))),
     map: !!map,
-    diagnosticGate: diagnostics && (map ? 'published' : diagnostics.preLabelGroups ? 'labels' : 'cluster-cut'),
+    diagnosticGate: map ? 'published' : response.explorationUnavailableReason ??
+      (diagnostics && (diagnostics.preLabelGroups ? 'labels' : 'cluster-cut')),
     diagnostics,
     coverage: ratio(groups.reduce((sum, group) => sum + group.ids.length, 0), original.length),
     relevantCoverage: ratio(groupedRelevant.length, relevant.length),

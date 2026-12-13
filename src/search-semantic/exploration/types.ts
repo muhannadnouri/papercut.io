@@ -16,12 +16,13 @@ export type ExplorationUnavailableReason =
   | 'time-budget'
   | 'invalid-input'
   | 'no-distinct-groups'
+  | 'no-query-evidence'
   | 'insufficient-labeled-groups'
 
-/** Show the map only if the IPC references form a partition of these ranked results. */
+/** Show topics only if the IPC references form a partition of these ranked results. */
 export function usableExploration(map: ExplorationMap | undefined, count: number): map is ExplorationMap {
   if (!map || count < 4 || count > CONCEPTUAL_RESULT_LIMIT || !Array.isArray(map.groups) ||
-    map.groups.length < 2 || map.groups.length > 6 || !Array.isArray(map.ungroupedResultIndices)) {
+    map.groups.length < 1 || map.groups.length > 6 || !Array.isArray(map.ungroupedResultIndices)) {
     return false
   }
   const seen = new Set<number>()
@@ -42,5 +43,5 @@ export function usableExploration(map: ExplorationMap | undefined, count: number
     }
     previous = group.id
   }
-  return seen.size * 2 >= count && claim(map.ungroupedResultIndices) && seen.size === count
+  return claim(map.ungroupedResultIndices) && seen.size === count
 }

@@ -51,10 +51,10 @@ fn dot(left: &[f32], right: &[f32]) -> f64 {
         .sum()
 }
 
-/// Prefer a well-separated cut that explains much of the ranked result set.
-/// Score each member against its closest other non-singleton topic. Charging
-/// zero for singletons prevents a tidy split of only a few results from winning.
+/// Compare each topic at a cut against its closest competing topic. A strong
+/// topic can survive even when the rest of the cut is weak or mostly singletons.
 pub(super) fn select(distances: &Distances) -> Option<Vec<Vec<usize>>> {
+    const MIN_MEAN_SILHOUETTE: f64 = 0.35;
     let count = distances.count;
     let mut buffer = distances.values.clone();
     let dendrogram = linkage(&mut buffer, count, Method::Average);
@@ -66,8 +66,7 @@ pub(super) fn select(distances: &Distances) -> Option<Vec<Vec<usize>>> {
         let mut merged = std::mem::take(&mut members[merge.cluster1]);
         merged.append(&mut members[merge.cluster2]);
         members.push(merged);
-        // Splitting a plateau can turn equal-distance or duplicate observations
-        // into arbitrary topics based only on merge order.
+        // A cut inside an equal-distance plateau depends on merge order.
         if steps[1].dissimilarity - merge.dissimilarity <= 1e-12 {
             continue;
         }
@@ -76,17 +75,54 @@ pub(super) fn select(distances: &Distances) -> Option<Vec<Vec<usize>>> {
             .filter(|topic| topic.len() >= 2)
             .map(Vec::as_slice)
             .collect();
-        let coverage: usize = topics.iter().map(|topic| topic.len()).sum();
-        if !(2..=MAX_TOPICS).contains(&topics.len()) || coverage * 2 < count {
-            continue;
-        }
-        let Some(score) = cut_score(distances, &topics) else {
-            continue;
-        };
-        if best.as_ref().is_none_or(|(top, previous)| {
-            score > *top || (score == *top && topics.len() < previous.len())
-        }) {
-            let mut sorted: Vec<_> = topics.into_iter().map(<[usize]>::to_vec).collect();
+        // A lone topic still needs a meaningful contrast. Pool the remaining
+        // singletons if there are at least two; one outlier is too little evidence.
+        let rest: Vec<_> = members
+            .iter()
+            .filter(|member| member.len() == 1)
+            .flatten()
+            .copied()
+            .collect();
+        let mut supported: Vec<_> = topics
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &topic)| {
+                let mean = if topics.len() > 1 {
+                    mean_silhouette(
+                        distances,
+                        topic,
+                        topics
+                            .iter()
+                            .enumerate()
+                            .filter(|&(other, _)| other != index)
+                            .map(|(_, &other)| other),
+                    )
+                } else if rest.len() >= 2 {
+                    mean_silhouette(distances, topic, std::iter::once(rest.as_slice()))
+                } else {
+                    return None;
+                };
+                (mean >= MIN_MEAN_SILHOUETTE).then_some((mean * topic.len() as f64, topic))
+            })
+            .collect();
+        // Prefer cuts that explain more results at similar cohesion. The cap
+        // keeps the top contributors and the final order follows ranked Results.
+        supported.sort_by(|(left_score, left), (right_score, right)| {
+            right_score
+                .total_cmp(left_score)
+                .then_with(|| left.iter().min().cmp(&right.iter().min()))
+        });
+        supported.truncate(MAX_TOPICS);
+        let score = supported.iter().map(|(weight, _)| weight).sum();
+        if !supported.is_empty()
+            && best.as_ref().is_none_or(|(top, previous)| {
+                score > *top || (score == *top && supported.len() < previous.len())
+            })
+        {
+            let mut sorted: Vec<_> = supported
+                .into_iter()
+                .map(|(_, topic)| topic.to_vec())
+                .collect();
             sorted.iter_mut().for_each(|topic| topic.sort_unstable());
             sorted.sort_unstable_by_key(|topic| topic[0]);
             best = Some((score, sorted));
@@ -95,42 +131,34 @@ pub(super) fn select(distances: &Distances) -> Option<Vec<Vec<usize>>> {
     best.map(|(_, groups)| groups)
 }
 
-fn cut_score(distances: &Distances, topics: &[&[usize]]) -> Option<f64> {
-    // Provisional relative cohesion floor for the controlled fixtures. Calibrate
-    // on development queries before interpreting any score as useful to readers.
-    const MIN_MEAN_SILHOUETTE: f64 = 0.35;
-    let mut total = 0.0;
-    for (index, topic) in topics.iter().enumerate() {
-        let mut sum = 0.0;
-        for &member in *topic {
-            let within = topic
-                .iter()
-                .map(|&other| distances.get(member, other))
-                .sum::<f64>()
-                / (topic.len() - 1) as f64;
-            let nearest = topics
-                .iter()
-                .enumerate()
-                .filter(|&(other, _)| other != index)
-                .map(|(_, other)| {
-                    other
-                        .iter()
-                        .map(|&id| distances.get(member, id))
-                        .sum::<f64>()
-                        / other.len() as f64
-                })
-                .fold(f64::INFINITY, f64::min);
-            let scale = within.max(nearest);
-            if scale > 0.0 {
-                sum += (nearest - within) / scale;
-            }
+fn mean_silhouette<'a>(
+    distances: &Distances,
+    topic: &[usize],
+    rivals: impl Iterator<Item = &'a [usize]> + Clone,
+) -> f64 {
+    let mut sum = 0.0;
+    for &member in topic {
+        let within = topic
+            .iter()
+            .map(|&other| distances.get(member, other))
+            .sum::<f64>()
+            / (topic.len() - 1) as f64;
+        let nearest = rivals
+            .clone()
+            .map(|other| {
+                other
+                    .iter()
+                    .map(|&id| distances.get(member, id))
+                    .sum::<f64>()
+                    / other.len() as f64
+            })
+            .fold(f64::INFINITY, f64::min);
+        let scale = within.max(nearest);
+        if scale > 0.0 {
+            sum += (nearest - within) / scale;
         }
-        if sum / (topic.len() as f64) < MIN_MEAN_SILHOUETTE {
-            return None;
-        }
-        total += sum;
     }
-    Some(total / distances.count as f64)
+    sum / topic.len() as f64
 }
 
 #[cfg(test)]

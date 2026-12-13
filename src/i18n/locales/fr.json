@@ -119,15 +119,15 @@
     },
     "exploration": {
       "unavailable": {
-        "too-few-results": "Carte indisponible. Il faut au moins quatre documents dans les résultats.",
-        "time-budget": "La carte a été ignorée. Le temps de recherche restant était insuffisant pour regrouper les résultats.",
-        "invalid-input": "Carte indisponible. Les données nécessaires au regroupement de ces résultats n’ont pas pu être validées.",
-        "no-distinct-groups": "Carte indisponible. Les passages trouvés ne formaient pas de groupes thématiques suffisamment distincts.",
-        "insufficient-labeled-groups": "Carte indisponible. Les groupes ne remplissaient pas les critères de libellés distinctifs étayés par les passages et de couverture des résultats."
+        "too-few-results": "Thèmes indisponibles. Il faut au moins quatre documents dans les résultats.",
+        "time-budget": "Le regroupement a été ignoré. Le temps de recherche restant était insuffisant pour regrouper les résultats.",
+        "invalid-input": "Thèmes indisponibles. Les données nécessaires au regroupement de ces résultats n’ont pas pu être validées.",
+        "no-distinct-groups": "Thèmes indisponibles. Les passages trouvés ne formaient pas de groupes thématiques suffisamment distincts.",
+        "no-query-evidence": "Thèmes indisponibles. Trop peu de passages trouvés partageaient des termes avec la requête.",
+        "insufficient-labeled-groups": "Thèmes indisponibles. Aucun thème n’avait de libellé distinctif étayé par ses passages."
       },
       "views": "Affichage des résultats conceptuels",
       "results": "Résultats",
-      "map": "Carte",
       "title": "Carte conceptuelle",
       "groupedTitle": "Résultats groupés",
       "topics": "Thèmes trouvés",

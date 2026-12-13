@@ -67,18 +67,23 @@ fn controlled_topics_preserve_source_labels_order_and_outliers() {
         candidate(harbor, "Harbor ferries carry bicycles. System data."),
         candidate(plants, "تَلْقِيح النَّبَاتَات يحدث صباحًا. System data."),
     ];
-    let map = build(&candidates, "How do these processes work?").unwrap();
+    let map = build(&candidates, "How do these systems use System data?").unwrap();
     assert_partition(&map, candidates.len());
     assert_eq!(map.groups[0].label, "Harbor ferries");
     assert_eq!(map.groups[0].result_indices, [0, 3]);
     assert_eq!(map.groups[1].label, "تَلْقِيح النَّبَاتَات");
     assert_eq!(map.groups[1].result_indices, [1, 4]);
     assert_eq!(map.ungrouped_result_indices, [2]);
-    assert_eq!(build(&candidates, "How do these processes work?"), Ok(map));
+    assert_eq!(
+        build(&candidates, "How do these systems use System data?"),
+        Ok(map)
+    );
     println!(
         "{}",
-        serde_json::to_string_pretty(&build(&candidates, "How do these processes work?").unwrap())
-            .unwrap()
+        serde_json::to_string_pretty(
+            &build(&candidates, "How do these systems use System data?").unwrap()
+        )
+        .unwrap()
     );
 }
 
@@ -100,13 +105,17 @@ fn labels_use_distinctive_headings_and_in_group_source_spelling() {
             ..candidate(second, "花粉を運ぶ昆虫は重要。")
         },
     ];
-    let map = build(&candidates, "environmental processes").unwrap();
+    let map = build(
+        &candidates,
+        "Coral bleaching and other environmental changes",
+    )
+    .unwrap();
     assert_eq!(map.groups[0].label, "Coral bleaching");
     assert_eq!(map.groups[1].label, "昆虫の受粉");
 }
 
 #[test]
-fn abstains_for_small_uniform_weak_or_unlabelled_results() {
+fn abstains_for_small_uniform_or_weak_results_and_keeps_supported_labels() {
     assert_eq!(build(&[], ""), Err(UnavailableReason::TooFewResults));
     assert_eq!(
         build(&[candidate(&[1.0], "Only one.")], ""),
@@ -157,10 +166,13 @@ fn abstains_for_small_uniform_weak_or_unlabelled_results() {
         clustering::select(&distances),
         Some(vec![vec![0, 1], vec![2, 3]])
     );
+    let map = build(&unlabelled, "Harbor ferries").unwrap();
+    assert_eq!(map.groups.len(), 1);
+    assert_eq!(map.groups[0].label, "Harbor ferries");
+    assert_eq!(map.ungrouped_result_indices, [0, 1]);
     assert_eq!(
-        build(&unlabelled, ""),
-        Err(UnavailableReason::InsufficientLabeledGroups),
-        "one defensible label is insufficient"
+        build(&unlabelled, "How do juries deliberate?"),
+        Err(UnavailableReason::NoQueryEvidence)
     );
 }
 
@@ -172,6 +184,27 @@ const TOPICS: [&str; 6] = [
     "Seed dispersal",
     "River erosion",
 ];
+
+#[test]
+fn keeps_one_supported_topic_in_a_mostly_ungrouped_result_set() {
+    let vectors: [[f32; 7]; 7] =
+        std::array::from_fn(|i| std::array::from_fn(|j| if i == j { 1.0 } else { 0.0 }));
+    let mut candidates = vec![
+        candidate(&vectors[0], "Harbor ferries carry passengers."),
+        candidate(&vectors[0], "Harbor ferries cross the channel."),
+    ];
+    candidates.extend(
+        vectors[1..]
+            .iter()
+            .map(|vector| candidate(vector, "Field notes.")),
+    );
+    let map = build(&candidates, "How do harbor ferries serve the coast?").unwrap();
+    assert_partition(&map, candidates.len());
+    assert_eq!(map.groups.len(), 1);
+    assert_eq!(map.groups[0].label, "Harbor ferries");
+    assert_eq!(map.groups[0].result_indices, [0, 1]);
+    assert_eq!(map.ungrouped_result_indices, [2, 3, 4, 5, 6, 7]);
+}
 
 #[test]
 fn labels_discount_echoes_and_numbered_headings() {
@@ -210,7 +243,7 @@ fn full_result_set_can_show_six_topics() {
             candidate(&vectors[group], TOPICS[group])
         })
         .collect();
-    let map = build(&candidates, "ways to find topics").unwrap();
+    let map = build(&candidates, "Electric buses and other topics").unwrap();
     assert_partition(&map, MAX_RESULTS);
     assert_eq!(map.groups.len(), MAX_TOPICS);
     assert!(map.ungrouped_result_indices.is_empty());
@@ -269,7 +302,7 @@ fn exploration_scale() {
                 let after_distances = Instant::now();
                 let groups = clustering::select(&distances).unwrap();
                 let after_cut = Instant::now();
-                let map = label(&input, "Describe each topic", groups).unwrap();
+                let map = label(&input, TOPICS[0], groups).unwrap();
                 let after_labels = Instant::now();
                 let serialized = serde_json::to_vec(&map).unwrap();
                 let end = Instant::now();

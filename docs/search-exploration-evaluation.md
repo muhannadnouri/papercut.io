@@ -264,3 +264,44 @@ retrieved evidence would help readers.
    grouped list with ranked Results in participant tasks once those checks
    show useful groups. Reconsider the Map only if the same groups in a graph
    improve source discovery or usability compared with the grouped list.
+
+## Grouped-list follow-up
+
+A Linux manual run returned 50 cards and no qualifying Map split. The draft
+now tests a grouped list that can show a single supported topic, even when
+most cards remain ungrouped. The per-topic silhouette floor is still 0.35.
+All returned cards remain available in ranked order. A query-term check
+requires source corroboration in at least two returned documents before
+publishing topics. This can withhold grouping for valid paraphrases.
+
+This follow-up reused the 62-document Stage 5 sample for regression and
+development. It is no longer a fresh holdout for the revised policy.
+The original Stage 5 tables above refer to the Map policy.
+
+On the authored-metadata sample, the revised policy produced these topics.
+Counts describe members of the named group. Every result remains in Results.
+
+| Query | INT8 | FP32 |
+| --- | --- | --- |
+| English plants | None | None |
+| Arabic water management | None | None |
+| Mixed-language exoplanets | planet (8 of 21) | planet (8 of 21) |
+| English database operations | retry (2 of 14) | None |
+| English exoplanets, unscoped | None | None |
+| Arabic cisterns, narrow control | None | None |
+| Mixed-language jury selection, unrelated control | None | None |
+
+Both retry passages were judged to concern idempotent retries. The planet
+group contained all four detection methods but only English passages. It
+offers little help finding a specific method. Neutral metadata still produced
+the two language-based astronomy groups, including two Arabic distractors.
+Neither model grouped the unrelated control with authored or neutral metadata.
+All 28 ranked responses matched the original Stage 5 archive after excluding
+the exploration fields.
+
+In Chromium, the native INT8 database response opened on Results. The grouped
+list exposed the two retry passages. Both opened their source evidence in the
+fixture dialog. Returning to Results and using Show More exposed all 14 cards.
+The unrelated response kept ranked results and displayed the query-evidence
+diagnostic. This checks the presentation with a real native fixture response.
+An installed Linux build and real-library source discovery remain manual tests.

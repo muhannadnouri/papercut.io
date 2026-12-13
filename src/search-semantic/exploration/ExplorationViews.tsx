@@ -20,9 +20,9 @@ export function ExplorationViews({ response, query, ranked, renderSources }: {
   renderSources: (indices: number[]) => ReactNode
 }) {
   const { t } = useTranslation()
-  const [mappedResponse, setMappedResponse] = useState<ConceptualResponse>()
-  if (mappedResponse && mappedResponse !== response) {
-    setMappedResponse(undefined)
+  const [groupedResponse, setGroupedResponse] = useState<ConceptualResponse>()
+  if (groupedResponse && groupedResponse !== response) {
+    setGroupedResponse(undefined)
   }
   if (response?.availability !== 'ready' || !query) {
     return ranked
@@ -36,17 +36,17 @@ export function ExplorationViews({ response, query, ranked, renderSources }: {
       {ranked}
     </>
   }
-  const isMap = mappedResponse === response
-  return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={isMap ? 'map' : 'results'}
-    onSelectionChange={key => setMappedResponse(key === 'map' ? response : undefined)}>
+  const isGrouped = groupedResponse === response
+  return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={isGrouped ? 'groups' : 'results'}
+    onSelectionChange={key => setGroupedResponse(key === 'groups' ? response : undefined)}>
     <TabList className="exploration-view-list" aria-label={t('search.exploration.views')}>
       <Tab id="results" className="exploration-view">{t('search.exploration.results')}</Tab>
-      <Tab id="map" className="exploration-view">{t('search.exploration.map')}</Tab>
+      <Tab id="groups" className="exploration-view">{t('search.exploration.groupedTitle')}</Tab>
     </TabList>
-    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={isMap}>{ranked}</TabPanel>
-    <TabPanel id="map" className="exploration-panel">
+    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={isGrouped}>{ranked}</TabPanel>
+    <TabPanel id="groups" className="exploration-panel">
       <ConceptMap exploration={response.exploration} query={query} resultCount={response.results.length}
-        indexedDocuments={response.indexedDocuments} renderSources={renderSources} />
+        indexedDocuments={response.indexedDocuments} renderSources={renderSources} layout="list" showUngrouped={false} />
     </TabPanel>
   </Tabs>
 }

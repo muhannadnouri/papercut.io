@@ -11,6 +11,7 @@ import './ConceptMap.css'
 
 // Slot order is row-major and the columns follow the interface direction.
 const slotsByCount: Record<number, number[]> = {
+  1: [2],
   2: [2, 3],
   3: [0, 1, 4],
   4: [0, 1, 4, 5],
@@ -18,13 +19,14 @@ const slotsByCount: Record<number, number[]> = {
   6: [0, 1, 2, 3, 4, 5],
 }
 
-export function ConceptMap({ exploration, query, resultCount, indexedDocuments, renderSources, layout = 'map' }: {
+export function ConceptMap({ exploration, query, resultCount, indexedDocuments, renderSources, layout = 'map', showUngrouped = true }: {
   exploration: ExplorationMap
   query: string
   resultCount: number
   indexedDocuments: number
   renderSources: (indices: number[]) => ReactNode
   layout?: 'map' | 'list'
+  showUngrouped?: boolean
 }) {
   const { t } = useTranslation()
   const sourceId = useId()
@@ -56,7 +58,7 @@ export function ConceptMap({ exploration, query, resultCount, indexedDocuments, 
             <small>{t('search.conceptual.shown', { count: topic.resultIndices.length })}</small>
           </Button>)}
         </div>
-        {exploration.ungroupedResultIndices.length > 0 && <Button className="concept-map-topic concept-map-other"
+        {showUngrouped && exploration.ungroupedResultIndices.length > 0 && <Button className="concept-map-topic concept-map-other"
           aria-controls={sourceId} aria-pressed={selected === 'other'} onPress={() => setSelected('other')}>
           <span>{t('search.exploration.other')}</span>
           <small>{t('search.conceptual.shown', { count: exploration.ungroupedResultIndices.length })}</small>

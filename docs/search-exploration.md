@@ -1,8 +1,8 @@
 # Conceptual search exploration
 
-**Status.** Concept Map is unreleased and retained for maintainer smoke
-testing. Stage 6 recommends removal based on the current evidence. The
-maintainer deferred that decision until after manual testing.
+**Status.** Exploration is unreleased. The draft now tests a grouped list
+after a Linux smoke test returned 50 ranked results without qualifying Map
+groups. The original Map remains available in the development fixture.
 [Held-out findings and Stage 6 recommendation](search-exploration-evaluation.md#stage-6-recommendation)
 
 Exploration helps readers discover themes in the passages returned by an
@@ -25,8 +25,8 @@ The fresh semantic metadata check and provider generation and identity checks
 still run before publication.
 
 The existing ten-second query deadline applies. The command skips building the
-optional map when less than 250 ms remain. This conservative reserve leaves room for the
-optional work under CPU contention. The normal query checks still
+optional groups when less than 250 ms remain. This conservative reserve leaves
+room for the optional work under CPU contention. The normal query checks still
 propagate timeout, source corruption, provider changes, and index mutation.
 An eager payload lets React switch views without another scan or a cache of
 raw vectors. Queries may pay this bounded cost even when the reader uses only
@@ -34,12 +34,12 @@ the ranked view. Papercut can also run conceptual retrieval while Keyword is
 selected if the conceptual provider is active.
 
 Missing, incompatible, or partial indexes, weak grouping, or weak labels leave
-the payload absent. For a ready response without a map,
+the payload absent. For a ready response without groups,
 `explorationUnavailableReason` identifies the first reason grouping stopped.
 The message appears under **Conceptual Results** above the ranked cards.
 Reasons distinguish too few returned documents, insufficient time within the
-search budget, invalid map input, insufficiently distinct groups, and
-insufficient source-supported labels. This diagnostic contains only a reason
+search budget, invalid input, insufficiently distinct groups, too little
+query-term evidence, and insufficient source-supported labels. This diagnostic contains only a reason
 code. It adds no query text, source excerpts, or vectors to the response and
 creates no logs or saved data. Searches that fall back before a ready response
 continue to show the existing model, index, or search status.
@@ -69,27 +69,33 @@ requires no new model, service, schema, stored map, or user preference.
   values, and near-unit norms. Compute cosine distances from the `f32` inputs
   using `f64` accumulation and clamped similarity. In the production query the
   storage decoder has already verified vector bytes, checksums, and norms.
-- Run average linkage with Kodama. Consider cuts between distinct merge
-  heights. A cut needs two to six non-singleton topics covering at least half
-  the input, with mean silhouette at least 0.35 for every topic. Compute the
-  silhouette against the other non-singleton topics, and use the full result
-  count in the cut score so singletons lower the score through lost coverage.
-  Choose the highest score, preferring fewer topics on exact score ties.
-  These are provisional rules checked against controlled fixtures. Calibrate
-  them on development queries and freeze them before held-out evaluation.
+- Run average linkage with Kodama and consider cuts between distinct merge
+  heights. Evaluate each non-singleton topic against its nearest competing
+  non-singleton topic. For a lone topic, use the remaining singletons as a
+  comparison set when at least two remain. Keep the existing mean silhouette
+  floor of 0.35 per topic. A weak topic can drop out while stronger topics
+  survive. Choose the cut with the largest sum of topic size times mean
+  silhouette, retaining at most six topics. There is no overall coverage
+  minimum. Order the surviving topics by their first ranked card.
+- Before labeling, require normalized content terms from the query in at least
+  two retrieved documents, using the same passage and heading evidence as the
+  labeler. This conservative check reduces unrelated grouping on the sample.
+  It may also withhold grouping for valid paraphrases and cross-language
+  matches with no shared terms. Ranked retrieval still uses the original
+  conceptual search and has no additional term requirement.
 - Label with short authored headings, unigrams, or bigrams from the winning
   passages. Require support from at least two members and at least half the
   group, plus a 25-percentage-point advantage over incidence outside it.
   Count each document once, favor supported headings and multiword phrases,
-  and discount query echoes. A short English/Arabic function-word list and
-  ordinal heading check filter common low-information candidates. NFC,
+  and discount query echoes. Short English and Arabic lists filter function
+  words, generic headings, and numbered section names. NFC,
   lowercase, and collapsed whitespace affect comparison keys. The label
   displayed is an original span from an actual group member. The labeler
   preserves Arabic combining marks and accepts authored headings when passage
   text has no usable short spans. It has no language-specific segmenter for
   scripts such as Chinese and Japanese. Unlabelled topics become ungrouped.
-  If fewer than two distinct labels remain, or they cover less than half the
-  results, omit exploration.
+  A single supported label can keep a topic available. If no supported label
+  survives, omit exploration.
 - The initial corpus-independent bound is 50 candidates, 1,225 pairs, two
   condensed `f64` buffers of about 9.6 KiB each, up to six topic labels, and
   at most 256 terms considered per source passage. Passage text is already
@@ -244,33 +250,23 @@ memory. With separately owned vectors, the measured heap peaks were 294–419
 KiB with short text and 3.33–3.45 MiB with long text. Device budgets still
 need measurements on representative hardware.
 
-## Results and Map
+## Results and grouped results
 
-Conceptual search opens in **Results**. **Map** appears when the current
-response is ready and its groups and other-result references form a complete
-partition of the ranked results. Opening Map, choosing a topic, or returning to
-Results uses the same response and leaves the submitted query and scope in
-place. The rank order is preserved within each topic. **Other related
-results** exposes every ungrouped result. The highest-ranked topic is selected
-when the map opens.
+Conceptual search opens in **Results**. **Grouped results** appears when a
+ready response has at least one valid topic and the references partition the
+ranked results. The list shows only the supported topics, with the
+highest-ranked topic selected initially. All results, including ungrouped
+cards, remain in **Results** in their original order. Switching views or
+choosing a topic uses the same response and leaves query and scope in place.
 
-The wide layout places equal-sized topic buttons around the submitted query,
-with decorative SVG links and a source pane alongside when space permits.
-Narrow screens use the same controls under the query, with one or two columns
-as space permits. Very long queries use the stacked arrangement. Topic labels
-wrap in their authored text direction. React Aria handles the view tabs and
-each topic button exposes its selected state and controls the named source
-pane. Keyboard focus stays on a selected topic. The map reports returned
-documents, compatible indexed documents in scope, and the topic count. At the
-retrieval cap it explains that further documents may be relevant.
+Topics appear as buttons in a simple list with a matching source pane.
+React Aria tabs and topic controls expose selected state. The submitted
+query and authored labels follow their text direction. The overview reports
+returned documents, indexed documents in scope, and the number of topics.
 
-Results and Map use the same source cards. The cards show PDF page numbers
-and a section number when no authored heading is available. Opening a matched
-or nearby passage uses the original section, page, and text targets.
-Ranked-card disclosures stay open when switching back within a response.
-A new response, invalidated scope or model, or returning from the reader
-resets presentation to Results. Returning from the reader retains the
-submission in the existing search lifecycle.
+Both views use the existing cards, context, and reader targets. Ranked-card
+disclosures stay open when switching back within a response. A new response,
+scope or model invalidation, or reader return resets presentation to Results.
 
 ### Human smoke tests
 
@@ -281,14 +277,15 @@ for iOS smoke testing.
 
 - In a native test build, use a disposable library. Enable conceptual search
   and wait for its local model and index to be ready. Submit a broad
-  conceptual query. When Map is missing, record the message under
+  conceptual query. When Grouped results is missing, record the message under
   **Conceptual Results** and the returned document count. Reuse the same model
-  and index to compare a full-library search with a smaller scope. When Map
-  appears, select two topics and Other related results when present, then open
-  a matched passage and nearby text. Verify the reader location and that
-  returning opens Results for the same submission.
-- Edit the draft without submitting and verify the map still shows the submitted
-  query. Submit a new query, change document scope, and switch model or
+  and index to compare a full-library search with a smaller scope. When
+  Grouped results appears, try a topic and open a matched passage and nearby
+  text. Check the remaining cards in ranked Results. Verify the reader
+  location and that returning opens Results for the same submission.
+- Edit the draft without submitting and verify the grouped view still shows
+  the submitted query. Submit a new query, change document scope, and switch
+  model or
   disable conceptual search. Verify the old groups disappear and existing
   loading or fallback feedback applies. Check a narrow or empty result set.
 - Try light and dark themes, Arabic interface direction, keyboard or
@@ -301,8 +298,8 @@ for iOS smoke testing.
 
 Run `npm exec -- vite` in the checkout and open
 `/src/search-semantic/exploration/evaluation/` on the local development server.
-The default route shows the Results/Map toggle. For a fixed comparison
-condition, use one of these query parameters:
+The default route shows the Results/Grouped results toggle. Set the view
+parameter to open a fixed comparison condition.
 
 | Condition | Parameter |
 | --- | --- |
@@ -316,11 +313,12 @@ interaction. The grouped condition uses a list in place of the map's
 connectors and node placement. Clicking a passage displays the text and
 target page in a fixture dialog. This tests presentation and evidence
 selection without using a private library. Real reader navigation is part of
-the native smoke test above. Append `&locale=ar`, `&theme=dark`, or
-`&font=large` to test Arabic, dark theme, or enlarged text. The fixture is a
+the native smoke test above. Use `?locale=ar`, `?theme=dark`, or
+`?font=large` on the default route, or append these parameters with `&`
+after an existing parameter such as `?view=groups&locale=ar`. The fixture is a
 Vite development entry and is excluded from the production build.
 
-### Frontend validation
+### Original Map frontend validation
 
 The focused search suite passed 55 tests. The private-query parser fixture
 was skipped without its external inputs. The non-browser suite passed 933

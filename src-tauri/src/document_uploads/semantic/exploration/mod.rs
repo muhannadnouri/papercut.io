@@ -41,6 +41,7 @@ pub(super) enum UnavailableReason {
     TimeBudget,
     InvalidInput,
     NoDistinctGroups,
+    NoQueryEvidence,
     InsufficientLabeledGroups,
 }
 
@@ -57,15 +58,18 @@ pub(super) fn build(
     let distances =
         clustering::Distances::new(candidates).ok_or(UnavailableReason::InvalidInput)?;
     let topics = clustering::select(&distances).ok_or(UnavailableReason::NoDistinctGroups)?;
-    label(candidates, query, topics).ok_or(UnavailableReason::InsufficientLabeledGroups)
+    label(candidates, query, topics)
 }
 
 fn label(
     candidates: &[Candidate<'_>],
     query: &str,
     topics: Vec<Vec<usize>>,
-) -> Option<Exploration> {
+) -> Result<Exploration, UnavailableReason> {
     let labels = labels::Labels::new(candidates, query);
+    if !labels.corroborates_query() {
+        return Err(UnavailableReason::NoQueryEvidence);
+    }
     let mut groups = Vec::new();
     let mut grouped = [false; MAX_RESULTS];
     for indices in topics {
@@ -83,11 +87,10 @@ fn label(
             });
         }
     }
-    let assigned = grouped[..candidates.len()]
-        .iter()
-        .filter(|&&value| value)
-        .count();
-    (groups.len() >= 2 && assigned * 2 >= candidates.len()).then(|| Exploration {
+    if groups.is_empty() {
+        return Err(UnavailableReason::InsufficientLabeledGroups);
+    }
+    Ok(Exploration {
         groups,
         ungrouped_result_indices: (0..candidates.len())
             .filter(|&index| !grouped[index])

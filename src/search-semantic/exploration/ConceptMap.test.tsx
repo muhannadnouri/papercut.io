@@ -67,27 +67,28 @@ function render(state: ConceptualState, query = fixtureQuery) {
   return act(() => root.render(<ConceptualResults state={state} submittedQuery={query} visibleLimit={10} onViewDocument={open} />))
 }
 
-it('explains why Map was withheld for the current response and keeps ranked sources', async () => {
+it('explains why grouping was withheld for the current response and keeps ranked sources', async () => {
   const response = { ...fixtureResponse(), exploration: undefined }
   for (const [reason, message] of [
     ['too-few-results', 'At least four returned documents are needed'],
     ['time-budget', 'Too little search time remained'],
     ['invalid-input', 'could not be validated'],
     ['no-distinct-groups', 'did not form sufficiently distinct topic groups'],
-    ['insufficient-labeled-groups', 'requirements for distinct, source-supported labels and result coverage'],
+    ['no-query-evidence', 'Too few returned passages shared terms with the query'],
+    ['insufficient-labeled-groups', 'No topic had a distinct label supported by its passages'],
   ] as const) {
     await render({
       phase: 'ready',
       response: { ...response, explorationUnavailableReason: reason },
     })
-    expect(tab('Map')).toBeUndefined()
+    expect(tab('Grouped results')).toBeUndefined()
     expect(host.querySelector('.exploration-unavailable[role="status"]')?.textContent).toContain(message)
     expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
   }
   await render({ phase: 'loading', response: { ...response, explorationUnavailableReason: 'time-budget' } })
   expect(host.querySelector('.exploration-unavailable')).toBeNull()
   await render({ phase: 'ready', response: fixtureResponse() })
-  expect(tab('Map')).toBeDefined()
+  expect(tab('Grouped results')).toBeDefined()
   expect(host.querySelector('.exploration-unavailable')).toBeNull()
 })
 
@@ -101,15 +102,14 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
   const rankedDisclosure = host.querySelector<HTMLDetailsElement>('details')!
   rankedDisclosure.open = true
-  await click(tab('Map')!)
-  expect(tab('Map')?.getAttribute('aria-selected')).toBe('true')
+  await click(tab('Grouped results')!)
+  expect(tab('Grouped results')?.getAttribute('aria-selected')).toBe('true')
   expect(host.querySelector('.concept-map-query')?.textContent).toBe(fixtureQuery)
   expect(host.querySelector('.concept-map-coverage')?.textContent).toContain('13 returned · 550 indexed in scope · 6 topic groups')
   expect(host.textContent).not.toContain('More documents may be relevant')
   const topics = [...host.querySelectorAll<HTMLButtonElement>('.concept-map-topic')]
-  expect(topics).toHaveLength(7)
+  expect(topics).toHaveLength(6)
   expect(topics[0]?.getAttribute('aria-pressed')).toBe('true')
-  expect(host.querySelector('.concept-map-edges')?.getAttribute('aria-hidden')).toBe('true')
   expect(sourceTitles()).toEqual(['Reef field notes', 'Coastal survey'])
   topics[2].focus()
   await click(topics[2])
@@ -134,15 +134,16 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
     sectionIndex: original.context[0].sectionIndex,
     pageIndex: original.context[0].pageIndex,
   })
-  await click(topics[6])
-  expect(sourceTitles()).toEqual(['Shore temperatures'])
+  expect(host.querySelector('.concept-map-other')).toBeNull()
+  expect(host.querySelector('.concept-map-edges')).toBeNull()
   await click(tab('Results')!)
   expect(host.querySelector('.concept-map')).toBeNull()
   expect(host.querySelector('details')).toBe(rankedDisclosure)
   expect(rankedDisclosure.open).toBe(true)
+  expect(sourceTitles()).toContain('Shore temperatures')
 })
 
-it('only renders Map for an eligible ready response with a complete ordered partition', async () => {
+it('only renders grouped results for an eligible ready response with a complete ordered partition', async () => {
   const response = fixtureResponse()
   const map = response.exploration!
   const invalid: ConceptualResponse[] = [
@@ -162,7 +163,7 @@ it('only renders Map for an eligible ready response with a complete ordered part
       ...response,
       exploration: {
         ...map,
-        groups: map.groups.slice(0, 1),
+        groups: [],
       },
     },
     {
@@ -216,7 +217,7 @@ it('only renders Map for an eligible ready response with a complete ordered part
       phase: 'ready',
       response: value,
     })
-    expect(tab('Map')).toBeUndefined()
+    expect(tab('Grouped results')).toBeUndefined()
   }
   await render({
     phase: 'fallback',
@@ -227,18 +228,18 @@ it('only renders Map for an eligible ready response with a complete ordered part
       eligibleDocuments: 551,
     },
   })
-  expect(tab('Map')).toBeUndefined()
+  expect(tab('Grouped results')).toBeUndefined()
   expect(sourceTitles()).toEqual([])
   await render({
     phase: 'loading',
     response,
   })
-  expect(tab('Map')).toBeUndefined()
+  expect(tab('Grouped results')).toBeUndefined()
   await render({
     phase: 'ready',
     response,
   }, '')
-  expect(tab('Map')).toBeUndefined()
+  expect(tab('Grouped results')).toBeUndefined()
 })
 
 it('keeps a long submitted query intact in the stacked layout', async () => {
@@ -247,12 +248,12 @@ it('keeps a long submitted query intact in the stacked layout', async () => {
     phase: 'ready',
     response: fixtureResponse(),
   }, query)
-  await click(tab('Map')!)
+  await click(tab('Grouped results')!)
   expect(host.querySelector('.concept-map-graph')?.getAttribute('data-stacked')).toBe('true')
   expect(host.querySelector('.concept-map-query')?.textContent).toBe(query)
 })
 
-it('reports the result cap and makes every ungrouped result available', async () => {
+it('accepts a single sparse topic and keeps ungrouped cards in ranked Results', async () => {
   const response = fixtureResponse()
   const results = Array.from({ length: 50 }, (_, index) => ({
     ...response.results[index % response.results.length],
@@ -263,15 +264,10 @@ it('reports the result cap and makes every ungrouped result available', async ()
       {
         id: 0,
         label: 'Coral bleaching',
-        resultIndices: Array.from({ length: 14 }, (_, index) => index),
-      },
-      {
-        id: 14,
-        label: 'Seed dispersal',
-        resultIndices: Array.from({ length: 13 }, (_, index) => index + 14),
+        resultIndices: [0, 2],
       },
     ],
-    ungroupedResultIndices: Array.from({ length: 23 }, (_, index) => index + 27),
+    ungroupedResultIndices: results.map((_, index) => index).filter(index => index !== 0 && index !== 2),
   }
   await render({
     phase: 'ready',
@@ -281,14 +277,16 @@ it('reports the result cap and makes every ungrouped result available', async ()
       exploration,
     },
   })
-  await click(tab('Map')!)
+  await click(tab('Grouped results')!)
   expect(host.textContent).toContain('More documents may be relevant')
   expect(host.querySelector('.concept-map-coverage')?.textContent).toContain('50 returned · 550 indexed in scope')
-  await click(host.querySelector<HTMLButtonElement>('.concept-map-other')!)
-  expect(sourceTitles()).toEqual(results.slice(27).map(result => result.title))
+  expect(sourceTitles()).toEqual([results[0].title, results[2].title])
+  expect(host.querySelector('.concept-map-other')).toBeNull()
+  await click(tab('Results')!)
+  expect(sourceTitles()).toEqual(results.slice(0, 10).map(result => result.title))
 })
 
-it('switches presentation locally and clears old maps on new queries, scope, model or reader return', async () => {
+it('switches presentation locally and clears old topics on new queries, scope, model or reader return', async () => {
   const before = fixtureResponse()
   const after = fixtureResponse(true)
   invoke.mockResolvedValueOnce(before).mockResolvedValue(after)
@@ -326,11 +324,10 @@ it('switches presentation locally and clears old maps on new queries, scope, mod
   }
 
   await live(initial)
-  await click(tab('Map')!)
+  await click(tab('Grouped results')!)
   expect(host.querySelector('.concept-map-query')?.textContent).toBe('coastal habitats "tidal flats"')
-  await click(host.querySelector<HTMLButtonElement>('.concept-map-other')!)
   await click(tab('Results')!)
-  await click(tab('Map')!)
+  await click(tab('Grouped results')!)
   expect(invoke).toHaveBeenCalledTimes(1)
 
   let finish!: (value: ConceptualResponse) => void
@@ -343,7 +340,7 @@ it('switches presentation locally and clears old maps on new queries, scope, mod
     revision: 2,
     unquotedText: 'old scope',
   })
-  expect(tab('Map')).toBeUndefined()
+  expect(tab('Grouped results')).toBeUndefined()
   const scoped = {
     ...initial,
     revision: 3,
@@ -356,7 +353,7 @@ it('switches presentation locally and clears old maps on new queries, scope, mod
   expect(host.textContent).not.toContain('Coral bleaching')
   expect(invoke).toHaveBeenCalledTimes(3)
   expect(invoke.mock.lastCall?.[1].request.documentUrls).toEqual(scoped.documentUrls)
-  await click(tab('Map')!)
+  await click(tab('Grouped results')!)
   expect(host.textContent).toContain('ابيضاض الشعاب المرجانية')
   const replacement: SemanticSearchController = {
     ...semantic,
@@ -373,10 +370,10 @@ it('switches presentation locally and clears old maps on new queries, scope, mod
       activeFormat: null,
     },
   })
-  expect(tab('Map')).toBeUndefined()
+  expect(tab('Grouped results')).toBeUndefined()
   await live(scoped, replacement)
   expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
-  await click(tab('Map')!)
+  await click(tab('Grouped results')!)
   await live(scoped, replacement, false)
   await live(scoped, replacement)
   expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
