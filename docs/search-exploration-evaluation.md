@@ -305,3 +305,96 @@ fixture dialog. Returning to Results and using Show More exposed all 14 cards.
 The unrelated response kept ranked results and displayed the query-evidence
 diagnostic. This checks the presentation with a real native fixture response.
 An installed Linux build and real-library source discovery remain manual tests.
+
+## Real-document comparison
+
+The follow-up uses fresh queries and 35 real English documents from the
+PostgreSQL 17 manual and NOAA Ocean Facts. The preparation script preserves
+authored headings, paragraphs, and list text, and removes site navigation,
+media, and code listings. The 1,049 retained HTML blocks went through the
+normal Papercut parser, passage indexer, and native search with multilingual
+E5 Small INT8. All three methods received the same ranked passages, source
+headings, and winning vectors per query. The corpus includes six substantive
+queries and a history question as an unrelated control in each of two sets
+of questions. Two questions per set use the full mixed-subject library.
+The guarded phrase variant was designed after the first set. The guarded
+neighbor variant was compared after both sets had been examined, so its
+results are development evidence.
+
+- The existing approach chooses a single cut through the average-linkage
+  hierarchy, retains coherent topics at that cut, then extracts labels.
+- Close neighbors proposes reciprocal nearest passage pairs, and labels
+  each pair using the existing extractive labeler.
+- Recurring phrases form groups from a heading or adjacent source phrase
+  present in at least two passages. Selection favors phrases supported by
+  higher-ranked passages and keeps memberships disjoint.
+
+Both initial alternatives require a content term from the query in the evidence for
+each proposed member. This is a lightweight check for local corroboration,
+with no claim of semantic relevance. In the review, a group counts as useful
+when its label names a concrete answer aspect and every displayed passage
+supports it. A coherent group with a generic or misleading label is recorded
+separately from a group with unrelated or mixed evidence. This is an author
+review of the exact displayed passages, with no participant study or
+independent second rater.
+
+| Method | Useful | Weak label | Mixed or off-topic | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Existing hierarchical cut | 1 | 3 | 15 | 19 |
+| Close neighbors | 3 | 5 | 31 | 39 |
+| Recurring phrases | 3 | 1 | 35 | 39 |
+| Guarded recurring phrases | 2 | 3 | 8 | 13 |
+| Guarded close neighbors | 3 | 4 | 6 | 13 |
+
+Guarded phrases require a meaningful recurring phrase among the first eight
+cards and a shared query term appearing in at most half the returned
+documents. Guarded neighbors require reciprocal nearest passages, a
+first-three anchor, both members among the first eight, a shared query term,
+and a label that passes the topic-word filter. All five methods withheld
+groups on both unrelated controls. The native rerun matched all 14 ranked
+responses and all 123 group memberships and labels to the reviewed outputs.
+
+The draft uses guarded neighbors. They kept the three useful pairs from
+unrestricted neighbors while displaying one-third as many groups. **WAL**
+linked physical backup and replay, **heap page** linked index-only scans
+with visibility map checks, and **hypoxic** linked nutrient runoff with
+oxygen depletion. Recurring phrases surfaced **ocean acidification** and
+**coral bleaching**, but the raw method also grouped by boilerplate such as
+“does not” and “Tip”. The guarded phrase method reduced that problem and
+missed both useful PostgreSQL pairs.
+
+Six of the 13 selected groups still mixed evidence or missed the question.
+For example, a common occurrence of “ocean” linked an acidification result
+to a bleaching transcript, and shared surface vocabulary linked wind-driven
+upwelling to astronomically driven tides. A shared query term is a useful
+filter with a low ceiling. These results support another **unreleased**
+smoke test. The two English sources, one embedding variant, and the rater's
+subjective label judgments limit conclusions about other libraries.
+
+[Source URLs, queries, and snapshot hashes](../scripts/fixtures/search-exploration/real-documents/manifest.json) ·
+[Per-group judgments](../scripts/fixtures/search-exploration/real-documents/judgments.json)
+
+### Reproduce the real-document comparison
+
+Save the public HTML snapshots listed in the manifest as `<key>.html` in a
+local directory. The preparation script takes that directory and a new
+output path, checks the snapshot hashes, and writes the corpus for the
+ignored native test. Python with lxml is needed only for this preparation.
+The repository keeps the source references and judgments alongside the
+test. The fetched texts stay in the local corpus.
+
+```sh
+python scripts/fixtures/search-exploration/real-documents/prepare.py \
+  /path/to/html-snapshots /tmp/papercut-real-corpus.json
+
+PAPERCUT_EMBEDDING_TEST_MODELS=/path/to/verified/test/cache \
+PAPERCUT_EXPLORATION_REAL_CORPUS=/tmp/papercut-real-corpus.json \
+PAPERCUT_EXPLORATION_EVAL_OUTPUT=/tmp/papercut-real-comparison.json \
+cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib \
+  --features experimental-search-embeddings \
+  compare_real_exploration_methods -- --ignored --nocapture
+```
+
+Use the platform's prepared ONNX Runtime on the loader path. The test
+exports all method outputs for each ranked response and checks that the
+native response exactly matches the selected method. [Native prerequisites](search-validation.md)

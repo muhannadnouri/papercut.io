@@ -2,7 +2,8 @@
 
 **Status.** Exploration is unreleased. The draft now tests a grouped list
 after a Linux smoke test returned 50 ranked results without qualifying Map
-groups. The original Map remains available in the development fixture.
+groups. The draft now uses close neighbors with a per-pair query check.
+The original Map remains available in the development fixture.
 [Held-out findings and Stage 6 recommendation](search-exploration-evaluation.md#stage-6-recommendation)
 
 Exploration helps readers discover themes in the passages returned by an
@@ -69,25 +70,23 @@ requires no new model, service, schema, stored map, or user preference.
   values, and near-unit norms. Compute cosine distances from the `f32` inputs
   using `f64` accumulation and clamped similarity. In the production query the
   storage decoder has already verified vector bytes, checksums, and norms.
-- Run average linkage with Kodama and consider cuts between distinct merge
-  heights. Evaluate each non-singleton topic against its nearest competing
-  non-singleton topic. For a lone topic, use the remaining singletons as a
-  comparison set when at least two remain. Keep the existing mean silhouette
-  floor of 0.35 per topic. A weak topic can drop out while stronger topics
-  survive. Choose the cut with the largest sum of topic size times mean
-  silhouette, retaining at most six topics. There is no overall coverage
-  minimum. Order the surviving topics by their first ranked card.
-- Before labeling, require normalized content terms from the query in at least
-  two retrieved documents, using the same passage and heading evidence as the
-  labeler. This conservative check reduces unrelated grouping on the sample.
-  It may also withhold grouping for valid paraphrases and cross-language
-  matches with no shared terms. Ranked retrieval still uses the original
-  conceptual search and has no additional term requirement.
+- Build reciprocal nearest-neighbor pairs using the same cosine distances.
+  A pair must include a result in the first three ranks and both members must
+  be in the first eight. Equal distances resolve in existing result order.
+  This makes at most three suggestions and keeps lower-ranked material
+  available through Results.
+- Require both passages in a candidate pair to support the same content term
+  from the query. Terms present in more than half the returned documents are
+  too common to anchor a pair. This check uses exact normalized text and the
+  labeler's source evidence. It can miss relevant paraphrases and
+  cross-language matches. It can also accept wrong passages that share a
+  particular query term.
 - Label with short authored headings, unigrams, or bigrams from the winning
   passages. Require support from at least two members and at least half the
   group, plus a 25-percentage-point advantage over incidence outside it.
   Count each document once, favor supported headings and multiword phrases,
-  and discount query echoes. Short English and Arabic lists filter function
+  and discount query echoes. The pair is omitted when the best label contains
+  generic words covered by the topic filter. Short English and Arabic lists filter function
   words, generic headings, and numbered section names. NFC,
   lowercase, and collapsed whitespace affect comparison keys. The label
   displayed is an original span from an actual group member. The labeler
@@ -96,8 +95,8 @@ requires no new model, service, schema, stored map, or user preference.
   scripts such as Chinese and Japanese. Unlabelled topics become ungrouped.
   A single supported label can keep a topic available. If no supported label
   survives, omit exploration.
-- The initial corpus-independent bound is 50 candidates, 1,225 pairs, two
-  condensed `f64` buffers of about 9.6 KiB each, up to six topic labels, and
+- The corpus-independent bound is 50 candidates, 1,225 pairs, one
+  condensed `f64` buffer of about 9.6 KiB, up to three topic labels, and
   at most 256 terms considered per source passage. Passage text is already
   bounded by source validation. At 384, 768, and 1,024 dimensions, 50 raw
   vectors occupy 75, 150, and 200 KiB, respectively. The current index identity
@@ -106,19 +105,14 @@ requires no new model, service, schema, stored map, or user preference.
 
 ### Dependency
 
-[Kodama 0.3.0](https://crates.io/crates/kodama/0.3.0) is the sole new runtime
-dependency, activated by the existing embeddings-core feature and available in
-default Rust tests through a dev dependency. The published artifact is MIT,
-pure Rust, and has no library build or runtime dependencies. Its API mutates
-the condensed distance buffer and leaves tie handling unspecified. Keep its
-types in `exploration/clustering.rs`. The lockfile pins the registry checksum.
-The upstream MIT notice ships through Tauri's existing resources directory
-and is included in the generated Android notice. Kodama has no declared MSRV.
-The isolated tests passed on Rust 1.90.0, and the project uses 1.98.1 in CI.
-The December 11, 2026 RustSec snapshot produced the same twelve allowed
-warnings on both the base and updated lockfiles under the existing CI waiver
-policy. The release history is infrequent, so keep the deterministic and
-known-linkage fixtures when revisiting the pin.
+[Kodama 0.3.0](https://crates.io/crates/kodama/0.3.0) is a dev dependency.
+It preserves the previous average-linkage algorithm for the comparison
+and its unit tests. The experimental app build uses the existing cosine
+calculation followed by reciprocal neighbor selection, so it needs no
+additional runtime dependency. The generated Android attribution inventory
+includes resolved Cargo dev packages and still records Kodama. The previous
+dependency review found an MIT license, pure Rust, no library build or
+runtime dependencies, and no declared minimum Rust version.
 
 ## Reproducing the backend review
 
@@ -190,6 +184,8 @@ evaluator supplies no independent topic or label judgments.
   on the base and updated checkout.
 
 ## Development measurements
+
+These measurements apply to the earlier average-linkage policy.
 
 The isolated release probe uses 64 warm samples per workload on an AMD EPYC
 9V74 Linux Cloud host with a four-CPU quota, Rust 1.98.1, and fixed 50-result
@@ -349,9 +345,9 @@ headings, and duplicates. Judge relevance and topic membership separately
 on held-out queries. Record B-cubed precision/recall, coverage, abstention,
 and independent label-quality judgments, allowing annotations to express
 secondary topics. Examine whether topics follow language, document title, or
-heading metadata injected into E5 inputs. No real-corpus relevance,
-cross-platform UI, or reader usability benefit is established by these
-synthetic fixtures.
+heading metadata injected into E5 inputs. The real-document comparison
+covers two English sources. Reader usability and cross-platform results
+still need independent evaluation.
 
 Compare ranked results and the same results organized into labeled groups
 first. If grouping improves exploration, compare those exact groups in the
@@ -372,8 +368,7 @@ recommendation. Preserve the evidence separately if needed.
 2. Remove `semantic/store/tests/exploration.rs` and the test module declaration
    and retrieval helper from `semantic/store/tests.rs`. Restore its direct
    import of `query::retrieve`.
-3. Remove Kodama from the embeddings feature, runtime and dev declarations,
-   and lockfile. Remove `src-tauri/licensing/kodama-0.3.0.txt` and its entry in
+3. Remove Kodama from dev dependencies and the lockfile. Remove `src-tauri/licensing/kodama-0.3.0.txt` and its entry in
    `scripts/android/prepare-license-notices.js`. Regenerate the committed Android
    notice to clear the dependency and attribution.
 4. Delete `src/search-semantic/exploration/`, including the comparison fixture.
@@ -384,8 +379,8 @@ recommendation. Preserve the evidence separately if needed.
    test from `SearchTab.tsx` and `SearchTab.test.tsx`. Remove
    `search.exploration` from each file in `src/i18n/locales/`.
 5. Delete the held-out evaluation files in `scripts/fixtures/search-exploration/`
-   and `scripts/search/exploration-eval.mjs`. Remove
-   `semantic/store/tests/exploration_evaluation.rs` and its module declaration.
+   and `scripts/search/exploration-eval.mjs`. Remove the synthetic and public-document
+   evaluation modules from `semantic/store/tests/` and their declarations.
    Restore the original test-only activation visibility in `search_embeddings.rs`.
 6. Remove this document, `docs/search-exploration-evaluation.md`, and the
    experiment references from `docs/user-document-search.md`. Run the Rust and

@@ -1,0 +1,1363 @@
+[
+  {
+    "query": "pg-locking",
+    "method": "hierarchical",
+    "label": "locking",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both discuss nonblocking MVCC or predicate locks, but the label says only locking."
+  },
+  {
+    "query": "pg-locking",
+    "method": "neighbors",
+    "label": "locking",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both discuss nonblocking MVCC or predicate locks, but the label says only locking."
+  },
+  {
+    "query": "pg-locking",
+    "method": "neighbors",
+    "label": "index entries",
+    "documents": [
+      "pg-storage-hot",
+      "pg-indexes-index-only-scans"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Index maintenance and index-only visibility do not explain how locks prevent interference."
+  },
+  {
+    "query": "pg-locking",
+    "method": "phrases",
+    "label": "other transactions",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking",
+      "pg-app-pgdump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines row locking, predicate locks and a dump snapshot rather than one mechanism."
+  },
+  {
+    "query": "pg-locking",
+    "method": "phrases",
+    "label": "PostgreSQL maintains",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-continuous-archiving"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines MVCC concurrency and WAL archiving."
+  },
+  {
+    "query": "pg-locking",
+    "method": "phrases",
+    "label": "index entries",
+    "documents": [
+      "pg-storage-hot",
+      "pg-indexes-index-only-scans"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Index maintenance and index-only visibility do not explain how locks prevent interference."
+  },
+  {
+    "query": "pg-locking",
+    "method": "phrases",
+    "label": "its own",
+    "documents": [
+      "pg-warm-standby",
+      "pg-logical-replication"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines standby durability and logical publications."
+  },
+  {
+    "query": "pg-locking",
+    "method": "phrases",
+    "label": "does not",
+    "documents": [
+      "pg-runtime-config-query",
+      "pg-mvcc-serialization-failure-handling",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines planner estimates, transaction retry, and partial index predicates."
+  },
+  {
+    "query": "pg-locking",
+    "method": "anchored",
+    "label": "concurrent transaction",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking"
+    ],
+    "judgment": "weak-label",
+    "reason": "The two passages describe two kinds of locks in concurrent transactions, but the phrase names no mechanism."
+  },
+  {
+    "query": "pg-locking",
+    "method": "anchored",
+    "label": "concurrency control",
+    "documents": [
+      "pg-app-pgdump",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern consistent snapshots, yet concurrency control does not identify that shared point."
+  },
+  {
+    "query": "pg-locking",
+    "method": "anchoredNeighbors",
+    "label": "locking",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both discuss nonblocking MVCC or predicate locks, but locking does not identify either mechanism."
+  },
+  {
+    "query": "pg-index",
+    "method": "hierarchical",
+    "label": "SELECT",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Read-committed SELECT and row-lock storage do not explain table-free indexing."
+  },
+  {
+    "query": "pg-index",
+    "method": "hierarchical",
+    "label": "tree index",
+    "documents": [
+      "pg-indexes-types",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "B-tree lookup and multicolumn index rules do not establish when heap reads can be avoided."
+  },
+  {
+    "query": "pg-index",
+    "method": "hierarchical",
+    "label": "time recovery",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both concern point-in-time recovery."
+  },
+  {
+    "query": "pg-index",
+    "method": "neighbors",
+    "label": "WHERE condition",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Ordinary heap access and the implication rule for partial index predicates are different mechanisms."
+  },
+  {
+    "query": "pg-index",
+    "method": "neighbors",
+    "label": "SELECT",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Read-committed SELECT and row-lock storage do not explain table-free indexing."
+  },
+  {
+    "query": "pg-index",
+    "method": "neighbors",
+    "label": "has",
+    "documents": [
+      "pg-runtime-config-query",
+      "pg-backup-dump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines planner cache estimates and analyzing a restored database."
+  },
+  {
+    "query": "pg-index",
+    "method": "neighbors",
+    "label": "tree index",
+    "documents": [
+      "pg-indexes-types",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "B-tree lookup and multicolumn index rules do not establish when heap reads can be avoided."
+  },
+  {
+    "query": "pg-index",
+    "method": "neighbors",
+    "label": "read",
+    "documents": [
+      "pg-warm-standby",
+      "pg-logical-replication"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both are replication material, with unrelated index evidence."
+  },
+  {
+    "query": "pg-index",
+    "method": "phrases",
+    "label": "more information",
+    "documents": [
+      "pg-indexes-intro",
+      "pg-backup-dump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines building an index and restoring a dump."
+  },
+  {
+    "query": "pg-index",
+    "method": "phrases",
+    "label": "WHERE condition",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Ordinary heap access and the implication rule for partial index predicates are different mechanisms."
+  },
+  {
+    "query": "pg-index",
+    "method": "phrases",
+    "label": "note",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-app-pgdump",
+      "pg-storage-vm"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The note label combines isolation, pg_dump table patterns and visibility map evidence."
+  },
+  {
+    "query": "pg-index",
+    "method": "phrases",
+    "label": "more likely",
+    "documents": [
+      "pg-runtime-config-query",
+      "pg-warm-standby"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines planner cache estimates and version compatibility for standby servers."
+  },
+  {
+    "query": "pg-index",
+    "method": "phrases",
+    "label": "tree index",
+    "documents": [
+      "pg-indexes-types",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "B-tree lookup and multicolumn index rules do not establish when heap reads can be avoided."
+  },
+  {
+    "query": "pg-index",
+    "method": "anchored",
+    "label": "index entries",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The visibility-map passage explains heap avoidance, but B-tree column order does not."
+  },
+  {
+    "query": "pg-index",
+    "method": "anchored",
+    "label": "indexed column",
+    "documents": [
+      "pg-indexes-partial",
+      "pg-indexes-types"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Partial index predicates and B-tree comparison operators do not explain table-free access."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "hierarchical",
+    "label": "recovery",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both explain archived WAL for recovery, but the label restates recovery without identifying WAL or replay."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "hierarchical",
+    "label": "useful",
+    "documents": [
+      "pg-backup-dump",
+      "pg-app-pgdump"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern the narrower SQL-dump restore path, but useful is not a meaningful topic."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "hierarchical",
+    "label": "other hand",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Predicate and advisory locking are unrelated to recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "hierarchical",
+    "label": "Concurrency Control",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "MVCC concurrency and update overhead are unrelated to recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "neighbors",
+    "label": "recovery",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both explain archived WAL for recovery, but the label restates recovery without identifying WAL or replay."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "neighbors",
+    "label": "useful",
+    "documents": [
+      "pg-backup-dump",
+      "pg-app-pgdump"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern the narrower SQL-dump restore path, but useful is not a meaningful topic."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "neighbors",
+    "label": "other hand",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Predicate and advisory locking are unrelated to recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "neighbors",
+    "label": "Concurrency Control",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "MVCC concurrency and update overhead are unrelated to recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "neighbors",
+    "label": "WHERE condition",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Index-only and partial indexes are irrelevant to WAL recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "neighbors",
+    "label": "tree",
+    "documents": [
+      "pg-indexes-types",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "B-tree and multicolumn indexes are irrelevant to WAL recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "phrases",
+    "label": "if you",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-app-pgdump",
+      "pg-transaction-iso"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Includes WAL retrieval, INSERT-based dump restore, and predicate locking."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "phrases",
+    "label": "Tip",
+    "documents": [
+      "pg-wal-intro",
+      "pg-runtime-config-query"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Tip links WAL recovery to unrelated query planning."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "phrases",
+    "label": "important",
+    "documents": [
+      "pg-mvcc-serialization-failure-handling",
+      "pg-backup-dump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Important links unrelated transaction retries to a post-restore step."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "phrases",
+    "label": "Multiversion Concurrency",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both concern MVCC, outside the recovery question."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "phrases",
+    "label": "WHERE condition",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Index-only and partial indexes are irrelevant to WAL recovery."
+  },
+  {
+    "query": "pg-recovery",
+    "method": "anchoredNeighbors",
+    "label": "recovery",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern archived WAL for recovery, but recovery does not identify WAL or replay."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "neighbors",
+    "label": "building",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-acidification"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both explain acidification limiting coral calcification, but building does not name the mechanism."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "neighbors",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern local human pressures on corals, but coral reef merely echoes the subject and hides the different pressures."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "phrases",
+    "label": "ocean acidification",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-eutrophication"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain acidification limiting calcification or shell formation, with one directly tying it to reefs."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "phrases",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern local human pressures on corals, but coral reef merely echoes the subject and hides the different pressures."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "anchored",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both describe human pressures on reefs, but the label names the subject and does not distinguish the pressures."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "anchoredNeighbors",
+    "label": "building",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-acidification"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both explain acidification limiting coral calcification, but building does not name the mechanism."
+  },
+  {
+    "query": "noaa-reefs",
+    "method": "anchoredNeighbors",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "weak-label",
+    "reason": "Both concern local human reef pressures, but coral reef does not distinguish the pressures."
+  },
+  {
+    "query": "noaa-oxygen",
+    "method": "hierarchical",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coral_bleach",
+      "noaa-coralreef-climate"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Coral bleaching passages do not explain nutrient-driven oxygen depletion."
+  },
+  {
+    "query": "noaa-oxygen",
+    "method": "neighbors",
+    "label": "hypoxic",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-deadzone"
+    ],
+    "judgment": "useful",
+    "reason": "Both connect excess nutrients, algal growth and hypoxic coastal waters."
+  },
+  {
+    "query": "noaa-oxygen",
+    "method": "phrases",
+    "label": "estuaries also",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-estuary"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The estuary definition describes a habitat but does not explain hypoxia."
+  },
+  {
+    "query": "noaa-oxygen",
+    "method": "phrases",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Coral pollution and bleaching are not the nutrient-to-hypoxia mechanism."
+  },
+  {
+    "query": "noaa-oxygen",
+    "method": "anchored",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution effects and bleaching do not explain the algal bloom to hypoxia mechanism."
+  },
+  {
+    "query": "noaa-oxygen",
+    "method": "anchoredNeighbors",
+    "label": "hypoxic",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-deadzone"
+    ],
+    "judgment": "useful",
+    "reason": "Both connect excess nutrients and algae to low-oxygen or hypoxic coastal waters."
+  },
+  {
+    "query": "noaa-acid",
+    "method": "hierarchical",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The bleaching transcript does not explain seawater pH or shell formation."
+  },
+  {
+    "query": "noaa-acid",
+    "method": "neighbors",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The bleaching transcript does not explain seawater pH or shell formation."
+  },
+  {
+    "query": "noaa-acid",
+    "method": "neighbors",
+    "label": "surface",
+    "documents": [
+      "noaa-upwelling",
+      "noaa-tides"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Upwelling and tides discuss movement of surface waters rather than acidification."
+  },
+  {
+    "query": "noaa-acid",
+    "method": "phrases",
+    "label": "ocean acidification",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-eutrophication"
+    ],
+    "judgment": "useful",
+    "reason": "Both trace dissolved carbon dioxide to acidification and reduced calcification or shell growth."
+  },
+  {
+    "query": "noaa-acid",
+    "method": "anchored",
+    "label": "ocean acidification",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-eutrophication"
+    ],
+    "judgment": "useful",
+    "reason": "Both trace carbon dioxide to acidification and explain the consequences for shell or skeleton growth."
+  },
+  {
+    "query": "noaa-acid",
+    "method": "anchoredNeighbors",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The bleaching transcript does not explain pH or shell formation."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "hierarchical",
+    "label": "WAL",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain restoring a physical backup and replaying WAL to a target point."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "hierarchical",
+    "label": "Concurrency Control",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "These concern MVCC and update overhead."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "hierarchical",
+    "label": "index types",
+    "documents": [
+      "pg-indexes-types",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both concern index support, outside recovery."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "neighbors",
+    "label": "WAL",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain restoring a physical backup and replaying WAL to a target point."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "neighbors",
+    "label": "dump",
+    "documents": [
+      "pg-app-pgdump",
+      "pg-backup-dump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "SQL dumps are a different backup mechanism from physical backup plus WAL replay."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "neighbors",
+    "label": "SELECT",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-indexes-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Mixes predicate locks and concurrent index creation."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "neighbors",
+    "label": "Concurrency Control",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "These concern MVCC and update overhead."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "neighbors",
+    "label": "WHERE condition",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both describe index mechanisms outside recovery."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "neighbors",
+    "label": "planner",
+    "documents": [
+      "pg-runtime-config-query",
+      "pg-using-explain"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both describe query planning rather than recovery."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "phrases",
+    "label": "current state",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Combines restoring a database and statement snapshots."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "phrases",
+    "label": "Tip",
+    "documents": [
+      "pg-wal-intro",
+      "pg-runtime-config-query"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "WAL recovery versus planner estimates."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "phrases",
+    "label": "PostgreSQL supports",
+    "documents": [
+      "pg-logical-replication",
+      "pg-indexes-partial"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Logical replication versus partial index predicates."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "phrases",
+    "label": "PostgreSQL allows",
+    "documents": [
+      "pg-warm-standby",
+      "pg-ddl-partitioning",
+      "pg-indexes-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Replication durability, partitioning and index creation cover different mechanisms."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "phrases",
+    "label": "PostgreSQL uses",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both discuss locking or MVCC rather than recovery."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "phrases",
+    "label": "each index",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-indexes-types"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Index access and index types are outside recovery."
+  },
+  {
+    "query": "check-pg-pitr",
+    "method": "anchoredNeighbors",
+    "label": "WAL",
+    "documents": [
+      "pg-continuous-archiving",
+      "pg-wal-intro"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain restoring a physical backup and replaying WAL to a target point."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "anchored",
+    "label": "index entries",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-storage-hot",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Visibility map, update overhead, and multicolumn ordering are different mechanisms."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "hierarchical",
+    "label": "concurrency control",
+    "documents": [
+      "pg-storage-hot",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "One describes update overhead and the other snapshot semantics, without heap-page visibility checks."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "hierarchical",
+    "label": "tree index",
+    "documents": [
+      "pg-indexes-multicolumn",
+      "pg-indexes-types"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "B-tree operator and column choices do not explain heap-page visibility checks."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "neighbors",
+    "label": "heap page",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-storage-vm"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain that all-visible heap pages can be skipped, one from the scan and one from the map perspective."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "neighbors",
+    "label": "take",
+    "documents": [
+      "pg-runtime-config-query",
+      "pg-using-explain"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Planner cache estimates and EXPLAIN caveats do not answer the heap visibility question."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "neighbors",
+    "label": "queries",
+    "documents": [
+      "pg-indexes-intro",
+      "pg-ddl-partitioning"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Index write overhead and partition scans do not explain the additional heap visit."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "neighbors",
+    "label": "concurrency control",
+    "documents": [
+      "pg-storage-hot",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "One describes update overhead and the other snapshot semantics, without heap-page visibility checks."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "neighbors",
+    "label": "tree index",
+    "documents": [
+      "pg-indexes-multicolumn",
+      "pg-indexes-types"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "B-tree operator and column choices do not explain heap-page visibility checks."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "neighbors",
+    "label": "result",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-explicit-locking"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Predicate and row locks are different mechanisms from heap visibility checks."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "phrases",
+    "label": "index entries",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-storage-hot",
+      "pg-indexes-multicolumn"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Visibility map, update overhead, and multicolumn ordering are different mechanisms."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "phrases",
+    "label": "index scans",
+    "documents": [
+      "pg-runtime-config-query",
+      "pg-transaction-iso"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Planner cost estimates and predicate-lock promotion do not explain heap visibility."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "phrases",
+    "label": "indexed column",
+    "documents": [
+      "pg-indexes-partial",
+      "pg-indexes-types"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Partial predicate matching and B-tree indexability do not explain heap access."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "phrases",
+    "label": "have been",
+    "documents": [
+      "pg-storage-vm",
+      "pg-wal-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Visibility map versus WAL durability."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "phrases",
+    "label": "so there",
+    "documents": [
+      "pg-using-explain",
+      "pg-explicit-locking"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "EXPLAIN caveats and row locking do not explain the heap visit."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "phrases",
+    "label": "each database",
+    "documents": [
+      "pg-backup-dump",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Post-restore ANALYZE versus snapshots."
+  },
+  {
+    "query": "check-pg-heap",
+    "method": "anchoredNeighbors",
+    "label": "heap page",
+    "documents": [
+      "pg-indexes-index-only-scans",
+      "pg-storage-vm"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain visibility-map checks, one from the scan and one from the map perspective."
+  },
+  {
+    "query": "check-pg-standby",
+    "method": "anchored",
+    "label": "no way",
+    "documents": [
+      "pg-warm-standby",
+      "pg-app-pgdump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Primary acknowledgement and pg_dump locking differ, and no way is boilerplate."
+  },
+  {
+    "query": "check-pg-standby",
+    "method": "hierarchical",
+    "label": "Concurrency Control",
+    "documents": [
+      "pg-mvcc-intro",
+      "pg-storage-hot"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "MVCC and index maintenance are outside standby acknowledgement."
+  },
+  {
+    "query": "check-pg-standby",
+    "method": "neighbors",
+    "label": "may",
+    "documents": [
+      "pg-warm-standby",
+      "pg-continuous-archiving"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Primary acknowledgement and backup treatment of replication slots are different mechanisms."
+  },
+  {
+    "query": "check-pg-standby",
+    "method": "neighbors",
+    "label": "dump",
+    "documents": [
+      "pg-app-pgdump",
+      "pg-backup-dump"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both are SQL dump procedures rather than standby acknowledgement."
+  },
+  {
+    "query": "check-pg-standby",
+    "method": "phrases",
+    "label": "will not",
+    "documents": [
+      "pg-warm-standby",
+      "pg-app-pgdump",
+      "pg-mvcc-serialization-failure-handling"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Primary acknowledgement, pg_dump locks, and transaction retry are different topics."
+  },
+  {
+    "query": "check-pg-standby",
+    "method": "anchoredNeighbors",
+    "label": "may",
+    "documents": [
+      "pg-warm-standby",
+      "pg-continuous-archiving"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Primary acknowledgement and backing up replication slots are different mechanisms."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "anchored",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coral_bleach",
+      "noaa-coralreef-climate"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain how changes in water temperature cause bleaching."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "anchored",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution and overfishing address different stresses from water temperature."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "hierarchical",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution and overfishing address different stresses from water temperature."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "neighbors",
+    "label": "decreases",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-acidification"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Most of the shared evidence concerns acidification and calcification, not thermal bleaching."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "neighbors",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution and overfishing address different stresses from water temperature."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "phrases",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coral_bleach",
+      "noaa-coralreef-climate"
+    ],
+    "judgment": "useful",
+    "reason": "Both explain how changes in water temperature cause bleaching."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "phrases",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution and overfishing address different stresses from water temperature."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "anchoredNeighbors",
+    "label": "decreases",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-acidification"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The common evidence concerns acidification and calcification, not thermal bleaching."
+  },
+  {
+    "query": "check-noaa-heat",
+    "method": "anchoredNeighbors",
+    "label": "coral reef",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-coral-overfishing"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution and overfishing do not answer the temperature question."
+  },
+  {
+    "query": "check-noaa-shellfish",
+    "method": "anchored",
+    "label": "United States",
+    "documents": [
+      "noaa-aquaculture",
+      "noaa-pollution"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both mention shellfish but neither explains how filtration removes nutrients."
+  },
+  {
+    "query": "check-noaa-shellfish",
+    "method": "hierarchical",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coral_bleach",
+      "noaa-coralreef-climate"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Coral bleaching does not explain shellfish nutrient removal."
+  },
+  {
+    "query": "check-noaa-shellfish",
+    "method": "neighbors",
+    "label": "farming",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-aquaculture"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The aquaculture passage lists farmed species but does not explain nutrient removal."
+  },
+  {
+    "query": "check-noaa-shellfish",
+    "method": "neighbors",
+    "label": "biological",
+    "documents": [
+      "noaa-upwelling",
+      "noaa-deadzone"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Upwelling nutrients and human-driven hypoxia do not explain shellfish filtration."
+  },
+  {
+    "query": "check-noaa-shellfish",
+    "method": "phrases",
+    "label": "United States",
+    "documents": [
+      "noaa-aquaculture",
+      "noaa-pollution"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Both mention shellfish but neither explains how filtration removes nutrients."
+  },
+  {
+    "query": "check-noaa-shellfish",
+    "method": "anchoredNeighbors",
+    "label": "farming",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-aquaculture"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The aquaculture passage lists farmed species but does not explain nutrient removal."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "anchored",
+    "label": "ocean acidification",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-acidification"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Acidification does not explain tides or upwelling."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "hierarchical",
+    "label": "locks",
+    "documents": [
+      "pg-transaction-iso",
+      "pg-mvcc-intro"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Database locks are unrelated to coastal flow."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "neighbors",
+    "label": "surface",
+    "documents": [
+      "noaa-upwelling",
+      "noaa-tides"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "One explains wind-driven upwelling and the other explains lunar or solar tides, with no single mechanism or informative shared label."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "neighbors",
+    "label": "Coastal Ocean",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-phyto"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The shared text is an agency name; neither excerpt explains tidal or upwelling forces."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "neighbors",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Coral bleaching does not explain tides or upwelling."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "phrases",
+    "label": "National Centers",
+    "documents": [
+      "noaa-eutrophication",
+      "noaa-phyto"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "The shared phrase is an agency name rather than a mechanism."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "phrases",
+    "label": "including coastal",
+    "documents": [
+      "noaa-coral-pollution",
+      "noaa-acidification"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Pollution and acidification do not explain tides or upwelling."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "phrases",
+    "label": "coral bleaching",
+    "documents": [
+      "noaa-coralreef-climate",
+      "noaa-coral_bleach"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Coral bleaching does not explain tides or upwelling."
+  },
+  {
+    "query": "check-noaa-flow",
+    "method": "anchoredNeighbors",
+    "label": "surface",
+    "documents": [
+      "noaa-upwelling",
+      "noaa-tides"
+    ],
+    "judgment": "mixed-or-off-topic",
+    "reason": "Wind-driven upwelling and astronomical tides share surface vocabulary but not a mechanism."
+  }
+]

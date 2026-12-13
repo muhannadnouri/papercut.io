@@ -205,7 +205,7 @@ fn conceptual_exploration_scale() {
     let path = library.0.join("search.sqlite3");
     let mut db =
         Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    let input = request(json!({"query":"Coral bleaching and other field topics"}));
+    let input = request(json!({"query":"How do electric buses serve field routes?"}));
     let mut query_vector = vec![0.0; DIMENSIONS];
     query_vector[0] = 1.0;
     let mut run = |collect, build| {
@@ -251,10 +251,8 @@ fn conceptual_exploration_scale() {
     assert_eq!(mapped["scannedPassages"], DOCUMENTS * SECTIONS);
     assert_eq!(mapped["indexedDocuments"], DOCUMENTS);
     assert_eq!(mapped["results"].as_array().unwrap().len(), 50);
-    assert_eq!(
-        exploration["groups"].as_array().unwrap().len(),
-        TOPICS.len()
-    );
+    assert_eq!(exploration["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(exploration["groups"][0]["resultIndices"], json!([0, 6]));
     let mut samples = [[0; 32]; 5];
     for trial in 0..32 {
         let mut measured = [0; 3];

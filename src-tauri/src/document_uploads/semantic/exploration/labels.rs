@@ -61,6 +61,89 @@ impl<'a> Labels<'a> {
             >= 2
     }
 
+    #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
+    pub(super) fn query_documents(&self) -> u64 {
+        self.query
+            .split_whitespace()
+            .filter(|word| {
+                word.chars().take(3).count() >= 3
+                    && !matches!(
+                        *word,
+                        "about"
+                            | "also"
+                            | "does"
+                            | "different"
+                            | "help"
+                            | "keep"
+                            | "make"
+                            | "many"
+                            | "other"
+                            | "use"
+                            | "used"
+                            | "ways"
+                            | "when"
+                            | "why"
+                    )
+            })
+            .filter_map(|word| self.phrases.get(word))
+            .fold(0, |documents, evidence| documents | evidence.documents)
+    }
+
+    #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
+    pub(super) fn recurring<'b>(
+        &'b self,
+        supported: u64,
+    ) -> impl Iterator<Item = (&'b str, &'a str, u64)> + 'b {
+        self.phrases.iter().filter_map(move |(phrase, evidence)| {
+            let members = evidence.documents & supported;
+            if members.count_ones() < 2
+                || (!phrase.contains(' ') && evidence.headings & members == 0)
+                || self.query.contains(&format!(" {phrase} "))
+            {
+                return None;
+            }
+            Some((
+                phrase.as_str(),
+                self.display(phrase, evidence, members)?,
+                members,
+            ))
+        })
+    }
+
+    #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
+    pub(super) fn anchored<'b>(
+        &'b self,
+        limit: usize,
+    ) -> impl Iterator<Item = (&'b str, &'a str, u64)> + 'b {
+        let top = (1 << limit.min(self.candidates.len())) - 1;
+        let anchors = self.query_anchors();
+        self.recurring(top).filter_map(move |(phrase, _, members)| {
+            if !phrase.split_whitespace().all(topic_word) {
+                return None;
+            }
+            let linked = anchors
+                .iter()
+                .map(|anchor| anchor & members)
+                .filter(|bits| bits.count_ones() >= 2)
+                .fold(0, |linked, bits| linked | bits);
+            if linked == 0 {
+                return None;
+            }
+            let evidence = self.phrases.get(phrase)?;
+            Some((phrase, self.display(phrase, evidence, linked)?, linked))
+        })
+    }
+
+    pub(super) fn query_anchors(&self) -> Vec<u64> {
+        self.query
+            .split_whitespace()
+            .filter(|word| topic_word(word))
+            .filter_map(|word| self.phrases.get(word))
+            .map(|evidence| evidence.documents)
+            .filter(|bits| bits.count_ones() as usize * 2 <= self.candidates.len())
+            .collect()
+    }
+
     pub(super) fn best<'b>(
         &self,
         indices: &[usize],
@@ -105,6 +188,10 @@ impl<'a> Labels<'a> {
                     .then_with(|| right.cmp(left))
             })?;
 
+        self.display(phrase, evidence, group)
+    }
+
+    fn display(&self, phrase: &str, evidence: &Evidence<'a>, group: u64) -> Option<&'a str> {
         if group & (1 << evidence.first_index) != 0 {
             return Some(evidence.first_span);
         }
@@ -113,12 +200,77 @@ impl<'a> Labels<'a> {
         let candidate = &self.candidates[(group & evidence.documents).trailing_zeros() as usize];
         let mut found = None;
         visit(candidate, |span, _| {
-            if found.is_none() && key(span) == *phrase {
+            if found.is_none() && key(span) == phrase {
                 found = Some(span);
             }
         });
         found
     }
+}
+
+pub(super) fn topic_word(word: &str) -> bool {
+    useful_word(word)
+        && !matches!(
+            word,
+            "about"
+                | "after"
+                | "all"
+                | "also"
+                | "any"
+                | "before"
+                | "could"
+                | "different"
+                | "does"
+                | "each"
+                | "first"
+                | "had"
+                | "has"
+                | "have"
+                | "help"
+                | "however"
+                | "if"
+                | "important"
+                | "information"
+                | "instead"
+                | "its"
+                | "keep"
+                | "like"
+                | "likely"
+                | "make"
+                | "many"
+                | "more"
+                | "most"
+                | "need"
+                | "new"
+                | "not"
+                | "note"
+                | "one"
+                | "other"
+                | "own"
+                | "see"
+                | "should"
+                | "some"
+                | "than"
+                | "then"
+                | "there"
+                | "these"
+                | "those"
+                | "tip"
+                | "under"
+                | "use"
+                | "used"
+                | "using"
+                | "very"
+                | "ways"
+                | "when"
+                | "where"
+                | "why"
+                | "will"
+                | "without"
+                | "would"
+                | "you"
+                | "your"
+        )
 }
 
 fn key(text: &str) -> String {

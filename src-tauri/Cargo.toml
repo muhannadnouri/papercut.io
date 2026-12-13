@@ -36,7 +36,7 @@ native-tts-shared = ["native-tts-core", "native-text-preprocessing", "sherpa-onn
 # Shipping scripts compile this optional capability; ordinary search never enables or loads it.
 experimental-search-embeddings = ["experimental-search-embeddings-core", "ort/load-dynamic"]
 experimental-search-embeddings-linked = ["experimental-search-embeddings-core"]
-experimental-search-embeddings-core = ["dep:fastembed", "dep:kodama", "dep:ort", "dep:reqwest"]
+experimental-search-embeddings-core = ["dep:fastembed", "dep:ort", "dep:reqwest"]
 
 [dependencies]
 serde_json = "1.0"
@@ -68,7 +68,6 @@ misaki-rs = { version = "=0.9.0", optional = true, default-features = false }
 sherpa-onnx = { version = "=2.0.1", optional = true, default-features = false }
 libtashkeel_base = { version = "=1.5.0", optional = true, default-features = false }
 ort = { version = "=2.0.0-rc.13", optional = true, default-features = false, features = ["std", "api-17"] }
-kodama = { version = "=0.3.0", optional = true }
 fastembed = { version = "=7.1.0", optional = true, default-features = false }
 rusqlite = { version = "0.32", features = ["bundled"] }
 ammonia = "4.2.5"

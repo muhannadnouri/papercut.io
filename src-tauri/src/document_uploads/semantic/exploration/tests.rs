@@ -1,5 +1,6 @@
 use super::{
-    build, clustering, label, Candidate, Exploration, UnavailableReason, MAX_RESULTS, MAX_TOPICS,
+    build_hierarchical as build, clustering, label, Candidate, Exploration, UnavailableReason,
+    MAX_RESULTS, MAX_TOPICS,
 };
 
 fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
@@ -8,6 +9,23 @@ fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
         text,
         heading: None,
     }
+}
+
+#[test]
+fn production_pair_requires_a_query_term_in_both_passages() {
+    let inputs = [
+        candidate(&[1.0, 0.0, 0.0], "Coral bleaching follows heat stress."),
+        candidate(&[1.0, 0.0, 0.0], "Coral bleaching rises with heat."),
+        candidate(&[0.0, 1.0, 0.0], "Forest ecology measures growth."),
+        candidate(&[0.0, 1.0, 0.0], "Forest ecology documents shifts."),
+        candidate(&[0.0, 0.0, 1.0], "Harvest surveys examine seed loss."),
+        candidate(&[0.0, 0.0, 1.0], "Harvest surveys follow planting."),
+    ];
+    let map = super::build(&inputs, "How do heat and other shifts affect growth?").unwrap();
+    assert_partition(&map, inputs.len());
+    assert_eq!(map.groups.len(), 1);
+    assert_eq!(map.groups[0].result_indices, [0, 1]);
+    assert_eq!(map.groups[0].label, "Coral bleaching");
 }
 
 fn assert_partition(map: &Exploration, count: usize) {

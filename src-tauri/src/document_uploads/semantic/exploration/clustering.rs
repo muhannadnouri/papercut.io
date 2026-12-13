@@ -1,4 +1,7 @@
-use super::{Candidate, MAX_RESULTS, MAX_TOPICS};
+#[cfg(test)]
+use super::MAX_TOPICS;
+use super::{Candidate, MAX_RESULTS};
+#[cfg(test)]
 use kodama::{linkage, Method};
 
 pub(super) struct Distances {
@@ -53,6 +56,7 @@ fn dot(left: &[f32], right: &[f32]) -> f64 {
 
 /// Compare each topic at a cut against its closest competing topic. A strong
 /// topic can survive even when the rest of the cut is weak or mostly singletons.
+#[cfg(test)]
 pub(super) fn select(distances: &Distances) -> Option<Vec<Vec<usize>>> {
     const MIN_MEAN_SILHOUETTE: f64 = 0.35;
     let count = distances.count;
@@ -131,6 +135,7 @@ pub(super) fn select(distances: &Distances) -> Option<Vec<Vec<usize>>> {
     best.map(|(_, groups)| groups)
 }
 
+#[cfg(test)]
 fn mean_silhouette<'a>(
     distances: &Distances,
     topic: &[usize],

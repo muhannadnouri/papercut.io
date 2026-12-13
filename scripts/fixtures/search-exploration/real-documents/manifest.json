@@ -1,0 +1,391 @@
+{
+  "sources": [
+    {
+      "id": "b5f88b6ed9b499ee",
+      "key": "noaa-acidification",
+      "title": "What is Ocean Acidification?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/acidification.html",
+      "sha256": "3c85c436d06a249e95849213c3aa27946f7cd7c292f2acb387241515c94e3d64",
+      "blocks": 5
+    },
+    {
+      "id": "09d53a7c19a5d8e6",
+      "key": "noaa-aquaculture",
+      "title": "What is aquaculture?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/aquaculture.html",
+      "sha256": "4ad3bb395153d03eb0c0783cf1d76216678252a0f9ac93ae7474cdd80e898f88",
+      "blocks": 6
+    },
+    {
+      "id": "399c1b9cc9b6d321",
+      "key": "noaa-bivalve",
+      "title": "What is a bivalve mollusk?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/bivalve.html",
+      "sha256": "08214c7039dc81a6276cda2cb3264961dba4c8e4ae08747625c07d785115af5e",
+      "blocks": 4
+    },
+    {
+      "id": "44ece5154913f9f9",
+      "key": "noaa-coral",
+      "title": "Are corals animals or plants?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/coral.html",
+      "sha256": "a395ea4ece2875dee7912c489a7245a83596e34ff1c51c0165e4019051097d54",
+      "blocks": 8
+    },
+    {
+      "id": "eb5cb0a0a2164e6d",
+      "key": "noaa-coral-overfishing",
+      "title": "How does overfishing threaten coral reefs?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/coral-overfishing.html",
+      "sha256": "a8e4dfc7efde2fae4a368a92da4907fec7273534c5adefd3c67a5ba6e9e58007",
+      "blocks": 3
+    },
+    {
+      "id": "8d09f657a6c02695",
+      "key": "noaa-coral-pollution",
+      "title": "How does land-based pollution threaten coral reefs?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/coral-pollution.html",
+      "sha256": "d565224141a2b1a517ccaf378b437b40e6a324810b2171085bb429d56746dd15",
+      "blocks": 3
+    },
+    {
+      "id": "88ebad8a3b857151",
+      "key": "noaa-coral_bleach",
+      "title": "What is coral bleaching?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/coral_bleach.html",
+      "sha256": "8b77e1c5d2e85f11775c139c7cd28ecd55414171c2c262516ef189153ffc1409",
+      "blocks": 8
+    },
+    {
+      "id": "aa36eb2ac25b8fa6",
+      "key": "noaa-coralreef-climate",
+      "title": "How does climate change affect coral reefs?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/coralreef-climate.html",
+      "sha256": "46c01ca6e16e8c53745f7adaf170dd2696e872f67a27fe9558c28cd2d0c61b0c",
+      "blocks": 3
+    },
+    {
+      "id": "b31d41c1c04523f5",
+      "key": "noaa-deadzone",
+      "title": "What is a dead zone?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/deadzone.html",
+      "sha256": "9436197549bfa13c8f4f2dd3ec7e0d644488392567832b7639b9ca8f948521b6",
+      "blocks": 3
+    },
+    {
+      "id": "1403765bbd58f42d",
+      "key": "noaa-estuary",
+      "title": "What is an estuary?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/estuary.html",
+      "sha256": "d504e33ed130bb3e38f3475007dc33bc83f02c734ebd84c4ee1c3493ed08a69b",
+      "blocks": 5
+    },
+    {
+      "id": "c3f3b265a3d71872",
+      "key": "noaa-eutrophication",
+      "title": "What is eutrophication?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/eutrophication.html",
+      "sha256": "fb596487f7a4cdd8a31124c14a7eb89b4413a402a2526d285435e19059be0c39",
+      "blocks": 7
+    },
+    {
+      "id": "4ee61da1c77eae96",
+      "key": "noaa-phyto",
+      "title": "What are phytoplankton?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/phyto.html",
+      "sha256": "fe6c64517cb729eb03f648162d9cf1c79fa696b92b14f1f10795c6d699a1e6ad",
+      "blocks": 4
+    },
+    {
+      "id": "f7c7e82409f05f52",
+      "key": "noaa-pollution",
+      "title": "What is the biggest source of pollution in the ocean?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/pollution.html",
+      "sha256": "5693820291eab2b41509e1830b0ecbe39b8338b5f06535ecadde3161c83e72fb",
+      "blocks": 6
+    },
+    {
+      "id": "b9af197429c2ab4d",
+      "key": "noaa-tides",
+      "title": "What are tides?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/tides.html",
+      "sha256": "fdb2ac03809b9aa11b1367bdbbca22ea6ad815c9efa0d1732b8117d86370ea82",
+      "blocks": 3
+    },
+    {
+      "id": "b8def284c01293e1",
+      "key": "noaa-upwelling",
+      "title": "What is upwelling?",
+      "domain": "noaa",
+      "url": "https://oceanservice.noaa.gov/facts/upwelling.html",
+      "sha256": "c1c0343d7aee54d8963aa5db65e5484d7b8d0d73486afb9589905029a62b34a9",
+      "blocks": 3
+    },
+    {
+      "id": "683fd8888350ae45",
+      "key": "pg-app-pgdump",
+      "title": "pg_dump",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/app-pgdump.html",
+      "sha256": "d68fc0c3ccced5b76fbb266d1da186f3e0cf1e6ecb281544322c120683bf8234",
+      "blocks": 175
+    },
+    {
+      "id": "a5591a5547a4754e",
+      "key": "pg-backup-dump",
+      "title": "SQL Dump",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/backup-dump.html",
+      "sha256": "ac7711a5f0958de3727678a4084f2a5f96a6411c302e1d2fe033912428d472c8",
+      "blocks": 37
+    },
+    {
+      "id": "0cd2d0b9188345a8",
+      "key": "pg-continuous-archiving",
+      "title": "Continuous Archiving and Point-in-Time Recovery (PITR)",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/continuous-archiving.html",
+      "sha256": "ef514bb33f67f7418317c9e21650502907be06b1b59828b7da44abfd9c3c69a2",
+      "blocks": 119
+    },
+    {
+      "id": "9cac1e599bd673b7",
+      "key": "pg-ddl-partitioning",
+      "title": "Table Partitioning",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/ddl-partitioning.html",
+      "sha256": "8ada392c87e4ec4fa3f46a6254c32d4f4484732589ed91e539094a31e991401a",
+      "blocks": 129
+    },
+    {
+      "id": "68c13b07e19bd8fd",
+      "key": "pg-explicit-locking",
+      "title": "Explicit Locking",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/explicit-locking.html",
+      "sha256": "9d8acab4861ac21c9b2c9613fc9a5a60509e9b6dc63d75727d9f0370045906a6",
+      "blocks": 52
+    },
+    {
+      "id": "424919f04442a52e",
+      "key": "pg-indexes-index-only-scans",
+      "title": "Index-Only Scans and Covering Indexes",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-index-only-scans.html",
+      "sha256": "c5cd8c1ebcb0cd7476f9d6ae4329a026beb4c8e90f7bd238ea8ab046be93f536",
+      "blocks": 24
+    },
+    {
+      "id": "99fae9c4a64b047c",
+      "key": "pg-indexes-intro",
+      "title": "Introduction",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-intro.html",
+      "sha256": "eee9b060a571236699875f658363d88eeb55af275d1767a46725a610f2d2fcd0",
+      "blocks": 16
+    },
+    {
+      "id": "fa4be992b77a5389",
+      "key": "pg-indexes-multicolumn",
+      "title": "Multicolumn Indexes",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-multicolumn.html",
+      "sha256": "a7262a6072b06170908e2d5633aee82a135cb53e92f35af5275bac64a312b83b",
+      "blocks": 11
+    },
+    {
+      "id": "2c6d2108b803609a",
+      "key": "pg-indexes-partial",
+      "title": "Partial Indexes",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-partial.html",
+      "sha256": "431c0895cbeba229d3f52a9d949edc58a2cd0e3b9746a32934704562647401db",
+      "blocks": 31
+    },
+    {
+      "id": "cdb8d9925cff43e6",
+      "key": "pg-indexes-types",
+      "title": "Index Types",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-types.html",
+      "sha256": "42347dd2b28c31809d9d81a666c80e45c3d4f5ecfbbc4b8a1da17a0732b12d9d",
+      "blocks": 25
+    },
+    {
+      "id": "b8e7e486d6972dda",
+      "key": "pg-logical-replication",
+      "title": "Logical Replication",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/logical-replication.html",
+      "sha256": "6df2bb9bd5d74ff40737ab7b3ba3bba2fe5751529a820f719e5010b14b94e9fd",
+      "blocks": 13
+    },
+    {
+      "id": "439952dbefb48bee",
+      "key": "pg-mvcc-intro",
+      "title": "Introduction",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/mvcc-intro.html",
+      "sha256": "55512bf847d7983261af2c26c9aed23362c982c1f1602b12a7311db7eb1906b8",
+      "blocks": 4
+    },
+    {
+      "id": "4d16dea591fcea6c",
+      "key": "pg-mvcc-serialization-failure-handling",
+      "title": "Serialization Failure Handling",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/mvcc-serialization-failure-handling.html",
+      "sha256": "2dd7875c36d98c09abcb906f1b7e155751932c92f3e823df1303218b97bc59cd",
+      "blocks": 6
+    },
+    {
+      "id": "d6bcc03a366c1c76",
+      "key": "pg-runtime-config-query",
+      "title": "Query Planning",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-query.html",
+      "sha256": "f5e83cb688131895ca010ef411c10c41e87393a46b81f7515231b6f9dea70ce0",
+      "blocks": 73
+    },
+    {
+      "id": "51094ee2d35258c4",
+      "key": "pg-storage-hot",
+      "title": "Heap-Only Tuples (HOT)",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/storage-hot.html",
+      "sha256": "322d3a987421eedad33455d4fd8378ed871622dad81e5570b855f1b7f503dcca",
+      "blocks": 9
+    },
+    {
+      "id": "d8d5ce6d8b820db2",
+      "key": "pg-storage-vm",
+      "title": "Visibility Map",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/storage-vm.html",
+      "sha256": "e774769bd8c395ca842c931d7eb04cc11d40883721c16c725d1aa5f6fa84a73e",
+      "blocks": 5
+    },
+    {
+      "id": "5f3b499f8f2f8082",
+      "key": "pg-transaction-iso",
+      "title": "Transaction Isolation",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/transaction-iso.html",
+      "sha256": "5f21a1173d0c683fa1b60798cc476260f8ec84f17735d4f07ebec0df13bf1be2",
+      "blocks": 59
+    },
+    {
+      "id": "884b8046823ce6c1",
+      "key": "pg-using-explain",
+      "title": "Using EXPLAIN",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/using-explain.html",
+      "sha256": "b9c21409e6522933b221f4fc5bff3280c25eda5dcf806d8eaefefe99431b5656",
+      "blocks": 80
+    },
+    {
+      "id": "41a823eb9c1fc17e",
+      "key": "pg-wal-intro",
+      "title": "Write-Ahead Logging (WAL)",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/wal-intro.html",
+      "sha256": "ff6b2d64cfccd13a6328c57bb98da1967e348718085b05914c2046869d67ffe0",
+      "blocks": 6
+    },
+    {
+      "id": "ff379ce8c3f728a2",
+      "key": "pg-warm-standby",
+      "title": "Log-Shipping Standby Servers",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/warm-standby.html",
+      "sha256": "85211155c47675c5a431e6b9654494a4ba38e6e7fee72623b4d35455ffebad10",
+      "blocks": 104
+    }
+  ],
+  "queries": [
+    {
+      "id": "pg-locking",
+      "query": "How do PostgreSQL transaction isolation and row locks prevent concurrent updates from interfering?",
+      "scope": "pg"
+    },
+    {
+      "id": "pg-index",
+      "query": "When can PostgreSQL indexes speed up a query without reading the table?",
+      "scope": "pg"
+    },
+    {
+      "id": "pg-recovery",
+      "query": "How can PostgreSQL recover after a server failure using a backup and WAL?",
+      "scope": "pg"
+    },
+    {
+      "id": "noaa-reefs",
+      "query": "What stresses coral reefs and leads to bleaching or makes it harder for corals to grow?",
+      "scope": "noaa"
+    },
+    {
+      "id": "noaa-oxygen",
+      "query": "How does nutrient pollution cause algal blooms and low oxygen in coastal waters?",
+      "scope": "noaa"
+    },
+    {
+      "id": "noaa-acid",
+      "query": "How does carbon dioxide change ocean acidity and affect shell formation?",
+      "scope": null
+    },
+    {
+      "id": "unrelated",
+      "query": "Why did the American colonies declare independence from Britain?",
+      "scope": null
+    },
+    {
+      "id": "check-pg-pitr",
+      "query": "Which physical backup and log replay steps enable PostgreSQL point-in-time recovery?",
+      "scope": "pg"
+    },
+    {
+      "id": "check-pg-heap",
+      "query": "Why do PostgreSQL table scans sometimes visit heap pages even with an index?",
+      "scope": "pg"
+    },
+    {
+      "id": "check-pg-standby",
+      "query": "When does a standby server wait for commits and keep a copy of the primary database?",
+      "scope": "pg"
+    },
+    {
+      "id": "check-noaa-heat",
+      "query": "How do changes in water temperature bleach coral and affect recovery?",
+      "scope": "noaa"
+    },
+    {
+      "id": "check-noaa-shellfish",
+      "query": "How can shellfish help remove excess nutrients from an estuary?",
+      "scope": "noaa"
+    },
+    {
+      "id": "check-noaa-flow",
+      "query": "Which natural forces cause ocean tides and upwelling?",
+      "scope": null
+    },
+    {
+      "id": "check-unrelated",
+      "query": "Who wrote the adventures of Sherlock Holmes?",
+      "scope": null
+    }
+  ]
+}

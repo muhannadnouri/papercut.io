@@ -2,8 +2,11 @@
 
 mod clustering;
 mod labels;
+mod strategies;
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, feature = "experimental-search-embeddings-core"))]
+pub(super) use strategies::compare;
 #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
 pub(super) use tests::diagnose_holdout;
 
@@ -55,12 +58,27 @@ pub(super) fn build(
     if candidates.len() > MAX_RESULTS {
         return Err(UnavailableReason::InvalidInput);
     }
+    strategies::anchored_neighbors(candidates, query)
+}
+
+#[cfg(test)]
+fn build_hierarchical(
+    candidates: &[Candidate<'_>],
+    query: &str,
+) -> Result<Exploration, UnavailableReason> {
+    if candidates.len() < MIN_RESULTS {
+        return Err(UnavailableReason::TooFewResults);
+    }
+    if candidates.len() > MAX_RESULTS {
+        return Err(UnavailableReason::InvalidInput);
+    }
     let distances =
         clustering::Distances::new(candidates).ok_or(UnavailableReason::InvalidInput)?;
     let topics = clustering::select(&distances).ok_or(UnavailableReason::NoDistinctGroups)?;
     label(candidates, query, topics)
 }
 
+#[cfg(test)]
 fn label(
     candidates: &[Candidate<'_>],
     query: &str,
