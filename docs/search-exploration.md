@@ -34,7 +34,15 @@ the ranked view. Papercut can also run conceptual retrieval while Keyword is
 selected if the conceptual provider is active.
 
 Missing, incompatible, or partial indexes, weak grouping, or weak labels leave
-the payload absent. A skipped map yields the normal ranked response.
+the payload absent. For a ready response without a map,
+`explorationUnavailableReason` identifies the first reason grouping stopped.
+The message appears under **Conceptual Results** above the ranked cards.
+Reasons distinguish too few returned documents, insufficient time within the
+search budget, invalid map input, insufficiently distinct groups, and
+insufficient source-supported labels. This diagnostic contains only a reason
+code. It adds no query text, source excerpts, or vectors to the response and
+creates no logs or saved data. Searches that fall back before a ready response
+continue to show the existing model, index, or search status.
 
 An optional `exploration` field appears alongside `results`:
 
@@ -273,8 +281,10 @@ for iOS smoke testing.
 
 - In a native test build, use a disposable library. Enable conceptual search
   and wait for its local model and index to be ready. Submit a broad
-  conceptual query. Open Map when
-  offered, select two topics and Other related results when present, then open
+  conceptual query. When Map is missing, record the message under
+  **Conceptual Results** and the returned document count. Reuse the same model
+  and index to compare a full-library search with a smaller scope. When Map
+  appears, select two topics and Other related results when present, then open
   a matched passage and nearby text. Verify the reader location and that
   returning opens Results for the same submission.
 - Edit the draft without submitting and verify the map still shows the submitted
@@ -360,7 +370,7 @@ recommendation. Preserve the evidence separately if needed.
 
 1. Delete `src-tauri/src/document_uploads/semantic/exploration/` and its
    declaration in `semantic.rs`. In `semantic/query.rs`, remove the optional
-   response field, candidate vector retention, budget reserve, and invocation.
+   response fields, candidate vector retention, budget reserve, and invocation.
 2. Remove `semantic/store/tests/exploration.rs` and the test module declaration
    and retrieval helper from `semantic/store/tests.rs`. Restore its direct
    import of `query::retrieve`.
@@ -369,7 +379,7 @@ recommendation. Preserve the evidence separately if needed.
    `scripts/android/prepare-license-notices.js`. Regenerate the committed Android
    notice to clear the dependency and attribution.
 4. Delete `src/search-semantic/exploration/`, including the comparison fixture.
-   Remove the optional response type from `useConceptualSearch.ts` and make
+   Remove the optional response fields from `useConceptualSearch.ts` and make
    `CONCEPTUAL_RESULT_LIMIT` private or restore the inlined limit. Remove the
    presentation and location additions from `ConceptualResults.tsx` and
    `ConceptualResults.css`, and the submitted-query pass-through and integration

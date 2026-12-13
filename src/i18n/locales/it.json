@@ -118,6 +118,13 @@
       "welcomeHint": "Racchiudi una frase tra virgolette doppie per la ricerca con corrispondenza esatta."
     },
     "exploration": {
+      "unavailable": {
+        "too-few-results": "Mappa non disponibile. Servono almeno quattro documenti nei risultati.",
+        "time-budget": "Mappa omessa. Il tempo di ricerca rimanente non bastava per raggruppare i risultati.",
+        "invalid-input": "Mappa non disponibile. Non è stato possibile convalidare i dati necessari per raggruppare questi risultati.",
+        "no-distinct-groups": "Mappa non disponibile. I passaggi recuperati non hanno formato gruppi tematici abbastanza distinti.",
+        "insufficient-labeled-groups": "Mappa non disponibile. I gruppi non soddisfacevano i requisiti di copertura dei risultati e di etichette distintive supportate dai passaggi."
+      },
       "views": "Vista dei risultati concettuali",
       "results": "Risultati",
       "map": "Mappa",

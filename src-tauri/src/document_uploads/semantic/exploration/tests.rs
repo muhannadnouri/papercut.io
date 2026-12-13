@@ -1,4 +1,6 @@
-use super::{build, clustering, label, Candidate, Exploration, MAX_RESULTS, MAX_TOPICS};
+use super::{
+    build, clustering, label, Candidate, Exploration, UnavailableReason, MAX_RESULTS, MAX_TOPICS,
+};
 
 fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
     Candidate {
@@ -72,10 +74,7 @@ fn controlled_topics_preserve_source_labels_order_and_outliers() {
     assert_eq!(map.groups[1].label, "تَلْقِيح النَّبَاتَات");
     assert_eq!(map.groups[1].result_indices, [1, 4]);
     assert_eq!(map.ungrouped_result_indices, [2]);
-    assert_eq!(
-        build(&candidates, "How do these processes work?"),
-        Some(map)
-    );
+    assert_eq!(build(&candidates, "How do these processes work?"), Ok(map));
     println!(
         "{}",
         serde_json::to_string_pretty(&build(&candidates, "How do these processes work?").unwrap())
@@ -108,16 +107,22 @@ fn labels_use_distinctive_headings_and_in_group_source_spelling() {
 
 #[test]
 fn abstains_for_small_uniform_weak_or_unlabelled_results() {
-    assert!(build(&[], "").is_none());
-    assert!(build(&[candidate(&[1.0], "Only one.")], "").is_none());
+    assert_eq!(build(&[], ""), Err(UnavailableReason::TooFewResults));
+    assert_eq!(
+        build(&[candidate(&[1.0], "Only one.")], ""),
+        Err(UnavailableReason::TooFewResults)
+    );
+    let invalid = [0; 4].map(|_| candidate(&[f32::NAN], ""));
+    assert_eq!(build(&invalid, ""), Err(UnavailableReason::InvalidInput));
     let weak = [
         candidate(&[1.0, 0.0, 0.0, 0.0], "Harbor ferries"),
         candidate(&[0.0, 1.0, 0.0, 0.0], "Harbor ferries"),
         candidate(&[0.0, 0.0, 1.0, 0.0], "Electric buses"),
         candidate(&[0.0, 0.0, 0.0, 1.0], "Electric buses"),
     ];
-    assert!(
-        build(&weak, "").is_none(),
+    assert_eq!(
+        build(&weak, ""),
+        Err(UnavailableReason::NoDistinctGroups),
         "equal distances should not split"
     );
     let secondary = (0.6f32 * 0.6 - 0.01 * 0.01).sqrt();
@@ -137,7 +142,10 @@ fn abstains_for_small_uniform_weak_or_unlabelled_results() {
         .iter()
         .map(|item| candidate(&[1.0], item.text))
         .collect();
-    assert!(build(&uniform, "").is_none());
+    assert_eq!(
+        build(&uniform, ""),
+        Err(UnavailableReason::NoDistinctGroups)
+    );
     let unlabelled = [
         candidate(&[1.0, 0.0], "A unique phrase."),
         candidate(&[1.0, 0.0], "Different wording."),
@@ -149,8 +157,9 @@ fn abstains_for_small_uniform_weak_or_unlabelled_results() {
         clustering::select(&distances),
         Some(vec![vec![0, 1], vec![2, 3]])
     );
-    assert!(
-        build(&unlabelled, "").is_none(),
+    assert_eq!(
+        build(&unlabelled, ""),
+        Err(UnavailableReason::InsufficientLabeledGroups),
         "one defensible label is insufficient"
     );
 }
@@ -210,7 +219,7 @@ fn full_result_set_can_show_six_topics() {
     }
     let mut candidates = candidates;
     candidates.push(candidate(&vectors[0], TOPICS[0]));
-    assert!(build(&candidates, "").is_none());
+    assert_eq!(build(&candidates, ""), Err(UnavailableReason::InvalidInput));
 }
 
 #[test]

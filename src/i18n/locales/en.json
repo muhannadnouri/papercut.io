@@ -113,6 +113,13 @@
       "welcomeHint": "Wrap a phrase in double quotes for exact-match search."
     },
     "exploration": {
+      "unavailable": {
+        "too-few-results": "Map unavailable. At least four returned documents are needed.",
+        "time-budget": "Map skipped. Too little search time remained to group the results.",
+        "invalid-input": "Map unavailable. The data needed to group these results could not be validated.",
+        "no-distinct-groups": "Map unavailable. The returned passages did not form sufficiently distinct topic groups.",
+        "insufficient-labeled-groups": "Map unavailable. The topics did not meet the requirements for distinct, source-supported labels and result coverage."
+      },
       "views": "Conceptual result view",
       "results": "Results",
       "map": "Map",

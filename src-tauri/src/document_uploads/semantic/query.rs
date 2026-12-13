@@ -43,6 +43,9 @@ pub(crate) struct QueryResponse {
     #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     exploration: Option<exploration::Exploration>,
+    #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exploration_unavailable_reason: Option<exploration::UnavailableReason>,
 }
 
 #[derive(Serialize)]
@@ -520,23 +523,33 @@ pub(super) fn retrieve(
         Availability::Ready
     };
     tx.commit().map_err(db_err)?;
-    if matches!(response.availability, Availability::Ready)
-        && winning_vectors.len() >= exploration::MIN_RESULTS
-        && winning_vectors.len() == response.results.len()
-        && allow_exploration()
-    {
-        check()?;
-        let candidates: Vec<_> = winning_vectors
-            .iter()
-            .zip(&response.results)
-            .map(|(vector, result)| exploration::Candidate {
-                vector,
-                text: &result.text,
-                heading: result.section_title.as_deref(),
-            })
-            .collect();
-        response.exploration =
-            exploration::build(&candidates, input.strip_prefix("query: ").unwrap_or(&input));
+    if matches!(response.availability, Availability::Ready) {
+        use exploration::UnavailableReason;
+        let exploration = if response.results.len() < exploration::MIN_RESULTS {
+            Err(UnavailableReason::TooFewResults)
+        } else if !keep_vectors {
+            Err(UnavailableReason::TimeBudget)
+        } else if winning_vectors.len() != response.results.len() {
+            Err(UnavailableReason::InvalidInput)
+        } else if !allow_exploration() {
+            Err(UnavailableReason::TimeBudget)
+        } else {
+            check()?;
+            let candidates: Vec<_> = winning_vectors
+                .iter()
+                .zip(&response.results)
+                .map(|(vector, result)| exploration::Candidate {
+                    vector,
+                    text: &result.text,
+                    heading: result.section_title.as_deref(),
+                })
+                .collect();
+            exploration::build(&candidates, input.strip_prefix("query: ").unwrap_or(&input))
+        };
+        match exploration {
+            Ok(map) => response.exploration = Some(map),
+            Err(reason) => response.exploration_unavailable_reason = Some(reason),
+        }
     }
     // Check a fresh snapshot; an edit/removal during scoring invalidates the whole response.
     let fresh = db.transaction().map_err(db_err)?;

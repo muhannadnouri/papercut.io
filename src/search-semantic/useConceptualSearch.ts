@@ -10,7 +10,10 @@ import {
 } from '@tauri-apps/api/core'
 import type { DocumentInfo } from '../types/search'
 import type { SubmittedSearch } from '../hooks/useSearch'
-import type { ExplorationMap } from './exploration/types'
+import type {
+  ExplorationMap,
+  ExplorationUnavailableReason,
+} from './exploration/types'
 import type { SemanticSearchController } from './useSemanticSearch'
 
 export const CONCEPTUAL_RESULT_LIMIT = 50
@@ -39,6 +42,7 @@ export interface ConceptualResponse {
   eligibleDocuments: number
   scannedPassages: number
   exploration?: ExplorationMap
+  explorationUnavailableReason?: ExplorationUnavailableReason
 }
 export type ConceptualState = {
   phase: 'loading' | 'ready' | 'fallback'

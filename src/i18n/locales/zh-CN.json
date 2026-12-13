@@ -108,6 +108,13 @@
       "welcomeHint": "将短语括在双引号中以进行精确匹配搜索。"
     },
     "exploration": {
+      "unavailable": {
+        "too-few-results": "概念图不可用。搜索结果中至少需要有四份文档。",
+        "time-budget": "已跳过概念图。剩余搜索时间不足以对结果分组。",
+        "invalid-input": "概念图不可用。无法验证对这些结果分组所需的数据。",
+        "no-distinct-groups": "概念图不可用。检索到的段落未能形成足够明确的不同主题组。",
+        "insufficient-labeled-groups": "概念图不可用。主题组未达到标签区分度、原文依据和结果覆盖率要求。"
+      },
       "views": "概念搜索结果视图",
       "results": "结果",
       "map": "概念图",

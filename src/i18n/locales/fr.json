@@ -118,6 +118,13 @@
       "welcomeHint": "Enveloppez une phrase entre guillemets doubles pour une recherche de correspondance exacte."
     },
     "exploration": {
+      "unavailable": {
+        "too-few-results": "Carte indisponible. Il faut au moins quatre documents dans les résultats.",
+        "time-budget": "La carte a été ignorée. Le temps de recherche restant était insuffisant pour regrouper les résultats.",
+        "invalid-input": "Carte indisponible. Les données nécessaires au regroupement de ces résultats n’ont pas pu être validées.",
+        "no-distinct-groups": "Carte indisponible. Les passages trouvés ne formaient pas de groupes thématiques suffisamment distincts.",
+        "insufficient-labeled-groups": "Carte indisponible. Les groupes ne remplissaient pas les critères de libellés distinctifs étayés par les passages et de couverture des résultats."
+      },
       "views": "Affichage des résultats conceptuels",
       "results": "Résultats",
       "map": "Carte",

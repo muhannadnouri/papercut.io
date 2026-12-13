@@ -11,6 +11,13 @@ export interface ExplorationMap {
   ungroupedResultIndices: number[]
 }
 
+export type ExplorationUnavailableReason =
+  | 'too-few-results'
+  | 'time-budget'
+  | 'invalid-input'
+  | 'no-distinct-groups'
+  | 'insufficient-labeled-groups'
+
 /** Show the map only if the IPC references form a partition of these ranked results. */
 export function usableExploration(map: ExplorationMap | undefined, count: number): map is ExplorationMap {
   if (!map || count < 4 || count > CONCEPTUAL_RESULT_LIMIT || !Array.isArray(map.groups) ||

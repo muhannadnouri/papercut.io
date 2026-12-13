@@ -118,6 +118,13 @@
       "welcomeHint": "Coloque uma frase entre aspas duplas para pesquisa de correspondência exata."
     },
     "exploration": {
+      "unavailable": {
+        "too-few-results": "Mapa indisponível. São necessários pelo menos quatro documentos nos resultados.",
+        "time-budget": "O mapa foi omitido. Restou pouco tempo de busca para agrupar os resultados.",
+        "invalid-input": "Mapa indisponível. Não foi possível validar os dados necessários para agrupar estes resultados.",
+        "no-distinct-groups": "Mapa indisponível. Os trechos recuperados não formaram grupos temáticos suficientemente distintos.",
+        "insufficient-labeled-groups": "Mapa indisponível. Os grupos não atenderam aos requisitos de cobertura dos resultados e de rótulos distintos sustentados pelos trechos."
+      },
       "views": "Visualização dos resultados conceituais",
       "results": "Resultados",
       "map": "Mapa",

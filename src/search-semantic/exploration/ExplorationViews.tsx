@@ -24,8 +24,17 @@ export function ExplorationViews({ response, query, ranked, renderSources }: {
   if (mappedResponse && mappedResponse !== response) {
     setMappedResponse(undefined)
   }
-  if (response?.availability !== 'ready' || !query || !usableExploration(response.exploration, response.results.length)) {
+  if (response?.availability !== 'ready' || !query) {
     return ranked
+  }
+  if (!usableExploration(response.exploration, response.results.length)) {
+    const reason = response.exploration ? 'invalid-input' : response.explorationUnavailableReason
+    return <>
+      {reason && <p className="search-feedback exploration-unavailable" role="status">
+        {t(`search.exploration.unavailable.${reason}`)}
+      </p>}
+      {ranked}
+    </>
   }
   const isMap = mappedResponse === response
   return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={isMap ? 'map' : 'results'}

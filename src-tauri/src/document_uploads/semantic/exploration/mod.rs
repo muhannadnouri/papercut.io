@@ -34,13 +34,30 @@ struct Group {
     result_indices: Vec<usize>,
 }
 
-pub(super) fn build(candidates: &[Candidate<'_>], query: &str) -> Option<Exploration> {
-    if !(MIN_RESULTS..=MAX_RESULTS).contains(&candidates.len()) {
-        return None;
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum UnavailableReason {
+    TooFewResults,
+    TimeBudget,
+    InvalidInput,
+    NoDistinctGroups,
+    InsufficientLabeledGroups,
+}
+
+pub(super) fn build(
+    candidates: &[Candidate<'_>],
+    query: &str,
+) -> Result<Exploration, UnavailableReason> {
+    if candidates.len() < MIN_RESULTS {
+        return Err(UnavailableReason::TooFewResults);
     }
-    let distances = clustering::Distances::new(candidates)?;
-    let topics = clustering::select(&distances)?;
-    label(candidates, query, topics)
+    if candidates.len() > MAX_RESULTS {
+        return Err(UnavailableReason::InvalidInput);
+    }
+    let distances =
+        clustering::Distances::new(candidates).ok_or(UnavailableReason::InvalidInput)?;
+    let topics = clustering::select(&distances).ok_or(UnavailableReason::NoDistinctGroups)?;
+    label(candidates, query, topics).ok_or(UnavailableReason::InsufficientLabeledGroups)
 }
 
 fn label(

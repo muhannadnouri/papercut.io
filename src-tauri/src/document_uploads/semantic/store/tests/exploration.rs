@@ -72,7 +72,14 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
         .unwrap()
         .remove("exploration")
         .unwrap();
-    assert_eq!(mapped, baseline);
+    assert_eq!(baseline["explorationUnavailableReason"], "time-budget");
+    assert!(mapped.get("explorationUnavailableReason").is_none());
+    let mut ranked = baseline.clone();
+    ranked
+        .as_object_mut()
+        .unwrap()
+        .remove("explorationUnavailableReason");
+    assert_eq!(mapped, ranked);
     assert_eq!(mapped["scannedPassages"], 8);
     assert_eq!(mapped["eligibleDocuments"], 5);
     assert_eq!(mapped["indexedDocuments"], 5);
@@ -123,6 +130,7 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
     let partial = run(&mut db, &mut || true);
     assert_eq!(partial["availability"], "partial");
     assert!(partial.get("exploration").is_none());
+    assert!(partial.get("explorationUnavailableReason").is_none());
 }
 
 /// Compare the same bounded results with and without exploration in the real
@@ -227,7 +235,11 @@ fn conceptual_exploration_scale() {
         (response, micros)
     };
     let (baseline, _) = run(false, false);
-    let baseline = serde_json::to_value(baseline).unwrap();
+    let mut baseline = serde_json::to_value(baseline).unwrap();
+    baseline
+        .as_object_mut()
+        .unwrap()
+        .remove("explorationUnavailableReason");
     let (mapped, _) = run(true, true);
     let mut mapped = serde_json::to_value(mapped).unwrap();
     let exploration = mapped

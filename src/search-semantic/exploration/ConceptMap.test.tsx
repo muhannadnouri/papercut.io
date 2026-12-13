@@ -67,6 +67,30 @@ function render(state: ConceptualState, query = fixtureQuery) {
   return act(() => root.render(<ConceptualResults state={state} submittedQuery={query} visibleLimit={10} onViewDocument={open} />))
 }
 
+it('explains why Map was withheld for the current response and keeps ranked sources', async () => {
+  const response = { ...fixtureResponse(), exploration: undefined }
+  for (const [reason, message] of [
+    ['too-few-results', 'At least four returned documents are needed'],
+    ['time-budget', 'Too little search time remained'],
+    ['invalid-input', 'could not be validated'],
+    ['no-distinct-groups', 'did not form sufficiently distinct topic groups'],
+    ['insufficient-labeled-groups', 'requirements for distinct, source-supported labels and result coverage'],
+  ] as const) {
+    await render({
+      phase: 'ready',
+      response: { ...response, explorationUnavailableReason: reason },
+    })
+    expect(tab('Map')).toBeUndefined()
+    expect(host.querySelector('.exploration-unavailable[role="status"]')?.textContent).toContain(message)
+    expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  }
+  await render({ phase: 'loading', response: { ...response, explorationUnavailableReason: 'time-budget' } })
+  expect(host.querySelector('.exploration-unavailable')).toBeNull()
+  await render({ phase: 'ready', response: fixtureResponse() })
+  expect(tab('Map')).toBeDefined()
+  expect(host.querySelector('.exploration-unavailable')).toBeNull()
+})
+
 it('defaults to ranked Results and opens ranked members and nearby evidence through the original targets', async () => {
   const response = fixtureResponse()
   await render({
