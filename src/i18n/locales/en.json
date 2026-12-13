@@ -112,6 +112,21 @@
       "count": "{{count, number}}",
       "welcomeHint": "Wrap a phrase in double quotes for exact-match search."
     },
+    "exploration": {
+      "views": "Conceptual result view",
+      "results": "Results",
+      "map": "Map",
+      "title": "Concept Map",
+      "groupedTitle": "Grouped results",
+      "topics": "Retrieved topics",
+      "other": "Other related results",
+      "coverage": "{{returned, number}} returned · {{indexed, number}} indexed in scope",
+      "topicCount_one": "{{count, number}} topic group",
+      "topicCount_other": "{{count, number}} topic groups",
+      "limit": "Showing the first {{limit, number}} returned documents. More documents may be relevant.",
+      "page": "Page {{page, number}}",
+      "section": "Section {{section, number}}"
+    },
     "conceptual": {
       "title": "Conceptual Results",
       "description": "Conceptual search finds related meanings. A passage may address only part of your question.",

@@ -112,6 +112,21 @@
       "count": "{{count, number}}",
       "welcomeHint": "सटीक-मिलान खोज के लिए किसी वाक्यांश को दोहरे उद्धरण चिह्नों में लपेटें।"
     },
+    "exploration": {
+      "views": "अवधारणात्मक नतीजों का दृश्य",
+      "results": "नतीजे",
+      "map": "मानचित्र",
+      "title": "अवधारणा मानचित्र",
+      "groupedTitle": "विषयवार नतीजे",
+      "topics": "खोज में मिले विषय",
+      "other": "अन्य संबंधित नतीजे",
+      "coverage": "{{returned, number}} दस्तावेज़ मिले · दायरे में {{indexed, number}} अनुक्रमित",
+      "topicCount_one": "{{count, number}} विषय समूह",
+      "topicCount_other": "{{count, number}} विषय समूह",
+      "limit": "खोज में मिले पहले {{limit, number}} दस्तावेज़ दिख रहे हैं। अन्य दस्तावेज़ भी प्रासंगिक हो सकते हैं।",
+      "page": "पृष्ठ {{page, number}}",
+      "section": "खंड {{section, number}}"
+    },
     "conceptual": {
       "title": "वैचारिक परिणाम",
       "description": "वैचारिक खोज संबंधित अर्थ ढूँढती है। कोई अंश आपके सवाल के केवल एक हिस्से का उत्तर दे सकता है।",

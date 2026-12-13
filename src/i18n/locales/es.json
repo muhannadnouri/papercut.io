@@ -117,6 +117,22 @@
       "count": "{{count, number}}",
       "welcomeHint": "Envuelva una frase entre comillas dobles para una búsqueda de coincidencia exacta."
     },
+    "exploration": {
+      "views": "Vista de resultados conceptuales",
+      "results": "Resultados",
+      "map": "Mapa",
+      "title": "Mapa conceptual",
+      "groupedTitle": "Resultados agrupados",
+      "topics": "Temas recuperados",
+      "other": "Otros resultados relacionados",
+      "coverage": "{{returned, number}} documentos recuperados · {{indexed, number}} indexados en el ámbito",
+      "topicCount_one": "{{count, number}} grupo temático",
+      "topicCount_many": "{{count, number}} grupos temáticos",
+      "topicCount_other": "{{count, number}} grupos temáticos",
+      "limit": "Se muestran los primeros {{limit, number}} documentos recuperados. Puede haber más documentos relevantes.",
+      "page": "Página {{page, number}}",
+      "section": "Sección {{section, number}}"
+    },
     "conceptual": {
       "title": "Resultados conceptuales",
       "description": "La búsqueda conceptual encuentra significados relacionados. Un pasaje puede responder solo a una parte de tu pregunta.",

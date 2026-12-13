@@ -1,5 +1,7 @@
 //! Independent conceptual retrieval. Never changes literal modes or invents occurrence evidence.
 
+#[cfg(any(test, feature = "experimental-search-embeddings-core"))]
+use super::exploration;
 use crate::document_uploads::search::query::validate_search_query;
 #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
 use crate::document_uploads::search::query::{fts_phrase_queries, fts_terms, normalize_exact_text};
@@ -38,6 +40,9 @@ pub(crate) struct QueryResponse {
     indexed_documents: usize,
     eligible_documents: usize,
     scanned_passages: usize,
+    #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exploration: Option<exploration::Exploration>,
 }
 
 #[derive(Serialize)]
@@ -219,7 +224,10 @@ pub(crate) async fn search_semantic_query<R: tauri::Runtime>(
         let guard = state.begin_query()?;
         let provider = provider.inner().clone();
         let version = provider.index_generation();
-        let start = std::time::Instant::now();
+        use std::time::{Duration, Instant};
+        const QUERY_BUDGET: Duration = Duration::from_secs(10);
+        const EXPLORATION_RESERVE: Duration = Duration::from_millis(250);
+        let start = Instant::now();
         tauri::async_runtime::spawn_blocking(move || {
             let _guard = guard;
             if provider.index_generation() != version {
@@ -248,13 +256,15 @@ pub(crate) async fn search_semantic_query<R: tauri::Runtime>(
                         return Err("Semantic model disabled; retry query".into());
                     }
                     // shortcut: exact streaming scan has a ten-second budget; benchmark an ANN index only if measured library sizes need it.
-                    if start.elapsed() > std::time::Duration::from_secs(10) {
+                    if start.elapsed() > QUERY_BUDGET {
                         return Err(
                             "Conceptual query timed out; lexical search remains available".into(),
                         );
                     }
                     Ok(())
                 },
+                // Keep room for the bounded optional work and the existing final check.
+                || QUERY_BUDGET.saturating_sub(start.elapsed()) >= EXPLORATION_RESERVE,
             )?;
             if provider.index_generation() != version
                 || provider.index_encoder_identity()?.0 != encoder
@@ -295,10 +305,11 @@ struct Candidate {
     end: usize,
     hash: String,
     main_content: bool,
+    vector: Option<Vec<f32>>,
 }
 
 /// Scope and authored quotes constrain the whole scan before top-k selection, avoiding starvation.
-/// Keep one best passage per document, one vector at a time, and at most 50 document candidates.
+/// Scan one passage at a time, retaining at most 50 winning document candidates and their vectors.
 #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
 pub(super) fn retrieve(
     db: &mut Connection,
@@ -306,6 +317,7 @@ pub(super) fn retrieve(
     request: &QueryRequest,
     mut encode: impl FnMut(&str) -> Result<Vec<f32>, String>,
     mut check: impl FnMut() -> Result<(), String>,
+    mut allow_exploration: impl FnMut() -> bool,
 ) -> Result<QueryResponse, String> {
     use super::store;
     use sha2::{Digest, Sha256};
@@ -334,6 +346,7 @@ pub(super) fn retrieve(
     // Preserve authored hyphens for the existing FTS aliases; normalize only the source check.
     let phrase_queries = fts_phrase_queries(&request.exact_phrases);
     let limit = request.limit.unwrap_or(50);
+    let keep_vectors = limit >= exploration::MIN_RESULTS && allow_exploration();
     let input = format!(
         "query: {} {}",
         request.query.trim(),
@@ -448,6 +461,7 @@ pub(super) fn retrieve(
                         end,
                         hash: passage.get(3).map_err(db_err)?,
                         main_content,
+                        vector: keep_vectors.then_some(values),
                     });
                 }
             }
@@ -461,6 +475,7 @@ pub(super) fn retrieve(
             }
         }
     }
+    let mut winning_vectors = Vec::with_capacity(if keep_vectors { candidates.len() } else { 0 });
     for candidate in candidates {
         check()?;
         let (heading, text, page): (Option<String>, String, Option<usize>) = tx.query_row(
@@ -480,6 +495,9 @@ pub(super) fn retrieve(
             return Err("Semantic source content changed; rebuild index".into());
         }
         let context = nearby_context(&tx, &candidate, &mut check)?;
+        if let Some(vector) = candidate.vector {
+            winning_vectors.push(vector);
+        }
         response.results.push(ConceptualResult {
             document_id: candidate.id,
             url: candidate.url,
@@ -502,6 +520,24 @@ pub(super) fn retrieve(
         Availability::Ready
     };
     tx.commit().map_err(db_err)?;
+    if matches!(response.availability, Availability::Ready)
+        && winning_vectors.len() >= exploration::MIN_RESULTS
+        && winning_vectors.len() == response.results.len()
+        && allow_exploration()
+    {
+        check()?;
+        let candidates: Vec<_> = winning_vectors
+            .iter()
+            .zip(&response.results)
+            .map(|(vector, result)| exploration::Candidate {
+                vector,
+                text: &result.text,
+                heading: result.section_title.as_deref(),
+            })
+            .collect();
+        response.exploration =
+            exploration::build(&candidates, input.strip_prefix("query: ").unwrap_or(&input));
+    }
     // Check a fresh snapshot; an edit/removal during scoring invalidates the whole response.
     let fresh = db.transaction().map_err(db_err)?;
     if metadata(&fresh)? != original {

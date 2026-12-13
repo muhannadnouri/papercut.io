@@ -450,6 +450,12 @@ triggers before the three derived tables; preserve original upload/source/lexica
 
 ### Retrieval And Result Views
 
+Ranked Results is the default conceptual search view. The unreleased
+Concept Map prototype adds an optional view for eligible conceptual responses.
+The prototype is retained for maintainer smoke testing. The Stage 6 review
+recommends removing it before release.
+[Concept Map experiment](search-exploration.md)
+
 The conceptual request has `query`, optional `exactPhrases`, `documentUrls` and `limit`.
 Absent/null scope means all uploads; an empty array means none. Scope rejects over
 10,000 URLs, blank entries or URLs over 2,048 bytes. Limits are 1–50, default 50.
@@ -469,7 +475,8 @@ no-answer threshold. Similarity cannot establish a complete supported answer.
 
 Among the preferred passage role, best cosine similarity ranks each document; source
 order breaks passage ties and document ID breaks document ties. Result memory is
-bounded to 50 documents while vectors are scanned individually. Query cost is linear
+bounded to 50 documents while vectors are scanned individually. The exploration
+experiment may retain each winning vector up to that same bound. Query cost is linear
 in compatible scoped passages; there is no approximate-nearest-neighbour (ANN) index.
 One read snapshot pins sources/index/vectors and a fresh generation check rejects
 mutation before return. One native query slot has a cooperative ten-second budget

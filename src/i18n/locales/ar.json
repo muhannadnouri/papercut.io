@@ -132,6 +132,25 @@
       "count": "{{count, number}}",
       "welcomeHint": "ضع العبارة بين علامتَي اقتباس للبحث عن تطابق تام."
     },
+    "exploration": {
+      "views": "طريقة عرض النتائج المفاهيمية",
+      "results": "النتائج",
+      "map": "الخريطة",
+      "title": "خريطة المفاهيم",
+      "groupedTitle": "النتائج حسب الموضوع",
+      "topics": "الموضوعات المسترجعة",
+      "other": "نتائج أخرى ذات صلة",
+      "coverage": "الوثائق المسترجعة: {{returned, number}} · الوثائق المفهرسة ضمن النطاق: {{indexed, number}}",
+      "topicCount_zero": "لا توجد مجموعات موضوعية",
+      "topicCount_one": "مجموعة موضوعية واحدة",
+      "topicCount_two": "مجموعتان موضوعيتان",
+      "topicCount_few": "{{count, number}} مجموعات موضوعية",
+      "topicCount_many": "{{count, number}} مجموعة موضوعية",
+      "topicCount_other": "{{count, number}} مجموعة موضوعية",
+      "limit": "تُعرض أول {{limit, number}} وثيقة مسترجعة. قد تكون هناك وثائق أخرى ذات صلة.",
+      "page": "الصفحة {{page, number}}",
+      "section": "القسم {{section, number}}"
+    },
     "conceptual": {
       "title": "نتائج مفاهيمية",
       "description": "يجد البحث المفاهيمي معاني ذات صلة. قد يتناول المقطع جزءًا فقط من سؤالك.",

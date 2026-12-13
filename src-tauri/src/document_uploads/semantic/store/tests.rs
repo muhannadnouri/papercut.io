@@ -1,4 +1,8 @@
-use super::super::query::{retrieve, QueryRequest};
+mod exploration;
+#[cfg(feature = "experimental-search-embeddings-core")]
+mod exploration_evaluation;
+
+use super::super::query::{retrieve as retrieve_with_budget, QueryRequest, QueryResponse};
 use super::*;
 use crate::document_uploads::{
     parsed::{ParsedDocument, ParsedSection},
@@ -12,6 +16,16 @@ use std::{cell::Cell, path::PathBuf};
 
 fn request(value: Value) -> QueryRequest {
     serde_json::from_value(value).unwrap()
+}
+
+fn retrieve(
+    db: &mut Connection,
+    identity: &Identity,
+    request: &QueryRequest,
+    encode: impl FnMut(&str) -> Result<Vec<f32>, String>,
+    check: impl FnMut() -> Result<(), String>,
+) -> Result<QueryResponse, String> {
+    retrieve_with_budget(db, identity, request, encode, check, || true)
 }
 
 /// Use real token boundaries/vectors with the production SQLite/lexical paths, without app data or a WebView.

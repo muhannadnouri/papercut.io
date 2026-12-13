@@ -267,7 +267,7 @@ export function SearchTab({
         {searchScope}
         <TabPanel id="keyword" className="search-result-panel" hidden={view !== 'keyword'} shouldForceMount>{keywordResults}</TabPanel>
         <TabPanel id="conceptual" className="search-result-panel" hidden={view !== 'conceptual'} shouldForceMount>
-          <ConceptualResults state={conceptualState} openingDisabled={openingDisabled}
+          <ConceptualResults state={conceptualState} submittedQuery={submittedQuery} openingDisabled={openingDisabled}
             setupStatus={!submittedQuery && !queryError ? semanticStatus : undefined}
             hasStoredIndex={hasStoredIndex} onOpenSearchSettings={onOpenSearchSettings}
             openingDocumentUrl={openingDocumentUrl} onViewDocument={onViewConceptualResult}

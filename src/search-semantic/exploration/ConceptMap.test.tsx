@@ -1,0 +1,360 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import {
+  createRoot,
+  type Root,
+} from 'react-dom/client'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import '../../i18n'
+import type { DocumentInfo } from '../../types/search'
+import type { SubmittedSearch } from '../../hooks/useSearch'
+import { ConceptualResults } from '../ConceptualResults'
+import {
+  useConceptualSearch,
+  type ConceptualResponse,
+  type ConceptualState,
+} from '../useConceptualSearch'
+import type { SemanticSearchController } from '../useSemanticSearch'
+import {
+  fixtureQuery,
+  fixtureResponse,
+} from './evaluation/fixture'
+
+const invoke = vi.hoisted(() => vi.fn())
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke,
+  isTauri: () => true,
+}))
+
+let root: Root
+let host: HTMLDivElement
+const open = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  open.mockClear()
+  invoke.mockReset()
+})
+
+afterEach(async () => {
+  await act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+function tab(label: string) {
+  return [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(element => element.textContent === label)
+}
+
+function sourceTitles() {
+  const scope = host.querySelector('.concept-map-sources') ?? host
+  return [...scope.querySelectorAll('.result-title')].map(title => title.textContent)
+}
+
+function click(element: HTMLElement) {
+  return act(() => element.click())
+}
+
+function render(state: ConceptualState, query = fixtureQuery) {
+  return act(() => root.render(<ConceptualResults state={state} submittedQuery={query} visibleLimit={10} onViewDocument={open} />))
+}
+
+it('defaults to ranked Results and opens ranked members and nearby evidence through the original targets', async () => {
+  const response = fixtureResponse()
+  await render({
+    phase: 'ready',
+    response,
+  })
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  const rankedDisclosure = host.querySelector<HTMLDetailsElement>('details')!
+  rankedDisclosure.open = true
+  await click(tab('Map')!)
+  expect(tab('Map')?.getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector('.concept-map-query')?.textContent).toBe(fixtureQuery)
+  expect(host.querySelector('.concept-map-coverage')?.textContent).toContain('13 returned · 550 indexed in scope · 6 topic groups')
+  expect(host.textContent).not.toContain('More documents may be relevant')
+  const topics = [...host.querySelectorAll<HTMLButtonElement>('.concept-map-topic')]
+  expect(topics).toHaveLength(7)
+  expect(topics[0]?.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('.concept-map-edges')?.getAttribute('aria-hidden')).toBe('true')
+  expect(sourceTitles()).toEqual(['Reef field notes', 'Coastal survey'])
+  topics[2].focus()
+  await click(topics[2])
+  expect(document.activeElement).toBe(topics[2])
+  expect(topics[2]?.getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('.concept-map-sources')?.id).toBe(topics[2].getAttribute('aria-controls'))
+  expect(sourceTitles()).toEqual(['Coastal plant guide', 'Seeds and shorelines'])
+
+  const card = host.querySelector<HTMLElement>('.concept-map-sources .result-card')!
+  const original = response.results[2]
+  expect(card.textContent).toContain('Page 4')
+  await click(card.querySelector<HTMLButtonElement>('.result-card-primary')!)
+  await click(card.querySelector<HTMLElement>('summary')!)
+  await click(card.querySelector<HTMLButtonElement>('.conceptual-context-block .result-card-primary')!)
+  expect(open).toHaveBeenNthCalledWith(1, original.url, {
+    text: original.text,
+    sectionIndex: original.sectionIndex,
+    pageIndex: original.pageIndex,
+  })
+  expect(open).toHaveBeenNthCalledWith(2, original.url, {
+    text: original.context[0].text,
+    sectionIndex: original.context[0].sectionIndex,
+    pageIndex: original.context[0].pageIndex,
+  })
+  await click(topics[6])
+  expect(sourceTitles()).toEqual(['Shore temperatures'])
+  await click(tab('Results')!)
+  expect(host.querySelector('.concept-map')).toBeNull()
+  expect(host.querySelector('details')).toBe(rankedDisclosure)
+  expect(rankedDisclosure.open).toBe(true)
+})
+
+it('only renders Map for an eligible ready response with a complete ordered partition', async () => {
+  const response = fixtureResponse()
+  const map = response.exploration!
+  const invalid: ConceptualResponse[] = [
+    {
+      ...response,
+      exploration: undefined,
+    },
+    {
+      ...response,
+      results: [],
+    },
+    {
+      ...response,
+      results: response.results.slice(0, 1),
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        groups: map.groups.slice(0, 1),
+      },
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        groups: [...map.groups, map.groups[0]],
+      },
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        ungroupedResultIndices: [],
+      },
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        ungroupedResultIndices: [6, 7],
+      },
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        ungroupedResultIndices: [13],
+      },
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        groups: [...map.groups].reverse(),
+      },
+    },
+    {
+      ...response,
+      exploration: {
+        ...map,
+        groups: [{
+          ...map.groups[0],
+          resultIndices: [0, 8, 7],
+        }, ...map.groups.slice(1)],
+      },
+    },
+  ]
+  for (const value of invalid) {
+    await render({
+      phase: 'ready',
+      response: value,
+    })
+    expect(tab('Map')).toBeUndefined()
+  }
+  await render({
+    phase: 'fallback',
+    reason: 'partial',
+    response: {
+      ...response,
+      availability: 'partial',
+      eligibleDocuments: 551,
+    },
+  })
+  expect(tab('Map')).toBeUndefined()
+  expect(sourceTitles()).toEqual([])
+  await render({
+    phase: 'loading',
+    response,
+  })
+  expect(tab('Map')).toBeUndefined()
+  await render({
+    phase: 'ready',
+    response,
+  }, '')
+  expect(tab('Map')).toBeUndefined()
+})
+
+it('keeps a long submitted query intact in the stacked layout', async () => {
+  const query = fixtureQuery.repeat(7)
+  await render({
+    phase: 'ready',
+    response: fixtureResponse(),
+  }, query)
+  await click(tab('Map')!)
+  expect(host.querySelector('.concept-map-graph')?.getAttribute('data-stacked')).toBe('true')
+  expect(host.querySelector('.concept-map-query')?.textContent).toBe(query)
+})
+
+it('reports the result cap and makes every ungrouped result available', async () => {
+  const response = fixtureResponse()
+  const results = Array.from({ length: 50 }, (_, index) => ({
+    ...response.results[index % response.results.length],
+    documentId: String(index),
+  }))
+  const exploration = {
+    groups: [
+      {
+        id: 0,
+        label: 'Coral bleaching',
+        resultIndices: Array.from({ length: 14 }, (_, index) => index),
+      },
+      {
+        id: 14,
+        label: 'Seed dispersal',
+        resultIndices: Array.from({ length: 13 }, (_, index) => index + 14),
+      },
+    ],
+    ungroupedResultIndices: Array.from({ length: 23 }, (_, index) => index + 27),
+  }
+  await render({
+    phase: 'ready',
+    response: {
+      ...response,
+      results,
+      exploration,
+    },
+  })
+  await click(tab('Map')!)
+  expect(host.textContent).toContain('More documents may be relevant')
+  expect(host.querySelector('.concept-map-coverage')?.textContent).toContain('50 returned · 550 indexed in scope')
+  await click(host.querySelector<HTMLButtonElement>('.concept-map-other')!)
+  expect(sourceTitles()).toEqual(results.slice(27).map(result => result.title))
+})
+
+it('switches presentation locally and clears old maps on new queries, scope, model or reader return', async () => {
+  const before = fixtureResponse()
+  const after = fixtureResponse(true)
+  invoke.mockResolvedValueOnce(before).mockResolvedValue(after)
+  const library: DocumentInfo[] = []
+  const initial = {
+    revision: 1,
+    unquotedText: 'coastal habitats',
+    exactPhrases: ['tidal flats'],
+    documentUrls: undefined,
+  }
+  const semantic = {
+    enabled: true,
+    format: 'float32',
+    provider: {
+      compiled: true,
+      activeFormat: 'float32',
+    },
+  } as SemanticSearchController
+  const live = (submission: SubmittedSearch, provider = semantic, showSearch = true) => act(() =>
+    root.render(<Search submission={submission} provider={provider} showSearch={showSearch} />))
+  function Search({ submission, provider, showSearch }: {
+    submission: SubmittedSearch
+    provider: SemanticSearchController
+    showSearch: boolean
+  }) {
+    const state = useConceptualSearch({
+      semantic: provider,
+      submittedSearch: submission,
+      library,
+    })
+    return showSearch
+      ? <ConceptualResults state={state} onViewDocument={open}
+        submittedQuery={`${submission.unquotedText} "tidal flats"`} />
+      : null
+  }
+
+  await live(initial)
+  await click(tab('Map')!)
+  expect(host.querySelector('.concept-map-query')?.textContent).toBe('coastal habitats "tidal flats"')
+  await click(host.querySelector<HTMLButtonElement>('.concept-map-other')!)
+  await click(tab('Results')!)
+  await click(tab('Map')!)
+  expect(invoke).toHaveBeenCalledTimes(1)
+
+  let finish!: (value: ConceptualResponse) => void
+  const pending = new Promise<ConceptualResponse>(resolve => {
+    finish = resolve
+  })
+  invoke.mockReturnValueOnce(pending)
+  await live({
+    ...initial,
+    revision: 2,
+    unquotedText: 'old scope',
+  })
+  expect(tab('Map')).toBeUndefined()
+  const scoped = {
+    ...initial,
+    revision: 3,
+    unquotedText: 'new scope',
+    documentUrls: ['/uploads/guide.pdf'],
+  }
+  await live(scoped)
+  await act(() => finish(before))
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(host.textContent).not.toContain('Coral bleaching')
+  expect(invoke).toHaveBeenCalledTimes(3)
+  expect(invoke.mock.lastCall?.[1].request.documentUrls).toEqual(scoped.documentUrls)
+  await click(tab('Map')!)
+  expect(host.textContent).toContain('ابيضاض الشعاب المرجانية')
+  const replacement: SemanticSearchController = {
+    ...semantic,
+    format: 'dynamic-int8',
+    provider: {
+      ...semantic.provider!,
+      activeFormat: 'dynamic-int8',
+    },
+  }
+  await live(scoped, {
+    ...replacement,
+    provider: {
+      ...replacement.provider!,
+      activeFormat: null,
+    },
+  })
+  expect(tab('Map')).toBeUndefined()
+  await live(scoped, replacement)
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  await click(tab('Map')!)
+  await live(scoped, replacement, false)
+  await live(scoped, replacement)
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(invoke).toHaveBeenCalledTimes(4)
+})

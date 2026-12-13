@@ -117,6 +117,22 @@
       "count": "{{count, number}}",
       "welcomeHint": "Enveloppez une phrase entre guillemets doubles pour une recherche de correspondance exacte."
     },
+    "exploration": {
+      "views": "Affichage des résultats conceptuels",
+      "results": "Résultats",
+      "map": "Carte",
+      "title": "Carte conceptuelle",
+      "groupedTitle": "Résultats groupés",
+      "topics": "Thèmes trouvés",
+      "other": "Autres résultats apparentés",
+      "coverage": "{{returned, number}} documents trouvés · {{indexed, number}} indexés dans le périmètre",
+      "topicCount_one": "{{count, number}} groupe thématique",
+      "topicCount_many": "{{count, number}} groupes thématiques",
+      "topicCount_other": "{{count, number}} groupes thématiques",
+      "limit": "Les {{limit, number}} premiers documents trouvés sont affichés. D’autres documents peuvent être pertinents.",
+      "page": "Page {{page, number}}",
+      "section": "Section {{section, number}}"
+    },
     "conceptual": {
       "title": "Résultats conceptuels",
       "description": "La recherche conceptuelle trouve des significations proches. Un passage peut ne répondre qu’à une partie de votre question.",

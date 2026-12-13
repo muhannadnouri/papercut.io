@@ -6,6 +6,8 @@ use std::sync::{
 };
 
 #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
+mod exploration;
+#[cfg(any(test, feature = "experimental-search-embeddings-core"))]
 pub(crate) mod passages;
 pub(crate) mod query;
 #[cfg(any(test, feature = "experimental-search-embeddings-core"))]

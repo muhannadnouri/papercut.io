@@ -1,0 +1,266 @@
+# Concept Map held-out evaluation
+
+Stage 5 evaluates the frozen exploration policy from Stages 2–4. The
+three questions are whether retrieval finds the judged sources, whether the
+optional grouping and labels describe those sources, and what the map
+changes in the evidence-browsing interface. See the [experiment design and
+smoke tests](search-exploration.md) for current implementation details.
+
+## Method
+
+The [held-out fixture](../scripts/fixtures/search-exploration/held-out.json)
+contains 62 newly authored synthetic documents. It has 16 on plant reproduction,
+16 on historical water management, 16 on exoplanet detection, nine on database
+operations, and five distractors. The exoplanet topics each have two English
+and two Arabic sources. Titles are authored and some sections have a heading.
+Each document contributes one short passage. This fixture does not contain
+private library data or material copied from books.
+
+The five broad query cases include scoped English plant and database queries,
+a scoped Arabic water-management query, a scoped mixed-language astronomy query,
+and an English astronomy query across the entire fixture. The controls include
+an Arabic narrow query with four same-topic documents and a mixed-language
+query that has no relevant documents in its astronomy scope. Expected topics
+and per-document relevance were authored before inspecting retrieval output.
+Relevance is binary in this fixture.
+
+The corpus SHA-256 before inference was
+`44bed31f7d682429e9835e715cf124c2830608fab8365b3b55491933c285dc2f`.
+The frozen clustering and label files had SHA-256 values
+`392648cd2df3580ee69e11c8b608834a4a5036ab8603d9d9c20e0a0f18ea9eaa` and
+`8346d7264a340196e468e6e05a7b9f4498e03db7a30abbb853cd4c8880521fa4`,
+respectively. No cuts or labels were tuned on this fixture.
+
+The native test builds disposable indexes and uses the app's provider, passage
+windower, vector store, and ranked retrieval. Each model runs with authored
+metadata first. It then indexes the same passage bodies with a uniform
+document title and no headings. This diagnostic changes both ranking inputs
+and the source of available heading labels. The paired results show sensitivity
+to metadata but cannot attribute a difference to one field.
+
+The scorer compares the returned source IDs and text with the fixture, checks
+the exploration partition, and reports Recall@50 and binary nDCG@10. A query
+with no judged relevant documents has no defined score for either metric.
+Grouping metrics consider relevant retrieved documents. B-cubed precision
+uses the fraction of a document's predicted peers that share its annotated
+topic, and recall uses the fraction of its annotated topic peers predicted
+with it. The denominators include the document itself. Treat each ungrouped
+document, including every result when the map abstains, as a singleton.
+Report relevant-document coverage alongside B-cubed. For mixed topics, also
+report the fraction of same-topic English–Arabic pairs assigned together.
+Metadata stability uses Jaccard similarity over co-assigned pairs on shared
+returned documents. If neither run creates any pairs, the stability score is
+undefined.
+
+Label review checks grounding in original source text, how well the phrase
+describes the group's members, specificity, and readability in its source
+language. The reports distinguish labels that match an off-topic cluster from
+labels that misdescribe their own cluster. A single analyst inspected the
+outputs against the authored passages. Independent annotator agreement remains
+unmeasured.
+
+The browser comparison uses the Stage 4 development fixture at 390 × 640 px.
+For each condition the script visits cards in displayed order and opens the
+first predeclared acceptable title for a task. In Results it activates Show
+More as needed. In the grouped and map conditions it starts at the default
+topic and visits remaining topics in display order, with Other last. It counts
+distinct cards inspected, activations including opening the source, and
+initially fully visible controls and cards. Scroll distance and reader time are
+outside this trace. The comparison is a deterministic traversal under one
+strategy. Readers who can choose a topic from its label may take a different
+route. No participants or human performance timings were collected.
+
+## Reproduction
+
+From the repository root, prepare the platform's usual native prerequisites.
+Use the existing pinned Small INT8 cache in `dynamic-int8/` or the existing
+Small FP32 cache in `float32/`. Put the matching packaged ONNX Runtime on the
+platform loader path as described in [Search validation](search-validation.md).
+The test reads verified local files and uses no runtime network fetch. Use a
+new output path for each command.
+
+```sh
+PAPERCUT_EMBEDDING_TEST_MODELS=/path/to/verified/test/cache \
+PAPERCUT_EMBEDDING_TEST_FORMAT=dynamic-int8 \
+PAPERCUT_EXPLORATION_EVAL_OUTPUT=/tmp/papercut-holdout-int8.json \
+cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib \
+  --features experimental-search-embeddings \
+  document_uploads::semantic::store::tests::exploration_evaluation::held_out_exploration_evaluation \
+  -- --ignored --exact --nocapture
+
+node scripts/search/exploration-eval.mjs /tmp/papercut-holdout-int8.json
+```
+
+Repeat with `PAPERCUT_EMBEDDING_TEST_FORMAT=float32` and a new output path.
+The output contains only authored fixture results and derived assignments.
+The optional scorer output path is created exclusively. The existing lexical
+search evaluator and its baseline are separate from this held-out corpus.
+
+The evidence archive for this run contains both native JSON outputs,
+both metric outputs, and the Chromium trace and its runner. To repeat
+the trace with those files, run `npm exec -- vite --port 3000 --strictPort` from
+the checkout and, with Node 24 and Chromium, run
+`node /path/to/browser-trace.mjs /path/to/int8-native.json /path/to/fp32-native.json`.
+The script feeds the captured responses into the existing development
+fixture in an isolated browser profile.
+
+## Retrieval and grouping results
+
+Both checksum-pinned multilingual E5 Small variants completed offline on the
+Linux Cloud host, using the packaged ONNX Runtime extracted from the
+checksum-pinned Sherpa 2.0.1 archive. The INT8 test used Papercut's dynamic
+quantization policy. The FP32 test used the default model precision. All 28
+query runs returned a ready response.
+
+### Authored titles and headings
+
+Both variants had the same retrieval scores and final map availability.
+
+| Query | Returned / indexed | Judged relevant | Recall@50 | nDCG@10 | Map |
+| --- | ---: | ---: | ---: | ---: | --- |
+| English plants | 21 / 21 | 16 | 1.000 | 1.000 | Withheld |
+| Arabic water management | 21 / 21 | 16 | 1.000 | 1.000 | Withheld |
+| Mixed-language exoplanets | 21 / 21 | 16 | 1.000 | 1.000 | Withheld |
+| English database operations | 14 / 14 | 9 | 1.000 | 1.000 | Withheld |
+| English exoplanets, unscoped | 50 / 62 | 16 | 1.000 | 0.870 | Withheld |
+| Arabic cisterns, narrow control | 4 / 4 | 4 | 1.000 | 1.000 | Withheld |
+| Mixed-language jury selection, unrelated control | 21 / 21 | 0 | — | — | Withheld |
+
+The authored runs published **zero maps across ten broad query runs**.
+Cluster selection withheld thirteen of fourteen authored query runs. The
+remaining case, English plants on FP32, reached labeling with a group of 14
+plant passages from all four judged topics and a separate group of two
+unrelated Arabic passages. Labeling withheld that cut. No complete labels
+were available to grade for any of the authored English, Arabic, or mixed
+queries.
+
+Relevant-document and topic coverage through the map were zero on the
+authored runs. Under the singleton convention, B-cubed precision was 1.000 by
+construction. Recall was 0.250 for the four-member topics and 0.333 for the
+three-member database topics, for F1 values of 0.400 and 0.500 respectively.
+These figures describe abstention; they do not indicate precise topic recovery.
+
+### Neutral-metadata diagnostic
+
+Replacing titles and headings changed the returned ordering on six queries
+for each variant. Both variants published exactly two maps, for mixed-language
+exoplanets and for the unrelated jury-selection query scoped to the same
+documents. The maps contained identical group memberships across those two
+queries. The Arabic group contained eight astronomy passages covering every
+detection method and two unrelated Arabic distractors. The English group
+contained the other eight astronomy passages, also across all four methods.
+Three English distractors remained in Other. In the astronomy query, grouping
+covered all 16 relevant passages and 18 of 21 results overall.
+
+| Neutral-metadata astronomy metric | Both variants |
+| --- | ---: |
+| B-cubed precision / recall / F1 | 0.250 / 0.500 / 0.333 |
+| Same-topic English–Arabic pairs assigned together | 0 / 16 |
+| Co-assignment Jaccard with authored run | 0.000 |
+
+The labeler chose **كوكب** and **planet**. Both phrases occurred in their
+groups' source text and were readable in their own language. They named the
+same generic concept and distinguished neither detection methods nor the two
+groups semantically. In the jury case, all 18 grouped passages were unrelated
+to the requested task. Grounding alone did not establish that these labels
+or groups were useful for the query.
+
+Exact stored winner vectors explain the language split on this fixture.
+Distances are mean pairwise cosine distances among the 16 judged astronomy
+results across the four annotated methods. Lower values indicate closer
+vectors.
+
+| Metadata / model | Same method, same language (8 pairs) | Different methods, same language (48) | Same method, different languages (16) | Different methods, different languages (48) |
+| --- | ---: | ---: | ---: | ---: |
+| Authored INT8 | 0.113 | 0.126 | 0.200 | 0.212 |
+| Authored FP32 | 0.110 | 0.121 | 0.193 | 0.206 |
+| Neutral INT8 | 0.104 | 0.114 | 0.185 | 0.195 |
+| Neutral FP32 | 0.101 | 0.112 | 0.182 | 0.193 |
+
+On this fixture, same-language passages about different methods were closer
+on average than cross-language passages about the same method. Metadata
+removal made the language split eligible for publication and did not solve
+the underlying grouping problem.
+
+## Results, grouped results, and Map
+
+For all ten authored broad-query runs, the scripted Results traversal opened
+a predeclared useful source after inspecting one to five cards and using one
+activation. Grouped results and Map were unavailable in those runs because
+the native response withheld exploration. In the neutral-metadata astronomy
+diagnostic, all three views opened microlensing evidence after five cards and
+one activation on both variants. This was an ordinal traversal of the returned
+evidence; it did not rely on interpreting the generic labels.
+
+For the Stage 4 synthetic fixture, the script verified the same selected evidence
+in all conditions. Each cell shows **cards inspected / activations**.
+
+| Task | Results | Grouped results | Map |
+| --- | ---: | ---: | ---: |
+| Find evidence about coral recovery | 8 / 1 | 2 / 1 | 2 / 1 |
+| Find the seagrass retention evidence | 12 / 2 | 10 / 5 | 10 / 5 |
+| Find the shore monitoring source in Other | 7 / 1 | 13 / 7 | 13 / 7 |
+
+The grouped and map traces used the same action sequence. Both showed seven
+topic controls initially at 390 × 640 px. At 390 × 450 px, Map fit seven
+controls and the grouped list fit five. Neither topic view fit a complete
+source card at the shorter height. This shows a compactness difference for
+the current layout. The effect on recognition, time, and effort requires a
+participant comparison.
+
+The ordinary provider-enabled Rust regression suite passed 378 tests,
+with 15 ignored. The two explicit diagnostic test invocations also passed.
+Neither the lexical evaluator nor its baseline was changed.
+
+## Stage 6 recommendation
+
+**Keep Concept Map unreleased and remove the current exploration experiment
+from the release-bound code once the maintainer approves removal.** The
+recommendation applies to the Map and its supporting clustering, labeling,
+and response metadata. Ranked conceptual search remains available.
+
+- The authored fixture withheld the map on all ten broad runs across the
+  two E5 variants. The only authored cut that reached labeling mixed all
+  four judged plant topics in one group. On the neutral-metadata diagnostic,
+  both variants grouped astronomy by language and returned the same
+  memberships for the unrelated jury query. A looser cut would still need
+  to address language separation and query relevance. Source-grounded
+  labels alone could not recover the missing topic structure.
+- The scripted synthetic tasks showed that grouping could reduce the cards
+  inspected for one task and add work for another. Grouped results and Map
+  used identical action sequences. At the smallest tested viewport, Map
+  fit two more topic controls, with no complete source card visible in
+  either topic view. The trace measured traversal and layout. Human
+  source discovery, interpretation, time, and effort remain unmeasured.
+- The eager backend pays some exploration cost even when users stay in
+  ranked Results. The isolated 50-result, 1,024-dimension long-text case
+  measured 32.88 ms p95, 57.31 ms maximum, and up to 3.45 MiB of extra heap.
+  Those are Linux development-host measurements. The 550-document probe
+  characterizes a synthetic native scan, and its tail overhead was
+  inconclusive. The dependency and license notices, strings in eight
+  locales, and accessibility and layout checks add upkeep.
+  [Performance methodology and results](search-exploration.md#development-measurements)
+
+This is a small, deliberately balanced corpus of synthetic, single-passage
+documents. Scoped queries have a high fraction of judged relevant documents.
+The results do not establish retrieval or grouping quality on full books,
+real multilingual libraries, several hundred real documents, or deliberately
+near-duplicate sources. Native reader, installed WebView, physical-device,
+and screen-reader smoke tests remain open. The result supports a decision
+about the current experiment. It leaves open whether other ways of grouping
+retrieved evidence would help readers.
+
+### Next steps
+
+1. Preserve the held-out fixtures, native outputs, and browser trace in a
+   development archive if the maintainer wants to revisit the experiment.
+2. After approval, follow the documented removal procedure. Run the native
+   and frontend search regressions and check ranked results and original
+   source navigation. [Removal procedure](search-exploration.md#removal)
+3. If grouping is revisited, use realistic documents and independent
+   judgments. Calibrate query relevance, mixed-language topic retention,
+   and label specificity on a development set. Freeze the policy before
+   testing it with fresh queries, including an unrelated control. Compare a
+   grouped list with ranked Results in participant tasks once those checks
+   show useful groups. Reconsider the Map only if the same groups in a graph
+   improve source discovery or usability compared with the grouped list.

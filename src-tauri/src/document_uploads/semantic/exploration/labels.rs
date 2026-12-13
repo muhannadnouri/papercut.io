@@ -1,0 +1,236 @@
+use super::Candidate;
+use icu_normalizer::ComposingNormalizer;
+use regex::Regex;
+use std::{collections::HashMap, sync::LazyLock};
+
+const MAX_WORDS: usize = 256;
+const MAX_LABEL_CHARS: usize = 56;
+static WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[\p{L}\p{N}][\p{L}\p{M}\p{N}]*").unwrap());
+
+struct Evidence<'a> {
+    documents: u64,
+    headings: u64,
+    first_index: usize,
+    first_span: &'a str,
+}
+
+pub(super) struct Labels<'a> {
+    candidates: &'a [Candidate<'a>],
+    phrases: HashMap<String, Evidence<'a>>,
+    query: String,
+}
+
+impl<'a> Labels<'a> {
+    pub(super) fn new(candidates: &'a [Candidate<'a>], query: &str) -> Self {
+        let mut phrases = HashMap::<_, Evidence<'_>>::new();
+        for (index, candidate) in candidates.iter().enumerate() {
+            visit(candidate, |display, heading| {
+                let evidence = phrases.entry(key(display)).or_insert(Evidence {
+                    documents: 0,
+                    headings: 0,
+                    first_index: index,
+                    first_span: display,
+                });
+                evidence.documents |= 1 << index;
+                if heading {
+                    evidence.headings |= 1 << index;
+                }
+            });
+        }
+        let query = WORD
+            .find_iter(query)
+            .map(|word| key(word.as_str()))
+            .collect::<Vec<_>>()
+            .join(" ");
+        Self {
+            candidates,
+            phrases,
+            query: format!(" {query} "),
+        }
+    }
+
+    pub(super) fn best<'b>(
+        &self,
+        indices: &[usize],
+        used: impl Iterator<Item = &'b str>,
+    ) -> Option<&'a str> {
+        let used: Vec<_> = used.map(key).collect();
+        let group = indices
+            .iter()
+            .fold(0u64, |bits, &index| bits | (1 << index));
+        let group_size = indices.len() as f64;
+        let other_size = (self.candidates.len() - indices.len()) as f64;
+        let (phrase, evidence, _) = self
+            .phrases
+            .iter()
+            .filter_map(|(phrase, evidence)| {
+                let support = (evidence.documents & group).count_ones();
+                if support < 2 || used.contains(phrase) {
+                    return None;
+                }
+                let inside = f64::from(support) / group_size;
+                let outside = f64::from((evidence.documents & !group).count_ones()) / other_size;
+                let contrast = inside - outside;
+                if inside < 0.5 || contrast < 0.25 {
+                    return None;
+                }
+                let mut score = contrast;
+                if evidence.headings & group != 0 {
+                    score += 0.18;
+                }
+                if phrase.contains(' ') {
+                    score += 0.12;
+                }
+                if self.query.contains(&format!(" {phrase} ")) {
+                    score -= 0.25;
+                }
+                Some((phrase, evidence, score))
+            })
+            .max_by(|(left, _, left_score), (right, _, right_score)| {
+                left_score
+                    .total_cmp(right_score)
+                    .then_with(|| right.len().cmp(&left.len()))
+                    .then_with(|| right.cmp(left))
+            })?;
+
+        if group & (1 << evidence.first_index) != 0 {
+            return Some(evidence.first_span);
+        }
+        // The first spelling may come from an outlier. Display an occurrence
+        // found in an actual group member, preserving its authored spelling.
+        let candidate = &self.candidates[(group & evidence.documents).trailing_zeros() as usize];
+        let mut found = None;
+        visit(candidate, |span, _| {
+            if found.is_none() && key(span) == *phrase {
+                found = Some(span);
+            }
+        });
+        found
+    }
+}
+
+fn key(text: &str) -> String {
+    let mut collapsed = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !collapsed.is_empty() {
+            collapsed.push(' ');
+        }
+        collapsed.push_str(word);
+    }
+    let lower = collapsed.to_lowercase();
+    match ComposingNormalizer::new_nfc().normalize(&lower) {
+        std::borrow::Cow::Borrowed(_) => lower,
+        std::borrow::Cow::Owned(normalized) => normalized,
+    }
+}
+
+fn visit<'a>(candidate: &Candidate<'a>, mut phrase: impl FnMut(&'a str, bool)) {
+    if let Some(heading) = candidate
+        .heading
+        .filter(|heading| heading.len() <= MAX_LABEL_CHARS * 4)
+        .map(str::trim)
+        .filter(|heading| informative_heading(heading))
+    {
+        phrase(heading, true);
+    }
+    let mut previous = None;
+    for word in WORD.find_iter(candidate.text).take(MAX_WORDS) {
+        let start = word.start();
+        let end = word.end();
+        let useful = useful_word(word.as_str());
+        if useful && readable(word.as_str()) {
+            phrase(word.as_str(), false);
+            if let Some((from, to)) = previous {
+                let span = &candidate.text[from..end];
+                if candidate.text[to..start].chars().all(char::is_whitespace) && readable(span) {
+                    phrase(span, false);
+                }
+            }
+        }
+        previous = useful.then_some((start, end));
+    }
+}
+
+fn informative_heading(heading: &str) -> bool {
+    if !readable(heading) {
+        return false;
+    }
+    let mut words = WORD.find_iter(heading);
+    let Some(first) = words.next() else {
+        return false;
+    };
+    if matches!(
+        first.as_str().to_lowercase().as_str(),
+        "section"
+            | "chapter"
+            | "part"
+            | "appendix"
+            | "page"
+            | "الفصل"
+            | "القسم"
+            | "الجزء"
+            | "الصفحة"
+    ) {
+        return words.any(|word| {
+            useful_word(word.as_str())
+                && !word.as_str().chars().all(|ch| {
+                    ch.is_numeric()
+                        || matches!(
+                            ch.to_ascii_lowercase(),
+                            'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm'
+                        )
+                })
+        });
+    }
+    useful_word(first.as_str()) || words.any(|word| useful_word(word.as_str()))
+}
+
+fn readable(text: &str) -> bool {
+    text.chars().take(MAX_LABEL_CHARS + 1).count() <= MAX_LABEL_CHARS
+        && !text.chars().any(char::is_control)
+}
+
+fn useful_word(word: &str) -> bool {
+    // Most generic words are suppressed by cross-group frequency. This short
+    // list prevents frequent function words becoming labels or phrase endpoints.
+    word.chars().take(2).count() >= 2
+        && word.chars().any(char::is_alphabetic)
+        && !matches!(
+            word.to_lowercase().as_str(),
+            "an" | "and"
+                | "are"
+                | "as"
+                | "at"
+                | "be"
+                | "by"
+                | "for"
+                | "from"
+                | "in"
+                | "is"
+                | "it"
+                | "of"
+                | "on"
+                | "or"
+                | "that"
+                | "the"
+                | "this"
+                | "to"
+                | "was"
+                | "were"
+                | "with"
+                | "في"
+                | "من"
+                | "مع"
+                | "إلى"
+                | "على"
+                | "عن"
+                | "أو"
+                | "كما"
+                | "هذا"
+                | "هذه"
+                | "ذلك"
+                | "التي"
+                | "الذي"
+        )
+}

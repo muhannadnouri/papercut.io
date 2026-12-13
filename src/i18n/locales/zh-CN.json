@@ -107,6 +107,20 @@
       "count": "{{count, number}}",
       "welcomeHint": "将短语括在双引号中以进行精确匹配搜索。"
     },
+    "exploration": {
+      "views": "概念搜索结果视图",
+      "results": "结果",
+      "map": "概念图",
+      "title": "概念图",
+      "groupedTitle": "分组结果",
+      "topics": "检索到的主题",
+      "other": "其他相关结果",
+      "coverage": "返回 {{returned, number}} 篇文档 · 范围内已索引 {{indexed, number}} 篇",
+      "topicCount_other": "{{count, number}} 个主题组",
+      "limit": "显示检索到的前 {{limit, number}} 篇文档。可能还有其他相关文档。",
+      "page": "第 {{page, number}} 页",
+      "section": "第 {{section, number}} 节"
+    },
     "conceptual": {
       "title": "概念结果",
       "description": "概念搜索查找相关含义。段落可能只涉及问题的一部分。",

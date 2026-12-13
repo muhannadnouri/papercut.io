@@ -117,6 +117,22 @@
       "count": "{{count, number}}",
       "welcomeHint": "Coloque uma frase entre aspas duplas para pesquisa de correspondência exata."
     },
+    "exploration": {
+      "views": "Visualização dos resultados conceituais",
+      "results": "Resultados",
+      "map": "Mapa",
+      "title": "Mapa conceitual",
+      "groupedTitle": "Resultados agrupados",
+      "topics": "Tópicos encontrados",
+      "other": "Outros resultados relacionados",
+      "coverage": "{{returned, number}} documentos encontrados · {{indexed, number}} indexados no escopo",
+      "topicCount_one": "{{count, number}} grupo temático",
+      "topicCount_many": "{{count, number}} grupos temáticos",
+      "topicCount_other": "{{count, number}} grupos temáticos",
+      "limit": "Mostrando os primeiros {{limit, number}} documentos encontrados. Outros documentos podem ser relevantes.",
+      "page": "Página {{page, number}}",
+      "section": "Seção {{section, number}}"
+    },
     "conceptual": {
       "title": "Resultados conceituais",
       "description": "A busca conceitual encontra significados relacionados. Um trecho pode responder apenas a parte da sua pergunta.",

@@ -117,6 +117,22 @@
       "count": "{{count, number}}",
       "welcomeHint": "Racchiudi una frase tra virgolette doppie per la ricerca con corrispondenza esatta."
     },
+    "exploration": {
+      "views": "Vista dei risultati concettuali",
+      "results": "Risultati",
+      "map": "Mappa",
+      "title": "Mappa concettuale",
+      "groupedTitle": "Risultati raggruppati",
+      "topics": "Argomenti trovati",
+      "other": "Altri risultati correlati",
+      "coverage": "{{returned, number}} documenti trovati · {{indexed, number}} indicizzati nell’ambito",
+      "topicCount_one": "{{count, number}} gruppo tematico",
+      "topicCount_many": "{{count, number}} gruppi tematici",
+      "topicCount_other": "{{count, number}} gruppi tematici",
+      "limit": "Vengono mostrati i primi {{limit, number}} documenti trovati. Altri documenti potrebbero essere pertinenti.",
+      "page": "Pagina {{page, number}}",
+      "section": "Sezione {{section, number}}"
+    },
     "conceptual": {
       "title": "Risultati concettuali",
       "description": "La ricerca concettuale trova significati correlati. Un passaggio può rispondere solo a parte della domanda.",

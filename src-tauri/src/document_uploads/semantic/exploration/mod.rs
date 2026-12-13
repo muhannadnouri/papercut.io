@@ -1,0 +1,79 @@
+//! Organize a bounded ranked result set into optional, source-grounded topics.
+
+mod clustering;
+mod labels;
+#[cfg(test)]
+mod tests;
+#[cfg(all(test, feature = "experimental-search-embeddings-core"))]
+pub(super) use tests::diagnose_holdout;
+
+use serde::Serialize;
+
+pub(super) const MAX_RESULTS: usize = 50;
+pub(super) const MIN_RESULTS: usize = 4;
+const MAX_TOPICS: usize = 6;
+
+pub(super) struct Candidate<'a> {
+    pub vector: &'a [f32],
+    pub text: &'a str,
+    pub heading: Option<&'a str>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Exploration {
+    groups: Vec<Group>,
+    ungrouped_result_indices: Vec<usize>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Group {
+    id: usize,
+    label: String,
+    result_indices: Vec<usize>,
+}
+
+pub(super) fn build(candidates: &[Candidate<'_>], query: &str) -> Option<Exploration> {
+    if !(MIN_RESULTS..=MAX_RESULTS).contains(&candidates.len()) {
+        return None;
+    }
+    let distances = clustering::Distances::new(candidates)?;
+    let topics = clustering::select(&distances)?;
+    label(candidates, query, topics)
+}
+
+fn label(
+    candidates: &[Candidate<'_>],
+    query: &str,
+    topics: Vec<Vec<usize>>,
+) -> Option<Exploration> {
+    let labels = labels::Labels::new(candidates, query);
+    let mut groups = Vec::new();
+    let mut grouped = [false; MAX_RESULTS];
+    for indices in topics {
+        if let Some(label) = labels.best(
+            &indices,
+            groups.iter().map(|group: &Group| group.label.as_str()),
+        ) {
+            for &index in &indices {
+                grouped[index] = true;
+            }
+            groups.push(Group {
+                id: indices[0],
+                label: label.to_owned(),
+                result_indices: indices,
+            });
+        }
+    }
+    let assigned = grouped[..candidates.len()]
+        .iter()
+        .filter(|&&value| value)
+        .count();
+    (groups.len() >= 2 && assigned * 2 >= candidates.len()).then(|| Exploration {
+        groups,
+        ungrouped_result_indices: (0..candidates.len())
+            .filter(|&index| !grouped[index])
+            .collect(),
+    })
+}

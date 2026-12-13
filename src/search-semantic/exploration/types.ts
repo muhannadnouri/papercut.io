@@ -1,0 +1,39 @@
+import { CONCEPTUAL_RESULT_LIMIT } from '../useConceptualSearch'
+
+export interface ConceptGroup {
+  id: number
+  label: string
+  resultIndices: number[]
+}
+
+export interface ExplorationMap {
+  groups: ConceptGroup[]
+  ungroupedResultIndices: number[]
+}
+
+/** Show the map only if the IPC references form a partition of these ranked results. */
+export function usableExploration(map: ExplorationMap | undefined, count: number): map is ExplorationMap {
+  if (!map || count < 4 || count > CONCEPTUAL_RESULT_LIMIT || !Array.isArray(map.groups) ||
+    map.groups.length < 2 || map.groups.length > 6 || !Array.isArray(map.ungroupedResultIndices)) {
+    return false
+  }
+  const seen = new Set<number>()
+  const claim = (indices: number[]) => indices.length <= count && indices.every((index, position) => {
+    if (!Number.isInteger(index) || index < 0 || index >= count || seen.has(index) ||
+      (position > 0 && indices[position - 1] >= index)) {
+      return false
+    }
+    seen.add(index)
+    return true
+  })
+  let previous = -1
+  for (const group of map.groups) {
+    if (!group || typeof group.label !== 'string' || !group.label.trim() ||
+      !Array.isArray(group.resultIndices) || group.resultIndices.length < 2 ||
+      group.id !== group.resultIndices[0] || group.id <= previous || !claim(group.resultIndices)) {
+      return false
+    }
+    previous = group.id
+  }
+  return seen.size * 2 >= count && claim(map.ungroupedResultIndices) && seen.size === count
+}

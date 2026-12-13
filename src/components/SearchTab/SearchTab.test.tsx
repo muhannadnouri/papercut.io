@@ -693,3 +693,52 @@ it('leaves validation feedback in charge rather than showing setup or no-results
   expect(container.textContent).toContain('search.input.unmatchedQuote')
   expect(value.onOpenSearchSettings).not.toHaveBeenCalled()
 })
+
+it('keeps the Results/Map presentation inside Conceptual and uses the submitted query', async () => {
+  const value = {
+    ...props(),
+    query: 'changed draft',
+    submittedQuery: 'coastal travel "night service"',
+    conceptualState: {
+      phase: 'ready' as const,
+      response: {
+        ...response,
+        exploration: {
+          groups: [
+            {
+              id: 0,
+              label: 'Transit',
+              resultIndices: [0, 2, 3, 4, 5, 6],
+            },
+            {
+              id: 1,
+              label: 'Ferries',
+              resultIndices: [1, 7, 8, 9, 10, 11],
+            },
+          ],
+          ungroupedResultIndices: Array.from({ length: 11 }, (_, index) => index + 12),
+        },
+      },
+    },
+  }
+  await render(value)
+  await click(tab('conceptual'))
+  const mapTab = [...panel('conceptual').querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find(node => node.textContent === 'search.exploration.map')!
+  expect(mapTab.getAttribute('aria-selected')).toBe('false')
+  await click(mapTab)
+  expect(mapTab.getAttribute('aria-selected')).toBe('true')
+  expect(tab('conceptual').getAttribute('aria-selected')).toBe('true')
+  expect(panel('conceptual').querySelector('.concept-map-query')?.textContent).toBe(value.submittedQuery)
+  expect(value.onResultViewChange).toHaveBeenCalledExactlyOnceWith('conceptual')
+  expect(value.onSubmitSearch).not.toHaveBeenCalled()
+  expect(value.onToggleFilter).not.toHaveBeenCalled()
+
+  const first = panel('conceptual').querySelector<HTMLButtonElement>('.concept-map-sources .result-card-primary')!
+  await click(first)
+  expect(value.onViewConceptualResult).toHaveBeenCalledWith(response.results[0].url, {
+    text: response.results[0].text,
+    sectionIndex: response.results[0].sectionIndex,
+    pageIndex: response.results[0].pageIndex,
+  })
+})
