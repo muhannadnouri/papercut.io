@@ -120,8 +120,16 @@
     "exploration": {
       "rankInspection": {
         "title": "Esamina le coppie oltre i limiti di posizione",
-        "description": "Il controllo della posizione ha escluso queste coppie prima della verifica dei termini condivisi e delle etichette. Un passaggio deve essere tra i primi 3 ed entrambi tra i primi 8.",
-        "rank": "Posizione {{rank, number}}"
+        "description": "L’anteprima usa tutte le posizioni dei risultati e applica le altre regole di raggruppamento.",
+        "rank": "Posizione {{rank, number}}",
+        "check": {
+          "no-shared-term": "Non supera il controllo dei termini condivisi",
+          "no-label": "Supera il controllo dei termini condivisi. Non supera quello dell’etichetta.",
+          "label-not-checked": "Supera il controllo dei termini condivisi. Tempo esaurito per controllare l’etichetta.",
+          "passes": "Supera entrambi i controlli",
+          "group-limit": "Supera entrambi i controlli. L’anteprima ha raggiunto il limite di gruppi.",
+          "unavailable": "Esiti dei controlli non disponibili"
+        }
       },
       "unavailable": {
         "too-few-results": "Argomenti non disponibili. Servono almeno quattro documenti nei risultati.",

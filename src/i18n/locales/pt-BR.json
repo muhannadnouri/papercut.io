@@ -120,8 +120,16 @@
     "exploration": {
       "rankInspection": {
         "title": "Inspecionar pares fora dos limites de posição",
-        "description": "A verificação de posição descartou esses pares antes da análise dos termos compartilhados e dos rótulos. Um trecho deve estar entre os 3 primeiros e ambos entre os 8 primeiros.",
-        "rank": "Posição {{rank, number}}"
+        "description": "A prévia usa todas as posições dos resultados e aplica as demais regras de agrupamento.",
+        "rank": "Posição {{rank, number}}",
+        "check": {
+          "no-shared-term": "Falha na verificação de termos compartilhados",
+          "no-label": "Passa na verificação de termos compartilhados e falha na de rótulo.",
+          "label-not-checked": "Passa na verificação de termos compartilhados. O tempo para verificar o rótulo acabou.",
+          "passes": "Passa nas duas verificações",
+          "group-limit": "Passa nas duas verificações. A prévia atingiu o limite de grupos.",
+          "unavailable": "Resultados das verificações indisponíveis"
+        }
       },
       "unavailable": {
         "too-few-results": "Tópicos indisponíveis. São necessários pelo menos quatro documentos nos resultados.",

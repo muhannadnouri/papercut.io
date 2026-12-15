@@ -1,6 +1,6 @@
 use super::{
-    build_hierarchical as build, clustering, label, Candidate, Exploration, UnavailableReason,
-    MAX_RESULTS, MAX_TOPICS,
+    build_hierarchical as build, clustering, label, Candidate, Exploration, RankPairCheck,
+    RankRejectedPair, UnavailableReason, MAX_RESULTS, MAX_TOPICS,
 };
 
 fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
@@ -22,10 +22,24 @@ fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
     ];
     let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "thermal stress", |pair| rejected.push(pair)),
+        super::build(&inputs, "thermal stress", &mut rejected, || true),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
-    assert_eq!(rejected, [[3, 4]]);
+    assert_eq!(
+        rejected,
+        [RankRejectedPair {
+            result_indices: [3, 4],
+            check: RankPairCheck::Passes {
+                label: "Thermal stress".to_owned()
+            },
+        }]
+    );
+    rejected.clear();
+    assert_eq!(
+        super::build(&inputs, "thermal stress", &mut rejected, || false),
+        Err(UnavailableReason::NoRankEligiblePairs)
+    );
+    assert_eq!(rejected[0].check, RankPairCheck::LabelNotChecked);
 }
 
 #[test]
@@ -38,7 +52,7 @@ fn production_reports_when_ranked_pairs_have_no_shared_eligible_query_term() {
     ];
     let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "heat and storm", |pair| rejected.push(pair)),
+        super::build(&inputs, "heat and storm", &mut rejected, || true),
         Err(UnavailableReason::NoSharedQueryTerm)
     );
     assert!(rejected.is_empty());
@@ -58,16 +72,38 @@ fn production_pair_requires_a_query_term_in_both_passages() {
     let map = super::build(
         &inputs,
         "How do heat and other shifts affect growth?",
-        |pair| {
-            rejected.push(pair);
-        },
+        &mut rejected,
+        || true,
     )
     .unwrap();
     assert_partition(&map, inputs.len());
     assert_eq!(map.groups.len(), 1);
     assert_eq!(map.groups[0].result_indices, [0, 1]);
     assert_eq!(map.groups[0].label, "Coral bleaching");
-    assert_eq!(rejected, [[4, 5]]);
+    assert_eq!(
+        rejected,
+        [RankRejectedPair {
+            result_indices: [4, 5],
+            check: RankPairCheck::NoSharedTerm,
+        }]
+    );
+}
+
+#[test]
+fn replay_filters_the_best_label_using_the_same_topic_words() {
+    let inputs = [
+        candidate(&[0.0, 1.0], "Cool waters."),
+        candidate(&[1.0, 0.0], "A storm approaches."),
+        candidate(&[-1.0, 0.0], "Extended field notes."),
+        candidate(&[0.6, 0.8], "Thermal impacts are important."),
+        candidate(&[0.6, 0.8], "Thermal impacts are important."),
+    ];
+    let mut rejected = Vec::new();
+    assert_eq!(
+        super::build(&inputs, "thermal impacts", &mut rejected, || true),
+        Err(UnavailableReason::NoRankEligiblePairs)
+    );
+    assert_eq!(rejected[0].check, RankPairCheck::NoLabel);
 }
 
 fn assert_partition(map: &Exploration, count: usize) {

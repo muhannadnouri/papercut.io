@@ -1,5 +1,11 @@
 import { CONCEPTUAL_RESULT_LIMIT } from '../useConceptualSearch'
 
+export type RankRejectedPair = [number, number] | {
+  resultIndices: [number, number];
+  check: { status: 'no-shared-term' | 'no-label' | 'label-not-checked' } |
+  { status: 'passes' | 'group-limit'; label: string };
+}
+
 export interface ConceptGroup {
   id: number
   label: string

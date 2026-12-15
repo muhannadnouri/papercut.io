@@ -13,6 +13,7 @@ import type { SubmittedSearch } from '../hooks/useSearch'
 import type {
   ExplorationMap,
   ExplorationUnavailableReason,
+  RankRejectedPair,
 } from './exploration/types'
 import type { SemanticSearchController } from './useSemanticSearch'
 
@@ -43,7 +44,7 @@ export interface ConceptualResponse {
   scannedPassages: number
   exploration?: ExplorationMap
   explorationUnavailableReason?: ExplorationUnavailableReason
-  explorationRankRejectedPairs?: [number, number][]
+  explorationRankRejectedPairs?: RankRejectedPair[]
 }
 export type ConceptualState = {
   phase: 'loading' | 'ready' | 'fallback'

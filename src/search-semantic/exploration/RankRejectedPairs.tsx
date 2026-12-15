@@ -9,9 +9,17 @@ export function RankRejectedPairs({ response }: { response: ConceptualResponse }
     setInspectedResponse(undefined)
   }
   const raw = response.explorationRankRejectedPairs
-  const pairs = Array.isArray(raw) ? raw.filter(pair => Array.isArray(pair) && pair.length === 2 &&
-    pair[0] < pair[1] && pair.every(index => Number.isInteger(index) && index >= 0 &&
-      index < response.results.length)) : []
+  const pairs = Array.isArray(raw) ? raw.flatMap(pair => {
+    const indices = Array.isArray(pair) ? pair : pair?.resultIndices
+    if (!Array.isArray(indices) || indices.length !== 2 || indices[0] >= indices[1] ||
+      !indices.every(index => Number.isInteger(index) && index >= 0 && index < response.results.length)) {
+      return []
+    }
+    return [{
+      indices,
+      check: Array.isArray(pair) ? undefined : pair.check,
+    }]
+  }) : []
   if (!pairs.length) {
     return null
   }
@@ -22,8 +30,12 @@ export function RankRejectedPairs({ response }: { response: ConceptualResponse }
     {open && <div className="result-evidence-content">
       <p className="conceptual-context-help">{t('search.exploration.rankInspection.description')}</p>
       <ul className="exploration-rank-pairs">
-        {pairs.map(pair => <li className="exploration-rank-pair" key={pair.join('-')}>
-          {pair.map(index => <div key={index}>
+        {pairs.map(({ indices, check }) => <li className="exploration-rank-pair" key={indices.join('-')}>
+          <p className="exploration-rank-check">
+            {t(`search.exploration.rankInspection.check.${check?.status ?? 'unavailable'}`)}
+            {check && 'label' in check && <>{' · '}<bdi>{check.label}</bdi></>}
+          </p>
+          {indices.map(index => <div key={index}>
             <p><strong>{t('search.exploration.rankInspection.rank', { rank: index + 1 })}</strong>
               {' · '}<bdi>{response.results[index].title}</bdi></p>
             <p dir="auto">{response.results[index].text}</p>

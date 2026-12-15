@@ -115,8 +115,16 @@
     "exploration": {
       "rankInspection": {
         "title": "Inspect pairs outside rank limits",
-        "description": "The rank check stopped these pairs before the shared-term and label checks. One passage must be in the top 3 and both must be in the top 8.",
-        "rank": "Rank {{rank, number}}"
+        "description": "The preview uses all returned ranks and keeps the other grouping checks.",
+        "rank": "Rank {{rank, number}}",
+        "check": {
+          "no-shared-term": "Fails the shared-term check",
+          "no-label": "Passes the shared-term check. Fails the label check.",
+          "label-not-checked": "Passes the shared-term check. The label check ran out of time.",
+          "passes": "Passes both checks",
+          "group-limit": "Passes both checks. The preview reached the group limit.",
+          "unavailable": "Check results unavailable"
+        }
       },
       "unavailable": {
         "too-few-results": "Topics unavailable. At least four returned documents are needed.",

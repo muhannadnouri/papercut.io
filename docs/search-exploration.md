@@ -47,11 +47,14 @@ shared eligible query term. A later reason means at least one pair passed
 the earlier checks. If any reciprocal pairs failed the rank check,
 **Inspect pairs outside rank limits** appears in Results. Open it to compare
 each pair's original one-based ranks, document titles, and full matched
-passages. It lists only pairs that reached the rank check. The shared-term
-and label checks run later.
+passages. The preview replays the shared-term and label checks in rank order
+with all returned ranks eligible. It reports the first failed check, or
+shows the candidate label when both checks pass. It indicates when the
+preview reaches the existing group limit. Near the search deadline, it
+can report the shared-term result and skip the remaining label checks.
 
 The optional `explorationRankRejectedPairs` field carries zero-based result
-index pairs. Pair members are disjoint, so 50 results can yield at most 25
+index pairs and their preview outcomes. Pair members are disjoint, so 50 results can yield at most 25
 pairs. The disclosure reads passages from the current ranked response on
 the device and closes when the response changes. The diagnostic adds no
 logs or saved data. Searches that fall back before a ready response continue

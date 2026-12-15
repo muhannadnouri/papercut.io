@@ -48,7 +48,7 @@ pub(crate) struct QueryResponse {
     exploration_unavailable_reason: Option<exploration::UnavailableReason>,
     #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    exploration_rank_rejected_pairs: Vec<[usize; 2]>,
+    exploration_rank_rejected_pairs: Vec<exploration::RankRejectedPair>,
 }
 
 #[derive(Serialize)]
@@ -550,7 +550,8 @@ pub(super) fn retrieve(
             exploration::build(
                 &candidates,
                 input.strip_prefix("query: ").unwrap_or(&input),
-                |pair| response.exploration_rank_rejected_pairs.push(pair),
+                &mut response.exploration_rank_rejected_pairs,
+                &mut allow_exploration,
             )
         };
         match exploration {

@@ -52,10 +52,28 @@ pub(super) enum UnavailableReason {
     InsufficientLabeledGroups,
 }
 
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RankRejectedPair {
+    pub(super) result_indices: [usize; 2],
+    pub(super) check: RankPairCheck,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub(super) enum RankPairCheck {
+    NoSharedTerm,
+    NoLabel,
+    LabelNotChecked,
+    Passes { label: String },
+    GroupLimit { label: String },
+}
+
 pub(super) fn build(
     candidates: &[Candidate<'_>],
     query: &str,
-    record_rank_rejected: impl FnMut([usize; 2]),
+    rank_rejected: &mut Vec<RankRejectedPair>,
+    allow_label_inspection: impl FnMut() -> bool,
 ) -> Result<Exploration, UnavailableReason> {
     if candidates.len() < MIN_RESULTS {
         return Err(UnavailableReason::TooFewResults);
@@ -63,7 +81,7 @@ pub(super) fn build(
     if candidates.len() > MAX_RESULTS {
         return Err(UnavailableReason::InvalidInput);
     }
-    strategies::anchored_neighbors(candidates, query, record_rank_rejected)
+    strategies::anchored_neighbors(candidates, query, rank_rejected, allow_label_inspection)
 }
 
 #[cfg(test)]

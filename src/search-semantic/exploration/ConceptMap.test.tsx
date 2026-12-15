@@ -149,7 +149,11 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
 it('shows exact passages and original ranks for the current response on demand', async () => {
   const response: ConceptualResponse = {
     ...fixtureResponse(),
-    explorationRankRejectedPairs: [[3, 11], [5, 999], [10, 7]],
+    explorationRankRejectedPairs: [
+      { resultIndices: [3, 11], check: { status: 'passes', label: 'Shore habitats' } },
+      [5, 999],
+      [10, 7],
+    ],
   }
   await render({ phase: 'ready', response })
   const details = host.querySelector<HTMLDetailsElement>('.exploration-rank-inspection')!
@@ -161,6 +165,7 @@ it('shows exact passages and original ranks for the current response on demand',
     details.dispatchEvent(new Event('toggle'))
   })
   const passages = [...details.querySelectorAll('.exploration-rank-pair > div')]
+  expect(details.querySelector('.exploration-rank-check')?.textContent).toBe('Passes both checks · Shore habitats')
   expect(passages).toHaveLength(2)
   for (const [position, index] of [3, 11].entries()) {
     expect(passages[position].querySelector('strong')?.textContent).toBe(`Rank ${index + 1}`)

@@ -120,8 +120,16 @@
     "exploration": {
       "rankInspection": {
         "title": "Inspeccionar pares fuera de los límites de posición",
-        "description": "El filtro de posición descartó estos pares antes de comprobar los términos compartidos y las etiquetas. Un pasaje debe estar entre los 3 primeros y ambos entre los 8 primeros.",
-        "rank": "Posición {{rank, number}}"
+        "description": "La vista previa usa todas las posiciones de los resultados y aplica las demás reglas de agrupación.",
+        "rank": "Posición {{rank, number}}",
+        "check": {
+          "no-shared-term": "No supera la comprobación de términos comunes",
+          "no-label": "Supera la comprobación de términos comunes. No supera la de etiqueta.",
+          "label-not-checked": "Supera la comprobación de términos comunes. Se agotó el tiempo para comprobar la etiqueta.",
+          "passes": "Supera ambas comprobaciones",
+          "group-limit": "Supera ambas comprobaciones. La vista previa alcanzó el límite de grupos.",
+          "unavailable": "Comprobaciones no disponibles"
+        }
       },
       "unavailable": {
         "too-few-results": "Temas no disponibles. Se necesitan al menos cuatro documentos en los resultados.",

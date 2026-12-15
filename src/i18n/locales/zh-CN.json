@@ -110,8 +110,16 @@
     "exploration": {
       "rankInspection": {
         "title": "查看超出排名限制的段落对",
-        "description": "这些段落对在检查共同查询词和标签之前就因排名被排除。至少一个段落须排在前 3 名，两个段落都须排在前 8 名。",
-        "rank": "第 {{rank, number}} 名"
+        "description": "预览使用所有返回结果的排名，并应用其他分组规则。",
+        "rank": "第 {{rank, number}} 名",
+        "check": {
+          "no-shared-term": "未通过共同查询词检查",
+          "no-label": "通过共同查询词检查。未通过标签检查。",
+          "label-not-checked": "通过共同查询词检查。标签检查超时。",
+          "passes": "通过两项检查",
+          "group-limit": "通过两项检查。预览已达到分组数量上限。",
+          "unavailable": "检查结果不可用"
+        }
       },
       "unavailable": {
         "too-few-results": "主题不可用。搜索结果中至少需要有四份文档。",

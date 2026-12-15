@@ -120,8 +120,16 @@
     "exploration": {
       "rankInspection": {
         "title": "Examiner les paires hors des limites de classement",
-        "description": "Le classement a écarté ces paires avant la vérification des termes communs et des libellés. Un passage doit figurer parmi les 3 premiers et les deux parmi les 8 premiers.",
-        "rank": "Rang {{rank, number}}"
+        "description": "L’aperçu utilise tous les rangs des résultats et applique les autres règles de regroupement.",
+        "rank": "Rang {{rank, number}}",
+        "check": {
+          "no-shared-term": "Échec de la vérification des termes communs",
+          "no-label": "Termes communs validés. Échec de la vérification du libellé.",
+          "label-not-checked": "Termes communs validés. Temps écoulé pour vérifier le libellé.",
+          "passes": "Les deux vérifications sont validées",
+          "group-limit": "Les deux vérifications sont validées. L’aperçu a atteint la limite de groupes.",
+          "unavailable": "Résultats des vérifications indisponibles"
+        }
       },
       "unavailable": {
         "too-few-results": "Thèmes indisponibles. Il faut au moins quatre documents dans les résultats.",

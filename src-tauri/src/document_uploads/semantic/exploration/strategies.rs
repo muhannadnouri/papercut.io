@@ -1,6 +1,6 @@
 use super::{
-    clustering::Distances, labels::Labels, Candidate, Exploration, Group, UnavailableReason,
-    MAX_TOPICS,
+    clustering::Distances, labels::Labels, Candidate, Exploration, Group, RankPairCheck,
+    RankRejectedPair, UnavailableReason, MAX_TOPICS,
 };
 
 #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
@@ -14,10 +14,11 @@ fn close_neighbors(
         return Err(UnavailableReason::NoQueryEvidence);
     }
     neighbor_groups(
-        candidates,
+        candidates.len(),
+        &reciprocal_pairs(candidates)?,
         &labels,
-        |_, _| true,
-        |i, j| {
+        |_| true,
+        |[i, j]| {
             let pair = (1 << i) | (1 << j);
             supported & pair == pair
         },
@@ -28,55 +29,89 @@ fn close_neighbors(
 pub(super) fn anchored_neighbors(
     candidates: &[Candidate<'_>],
     query: &str,
-    record_rank_rejected: impl FnMut([usize; 2]),
+    rank_rejected: &mut Vec<RankRejectedPair>,
+    mut allow_label_inspection: impl FnMut() -> bool,
 ) -> Result<Exploration, UnavailableReason> {
-    anchored_neighbors_in_window(candidates, query, 3, 8, record_rank_rejected)
+    anchored_neighbors_in_window(
+        candidates,
+        query,
+        [3, 8],
+        Some((rank_rejected, &mut allow_label_inspection)),
+    )
 }
 
 fn anchored_neighbors_in_window(
     candidates: &[Candidate<'_>],
     query: &str,
-    first_limit: usize,
-    second_limit: usize,
-    mut record_rank_rejected: impl FnMut([usize; 2]),
+    [first_limit, second_limit]: [usize; 2],
+    inspection: Option<(&mut Vec<RankRejectedPair>, &mut dyn FnMut() -> bool)>,
 ) -> Result<Exploration, UnavailableReason> {
     let labels = Labels::new(candidates, query);
     let anchors = labels.query_anchors();
     if !labels.corroborates_query() {
         return Err(UnavailableReason::NoQueryEvidence);
     }
-    // Anchor each pair on a highly ranked card, with a query term that is
-    // grounded in both passages. A term elsewhere in Results is insufficient.
-    neighbor_groups(
-        candidates,
+    let pairs = reciprocal_pairs(candidates)?;
+    let rank_eligible = |[first, second]: [usize; 2]| first < first_limit && second < second_limit;
+    let has_query_support = |[first, second]: [usize; 2]| {
+        let pair = (1 << first) | (1 << second);
+        anchors.iter().any(|anchor| anchor & pair == pair)
+    };
+    let informative = |label: &str| {
+        label
+            .to_lowercase()
+            .split_whitespace()
+            .all(super::labels::topic_word)
+    };
+    let outcome = neighbor_groups(
+        candidates.len(),
+        &pairs,
         &labels,
-        |first, second| {
-            let eligible = first < first_limit && second < second_limit;
-            if !eligible {
-                record_rank_rejected([first, second]);
+        rank_eligible,
+        has_query_support,
+        informative,
+    );
+    if let Some((rejected, allow_label_inspection)) = inspection {
+        if pairs.iter().any(|&pair| !rank_eligible(pair)) {
+            // Replay in rank order with a separate label set, as if the rank
+            // window admitted every returned passage. The live groups are settled.
+            let mut used = Vec::new();
+            let mut can_check_labels = true;
+            for pair in pairs {
+                let check = if !has_query_support(pair) {
+                    RankPairCheck::NoSharedTerm
+                } else if !can_check_labels || !allow_label_inspection() {
+                    can_check_labels = false;
+                    RankPairCheck::LabelNotChecked
+                } else if let Some(label) =
+                    pair_label(&labels, &pair, used.iter().copied(), informative)
+                {
+                    if used.len() < MAX_TOPICS {
+                        used.push(label);
+                        RankPairCheck::Passes {
+                            label: label.to_owned(),
+                        }
+                    } else {
+                        RankPairCheck::GroupLimit {
+                            label: label.to_owned(),
+                        }
+                    }
+                } else {
+                    RankPairCheck::NoLabel
+                };
+                if !rank_eligible(pair) {
+                    rejected.push(RankRejectedPair {
+                        result_indices: pair,
+                        check,
+                    });
+                }
             }
-            eligible
-        },
-        |first, second| {
-            let pair = (1 << first) | (1 << second);
-            anchors.iter().any(|anchor| anchor & pair == pair)
-        },
-        |label| {
-            label
-                .to_lowercase()
-                .split_whitespace()
-                .all(super::labels::topic_word)
-        },
-    )
+        }
+    }
+    outcome
 }
 
-fn neighbor_groups(
-    candidates: &[Candidate<'_>],
-    labels: &Labels<'_>,
-    mut rank_eligible: impl FnMut(usize, usize) -> bool,
-    has_query_support: impl Fn(usize, usize) -> bool,
-    informative: impl Fn(&str) -> bool,
-) -> Result<Exploration, UnavailableReason> {
+fn reciprocal_pairs(candidates: &[Candidate<'_>]) -> Result<Vec<[usize; 2]>, UnavailableReason> {
     let distances = Distances::new(candidates).ok_or(UnavailableReason::InvalidInput)?;
     let closest: Vec<_> = (0..candidates.len())
         .map(|member| {
@@ -89,33 +124,60 @@ fn neighbor_groups(
                 })
         })
         .collect();
+    Ok(closest
+        .iter()
+        .enumerate()
+        .filter_map(|(first, &second)| {
+            let second = second?;
+            (first < second && closest[second] == Some(first)).then_some([first, second])
+        })
+        .collect())
+}
+
+fn pair_label<'a, 'b>(
+    labels: &Labels<'a>,
+    indices: &[usize; 2],
+    used: impl Iterator<Item = &'b str>,
+    informative: impl Fn(&str) -> bool,
+) -> Option<&'a str> {
+    labels
+        .best(indices, used)
+        .filter(|label| informative(label))
+}
+
+fn neighbor_groups(
+    count: usize,
+    pairs: &[[usize; 2]],
+    labels: &Labels<'_>,
+    rank_eligible: impl Fn([usize; 2]) -> bool,
+    has_query_support: impl Fn([usize; 2]) -> bool,
+    informative: impl Fn(&str) -> bool,
+) -> Result<Exploration, UnavailableReason> {
+    if pairs.is_empty() {
+        return Err(UnavailableReason::NoReciprocalPairs);
+    }
     let mut groups: Vec<Group> = Vec::new();
-    let mut has_reciprocal_pair = false;
     let mut has_rank_eligible_pair = false;
     let mut has_supported_pair = false;
-    for (first, &second) in closest.iter().enumerate() {
-        let Some(second) = second else { continue };
-        if first >= second || closest[second] != Some(first) {
-            continue;
-        }
-        has_reciprocal_pair = true;
-        if !rank_eligible(first, second) {
+    for &indices in pairs {
+        if !rank_eligible(indices) {
             continue;
         }
         has_rank_eligible_pair = true;
-        if !has_query_support(first, second) {
+        if !has_query_support(indices) {
             continue;
         }
         has_supported_pair = true;
-        let indices = vec![first, second];
-        if let Some(label) = labels
-            .best(&indices, groups.iter().map(|group| group.label.as_str()))
-            .filter(|label| informative(label))
-        {
+        if let Some(label) = pair_label(
+            labels,
+            &indices,
+            groups.iter().map(|group| group.label.as_str()),
+            &informative,
+        ) {
             groups.push(Group {
-                id: first,
+                id: indices[0],
                 label: label.to_owned(),
-                result_indices: indices,
+                result_indices: indices.to_vec(),
             });
             if groups.len() == MAX_TOPICS {
                 break;
@@ -123,16 +185,13 @@ fn neighbor_groups(
         }
     }
     // Report the first stage that eliminated every remaining pair.
-    if !has_reciprocal_pair {
-        return Err(UnavailableReason::NoReciprocalPairs);
-    }
     if !has_rank_eligible_pair {
         return Err(UnavailableReason::NoRankEligiblePairs);
     }
     if !has_supported_pair {
         return Err(UnavailableReason::NoSharedQueryTerm);
     }
-    finish(candidates.len(), groups)
+    finish(count, groups)
 }
 
 #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
@@ -228,7 +287,14 @@ fn neighbor_search_reports_an_input_with_no_possible_pair() {
     }];
     let labels = Labels::new(&candidates, "");
     assert_eq!(
-        neighbor_groups(&candidates, &labels, |_, _| true, |_, _| true, |_| true),
+        neighbor_groups(
+            candidates.len(),
+            &reciprocal_pairs(&candidates).unwrap(),
+            &labels,
+            |_| true,
+            |_| true,
+            |_| true
+        ),
         Err(UnavailableReason::NoReciprocalPairs)
     );
 }
@@ -243,7 +309,7 @@ pub(in crate::document_uploads::semantic) fn compare(
             serde_json::json!({
                 "first": first,
                 "second": second,
-                "outcome": anchored_neighbors_in_window(candidates, query, first, second, |_| {})
+                "outcome": anchored_neighbors_in_window(candidates, query, [first, second], None)
             })
         });
     serde_json::json!({
@@ -251,7 +317,7 @@ pub(in crate::document_uploads::semantic) fn compare(
         "neighbors": close_neighbors(candidates, query),
         "phrases": recurring_phrases(candidates, query),
         "anchored": anchored_phrases(candidates, query),
-        "anchoredNeighbors": anchored_neighbors(candidates, query, |_| {}),
+        "anchoredNeighbors": anchored_neighbors_in_window(candidates, query, [3, 8], None),
         "rankWindows": rank_windows,
     })
 }
