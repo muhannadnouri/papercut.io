@@ -1,9 +1,17 @@
 import { CONCEPTUAL_RESULT_LIMIT } from '../useConceptualSearch'
 
+interface PairQueryTerm {
+  term: string;
+  matches: [boolean, boolean];
+  shared?: { status: 'eligible' | 'filtered-word' | 'outside-evidence' } |
+  { status: 'too-common'; documents: number };
+}
+
 export type RankRejectedPair = [number, number] | {
   resultIndices: [number, number];
   check: { status: 'no-shared-term' | 'no-label' | 'label-not-checked' } |
   { status: 'passes' | 'group-limit'; label: string };
+  queryTerms?: PairQueryTerm[];
 }
 
 export interface ConceptGroup {

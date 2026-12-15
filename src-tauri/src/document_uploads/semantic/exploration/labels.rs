@@ -1,7 +1,10 @@
-use super::Candidate;
+use super::{Candidate, PairQueryTerm, SharedQueryTerm};
 use icu_normalizer::ComposingNormalizer;
 use regex::Regex;
-use std::{collections::HashMap, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::LazyLock,
+};
 
 const MAX_WORDS: usize = 256;
 const MAX_LABEL_CHARS: usize = 56;
@@ -140,7 +143,59 @@ impl<'a> Labels<'a> {
             .filter(|word| topic_word(word))
             .filter_map(|word| self.phrases.get(word))
             .map(|evidence| evidence.documents)
-            .filter(|bits| bits.count_ones() as usize * 2 <= self.candidates.len())
+            .filter(|&bits| !self.too_common(bits))
+            .collect()
+    }
+
+    fn too_common(&self, documents: u64) -> bool {
+        documents.count_ones() as usize * 2 > self.candidates.len()
+    }
+
+    pub(super) fn inspect_pair_terms(&self, pair: [usize; 2]) -> Vec<PairQueryTerm> {
+        let query: HashSet<_> = self.query.split_whitespace().collect();
+        // Look at the full visible passages for diagnosis. The existing
+        // evidence index remains authoritative for the grouping decision.
+        let visible = pair.map(|index| {
+            WORD.find_iter(self.candidates[index].text)
+                .map(|word| key(word.as_str()))
+                .filter(|word| query.contains(word.as_str()))
+                .collect::<HashSet<_>>()
+        });
+        let mut seen = HashSet::new();
+        let mask = (1 << pair[0]) | (1 << pair[1]);
+        self.query
+            .split_whitespace()
+            .filter(|&word| seen.insert(word))
+            .filter_map(|term| {
+                let documents = self
+                    .phrases
+                    .get(term)
+                    .map_or(0, |evidence| evidence.documents);
+                let matches = std::array::from_fn(|side| {
+                    visible[side].contains(term) || documents & (1 << pair[side]) != 0
+                });
+                if !matches[0] && !matches[1] {
+                    return None;
+                }
+                let shared = (matches[0] && matches[1]).then(|| {
+                    if !topic_word(term) {
+                        SharedQueryTerm::FilteredWord
+                    } else if documents & mask != mask {
+                        SharedQueryTerm::OutsideEvidence
+                    } else if self.too_common(documents) {
+                        SharedQueryTerm::TooCommon {
+                            documents: documents.count_ones(),
+                        }
+                    } else {
+                        SharedQueryTerm::Eligible
+                    }
+                });
+                Some(PairQueryTerm {
+                    term: term.to_owned(),
+                    matches,
+                    shared,
+                })
+            })
             .collect()
     }
 

@@ -124,6 +124,15 @@
           "passes": "Passes both checks",
           "group-limit": "Passes both checks. The preview reached the group limit.",
           "unavailable": "Check results unavailable"
+        },
+        "matchingTerms": "Matching query terms",
+        "noMatchingTerms": "None",
+        "sharedTerms": "Shared query terms",
+        "term": {
+          "eligible": "Counts toward grouping",
+          "filtered-word": "Excluded by the topic word filter",
+          "outside-evidence": "Outside the text checked for grouping",
+          "too-common": "In {{documents, number}} of {{total, number}} results. Terms in more than half are excluded."
         }
       },
       "unavailable": {

@@ -129,6 +129,15 @@
           "passes": "Les deux vérifications sont validées",
           "group-limit": "Les deux vérifications sont validées. L’aperçu a atteint la limite de groupes.",
           "unavailable": "Résultats des vérifications indisponibles"
+        },
+        "matchingTerms": "Termes de recherche correspondants",
+        "noMatchingTerms": "Aucun",
+        "sharedTerms": "Termes de recherche communs",
+        "term": {
+          "eligible": "Pris en compte pour le regroupement",
+          "filtered-word": "Écarté par le filtre des mots thématiques",
+          "outside-evidence": "Hors du texte analysé pour le regroupement",
+          "too-common": "Présent dans {{documents, number}} résultats sur {{total, number}}. Les termes présents dans plus de la moitié sont écartés."
         }
       },
       "unavailable": {

@@ -103,6 +103,8 @@ fn anchored_neighbors_in_window(
                     rejected.push(RankRejectedPair {
                         result_indices: pair,
                         check,
+                        query_terms: allow_label_inspection()
+                            .then(|| labels.inspect_pair_terms(pair)),
                     });
                 }
             }

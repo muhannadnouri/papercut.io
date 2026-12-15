@@ -150,7 +150,15 @@ it('shows exact passages and original ranks for the current response on demand',
   const response: ConceptualResponse = {
     ...fixtureResponse(),
     explorationRankRejectedPairs: [
-      { resultIndices: [3, 11], check: { status: 'passes', label: 'Shore habitats' } },
+      {
+        resultIndices: [3, 11],
+        check: { status: 'passes', label: 'Shore habitats' },
+        queryTerms: [
+          { term: 'shore', matches: [true, true], shared: { status: 'eligible' } },
+          { term: 'water', matches: [true, true], shared: { status: 'too-common', documents: 9 } },
+          { term: 'marsh', matches: [true, false] },
+        ],
+      },
       [5, 999],
       [10, 7],
     ],
@@ -166,6 +174,12 @@ it('shows exact passages and original ranks for the current response on demand',
   })
   const passages = [...details.querySelectorAll('.exploration-rank-pair > div')]
   expect(details.querySelector('.exploration-rank-check')?.textContent).toBe('Passes both checks · Shore habitats')
+  expect(passages[0].querySelector('.exploration-rank-terms')?.textContent).toContain('shore, water, marsh')
+  expect(passages[1].querySelector('.exploration-rank-terms')?.textContent).toContain('shore, water')
+  expect(passages[1].querySelector('.exploration-rank-terms')?.textContent).not.toContain('marsh')
+  const shared = details.querySelector('.exploration-shared-terms')?.textContent
+  expect(shared).toContain('shore · Counts toward grouping')
+  expect(shared).toContain(`water · In 9 of ${response.results.length} results`)
   expect(passages).toHaveLength(2)
   for (const [position, index] of [3, 11].entries()) {
     expect(passages[position].querySelector('strong')?.textContent).toBe(`Rank ${index + 1}`)

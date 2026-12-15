@@ -129,6 +129,15 @@
           "passes": "Supera ambas comprobaciones",
           "group-limit": "Supera ambas comprobaciones. La vista previa alcanzó el límite de grupos.",
           "unavailable": "Comprobaciones no disponibles"
+        },
+        "matchingTerms": "Términos de consulta coincidentes",
+        "noMatchingTerms": "Ninguno",
+        "sharedTerms": "Términos de consulta compartidos",
+        "term": {
+          "eligible": "Cuenta para la agrupación",
+          "filtered-word": "Excluido por el filtro de palabras temáticas",
+          "outside-evidence": "Fuera del texto analizado para agrupar",
+          "too-common": "Aparece en {{documents, number}} de {{total, number}} resultados. Se excluyen los términos que aparecen en más de la mitad."
         }
       },
       "unavailable": {

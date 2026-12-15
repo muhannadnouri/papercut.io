@@ -1,6 +1,6 @@
 use super::{
-    build_hierarchical as build, clustering, label, Candidate, Exploration, RankPairCheck,
-    RankRejectedPair, UnavailableReason, MAX_RESULTS, MAX_TOPICS,
+    build_hierarchical as build, clustering, label, Candidate, Exploration, PairQueryTerm,
+    RankPairCheck, SharedQueryTerm, UnavailableReason, MAX_RESULTS, MAX_TOPICS,
 };
 
 fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
@@ -25,21 +25,22 @@ fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
         super::build(&inputs, "thermal stress", &mut rejected, || true),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].result_indices, [3, 4]);
     assert_eq!(
-        rejected,
-        [RankRejectedPair {
-            result_indices: [3, 4],
-            check: RankPairCheck::Passes {
-                label: "Thermal stress".to_owned()
-            },
-        }]
+        rejected[0].check,
+        RankPairCheck::Passes {
+            label: "Thermal stress".to_owned()
+        }
     );
+    assert_eq!(rejected[0].query_terms.as_ref().unwrap().len(), 2);
     rejected.clear();
     assert_eq!(
         super::build(&inputs, "thermal stress", &mut rejected, || false),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
     assert_eq!(rejected[0].check, RankPairCheck::LabelNotChecked);
+    assert!(rejected[0].query_terms.is_none());
 }
 
 #[test]
@@ -80,12 +81,41 @@ fn production_pair_requires_a_query_term_in_both_passages() {
     assert_eq!(map.groups.len(), 1);
     assert_eq!(map.groups[0].result_indices, [0, 1]);
     assert_eq!(map.groups[0].label, "Coral bleaching");
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(rejected[0].result_indices, [4, 5]);
+    assert_eq!(rejected[0].check, RankPairCheck::NoSharedTerm);
+}
+
+#[test]
+fn pair_term_inspection_explains_the_live_evidence_rules() {
+    let first = format!("Water and coral algae {} late.", "padding ".repeat(256));
+    let inputs = [
+        candidate(&[], "Water storage."),
+        candidate(&[], "Water runoff."),
+        candidate(&[], "Forest cover."),
+        candidate(&[], "Forest regeneration."),
+        candidate(&[], &first),
+        candidate(&[], "Water and coral late."),
+    ];
+    let labels = super::labels::Labels::new(&inputs, "WATER and coral late algae coral");
+    let term = |term: &str, matches, shared| PairQueryTerm {
+        term: term.to_owned(),
+        matches,
+        shared,
+    };
     assert_eq!(
-        rejected,
-        [RankRejectedPair {
-            result_indices: [4, 5],
-            check: RankPairCheck::NoSharedTerm,
-        }]
+        labels.inspect_pair_terms([4, 5]),
+        [
+            term(
+                "water",
+                [true, true],
+                Some(SharedQueryTerm::TooCommon { documents: 4 })
+            ),
+            term("and", [true, true], Some(SharedQueryTerm::FilteredWord)),
+            term("coral", [true, true], Some(SharedQueryTerm::Eligible)),
+            term("late", [true, true], Some(SharedQueryTerm::OutsideEvidence)),
+            term("algae", [true, false], None),
+        ]
     );
 }
 

@@ -129,6 +129,15 @@
           "passes": "Passa nas duas verificações",
           "group-limit": "Passa nas duas verificações. A prévia atingiu o limite de grupos.",
           "unavailable": "Resultados das verificações indisponíveis"
+        },
+        "matchingTerms": "Termos da consulta que aparecem no trecho",
+        "noMatchingTerms": "Nenhum",
+        "sharedTerms": "Termos compartilhados da consulta",
+        "term": {
+          "eligible": "Conta para o agrupamento",
+          "filtered-word": "Excluído pelo filtro de palavras temáticas",
+          "outside-evidence": "Fora do texto analisado para o agrupamento",
+          "too-common": "Aparece em {{documents, number}} de {{total, number}} resultados. Termos em mais da metade são excluídos."
         }
       },
       "unavailable": {

@@ -441,3 +441,25 @@ pairs at lower ranks, and the public sample shows that passing rank
 can expose a different bottleneck.
 
 [Judgments for groups first seen in this sweep](../scripts/fixtures/search-exploration/real-documents/rank-window-judgments.json)
+
+### Query-term inspection follow-up
+
+The five-query, 54-document rerun returned the same ranked cards, groups, and
+rank-rejected pairs after adding the local term inspector. Across the rejected
+pairs, 52 shared-term occurrences failed the topic-word filter and 12 were
+too common. Two passed the shared-term check, and their pairs still failed
+labeling. These counts are term occurrences across pairs. The separate
+unit fixture covers matches outside the checked passage evidence.
+
+Keep the draft available for local testing and leave automatic topics and Map
+unreleased. A private-library review can identify a specific rule worth testing
+if several clearly useful pairs fail that same rule. The rank sweep provides
+evidence against a blanket widening, and the scripted view comparison provides
+no evidence of an advantage over grouped results beyond compactness.
+
+A separate prototype could show a document-by-phrase evidence grid for terms
+the reader selects. The cells would show verified matches within the stated
+search scope and open the original section in the reader. This would test a
+different task: seeing which sources cover a chosen subject and where they
+discuss it. Compare it with ranked Results on source-finding and cross-document
+reading before deciding whether to ship it.

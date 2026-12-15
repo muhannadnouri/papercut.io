@@ -53,6 +53,14 @@ shows the candidate label when both checks pass. It indicates when the
 preview reaches the existing group limit. Near the search deadline, it
 can report the shared-term result and skip the remaining label checks.
 
+The inspector lists normalized query terms from each full passage and any
+heading matches used by grouping. Shared terms show whether they count,
+were filtered as topic words, were outside the evidence checked for grouping,
+or appeared in more than half of the returned documents. The grouping
+evidence still uses eligible headings and at most the first 256 words
+of each passage. The full-passage comparison is a local diagnostic and
+uses the existing search-time budget.
+
 The optional `explorationRankRejectedPairs` field carries zero-based result
 index pairs and their preview outcomes. Pair members are disjoint, so 50 results can yield at most 25
 pairs. The disclosure reads passages from the current ranked response on

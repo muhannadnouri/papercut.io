@@ -129,6 +129,15 @@
           "passes": "Supera entrambi i controlli",
           "group-limit": "Supera entrambi i controlli. L’anteprima ha raggiunto il limite di gruppi.",
           "unavailable": "Esiti dei controlli non disponibili"
+        },
+        "matchingTerms": "Termini di ricerca corrispondenti",
+        "noMatchingTerms": "Nessuno",
+        "sharedTerms": "Termini di ricerca condivisi",
+        "term": {
+          "eligible": "Conta per il raggruppamento",
+          "filtered-word": "Escluso dal filtro delle parole tematiche",
+          "outside-evidence": "Fuori dal testo analizzato per il raggruppamento",
+          "too-common": "Compare in {{documents, number}} risultati su {{total, number}}. I termini presenti in più della metà vengono esclusi."
         }
       },
       "unavailable": {

@@ -57,6 +57,26 @@ pub(super) enum UnavailableReason {
 pub(super) struct RankRejectedPair {
     pub(super) result_indices: [usize; 2],
     pub(super) check: RankPairCheck,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query_terms: Option<Vec<PairQueryTerm>>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PairQueryTerm {
+    term: String,
+    matches: [bool; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared: Option<SharedQueryTerm>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+enum SharedQueryTerm {
+    Eligible,
+    FilteredWord,
+    OutsideEvidence,
+    TooCommon { documents: u32 },
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]

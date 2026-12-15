@@ -144,6 +144,15 @@
           "passes": "اجتاز الفحصين",
           "group-limit": "اجتاز الفحصين وبلغت المعاينة الحد الأقصى للمجموعات.",
           "unavailable": "نتائج الفحص غير متاحة"
+        },
+        "matchingTerms": "كلمات الاستعلام المطابقة",
+        "noMatchingTerms": "لا توجد",
+        "sharedTerms": "كلمات الاستعلام المشتركة",
+        "term": {
+          "eligible": "تُحتسب في التجميع",
+          "filtered-word": "استبعدها مرشح كلمات الموضوع",
+          "outside-evidence": "خارج النص المفحوص للتجميع",
+          "too-common": "تظهر في {{documents, number}} من {{total, number}} نتيجة. تُستبعد الكلمات التي تظهر في أكثر من النصف."
         }
       },
       "unavailable": {

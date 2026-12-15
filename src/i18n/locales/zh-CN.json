@@ -119,6 +119,15 @@
           "passes": "通过两项检查",
           "group-limit": "通过两项检查。预览已达到分组数量上限。",
           "unavailable": "检查结果不可用"
+        },
+        "matchingTerms": "匹配的查询词",
+        "noMatchingTerms": "无",
+        "sharedTerms": "共同查询词",
+        "term": {
+          "eligible": "计入分组",
+          "filtered-word": "被主题词过滤器排除",
+          "outside-evidence": "超出分组检查的文本范围",
+          "too-common": "出现在 {{total, number}} 条结果中的 {{documents, number}} 条。出现在超过一半结果中的词会被排除。"
         }
       },
       "unavailable": {
