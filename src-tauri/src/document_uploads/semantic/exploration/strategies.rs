@@ -29,6 +29,15 @@ pub(super) fn anchored_neighbors(
     candidates: &[Candidate<'_>],
     query: &str,
 ) -> Result<Exploration, UnavailableReason> {
+    anchored_neighbors_in_window(candidates, query, 3, 8)
+}
+
+fn anchored_neighbors_in_window(
+    candidates: &[Candidate<'_>],
+    query: &str,
+    first_limit: usize,
+    second_limit: usize,
+) -> Result<Exploration, UnavailableReason> {
     let labels = Labels::new(candidates, query);
     let anchors = labels.query_anchors();
     if !labels.corroborates_query() {
@@ -39,7 +48,7 @@ pub(super) fn anchored_neighbors(
     neighbor_groups(
         candidates,
         &labels,
-        |first, second| first < 3 && second < 8,
+        |first, second| first < first_limit && second < second_limit,
         |first, second| {
             let pair = (1 << first) | (1 << second);
             anchors.iter().any(|anchor| anchor & pair == pair)
@@ -221,11 +230,20 @@ pub(in crate::document_uploads::semantic) fn compare(
     candidates: &[Candidate<'_>],
     query: &str,
 ) -> serde_json::Value {
+    let rank_windows =
+        [(3, 8), (3, 12), (5, 12), (5, 16), (8, 20), (50, 50)].map(|(first, second)| {
+            serde_json::json!({
+                "first": first,
+                "second": second,
+                "outcome": anchored_neighbors_in_window(candidates, query, first, second)
+            })
+        });
     serde_json::json!({
         "hierarchical": super::build_hierarchical(candidates, query),
         "neighbors": close_neighbors(candidates, query),
         "phrases": recurring_phrases(candidates, query),
         "anchored": anchored_phrases(candidates, query),
         "anchoredNeighbors": anchored_neighbors(candidates, query),
+        "rankWindows": rank_windows,
     })
 }

@@ -10,9 +10,13 @@ from pathlib import Path
 from lxml import html
 
 manifest = json.loads(Path(__file__).with_name("manifest.json").read_text())
-if len(sys.argv) != 3:
-    raise SystemExit("Usage: prepare.py HTML_SNAPSHOT_DIRECTORY OUTPUT_JSON")
-directory, output = map(Path, sys.argv[1:])
+if len(sys.argv) not in (3, 4):
+    raise SystemExit("Usage: prepare.py HTML_SNAPSHOT_DIRECTORY OUTPUT_JSON [EXTENSION_MANIFEST]")
+directory, output = map(Path, sys.argv[1:3])
+if len(sys.argv) == 4:
+    extension = json.loads(Path(sys.argv[3]).read_text())
+    manifest["sources"] += extension["sources"]
+    manifest["queries"] = extension["queries"]
 documents = []
 for source in manifest["sources"]:
     key, domain, url = (source[field] for field in ("key", "domain", "url"))

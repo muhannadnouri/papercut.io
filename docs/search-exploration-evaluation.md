@@ -398,3 +398,46 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --offline --lib \
 Use the platform's prepared ONNX Runtime on the loader path. The test
 exports all method outputs for each ranked response and checks that the
 native response exactly matches the selected method. [Native prerequisites](search-validation.md)
+
+### Rank-window follow-up
+
+A Linux smoke test returned 50 cards and reported that no reciprocal pair
+met the rank limits. To isolate that check, the native evaluator now emits
+each rank window on the same ranked response and exact passage vectors.
+The first limit applies to the better-ranked member, and the second limit
+applies to both. The sweep holds reciprocity, shared query-term eligibility,
+labeling, and the group cap fixed.
+
+The first run reuses the 14 queries over 35 PostgreSQL and NOAA documents.
+The second adds 19 PostgreSQL manual pages and runs five unscoped queries
+over 54 documents. The queries include a history question as an unrelated
+control. Use the original and extension manifests together to reproduce the
+second run. Pass the extension manifest as the final argument to
+`prepare.py`, then run the same ignored native test with the prepared corpus.
+[Added source URLs, snapshot hashes, and queries](../scripts/fixtures/search-exploration/real-documents/rank-window-manifest.json)
+
+| Ranks required | Useful | Weak label | Mixed or off-topic | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Top 3 / top 8 | 4 | 4 | 7 | 15 |
+| Top 3 / top 12 | 4 | 4 | 8 | 16 |
+| Top 5 / top 12 | 4 | 4 | 11 | 19 |
+| Top 5 / top 16 | 4 | 4 | 11 | 19 |
+| Top 8 / top 20 | 4 | 4 | 14 | 22 |
+| Any returned ranks | 4 | 4 | 16 | 24 |
+
+Each query on the expanded library returned 50 cards. Every window
+published the same two groups there, of which one was useful. The covering
+index query reproduced the rank failure. Allowing the second passage into
+the top 12 advanced it to the shared-term check. The top-20 window reached
+labeling, and neither window produced a topic. Both sets' unrelated
+controls stayed ungrouped at all widths.
+
+All nine added groups came from the original sample and missed the
+question or mixed different evidence. For example, widening to top
+5 / top 12 introduced SQL dump passages for a standby acknowledgement
+query. The draft retains top 3 / top 8. The result is specific to these
+English queries and the INT8 model. A private library can contain good
+pairs at lower ranks, and the public sample shows that passing rank
+can expose a different bottleneck.
+
+[Judgments for groups first seen in this sweep](../scripts/fixtures/search-exploration/real-documents/rank-window-judgments.json)

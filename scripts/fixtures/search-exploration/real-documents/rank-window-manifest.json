@@ -1,0 +1,164 @@
+{
+  "sources": [
+    {
+      "id": "17ef5ca18f07082a",
+      "key": "pg-app-pgbasebackup",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/app-pgbasebackup.html",
+      "sha256": "5891a630310ec03a1d939577f32f4224ac72758989404b207c46287fc2580678"
+    },
+    {
+      "id": "d8a5b2a6136e5ffc",
+      "key": "pg-backup-file",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/backup-file.html",
+      "sha256": "618e990dcb964b688ac8e5193268a98c728977d22d840e7745878b53fd2694a9"
+    },
+    {
+      "id": "33549e3a537ddc04",
+      "key": "pg-backup",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/backup.html",
+      "sha256": "786f455a34a772c390bd2b4a665e77c4aaa938f8b003e5178ae222227c77d936"
+    },
+    {
+      "id": "f0056de4c77a14c5",
+      "key": "pg-high-availability",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/high-availability.html",
+      "sha256": "a15445c0e85b28c7574a849ce1750ccd15a9f466f944d5087dc516d95127aa0f"
+    },
+    {
+      "id": "9a98c0ca677dbf92",
+      "key": "pg-indexes-bitmap-scans",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-bitmap-scans.html",
+      "sha256": "1d21334be90ed3976fb42bfe492b15914fe30e889d1443f53df8e4a1a6dd3c73"
+    },
+    {
+      "id": "4c2a1dfc2c008c2c",
+      "key": "pg-indexes-collations",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-collations.html",
+      "sha256": "9e5b41ce5522a52ea4159e0069f90e36c3288203cfee1fe54672f1ff5d60917e"
+    },
+    {
+      "id": "b15cfbcdabde7682",
+      "key": "pg-indexes-examine",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-examine.html",
+      "sha256": "8bb3b30c10b79e5c0d105d2cb65520be4eb6b28de64fe00dacae256a873024f7"
+    },
+    {
+      "id": "9cd21cad34845f27",
+      "key": "pg-indexes-expressional",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-expressional.html",
+      "sha256": "18c1a4ab172ba7c35267c19715de4d2f7a327e08c205bb41954c3b0e09cc3876"
+    },
+    {
+      "id": "088177b8660b5ad8",
+      "key": "pg-indexes-ordering",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-ordering.html",
+      "sha256": "ef81394a3961b3f52d43161dd19076d3ab23fa7769c43196668132d7ca90ae58"
+    },
+    {
+      "id": "c29776c499029022",
+      "key": "pg-indexes-unique",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/indexes-unique.html",
+      "sha256": "f87aefda707812853ed2637134c7330a524ebf3256a166d042cfacccc54f8356"
+    },
+    {
+      "id": "fa19c9ad1aa1cb68",
+      "key": "pg-logical-replication-conflicts",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/logical-replication-conflicts.html",
+      "sha256": "ad849eb78210b406c7190730fe734d6cbeb183db9f2286bba917fc44d73f0cbe"
+    },
+    {
+      "id": "25b3e011b7aba2c0",
+      "key": "pg-logical-replication-restrictions",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/logical-replication-restrictions.html",
+      "sha256": "bf932990526d652ae9fbfc957b4c5daf3dfd674bf5ccee9ee2ac4d00f4d70ceb"
+    },
+    {
+      "id": "4c7ea2f1c55649b5",
+      "key": "pg-routine-vacuuming",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/routine-vacuuming.html",
+      "sha256": "fbf498bbdaabd6bb2a95e632c3c2ff7d9190f5c78882b4b73a093e1eeb1c2686"
+    },
+    {
+      "id": "8eed884bb4a9ea18",
+      "key": "pg-runtime-config-replication",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-replication.html",
+      "sha256": "6583d01e40666c42cb4989f6f9d6be61aa7a5962e37b48b1a00c57684b7f30b2"
+    },
+    {
+      "id": "35f355d1a16bdf9c",
+      "key": "pg-runtime-config-wal",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/runtime-config-wal.html",
+      "sha256": "f98bb00fa15fc5d4436d32dc7a819613abf02cae62fd2774f6db5d9a862d0051"
+    },
+    {
+      "id": "626c48132acf2bcf",
+      "key": "pg-sql-lock",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/sql-lock.html",
+      "sha256": "f2187466aa516fbaab0814c3f93d4f8f328c093c5b11562f44822025204c1a48"
+    },
+    {
+      "id": "10873e1bbb216752",
+      "key": "pg-sql-select",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/sql-select.html",
+      "sha256": "ea8ffc927ed3ccc103b05d1d0f62d84250648315e0fb85b73e5b0332f355983c"
+    },
+    {
+      "id": "6a5fe5256d85e461",
+      "key": "pg-sql-set-transaction",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/sql-set-transaction.html",
+      "sha256": "fe048dcaa0aaf193d5853bc463358e68be57af8e5b4f3ab0270e03fb8250e4e5"
+    },
+    {
+      "id": "43372a9704a596ea",
+      "key": "pg-wal-internals",
+      "domain": "pg",
+      "url": "https://www.postgresql.org/docs/17/wal-internals.html",
+      "sha256": "702c691bed4c527bcdf36e3e4a682f3f70bc7476c0f1b33bc35433c5d052b15c"
+    }
+  ],
+  "queries": [
+    {
+      "id": "wide-locks",
+      "query": "How does PostgreSQL prevent concurrent updates to the same record from interfering?",
+      "scope": null
+    },
+    {
+      "id": "wide-index",
+      "query": "How do covering indexes avoid reading heap pages, and what makes that optimization fail?",
+      "scope": null
+    },
+    {
+      "id": "wide-recovery",
+      "query": "What makes a physical backup usable for PostgreSQL point-in-time recovery?",
+      "scope": null
+    },
+    {
+      "id": "wide-oxygen",
+      "query": "How do dissolved nutrients and algal blooms reduce oxygen in coastal water?",
+      "scope": null
+    },
+    {
+      "id": "wide-unrelated",
+      "query": "Who discovered the Rosetta Stone and when was it deciphered?",
+      "scope": null
+    }
+  ]
+}
