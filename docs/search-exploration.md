@@ -191,6 +191,9 @@ evaluator supplies no independent topic or label judgments.
   and E5 vectors to exercise the draft's relevance checks. Eight queries
   showed topics, and none of the 18 unrelated controls showed topics. The
   same queries informed tuning, so these counts describe regression coverage.
+- A native rerun matched the previous ranked results and all other
+  non-exploration response fields for 16 queries over 103 documents. One
+  query produced a topic under the draft rule.
 
 - Linux default Rust suite passed, with 368 tests passed and 11 ignored.
   The feature-enabled Linux provider build passed `cargo check`. The

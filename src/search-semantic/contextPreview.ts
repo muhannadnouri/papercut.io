@@ -43,9 +43,12 @@ export function contextPreview(text: string, format: string): string {
 
 export function adjacentSentence(text: string, format: string, before: boolean): string {
   const display = displayText(text, format)
-  const sentences = sentenceSegmenter
-    ? Array.from(sentenceSegmenter.segment(display), part => part.segment.trim())
-    : display.split(/(?<=[.!?؟])\s+/u)
-  const sentence = (before ? sentences.at(-1) : sentences[0]) ?? display
+  if (sentenceSegmenter) {
+    const sentences = Array.from(sentenceSegmenter.segment(display), part => part.segment.trim())
+    return shorten((before ? sentences[sentences.length - 1] : sentences[0]) ?? display, before)
+  }
+  // Older WebViews can lack both Intl.Segmenter and regular expression lookbehind.
+  const parts = display.split(/([.!?؟。！？]+)\s+/u)
+  const sentence = before ? parts[parts.length - 1] : parts[0] + (parts[1] ?? '')
   return shorten(sentence, before)
 }
