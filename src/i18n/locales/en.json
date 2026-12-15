@@ -113,6 +113,14 @@
       "welcomeHint": "Wrap a phrase in double quotes for exact-match search."
     },
     "exploration": {
+      "neighborhood": {
+        "title": "Passage map",
+        "center": "Center on a result",
+        "similar": "Connections show similar passages among the returned results.",
+        "empty": "No close matches for this passage. Choose another result to explore.",
+        "evidence": "Selected passage",
+        "recenter": "Explore from here"
+      },
       "rankInspection": {
         "title": "Inspect pairs outside rank limits",
         "description": "These are pairs the earlier closest-match rule would reconsider with a wider rank window.",

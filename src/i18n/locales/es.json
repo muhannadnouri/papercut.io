@@ -118,6 +118,14 @@
       "welcomeHint": "Envuelva una frase entre comillas dobles para una búsqueda de coincidencia exacta."
     },
     "exploration": {
+      "neighborhood": {
+        "title": "Mapa de pasajes",
+        "center": "Centrar en un resultado",
+        "similar": "Las líneas conectan pasajes similares entre los resultados.",
+        "empty": "No hay coincidencias cercanas para este pasaje. Elige otro resultado para explorar.",
+        "evidence": "Pasaje seleccionado",
+        "recenter": "Explorar desde aquí"
+      },
       "rankInspection": {
         "title": "Inspeccionar pares fuera de los límites de posición",
         "description": "La regla anterior de coincidencias cercanas reconsideraría estos pares con un intervalo de posiciones más amplio.",

@@ -118,6 +118,14 @@
       "welcomeHint": "Racchiudi una frase tra virgolette doppie per la ricerca con corrispondenza esatta."
     },
     "exploration": {
+      "neighborhood": {
+        "title": "Mappa dei brani",
+        "center": "Centra su un risultato",
+        "similar": "Le linee collegano brani simili tra i risultati.",
+        "empty": "Nessuna corrispondenza vicina per questo brano. Scegli un altro risultato da esplorare.",
+        "evidence": "Brano selezionato",
+        "recenter": "Esplora da qui"
+      },
       "rankInspection": {
         "title": "Esamina le coppie oltre i limiti di posizione",
         "description": "La precedente regola delle corrispondenze più vicine rivaluterebbe queste coppie con un intervallo di posizioni più ampio.",

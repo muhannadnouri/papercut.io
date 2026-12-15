@@ -72,6 +72,13 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
         .unwrap()
         .remove("exploration")
         .unwrap();
+    assert_eq!(
+        mapped
+            .as_object_mut()
+            .unwrap()
+            .remove("passageNeighborhoods"),
+        Some(json!([[2], [3], [0], [1]]))
+    );
     assert_eq!(baseline["explorationUnavailableReason"], "time-budget");
     assert!(mapped.get("explorationUnavailableReason").is_none());
     let mut ranked = baseline.clone();
@@ -131,6 +138,7 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
     assert_eq!(partial["availability"], "partial");
     assert!(partial.get("exploration").is_none());
     assert!(partial.get("explorationUnavailableReason").is_none());
+    assert!(partial.get("passageNeighborhoods").is_none());
 }
 
 /// Compare the same bounded results with and without exploration in the real
@@ -251,6 +259,10 @@ fn conceptual_exploration_scale() {
         .as_object_mut()
         .unwrap()
         .remove("explorationRankRejectedPairs");
+    mapped
+        .as_object_mut()
+        .unwrap()
+        .remove("passageNeighborhoods");
     assert_eq!(baseline, mapped);
     assert_eq!(mapped["scannedPassages"], DOCUMENTS * SECTIONS);
     assert_eq!(mapped["indexedDocuments"], DOCUMENTS);

@@ -25,7 +25,7 @@ const options = new URLSearchParams(location.search)
 const arabic = options.get('locale') === 'ar'
 const locale = arabic ? 'ar' : 'en'
 const condition = options.get('view')
-const response = fixtureResponse(arabic)
+const response = fixtureResponse(arabic, true)
 const submitted = arabic ? fixtureArabicQuery : fixtureQuery
 document.documentElement.lang = locale
 document.documentElement.dir = arabic ? 'rtl' : 'ltr'

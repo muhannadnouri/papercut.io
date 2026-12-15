@@ -42,6 +42,7 @@ export interface ConceptualResponse {
   indexedDocuments: number
   eligibleDocuments: number
   scannedPassages: number
+  passageNeighborhoods?: number[][]
   exploration?: ExplorationMap
   explorationUnavailableReason?: ExplorationUnavailableReason
   explorationRankRejectedPairs?: RankRejectedPair[]

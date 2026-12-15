@@ -36,6 +36,14 @@ export type ExplorationUnavailableReason =
   | 'no-query-evidence'
   | 'insufficient-labeled-groups'
 
+export function usableNeighborhoods(rows: number[][] | undefined, count: number): rows is number[][] {
+  return count >= 3 && count <= CONCEPTUAL_RESULT_LIMIT && Array.isArray(rows) &&
+    rows.length === count && rows.some(row => Array.isArray(row) && row.length > 0) &&
+    rows.every((row, anchor) => Array.isArray(row) && row.length <= 5 &&
+      new Set(row).size === row.length && row.every(index =>
+      Number.isInteger(index) && index >= 0 && index < count && index !== anchor))
+}
+
 /** Show topics only if the IPC references form a partition of these ranked results. */
 export function usableExploration(map: ExplorationMap | undefined, count: number): map is ExplorationMap {
   if (!map || count < 4 || count > CONCEPTUAL_RESULT_LIMIT || !Array.isArray(map.groups) ||

@@ -55,7 +55,7 @@ const topics = [
   },
 ]
 
-export function fixtureResponse(arabic = false): ConceptualResponse {
+export function fixtureResponse(arabic = false, includeNeighborhoods = false): ConceptualResponse {
   const entries = [0, 1].flatMap(source => topics.map(topic => topic.sources[source]))
   entries.splice(topics.length, 0, ['Shore temperatures', 'Air and water temperatures were recorded at the monitoring station.'])
   return {
@@ -63,6 +63,10 @@ export function fixtureResponse(arabic = false): ConceptualResponse {
     indexedDocuments: 550,
     eligibleDocuments: 550,
     scannedPassages: 2200,
+    ...(includeNeighborhoods && {
+      // Hand-authored relationships for visual and navigation checks only.
+      passageNeighborhoods: [[7, 6], [8], [9], [10], [11], [12], [0], [0, 6], [1], [2], [3], [4], [5]],
+    }),
     results: entries.map(([title, text], index) => ({
       documentId: `fixture-${index}`,
       url: `/uploads/fixture-${index}.pdf`,

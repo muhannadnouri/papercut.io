@@ -67,6 +67,63 @@ function render(state: ConceptualState, query = fixtureQuery) {
   return act(() => root.render(<ConceptualResults state={state} submittedQuery={query} visibleLimit={10} onViewDocument={open} />))
 }
 
+it('compares the same ranked response in a passage map, opens evidence, and recenters', async () => {
+  const response = { ...fixtureResponse(false, true), exploration: undefined }
+  const ready = { phase: 'ready', response } as const
+  await render(ready)
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(tab('Grouped results')).toBeUndefined()
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  await click(tab('Passage map')!)
+
+  const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
+  const picker = map.querySelector('select')!
+  const nodes = [...map.querySelectorAll<HTMLButtonElement>('.passage-neighborhood-node')]
+  expect(map.querySelector('.passage-neighborhood-query')?.textContent).toBe(fixtureQuery)
+  expect(map.querySelectorAll('svg line')).toHaveLength(2)
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[0].title)
+  expect(picker.options).toHaveLength(response.results.length)
+  await click(nodes[1])
+  expect(nodes[1].getAttribute('aria-pressed')).toBe('true')
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
+  await click(map.querySelector('.result-card-primary')!)
+  expect(open).toHaveBeenCalledWith(response.results[7].url, expect.objectContaining({
+    pageIndex: response.results[7].pageIndex,
+    text: response.results[7].text,
+  }))
+  await click(map.querySelector('.passage-neighborhood-recenter')!)
+  expect(document.activeElement).toBe(picker)
+  expect(picker.value).toBe('7')
+  expect(map.querySelector('.passage-neighborhood-recenter')).toBeNull()
+  expect(invoke).not.toHaveBeenCalled()
+
+  await render({ phase: 'ready', response: { ...response, passageNeighborhoods: undefined } }, 'A replacement query')
+  expect(tab('Passage map')).toBeUndefined()
+  expect(host.querySelector('.passage-neighborhood')).toBeNull()
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+})
+
+it('handles an isolated anchor and rejects invalid neighborhood references', async () => {
+  const response = fixtureResponse(false, true)
+  response.passageNeighborhoods![0] = []
+  await render({ phase: 'ready', response })
+  await click(tab('Passage map')!)
+  const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
+  expect(map.textContent).toContain('No close matches for this passage')
+  const picker = map.querySelector('select')!
+  await act(() => {
+    picker.value = '7'
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(map.querySelectorAll('svg line')).toHaveLength(2)
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
+
+  await render({ phase: 'ready', response: {
+    ...response, passageNeighborhoods: [[0], ...response.passageNeighborhoods!.slice(1)],
+  } })
+  expect(tab('Passage map')).toBeUndefined()
+})
+
 it('explains why grouping was withheld for the current response and keeps ranked sources', async () => {
   const response = { ...fixtureResponse(), exploration: undefined }
   for (const [reason, message] of [

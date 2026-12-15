@@ -118,6 +118,14 @@
       "welcomeHint": "Coloque uma frase entre aspas duplas para pesquisa de correspondência exata."
     },
     "exploration": {
+      "neighborhood": {
+        "title": "Mapa de trechos",
+        "center": "Centralizar em um resultado",
+        "similar": "As linhas ligam trechos semelhantes entre os resultados.",
+        "empty": "Nenhum trecho próximo deste. Escolha outro resultado para explorar.",
+        "evidence": "Trecho selecionado",
+        "recenter": "Explorar a partir daqui"
+      },
       "rankInspection": {
         "title": "Inspecionar pares fora dos limites de posição",
         "description": "A regra anterior de pares mais próximos reavaliaria estes pares com uma faixa de posições mais ampla.",

@@ -118,6 +118,14 @@
       "welcomeHint": "Enveloppez une phrase entre guillemets doubles pour une recherche de correspondance exacte."
     },
     "exploration": {
+      "neighborhood": {
+        "title": "Carte des passages",
+        "center": "Centrer sur un résultat",
+        "similar": "Les traits relient les passages similaires parmi les résultats.",
+        "empty": "Aucun passage proche de celui-ci. Choisissez un autre résultat à explorer.",
+        "evidence": "Passage sélectionné",
+        "recenter": "Explorer à partir d’ici"
+      },
       "rankInspection": {
         "title": "Examiner les paires hors des limites de classement",
         "description": "L’ancienne règle des passages les plus proches réexaminerait ces paires avec une plage de rangs élargie.",

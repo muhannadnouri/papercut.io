@@ -1,16 +1,99 @@
 # Conceptual search exploration
 
-**Status.** Exploration is unreleased. The draft now tests a grouped list
-after a Linux smoke test returned 50 ranked results without qualifying Map
-groups. The native draft now checks query relevance before pairing passages.
-The original Map remains available in the development fixture.
+**Status.** Exploration is unreleased. The draft now compares ranked Results
+with a Passage map. The grouped list remains available when relevance-first
+grouping finds a supported label. The original topic map remains available
+in the development fixture.
 [Held-out findings and Stage 6 recommendation](search-exploration-evaluation.md#stage-6-recommendation)
+
+## Passage map experiment
+
+**Passage map** starts with the highest-ranked passage and shows up to five
+similar passages from the same returned results. Select a node to inspect
+the existing source card, then use **Explore from here** to make it the
+center. The center picker can start from any returned document, including
+ones without links. Links represent passage similarity. The layout gives
+every node an equal-sized slot and edge lengths carry no score. On a narrow
+screen the map sits above the selected passage. Keyboard users can select
+a node or use the center picker directly. The app keeps ranked Results
+as the default.
+
+The native command optionally returns `passageNeighborhoods`, a row per
+returned passage containing zero-based result indices ordered by increasing
+cosine distance. It reuses the validated winning vectors already retained
+for grouping. With three or more results, an edge qualifies when its distance
+is below 80% of the typical distance for **both** endpoints, where typical
+means the upper median distance to other passages in the response. Equal
+distances use ranked order and identical trimmed passages are skipped. The
+80% factor is a prototype setting for within-response contrast. The map
+omits the field if every row is empty or if this work would start inside
+the existing time reserve. Each displayed row is capped separately, so a
+visible link can be absent when exploring from the other end. One map build
+adds at most 1,225 cosine comparisons and 250 result references. It adds no
+inference, model files, saved data, or vector transfer.
+
+An optimized benchmark of the map builder alone used 50 synthetic
+normalized vectors, 50 warm-up calls, and 500 measured calls per dimension
+on the development AMD EPYC 9V74 host. At 384 dimensions, p50/p95/max were
+0.44/0.48/0.66 ms. At 1,024 dimensions they were 1.13/1.28/3.49 ms.
+These timings exclude native retrieval, the older grouping calculation,
+IPC, and rendering.
+
+### Results comparison
+
+On the previous public-document fixture, the Small INT8 native run
+returned the same ranked order, scores, source spans, and context for
+all 16 queries over 103 documents. All 16 responses offered a map. The
+rank-one anchor had links for 15 queries, including three of the four
+unrelated controls. A coherent-looking link can follow terminology or a
+related subject even when the search misses the intent of the query.
+
+For the 12 in-domain queries, a single reviewer read the rank-one winning
+passage and compared the next five ranked passages with the map's up to
+five suggestions in display order. A successful suggestion adds
+substantive evidence for the same aspect of the query or the other side
+of an explicit comparison. Broad subject matches, references without
+evidence, and translated copies of the same source were excluded.
+
+| Query aspect | First useful Results follow-up | First useful map follow-up |
+| --- | ---: | ---: |
+| Distinguishing lunar phases and Earth's shadow (Arabic) | 1st | 3rd |
+| Browser cache freshness and reuse (mixed) | 1st | 4th |
+| Clean water for handwashing after a storm (English) | 1st | 1st |
+| Checking signs of dehydration with diarrhoea (Arabic) | 1st | 3rd |
+| Finding hidden sources of sodium (mixed) | 2nd | 1st |
+
+Both views surfaced useful follow-ups for those same five queries. The
+other seven yielded no useful follow-up from the starting passage in
+either view. On the tsunami query, for example, the map surfaced an
+earthquake, a tide, and a database excerpt. The cache revalidation query
+linked to generic cache use and invalidation, with no second passage
+explaining the 304 response. This comparison checks the ordering of
+available evidence. A counterbalanced smoke test with readers is still
+needed to measure task time and whether recentering helps.
+
+### Local smoke test
+
+Rebuild the draft with `npm run desktop -- --bundles deb` on Linux. Reuse
+the existing conceptual index. Submit a query once and start in Results.
+Pick a specific idea from the top passage, then look for a second source
+on that idea. Switch to Passage map for the same query and repeat the
+task. Use **Explore from here** on a useful passage, then check that the
+source card opens at the original reader location. On another query,
+start in Passage map to reduce the effect of having already seen the
+results. Record which linked passages were useful, which were
+distractions, and whether you got to the second source faster.
+
+For a UI-only comparison, run `npm exec -- vite` and visit
+`/src/search-semantic/exploration/evaluation/`. The fixture uses one set
+of synthetic passages with hand-authored links to exercise tab switching,
+rank labels, keyboard navigation, and opening source evidence.
 
 Exploration helps readers discover themes in the passages returned by an
 individual conceptual query and open the original evidence. It covers at most
 50 returned documents. A document contributes its existing winning passage, so
 it appears in at most one group even when the book discusses several topics.
-The groups describe this retrieval set. An edge in the map expresses
+The groups describe this retrieval set. An edge in the original topic map expresses
 membership in the query's result set. It carries no claim about similarity
 strength, causality, agreement, or how common the topic is in the library.
 

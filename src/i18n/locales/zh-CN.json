@@ -108,6 +108,14 @@
       "welcomeHint": "将短语括在双引号中以进行精确匹配搜索。"
     },
     "exploration": {
+      "neighborhood": {
+        "title": "段落地图",
+        "center": "以某条结果为中心",
+        "similar": "连线连接搜索结果中的相似段落。",
+        "empty": "没有与此段落相近的结果。请选择其他结果继续探索。",
+        "evidence": "已选段落",
+        "recenter": "从此处探索"
+      },
       "rankInspection": {
         "title": "查看超出排名限制的段落对",
         "description": "如果扩大排名范围，以前的最近匹配规则会重新考虑这些段落对。",

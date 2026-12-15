@@ -42,6 +42,9 @@ pub(crate) struct QueryResponse {
     scanned_passages: usize,
     #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
     #[serde(skip_serializing_if = "Option::is_none")]
+    passage_neighborhoods: Option<Vec<Vec<usize>>>,
+    #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
     exploration: Option<exploration::Exploration>,
     #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -352,7 +355,7 @@ pub(super) fn retrieve(
     // Preserve authored hyphens for the existing FTS aliases; normalize only the source check.
     let phrase_queries = fts_phrase_queries(&request.exact_phrases);
     let limit = request.limit.unwrap_or(50);
-    let keep_vectors = limit >= exploration::MIN_RESULTS && allow_exploration();
+    let keep_vectors = limit >= exploration::MIN_NEIGHBORHOOD_RESULTS && allow_exploration();
     let input = format!(
         "query: {} {}",
         request.query.trim(),
@@ -528,14 +531,13 @@ pub(super) fn retrieve(
     tx.commit().map_err(db_err)?;
     if matches!(response.availability, Availability::Ready) {
         use exploration::UnavailableReason;
-        let exploration = if response.results.len() < exploration::MIN_RESULTS {
+        let enough_for_groups = response.results.len() >= exploration::MIN_RESULTS;
+        let exploration = if response.results.len() < exploration::MIN_NEIGHBORHOOD_RESULTS {
             Err(UnavailableReason::TooFewResults)
-        } else if !keep_vectors {
+        } else if !keep_vectors || !allow_exploration() {
             Err(UnavailableReason::TimeBudget)
         } else if winning_vectors.len() != response.results.len() {
             Err(UnavailableReason::InvalidInput)
-        } else if !allow_exploration() {
-            Err(UnavailableReason::TimeBudget)
         } else {
             check()?;
             let candidates: Vec<_> = winning_vectors
@@ -547,7 +549,7 @@ pub(super) fn retrieve(
                     heading: result.section_title.as_deref(),
                 })
                 .collect();
-            exploration::build(
+            let groups = exploration::build(
                 &candidates,
                 if request.query.trim().is_empty() {
                     input.strip_prefix("query: ").unwrap_or(&input)
@@ -556,10 +558,17 @@ pub(super) fn retrieve(
                 },
                 &mut response.exploration_rank_rejected_pairs,
                 &mut allow_exploration,
-            )
+            );
+            if allow_exploration() {
+                response.passage_neighborhoods = exploration::neighborhoods(&candidates);
+            }
+            groups
         };
         match exploration {
             Ok(map) => response.exploration = Some(map),
+            Err(_) if !enough_for_groups => {
+                response.exploration_unavailable_reason = Some(UnavailableReason::TooFewResults);
+            }
             Err(reason) => response.exploration_unavailable_reason = Some(reason),
         }
     }

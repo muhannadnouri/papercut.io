@@ -2,6 +2,7 @@
 
 mod clustering;
 mod labels;
+mod neighborhood;
 mod strategies;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ pub(super) use strategies::compare;
 #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
 pub(super) use tests::diagnose_holdout;
 
+pub(super) use neighborhood::{neighborhoods, MIN_NEIGHBORHOOD_RESULTS};
 use serde::Serialize;
 
 pub(super) const MAX_RESULTS: usize = 50;
