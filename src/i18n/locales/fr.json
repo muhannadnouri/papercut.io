@@ -124,53 +124,12 @@
         "similar": "Les traits relient les passages similaires parmi les résultats.",
         "empty": "Aucun passage proche de celui-ci. Choisissez un autre résultat à explorer.",
         "evidence": "Passage sélectionné",
-        "recenter": "Explorer à partir d’ici"
-      },
-      "rankInspection": {
-        "title": "Examiner les paires hors des limites de classement",
-        "description": "L’ancienne règle des passages les plus proches réexaminerait ces paires avec une plage de rangs élargie.",
+        "recenter": "Explorer à partir d’ici",
         "rank": "Rang {{rank, number}}",
-        "check": {
-          "no-shared-term": "Échec de la vérification des termes communs",
-          "no-label": "Termes communs validés. Échec de la vérification du libellé.",
-          "label-not-checked": "Termes communs validés. Temps écoulé pour vérifier le libellé.",
-          "passes": "Les deux vérifications sont validées",
-          "group-limit": "Les deux vérifications sont validées. L’aperçu a atteint la limite de groupes.",
-          "unavailable": "Résultats des vérifications indisponibles"
-        },
-        "matchingTerms": "Termes de recherche correspondants",
-        "noMatchingTerms": "Aucun",
-        "sharedTerms": "Termes de recherche communs",
-        "term": {
-          "eligible": "Pris en compte pour le regroupement",
-          "filtered-word": "Écarté par le filtre des mots thématiques",
-          "outside-evidence": "Hors du texte analysé pour le regroupement",
-          "too-common": "Présent dans {{documents, number}} résultats sur {{total, number}}. Les termes présents dans plus de la moitié sont écartés."
-        }
-      },
-      "unavailable": {
-        "too-few-results": "Thèmes indisponibles. Il faut au moins quatre documents dans les résultats.",
-        "time-budget": "Le regroupement a été ignoré. Le temps de recherche restant était insuffisant pour regrouper les résultats.",
-        "invalid-input": "Thèmes indisponibles. Les données nécessaires au regroupement de ces résultats n’ont pas pu être validées.",
-        "no-distinct-groups": "Thèmes indisponibles. Les passages trouvés ne formaient pas de groupes thématiques suffisamment distincts.",
-        "no-reciprocal-pairs": "Thèmes indisponibles. Aucun couple de passages ne constituait la correspondance la plus proche pour chacun.",
-        "no-rank-eligible-pairs": "Thèmes indisponibles. Aucun des couples de passages les plus proches ne respectait les limites de classement. Un passage doit être parmi les 3 premiers et les deux parmi les 8 premiers.",
-        "no-shared-query-term": "Thèmes indisponibles. Aucun couple dans les limites de classement ne partageait de terme admissible de la requête. Les termes courants peuvent être exclus.",
-        "no-query-evidence": "Thèmes indisponibles. Trop peu de passages trouvés partageaient des termes avec la requête.",
-        "insufficient-labeled-groups": "Thèmes indisponibles. Aucun thème n’avait de libellé distinctif étayé par ses passages."
+        "trail": "Parcours d’exploration"
       },
       "views": "Affichage des résultats conceptuels",
       "results": "Résultats",
-      "title": "Carte conceptuelle",
-      "groupedTitle": "Résultats groupés",
-      "topics": "Thèmes trouvés",
-      "selectTopic": "Sélectionnez un thème pour voir les passages correspondants.",
-      "other": "Autres résultats apparentés",
-      "coverage": "{{returned, number}} documents trouvés · {{indexed, number}} indexés dans le périmètre",
-      "topicCount_one": "{{count, number}} groupe thématique",
-      "topicCount_many": "{{count, number}} groupes thématiques",
-      "topicCount_other": "{{count, number}} groupes thématiques",
-      "limit": "Les {{limit, number}} premiers documents trouvés sont affichés. D’autres documents peuvent être pertinents.",
       "page": "Page {{page, number}}",
       "section": "Section {{section, number}}"
     },

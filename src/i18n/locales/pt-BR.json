@@ -124,53 +124,12 @@
         "similar": "As linhas ligam trechos semelhantes entre os resultados.",
         "empty": "Nenhum trecho próximo deste. Escolha outro resultado para explorar.",
         "evidence": "Trecho selecionado",
-        "recenter": "Explorar a partir daqui"
-      },
-      "rankInspection": {
-        "title": "Inspecionar pares fora dos limites de posição",
-        "description": "A regra anterior de pares mais próximos reavaliaria estes pares com uma faixa de posições mais ampla.",
+        "recenter": "Explorar a partir daqui",
         "rank": "Posição {{rank, number}}",
-        "check": {
-          "no-shared-term": "Falha na verificação de termos compartilhados",
-          "no-label": "Passa na verificação de termos compartilhados e falha na de rótulo.",
-          "label-not-checked": "Passa na verificação de termos compartilhados. O tempo para verificar o rótulo acabou.",
-          "passes": "Passa nas duas verificações",
-          "group-limit": "Passa nas duas verificações. A prévia atingiu o limite de grupos.",
-          "unavailable": "Resultados das verificações indisponíveis"
-        },
-        "matchingTerms": "Termos da consulta que aparecem no trecho",
-        "noMatchingTerms": "Nenhum",
-        "sharedTerms": "Termos compartilhados da consulta",
-        "term": {
-          "eligible": "Conta para o agrupamento",
-          "filtered-word": "Excluído pelo filtro de palavras temáticas",
-          "outside-evidence": "Fora do texto analisado para o agrupamento",
-          "too-common": "Aparece em {{documents, number}} de {{total, number}} resultados. Termos em mais da metade são excluídos."
-        }
-      },
-      "unavailable": {
-        "too-few-results": "Tópicos indisponíveis. São necessários pelo menos quatro documentos nos resultados.",
-        "time-budget": "O agrupamento foi omitido. Restou pouco tempo de busca para agrupar os resultados.",
-        "invalid-input": "Tópicos indisponíveis. Não foi possível validar os dados necessários para agrupar estes resultados.",
-        "no-distinct-groups": "Tópicos indisponíveis. Os trechos recuperados não formaram grupos temáticos suficientemente distintos.",
-        "no-reciprocal-pairs": "Tópicos indisponíveis. Nenhum par de trechos era a correspondência mais próxima um do outro.",
-        "no-rank-eligible-pairs": "Tópicos indisponíveis. Nenhum par de correspondências mais próximas atendeu aos limites de posição. Um trecho deve estar entre os 3 primeiros e ambos entre os 8 primeiros.",
-        "no-shared-query-term": "Tópicos indisponíveis. Nenhum par dentro dos limites de posição compartilhava um termo elegível da consulta. Termos comuns podem ser excluídos.",
-        "no-query-evidence": "Tópicos indisponíveis. Poucos trechos recuperados continham termos da consulta.",
-        "insufficient-labeled-groups": "Tópicos indisponíveis. Nenhum tópico tinha um rótulo distinto sustentado por seus trechos."
+        "trail": "Trajeto de exploração"
       },
       "views": "Visualização dos resultados conceituais",
       "results": "Resultados",
-      "title": "Mapa conceitual",
-      "groupedTitle": "Resultados agrupados",
-      "topics": "Tópicos encontrados",
-      "selectTopic": "Selecione um tópico para ver as passagens das fontes.",
-      "other": "Outros resultados relacionados",
-      "coverage": "{{returned, number}} documentos encontrados · {{indexed, number}} indexados no escopo",
-      "topicCount_one": "{{count, number}} grupo temático",
-      "topicCount_many": "{{count, number}} grupos temáticos",
-      "topicCount_other": "{{count, number}} grupos temáticos",
-      "limit": "Mostrando os primeiros {{limit, number}} documentos encontrados. Outros documentos podem ser relevantes.",
       "page": "Página {{page, number}}",
       "section": "Seção {{section, number}}"
     },

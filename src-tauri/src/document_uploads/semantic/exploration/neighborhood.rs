@@ -1,4 +1,4 @@
-use super::{clustering::Distances, Candidate};
+use super::{distances::Distances, Candidate};
 
 pub(in crate::document_uploads::semantic) const MIN_NEIGHBORHOOD_RESULTS: usize = 3;
 const MAX_NEIGHBORS: usize = 5;
@@ -25,6 +25,12 @@ pub(in crate::document_uploads::semantic) fn neighborhoods(
         })
         .collect();
     let typical: Vec<_> = ordered.iter().map(|row| row[row.len() / 2].0).collect();
+    let reference_only: Vec<_> = candidates
+        .iter()
+        .map(|passage| {
+            reference_label(passage.text) || passage.heading.is_some_and(reference_label)
+        })
+        .collect();
     let map: Vec<Vec<usize>> = ordered
         .into_iter()
         .enumerate()
@@ -32,7 +38,9 @@ pub(in crate::document_uploads::semantic) fn neighborhoods(
             neighbors
                 .into_iter()
                 .filter(|&(distance, other)| {
-                    distance + 1e-9 < DISTANCE_FRACTION * typical[anchor].min(typical[other])
+                    !reference_only[anchor]
+                        && !reference_only[other]
+                        && distance + 1e-9 < DISTANCE_FRACTION * typical[anchor].min(typical[other])
                         && candidates[anchor].text.trim() != candidates[other].text.trim()
                 })
                 .take(MAX_NEIGHBORS)
@@ -41,6 +49,34 @@ pub(in crate::document_uploads::semantic) fn neighborhoods(
         })
         .collect();
     map.iter().any(|row| !row.is_empty()).then_some(map)
+}
+
+// Match standalone labels rather than words inside authored passages. These
+// usually link on citation vocabulary and formatting shared across subjects.
+fn reference_label(text: &str) -> bool {
+    matches!(
+        text.trim()
+            .trim_end_matches([':', '：', '.'])
+            .trim_end()
+            .to_lowercase()
+            .as_str(),
+        "references"
+            | "bibliography"
+            | "مراجع"
+            | "المراجع"
+            | "المصادر والمراجع"
+            | "referencias"
+            | "bibliografía"
+            | "références"
+            | "bibliographie"
+            | "संदर्भ"
+            | "सन्दर्भ"
+            | "riferimenti"
+            | "bibliografia"
+            | "referências"
+            | "参考文献"
+            | "参考资料"
+    )
 }
 
 #[cfg(test)]
@@ -96,5 +132,32 @@ mod tests {
         assert_eq!(result[0], [1, 2, 3, 4, 5]);
         assert_eq!(result[1], [0, 2, 3, 4, 5]);
         assert!(result[8..].iter().all(Vec::is_empty));
+    }
+
+    #[test]
+    fn bibliography_passages_cannot_be_links_or_bridges() {
+        let mut heading = candidate(&[1.0, 0.0], "Citation to a database paper.");
+        heading.heading = Some(" المراجع ");
+        let data = [
+            candidate(&[1.0, 0.0], "This passage references the prior experiment."),
+            candidate(&[0.96, 0.28], "A second source describes the experiment."),
+            heading,
+            candidate(&[1.0, 0.0], "References:"),
+            candidate(&[0.0, 1.0], "Different topic"),
+            candidate(&[0.0, -1.0], "Another different topic"),
+            candidate(&[-1.0, 0.0], "A third different topic"),
+        ];
+        assert_eq!(
+            neighborhoods(&data),
+            Some(vec![
+                vec![1],
+                vec![0],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                vec![]
+            ])
+        );
     }
 }

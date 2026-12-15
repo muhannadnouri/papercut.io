@@ -134,7 +134,6 @@ dependencies = [
  "icu_normalizer",
  "if-addrs",
  "image",
- "kodama",
  "kuchikiki",
  "libc",
  "libtashkeel_base",
@@ -2844,12 +2843,6 @@ dependencies = [
  "bitflags 2.11.0",
  "serde",
 ]
-
-[[package]]
-name = "kodama"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f868feceed4703c842925c14232667c5f29c8059d0354154b2d06ec3bf9daf82"
 
 [[package]]
 name = "kuchikiki"

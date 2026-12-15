@@ -67,11 +67,6 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
     };
     let baseline = run(&mut db, &mut || false);
     let mut mapped = run(&mut db, &mut || true);
-    let exploration = mapped
-        .as_object_mut()
-        .unwrap()
-        .remove("exploration")
-        .unwrap();
     assert_eq!(
         mapped
             .as_object_mut()
@@ -79,14 +74,7 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
             .remove("passageNeighborhoods"),
         Some(json!([[2], [3], [0], [1]]))
     );
-    assert_eq!(baseline["explorationUnavailableReason"], "time-budget");
-    assert!(mapped.get("explorationUnavailableReason").is_none());
-    let mut ranked = baseline.clone();
-    ranked
-        .as_object_mut()
-        .unwrap()
-        .remove("explorationUnavailableReason");
-    assert_eq!(mapped, ranked);
+    assert_eq!(mapped, baseline);
     assert_eq!(mapped["scannedPassages"], 8);
     assert_eq!(mapped["eligibleDocuments"], 5);
     assert_eq!(mapped["indexedDocuments"], 5);
@@ -101,17 +89,6 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
             "Field records give the dates."
         );
     }
-    assert_eq!(
-        exploration,
-        json!({
-            "groups":[
-                {"id":0, "label":"Coral bleaching", "resultIndices":[0,2]},
-                {"id":1, "label":"Seed dispersal", "resultIndices":[1,3]}
-            ],
-            "ungroupedResultIndices":[]
-        })
-    );
-    println!("{}", serde_json::to_string_pretty(&exploration).unwrap());
     let mut first_check = true;
     assert_eq!(
         baseline,
@@ -136,8 +113,6 @@ fn conceptual_exploration_matches_ranked_winners_and_preserves_evidence() {
     assert!(result.err().unwrap().contains("library changed"));
     let partial = run(&mut db, &mut || true);
     assert_eq!(partial["availability"], "partial");
-    assert!(partial.get("exploration").is_none());
-    assert!(partial.get("explorationUnavailableReason").is_none());
     assert!(partial.get("passageNeighborhoods").is_none());
 }
 
@@ -164,12 +139,15 @@ fn conceptual_exploration_scale() {
     let mut db = library.db();
     let key = Identity::new("synthetic-exploration-scale", DIMENSIONS).unwrap();
     let title = "Field guide";
-    for doc in 0..DOCUMENTS {
+    let texts: Vec<_> = (0..DOCUMENTS)
+        .map(|doc| format!("{} Field record {doc}.", TOPICS[doc % TOPICS.len()]))
+        .collect();
+    for (doc, text) in texts.iter().enumerate() {
         put(
             &mut db,
             &format!("doc{doc:03}"),
             title,
-            &[TOPICS[doc % TOPICS.len()]; SECTIONS],
+            &[text.as_str(); SECTIONS],
         );
     }
     initialize(&mut db, &key).unwrap();
@@ -182,15 +160,16 @@ fn conceptual_exploration_scale() {
              VALUES (?1,?2,0,?3,?4,?5,?6)",
             )
             .unwrap();
-        for (topic, text) in TOPICS.iter().enumerate() {
+        for topic in 0..TOPICS.len() {
             let mut vector = [0.0f32; DIMENSIONS];
             vector[topic + 1] = 1.0;
             let bytes: Vec<u8> = vector.into_iter().flat_map(f32::to_le_bytes).collect();
             let checksum = format!("{:x}", Sha256::digest(&bytes));
             for section in 0..SECTIONS {
-                let input = passage_input(title, Some(&format!("Section {section}")), text);
-                let hash = format!("{:x}", Sha256::digest(input));
                 for doc in (topic..DOCUMENTS).step_by(TOPICS.len()) {
+                    let text = &texts[doc];
+                    let input = passage_input(title, Some(&format!("Section {section}")), text);
+                    let hash = format!("{:x}", Sha256::digest(input));
                     insert
                         .execute(params![
                             format!("doc{doc:03}"),
@@ -243,32 +222,19 @@ fn conceptual_exploration_scale() {
         (response, micros)
     };
     let (baseline, _) = run(false, false);
-    let mut baseline = serde_json::to_value(baseline).unwrap();
-    baseline
-        .as_object_mut()
-        .unwrap()
-        .remove("explorationUnavailableReason");
+    let baseline = serde_json::to_value(baseline).unwrap();
     let (mapped, _) = run(true, true);
     let mut mapped = serde_json::to_value(mapped).unwrap();
-    let exploration = mapped
+    let neighborhoods = mapped
         .as_object_mut()
         .unwrap()
-        .remove("exploration")
+        .remove("passageNeighborhoods")
         .unwrap();
-    mapped
-        .as_object_mut()
-        .unwrap()
-        .remove("explorationRankRejectedPairs");
-    mapped
-        .as_object_mut()
-        .unwrap()
-        .remove("passageNeighborhoods");
+    assert_eq!(neighborhoods[0], json!([6, 12, 18, 24, 30]));
     assert_eq!(baseline, mapped);
     assert_eq!(mapped["scannedPassages"], DOCUMENTS * SECTIONS);
     assert_eq!(mapped["indexedDocuments"], DOCUMENTS);
     assert_eq!(mapped["results"].as_array().unwrap().len(), 50);
-    assert_eq!(exploration["groups"].as_array().unwrap().len(), 1);
-    assert_eq!(exploration["groups"][0]["resultIndices"], json!([0, 6]));
     let mut samples = [[0; 32]; 5];
     for trial in 0..32 {
         let mut measured = [0; 3];

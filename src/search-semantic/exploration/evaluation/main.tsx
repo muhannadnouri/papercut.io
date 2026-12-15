@@ -7,11 +7,7 @@ import { createRoot } from 'react-dom/client'
 import i18n from '../../../i18n'
 import { LocaleProvider } from '../../../i18n/LocaleProvider'
 import type { SearchOpenTarget } from '../../../types/search'
-import {
-  ConceptualResultCard,
-  ConceptualResults,
-} from '../../ConceptualResults'
-import { ConceptMap } from '../ConceptMap'
+import { ConceptualResults } from '../../ConceptualResults'
 import {
   fixtureArabicQuery,
   fixtureQuery,
@@ -25,7 +21,7 @@ const options = new URLSearchParams(location.search)
 const arabic = options.get('locale') === 'ar'
 const locale = arabic ? 'ar' : 'en'
 const condition = options.get('view')
-const response = fixtureResponse(arabic, true)
+const response = fixtureResponse()
 const submitted = arabic ? fixtureArabicQuery : fixtureQuery
 document.documentElement.lang = locale
 document.documentElement.dir = arabic ? 'rtl' : 'ltr'
@@ -54,19 +50,11 @@ export function Evaluation() {
 
   return <main className="exploration-evaluation">
     <p className="exploration-fixture-note">{arabic ? 'مواد اصطناعية للتقييم' : 'Synthetic evaluation material'}</p>
-    {condition === 'groups' || condition === 'map'
-      ? <ConceptMap exploration={response.exploration!} query={submitted} resultCount={response.results.length}
-        indexedDocuments={response.indexedDocuments} layout={condition === 'groups' ? 'list' : 'map'}
-        renderSources={indices => indices.map(index => <ConceptualResultCard key={index} result={response.results[index]}
-          opening={false} openingDisabled={false} onViewDocument={open} />)} />
-      : <>
-        {condition === 'results' && <p className="concept-map-query" dir="auto">{submitted}</p>}
-        <ConceptualResults state={{
-          phase: 'ready',
-          response,
-        }} submittedQuery={condition === 'results' ? '' : submitted}
-        visibleLimit={limit} onShowMore={() => setLimit(previous => previous + 10)} onViewDocument={open} />
-      </>}
+    <ConceptualResults state={{
+      phase: 'ready',
+      response,
+    }} submittedQuery={condition === 'results' ? '' : submitted}
+    visibleLimit={limit} onShowMore={() => setLimit(previous => previous + 10)} onViewDocument={open} />
     <dialog ref={dialog} className="exploration-fixture-source" onClose={() => setTarget(undefined)}
       aria-labelledby="fixture-source-title">
       <h2 id="fixture-source-title" dir="auto">{target?.title}</h2>

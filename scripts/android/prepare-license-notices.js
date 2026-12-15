@@ -191,9 +191,6 @@ const COMPONENTS = [
       file: join(ROOT, "LICENSE.md"),
       attribution: "Papercut original code (repository root; the F-Droid metadata declares GPL-3.0-only for the combined Android distribution)",
     }, {
-      file: join(ROOT, "src-tauri/licensing/kodama-0.3.0.txt"),
-      attribution: "Kodama 0.3.0",
-    }, {
       file: join(PIPER_ROOT, "LICENSE.md"),
       attribution: "Piper phonemize " + PIPER_SOURCE_REVISION.slice(0, 12),
     }, {

@@ -10,63 +10,39 @@ import {
   Tabs,
 } from 'react-aria-components'
 import type { ConceptualResponse } from '../useConceptualSearch'
-import { ConceptMap } from './ConceptMap'
 import { PassageNeighborhood } from './PassageNeighborhood'
-import { RankRejectedPairs } from './RankRejectedPairs'
-import {
-  usableExploration,
-  usableNeighborhoods,
-} from './types'
+import { usableNeighborhoods } from './types'
+import './ExplorationViews.css'
 
-type ExplorationView = 'groups' | 'passages'
-
-export function ExplorationViews({ response, query, ranked, renderSources }: {
+export function ExplorationViews({ response, query, ranked, renderSource }: {
   response: ConceptualResponse | undefined
   query: string
   ranked: ReactNode
-  renderSources: (indices: number[]) => ReactNode
+  renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
-  const [selection, setSelection] = useState<{ response: ConceptualResponse; view: ExplorationView }>()
-  if (selection && selection.response !== response) {
-    setSelection(undefined)
+  const [view, setView] = useState<{ response: ConceptualResponse; showMap: boolean }>()
+  if (view && view.response !== response) {
+    setView(undefined)
   }
-  if (response?.availability !== 'ready' || !query) {
+  if (response?.availability !== 'ready' || !query ||
+    !usableNeighborhoods(response.passageNeighborhoods, response.results.length)) {
     return ranked
   }
-  const inspection = <RankRejectedPairs response={response} />
-  const { exploration, passageNeighborhoods, results } = response
-  const hasGroups = usableExploration(exploration, results.length)
-  const hasMap = usableNeighborhoods(passageNeighborhoods, results.length)
-  if (!hasGroups && !hasMap) {
-    const reason = response.exploration ? 'invalid-input' : response.explorationUnavailableReason
-    return <>
-      {reason && <p className="search-feedback exploration-unavailable" role="status">
-        {t(`search.exploration.unavailable.${reason}`)}
-      </p>}
-      {inspection}
-      {ranked}
-    </>
-  }
-  const selectedView = selection?.response === response ? selection.view : 'results'
-  return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={selectedView}
-    onSelectionChange={key => setSelection(key === 'groups' || key === 'passages' ? { response, view: key } : undefined)}>
+  const openedMap = view?.response === response
+  const showMap = openedMap && view.showMap
+  return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={showMap ? 'passages' : 'results'}
+    onSelectionChange={key => setView({ response, showMap: key === 'passages' })}>
     <TabList className="exploration-view-list" aria-label={t('search.exploration.views')}>
       <Tab id="results" className="exploration-view">{t('search.exploration.results')}</Tab>
-      {hasMap && <Tab id="passages" className="exploration-view">{t('search.exploration.neighborhood.title')}</Tab>}
-      {hasGroups && <Tab id="groups" className="exploration-view">{t('search.exploration.groupedTitle')}</Tab>}
+      <Tab id="passages" className="exploration-view">{t('search.exploration.neighborhood.title')}</Tab>
     </TabList>
-    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={selectedView !== 'results'}>
-      {inspection}
+    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={showMap}>
       {ranked}
     </TabPanel>
-    {hasMap && <TabPanel id="passages" className="exploration-panel">
-      <PassageNeighborhood rows={passageNeighborhoods} results={results} query={query}
-        renderSources={renderSources} />
-    </TabPanel>}
-    {hasGroups && <TabPanel id="groups" className="exploration-panel">
-      <ConceptMap exploration={exploration} query={query} resultCount={results.length}
-        indexedDocuments={response.indexedDocuments} renderSources={renderSources} layout="list" showUngrouped={false} />
-    </TabPanel>}
+    <TabPanel id="passages" className="exploration-panel" shouldForceMount={openedMap} hidden={!showMap}>
+      <PassageNeighborhood rows={response.passageNeighborhoods} results={response.results} query={query}
+        renderSource={renderSource} />
+    </TabPanel>
   </Tabs>
 }

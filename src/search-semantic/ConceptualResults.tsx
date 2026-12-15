@@ -67,10 +67,10 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
   }
   const indexWarning = state.phase === 'fallback' && ['missing-index', 'incompatible-index', 'partial'].includes(state.reason ?? '')
   const results = state.phase === 'ready' ? state.response?.results ?? [] : []
-  const renderCards = (sources: ConceptualResult[], showNearby = false) => sources.map(result =>
+  const renderCard = (result: ConceptualResult, showNearby = false) =>
     <ConceptualResultCard key={`${result.documentId}:${result.sectionIndex}:${result.byteStart}:${result.byteEnd}`}
       result={result} opening={result.url === openingDocumentUrl} openingDisabled={openingDisabled}
-      onViewDocument={onViewDocument} showNearby={showNearby} />)
+      onViewDocument={onViewDocument} showNearby={showNearby} />
   return <section className="results-container result-group conceptual-results" aria-labelledby={id}
     aria-busy={state.phase === 'loading'}>
     <div className="result-group-heading">
@@ -91,9 +91,9 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
     </p>}
     {state.phase === 'ready' && results.length === 0 && <p role="status">{t('search.conceptual.empty')}</p>}
     <ExplorationViews query={submittedQuery} response={state.phase === 'ready' ? state.response : undefined}
-      renderSources={indices => renderCards(indices.map(index => results[index]), true)}
+      renderSource={index => renderCard(results[index], true)}
       ranked={<>
-        {renderCards(results.slice(0, visibleLimit))}
+        {results.slice(0, visibleLimit).map(result => renderCard(result))}
         {onShowMore && results.length > 10 && <div className="result-list-more">
           <span role="status">{t('search.results.documentsShown', {
             shown: Math.min(visibleLimit, results.length),

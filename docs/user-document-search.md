@@ -451,10 +451,9 @@ triggers before the three derived tables; preserve original upload/source/lexica
 ### Retrieval And Result Views
 
 Ranked Results is the default conceptual search view. The unreleased
-exploration prototype adds an optional Grouped results view when the current
-response has supported topics. All cards stay available in ranked Results.
-The Map layout remains in the development comparison fixture.
-[Concept Map experiment](search-exploration.md)
+Passage map links similar passages within the returned results. Readers can
+recenter on a linked passage and open the original in the reader.
+[Passage map experiment](search-exploration.md)
 
 The conceptual request has `query`, optional `exactPhrases`, `documentUrls` and `limit`.
 Absent/null scope means all uploads; an empty array means none. Scope rejects over

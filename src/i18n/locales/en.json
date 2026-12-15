@@ -119,52 +119,12 @@
         "similar": "Connections show similar passages among the returned results.",
         "empty": "No close matches for this passage. Choose another result to explore.",
         "evidence": "Selected passage",
-        "recenter": "Explore from here"
-      },
-      "rankInspection": {
-        "title": "Inspect pairs outside rank limits",
-        "description": "These are pairs the earlier closest-match rule would reconsider with a wider rank window.",
+        "recenter": "Explore from here",
         "rank": "Rank {{rank, number}}",
-        "check": {
-          "no-shared-term": "Fails the shared-term check",
-          "no-label": "Passes the shared-term check. Fails the label check.",
-          "label-not-checked": "Passes the shared-term check. The label check ran out of time.",
-          "passes": "Passes both checks",
-          "group-limit": "Passes both checks. The preview reached the group limit.",
-          "unavailable": "Check results unavailable"
-        },
-        "matchingTerms": "Matching query terms",
-        "noMatchingTerms": "None",
-        "sharedTerms": "Shared query terms",
-        "term": {
-          "eligible": "Counts toward grouping",
-          "filtered-word": "Excluded by the topic word filter",
-          "outside-evidence": "Outside the text checked for grouping",
-          "too-common": "In {{documents, number}} of {{total, number}} results. Terms in more than half are excluded."
-        }
-      },
-      "unavailable": {
-        "too-few-results": "Topics unavailable. At least four returned documents are needed.",
-        "time-budget": "Grouping skipped. Too little search time remained to group the results.",
-        "invalid-input": "Topics unavailable. The data needed to group these results could not be validated.",
-        "no-distinct-groups": "Topics unavailable. The returned passages did not form sufficiently distinct topic groups.",
-        "no-reciprocal-pairs": "Topics unavailable. No two passages were each other’s closest match.",
-        "no-rank-eligible-pairs": "Topics unavailable. None of the closest-match pairs met the rank limits. One passage must be in the top 3 and both must be in the top 8.",
-        "no-shared-query-term": "Topics unavailable. No pair within the rank limits shared an eligible query term. Common terms can be excluded.",
-        "no-query-evidence": "Topics unavailable. Too few returned passages shared terms with the query.",
-        "insufficient-labeled-groups": "Topics unavailable. No topic had a distinct label supported by its passages."
+        "trail": "Exploration trail"
       },
       "views": "Conceptual result view",
       "results": "Results",
-      "title": "Concept Map",
-      "groupedTitle": "Grouped results",
-      "topics": "Retrieved topics",
-      "selectTopic": "Select a topic to see its source passages.",
-      "other": "Other related results",
-      "coverage": "{{returned, number}} returned · {{indexed, number}} indexed in scope",
-      "topicCount_one": "{{count, number}} topic group",
-      "topicCount_other": "{{count, number}} topic groups",
-      "limit": "Showing the first {{limit, number}} returned documents. More documents may be relevant.",
       "page": "Page {{page, number}}",
       "section": "Section {{section, number}}"
     },

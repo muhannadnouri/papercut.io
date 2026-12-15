@@ -124,53 +124,12 @@
         "similar": "Le linee collegano brani simili tra i risultati.",
         "empty": "Nessuna corrispondenza vicina per questo brano. Scegli un altro risultato da esplorare.",
         "evidence": "Brano selezionato",
-        "recenter": "Esplora da qui"
-      },
-      "rankInspection": {
-        "title": "Esamina le coppie oltre i limiti di posizione",
-        "description": "La precedente regola delle corrispondenze più vicine rivaluterebbe queste coppie con un intervallo di posizioni più ampio.",
+        "recenter": "Esplora da qui",
         "rank": "Posizione {{rank, number}}",
-        "check": {
-          "no-shared-term": "Non supera il controllo dei termini condivisi",
-          "no-label": "Supera il controllo dei termini condivisi. Non supera quello dell’etichetta.",
-          "label-not-checked": "Supera il controllo dei termini condivisi. Tempo esaurito per controllare l’etichetta.",
-          "passes": "Supera entrambi i controlli",
-          "group-limit": "Supera entrambi i controlli. L’anteprima ha raggiunto il limite di gruppi.",
-          "unavailable": "Esiti dei controlli non disponibili"
-        },
-        "matchingTerms": "Termini di ricerca corrispondenti",
-        "noMatchingTerms": "Nessuno",
-        "sharedTerms": "Termini di ricerca condivisi",
-        "term": {
-          "eligible": "Conta per il raggruppamento",
-          "filtered-word": "Escluso dal filtro delle parole tematiche",
-          "outside-evidence": "Fuori dal testo analizzato per il raggruppamento",
-          "too-common": "Compare in {{documents, number}} risultati su {{total, number}}. I termini presenti in più della metà vengono esclusi."
-        }
-      },
-      "unavailable": {
-        "too-few-results": "Argomenti non disponibili. Servono almeno quattro documenti nei risultati.",
-        "time-budget": "Raggruppamento omesso. Il tempo di ricerca rimanente non bastava per raggruppare i risultati.",
-        "invalid-input": "Argomenti non disponibili. Non è stato possibile convalidare i dati necessari per raggruppare questi risultati.",
-        "no-distinct-groups": "Argomenti non disponibili. I passaggi recuperati non hanno formato gruppi tematici abbastanza distinti.",
-        "no-reciprocal-pairs": "Argomenti non disponibili. Nessuna coppia di passaggi era la corrispondenza più vicina per entrambi.",
-        "no-rank-eligible-pairs": "Argomenti non disponibili. Nessuna coppia di corrispondenze più vicine rispettava i limiti di posizione. Un passaggio deve essere tra i primi 3 ed entrambi tra i primi 8.",
-        "no-shared-query-term": "Argomenti non disponibili. Nessuna coppia entro i limiti di posizione condivideva un termine idoneo della ricerca. I termini comuni possono essere esclusi.",
-        "no-query-evidence": "Argomenti non disponibili. Troppi pochi passaggi contenevano termini della ricerca.",
-        "insufficient-labeled-groups": "Argomenti non disponibili. Nessun argomento aveva un’etichetta distintiva supportata dai suoi passaggi."
+        "trail": "Percorso di esplorazione"
       },
       "views": "Vista dei risultati concettuali",
       "results": "Risultati",
-      "title": "Mappa concettuale",
-      "groupedTitle": "Risultati raggruppati",
-      "topics": "Argomenti trovati",
-      "selectTopic": "Seleziona un argomento per vedere i passaggi delle fonti.",
-      "other": "Altri risultati correlati",
-      "coverage": "{{returned, number}} documenti trovati · {{indexed, number}} indicizzati nell’ambito",
-      "topicCount_one": "{{count, number}} gruppo tematico",
-      "topicCount_many": "{{count, number}} gruppi tematici",
-      "topicCount_other": "{{count, number}} gruppi tematici",
-      "limit": "Vengono mostrati i primi {{limit, number}} documenti trovati. Altri documenti potrebbero essere pertinenti.",
       "page": "Pagina {{page, number}}",
       "section": "Sezione {{section, number}}"
     },

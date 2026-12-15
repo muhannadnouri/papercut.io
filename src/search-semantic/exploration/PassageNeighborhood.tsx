@@ -18,37 +18,54 @@ const slotsByCount: Record<number, number[][]> = {
   5: [[2, 2], [1, 1], [1, 3], [2, 1], [2, 3], [3, 2]],
 }
 
-export function PassageNeighborhood({ rows, results, query, renderSources }: {
+export function PassageNeighborhood({ rows, results, query, renderSource }: {
   rows: number[][]
   results: ConceptualResult[]
   query: string
-  renderSources: (indices: number[]) => ReactNode
+  renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
-  const [anchor, setAnchor] = useState(0)
+  const [trail, setTrail] = useState([0])
   const [selected, setSelected] = useState(0)
   const selector = useRef<HTMLSelectElement>(null)
   const evidence = useId()
+  const anchor = trail[trail.length - 1]
   const neighbors = rows[anchor]
   const slots = slotsByCount[neighbors.length]
   const rowCount = Math.min(neighbors.length, 3)
   const nodes = [anchor, ...neighbors]
-  const recenter = (index: number) => {
-    setAnchor(index)
+  const recenter = (index: number, fromPicker = false) => {
+    const previous = trail.indexOf(index)
+    setTrail(fromPicker ? [index] : previous >= 0 ? trail.slice(0, previous + 1) : [...trail, index])
     setSelected(index)
   }
-  const rank = (index: number) => t('search.exploration.rankInspection.rank', { rank: index + 1 })
+  const rank = (index: number) => t('search.exploration.neighborhood.rank', { rank: index + 1 })
+  const visibleTrail = trail.length > 5 ? [trail[0], ...trail.slice(-4)] : trail
 
   return <section className="passage-neighborhood" aria-label={t('search.exploration.neighborhood.title')}>
     <div className="passage-neighborhood-overview">
       <p className="passage-neighborhood-query" dir="auto">{query}</p>
       <label className="passage-neighborhood-picker">
         <span>{t('search.exploration.neighborhood.center')}</span>
-        <select ref={selector} value={anchor} onChange={event => recenter(Number(event.currentTarget.value))}>
+        <select ref={selector} value={anchor} onChange={event => recenter(Number(event.currentTarget.value), true)}>
           {results.map((result, index) =>
             <option key={result.documentId} value={index} dir="auto">{rank(index)} · {result.title}</option>)}
         </select>
       </label>
+      {trail.length > 1 && <nav className="passage-neighborhood-trail" aria-label={t('search.exploration.neighborhood.trail')}>
+        <ol>
+          {visibleTrail.map((index, position) => <li key={index}>
+            {index === anchor
+              ? <span aria-current="step">{rank(index)}</span>
+              : <Button type="button" aria-label={`${rank(index)} · ${results[index].title}`}
+                onPress={() => {
+                  recenter(index)
+                  selector.current?.focus()
+                }}>{rank(index)}</Button>}
+            {position < visibleTrail.length - 1 && <span aria-hidden="true">{position === 0 && trail.length > 5 ? '…' : '›'}</span>}
+          </li>)}
+        </ol>
+      </nav>}
       {neighbors.length > 0
         ? <div className="passage-neighborhood-graph" data-rows={rowCount} role="group"
           aria-label={t('search.exploration.neighborhood.similar')}>
@@ -89,7 +106,7 @@ export function PassageNeighborhood({ rows, results, query, renderSources }: {
         }}>
         {t('search.exploration.neighborhood.recenter')}
       </Button>}
-      <Fragment key={selected}>{renderSources([selected])}</Fragment>
+      <Fragment key={selected}>{renderSource(selected)}</Fragment>
     </section>
   </section>
 }

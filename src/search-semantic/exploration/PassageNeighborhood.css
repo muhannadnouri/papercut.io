@@ -34,6 +34,41 @@
   text-overflow: ellipsis;
 }
 
+.passage-neighborhood-trail ol,
+.passage-neighborhood-trail li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.passage-neighborhood-trail ol {
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.passage-neighborhood-trail button,
+.passage-neighborhood-trail [aria-current] {
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-compact);
+}
+
+.passage-neighborhood-trail button {
+  min-height: 44px;
+  border: 0;
+  background: var(--control-surface);
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.passage-neighborhood-trail [aria-current] {
+  font-weight: 700;
+}
+
 .passage-neighborhood-graph {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -112,6 +147,7 @@
 }
 
 .passage-neighborhood-node:focus-visible,
+.passage-neighborhood-trail button:focus-visible,
 .passage-neighborhood-picker select:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;

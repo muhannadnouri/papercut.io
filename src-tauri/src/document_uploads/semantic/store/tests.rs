@@ -1,8 +1,6 @@
 mod exploration;
 #[cfg(feature = "experimental-search-embeddings-core")]
-mod exploration_evaluation;
-#[cfg(feature = "experimental-search-embeddings-core")]
-mod exploration_real_evaluation;
+mod passage_map_evaluation;
 
 use super::super::query::{retrieve as retrieve_with_budget, QueryRequest, QueryResponse};
 use super::*;

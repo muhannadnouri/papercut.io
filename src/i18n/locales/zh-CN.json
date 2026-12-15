@@ -114,51 +114,12 @@
         "similar": "连线连接搜索结果中的相似段落。",
         "empty": "没有与此段落相近的结果。请选择其他结果继续探索。",
         "evidence": "已选段落",
-        "recenter": "从此处探索"
-      },
-      "rankInspection": {
-        "title": "查看超出排名限制的段落对",
-        "description": "如果扩大排名范围，以前的最近匹配规则会重新考虑这些段落对。",
+        "recenter": "从此处探索",
         "rank": "第 {{rank, number}} 名",
-        "check": {
-          "no-shared-term": "未通过共同查询词检查",
-          "no-label": "通过共同查询词检查。未通过标签检查。",
-          "label-not-checked": "通过共同查询词检查。标签检查超时。",
-          "passes": "通过两项检查",
-          "group-limit": "通过两项检查。预览已达到分组数量上限。",
-          "unavailable": "检查结果不可用"
-        },
-        "matchingTerms": "匹配的查询词",
-        "noMatchingTerms": "无",
-        "sharedTerms": "共同查询词",
-        "term": {
-          "eligible": "计入分组",
-          "filtered-word": "被主题词过滤器排除",
-          "outside-evidence": "超出分组检查的文本范围",
-          "too-common": "出现在 {{total, number}} 条结果中的 {{documents, number}} 条。出现在超过一半结果中的词会被排除。"
-        }
-      },
-      "unavailable": {
-        "too-few-results": "主题不可用。搜索结果中至少需要有四份文档。",
-        "time-budget": "已跳过分组。剩余搜索时间不足以对结果分组。",
-        "invalid-input": "主题不可用。无法验证对这些结果分组所需的数据。",
-        "no-distinct-groups": "主题不可用。检索到的段落未能形成足够明确的不同主题组。",
-        "no-reciprocal-pairs": "主题不可用。没有两个段落互为最相近的匹配项。",
-        "no-rank-eligible-pairs": "主题不可用。互为最相近匹配项的段落对都未达到排名要求。至少一个段落须排在前 3 名，两个段落都须排在前 8 名。",
-        "no-shared-query-term": "主题不可用。符合排名要求的段落对没有共同的合格查询词。常见词可能会被排除。",
-        "no-query-evidence": "主题不可用。与查询有共同词语的检索段落太少。",
-        "insufficient-labeled-groups": "主题不可用。没有主题具备明确且得到组内段落支持的标签。"
+        "trail": "探索路径"
       },
       "views": "概念搜索结果视图",
       "results": "结果",
-      "title": "概念图",
-      "groupedTitle": "分组结果",
-      "topics": "检索到的主题",
-      "selectTopic": "选择主题以查看其来源段落。",
-      "other": "其他相关结果",
-      "coverage": "返回 {{returned, number}} 篇文档 · 范围内已索引 {{indexed, number}} 篇",
-      "topicCount_other": "{{count, number}} 个主题组",
-      "limit": "显示检索到的前 {{limit, number}} 篇文档。可能还有其他相关文档。",
       "page": "第 {{page, number}} 页",
       "section": "第 {{section, number}} 节"
     },

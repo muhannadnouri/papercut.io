@@ -694,7 +694,7 @@ it('leaves validation feedback in charge rather than showing setup or no-results
   expect(value.onOpenSearchSettings).not.toHaveBeenCalled()
 })
 
-it('keeps the Results/Grouped results presentation inside Conceptual and uses the submitted query', async () => {
+it('keeps the Results/Passage map presentation inside Conceptual and uses the submitted query', async () => {
   const value = {
     ...props(),
     query: 'changed draft',
@@ -703,40 +703,24 @@ it('keeps the Results/Grouped results presentation inside Conceptual and uses th
       phase: 'ready' as const,
       response: {
         ...response,
-        exploration: {
-          groups: [
-            {
-              id: 0,
-              label: 'Transit',
-              resultIndices: [0, 2, 3, 4, 5, 6],
-            },
-            {
-              id: 1,
-              label: 'Ferries',
-              resultIndices: [1, 7, 8, 9, 10, 11],
-            },
-          ],
-          ungroupedResultIndices: Array.from({ length: 11 }, (_, index) => index + 12),
-        },
+        passageNeighborhoods: response.results.map((_, index) => index === 0 ? [1] : []),
       },
     },
   }
   await render(value)
   await click(tab('conceptual'))
-  const groupsTab = [...panel('conceptual').querySelectorAll<HTMLElement>('[role="tab"]')]
-    .find(node => node.textContent === 'search.exploration.groupedTitle')!
-  expect(groupsTab.getAttribute('aria-selected')).toBe('false')
-  await click(groupsTab)
-  expect(groupsTab.getAttribute('aria-selected')).toBe('true')
+  const mapTab = [...panel('conceptual').querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find(node => node.textContent === 'search.exploration.neighborhood.title')!
+  expect(mapTab.getAttribute('aria-selected')).toBe('false')
+  await click(mapTab)
+  expect(mapTab.getAttribute('aria-selected')).toBe('true')
   expect(tab('conceptual').getAttribute('aria-selected')).toBe('true')
-  expect(panel('conceptual').querySelector('.concept-map-query')?.textContent).toBe(value.submittedQuery)
+  expect(panel('conceptual').querySelector('.passage-neighborhood-query')?.textContent).toBe(value.submittedQuery)
   expect(value.onResultViewChange).toHaveBeenCalledExactlyOnceWith('conceptual')
   expect(value.onSubmitSearch).not.toHaveBeenCalled()
   expect(value.onToggleFilter).not.toHaveBeenCalled()
 
-  expect(panel('conceptual').querySelector('.concept-map-sources .result-card-primary')).toBeNull()
-  await click(panel('conceptual').querySelector<HTMLButtonElement>('.concept-map-topic')!)
-  const first = panel('conceptual').querySelector<HTMLButtonElement>('.concept-map-sources .result-card-primary')!
+  const first = panel('conceptual').querySelector<HTMLButtonElement>('.passage-neighborhood-evidence .result-card-primary')!
   await click(first)
   expect(value.onViewConceptualResult).toHaveBeenCalledWith(response.results[0].url, {
     text: response.results[0].text,

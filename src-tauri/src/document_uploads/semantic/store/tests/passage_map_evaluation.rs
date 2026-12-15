@@ -1,9 +1,6 @@
-//! Compare grouping methods on the same ranked passages from public HTML sources.
+//! Export ranked passages and their map links from a public HTML corpus.
 use super::*;
-use crate::document_uploads::{
-    html::parse_html_document,
-    semantic::exploration::{compare, Candidate},
-};
+use crate::document_uploads::html::parse_html_document;
 use crate::search_embeddings::{ModelSelection, SearchEmbeddingState};
 use serde::Deserialize;
 use std::{fs, fs::OpenOptions, time::Instant};
@@ -31,7 +28,7 @@ struct Query {
 
 #[test]
 #[ignore = "requires a prepared public HTML corpus and the verified Small INT8 model cache"]
-fn compare_real_exploration_methods() {
+fn evaluate_passage_map() {
     let input = std::env::var_os("PAPERCUT_EXPLORATION_REAL_CORPUS").unwrap();
     let output = std::env::var_os("PAPERCUT_EXPLORATION_EVAL_OUTPUT").unwrap();
     let models = PathBuf::from(std::env::var_os("PAPERCUT_EMBEDDING_TEST_MODELS").unwrap());
@@ -103,49 +100,7 @@ fn compare_real_exploration_methods() {
         .unwrap();
         let response = serde_json::to_value(response).unwrap();
         assert_eq!(response["availability"], "ready");
-        let results = response["results"].as_array().unwrap();
-        let mut stmt = db
-            .prepare(
-                "SELECT vector, vector_hash FROM upload_semantic_passages
-             WHERE document_id=?1 AND section_ordinal=?2 AND byte_start=?3 AND byte_end=?4",
-            )
-            .unwrap();
-        let vectors: Vec<_> = results
-            .iter()
-            .map(|result| {
-                let (bytes, hash): (Vec<u8>, String) = stmt
-                    .query_row(
-                        params![
-                            result["documentId"].as_str().unwrap(),
-                            result["sectionIndex"].as_i64().unwrap(),
-                            result["byteStart"].as_i64().unwrap(),
-                            result["byteEnd"].as_i64().unwrap(),
-                        ],
-                        |row| Ok((row.get(0)?, row.get(1)?)),
-                    )
-                    .unwrap();
-                decode(&bytes, identity.dimensions, &hash).unwrap()
-            })
-            .collect();
-        let candidates: Vec<_> = results
-            .iter()
-            .zip(&vectors)
-            .map(|(result, vector)| Candidate {
-                vector,
-                text: result["text"].as_str().unwrap(),
-                heading: result["sectionTitle"].as_str(),
-            })
-            .collect();
-        let methods = compare(&candidates, &query.query);
-        assert_eq!(methods["relevanceFirst"]["Ok"], response["exploration"]);
-        assert_eq!(
-            methods["relevanceFirst"]["Err"],
-            response["explorationUnavailableReason"]
-        );
-        reports.push(
-            json!({"id": query.id, "query": query.query, "response": response,
-            "methods": methods}),
-        );
+        reports.push(json!({"id": query.id, "query": query.query, "response": response}));
     }
     let sources: Vec<_> = corpus
         .documents

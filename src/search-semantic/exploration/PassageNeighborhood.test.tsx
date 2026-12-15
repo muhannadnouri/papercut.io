@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import {
+  createRoot,
+  type Root,
+} from 'react-dom/client'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import '../../i18n'
+import type { DocumentInfo } from '../../types/search'
+import type { SubmittedSearch } from '../../hooks/useSearch'
+import { ConceptualResults } from '../ConceptualResults'
+import {
+  useConceptualSearch,
+  type ConceptualResponse,
+  type ConceptualState,
+} from '../useConceptualSearch'
+import type { SemanticSearchController } from '../useSemanticSearch'
+import {
+  fixtureQuery,
+  fixtureResponse,
+} from './evaluation/fixture'
+
+const invoke = vi.hoisted(() => vi.fn())
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke,
+  isTauri: () => true,
+}))
+
+let root: Root
+let host: HTMLDivElement
+const open = vi.fn()
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+  open.mockClear()
+  invoke.mockReset()
+})
+
+afterEach(async () => {
+  await act(() => root.unmount())
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+function tab(label: string) {
+  return [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(element => element.textContent === label)
+}
+
+function sourceTitles() {
+  return [...host.querySelectorAll('[role=tabpanel]:not([hidden]) .result-title, .conceptual-results > .result-card .result-title')].map(title => title.textContent)
+}
+
+function click(element: HTMLElement) {
+  return act(() => element.click())
+}
+
+function render(state: ConceptualState, query = fixtureQuery) {
+  return act(() => root.render(<ConceptualResults state={state} submittedQuery={query} visibleLimit={10} onViewDocument={open} />))
+}
+
+it('compares the same ranked response in a passage map, opens evidence, and recenters', async () => {
+  const response = fixtureResponse()
+  const ready = { phase: 'ready', response } as const
+  await render(ready)
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  await click(tab('Passage map')!)
+
+  const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
+  const picker = map.querySelector('select')!
+  const nodes = [...map.querySelectorAll<HTMLButtonElement>('.passage-neighborhood-node')]
+  expect(map.querySelector('.passage-neighborhood-query')?.textContent).toBe(fixtureQuery)
+  expect(map.querySelectorAll('svg line')).toHaveLength(2)
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[0].title)
+  expect(picker.options).toHaveLength(response.results.length)
+  await click(nodes[1])
+  expect(nodes[1].getAttribute('aria-pressed')).toBe('true')
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
+  await click(map.querySelector('.result-card-primary')!)
+  expect(open).toHaveBeenCalledWith(response.results[7].url, expect.objectContaining({
+    pageIndex: response.results[7].pageIndex,
+    text: response.results[7].text,
+  }))
+  await click(map.querySelector('.passage-neighborhood-recenter')!)
+  expect(document.activeElement).toBe(picker)
+  expect(picker.value).toBe('7')
+  expect(map.querySelector('.passage-neighborhood-recenter')).toBeNull()
+  expect(map.querySelector('[aria-current="step"]')?.textContent).toBe('Rank 8')
+  await click(tab('Results')!)
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  await click(tab('Passage map')!)
+  expect(picker.value).toBe('7')
+  await click(map.querySelector('.passage-neighborhood-trail button')!)
+  expect(picker.value).toBe('0')
+  expect(document.activeElement).toBe(picker)
+  expect(map.querySelector('.passage-neighborhood-trail')).toBeNull()
+  expect(invoke).not.toHaveBeenCalled()
+
+  await render({ phase: 'ready', response: { ...response, passageNeighborhoods: undefined } }, 'A replacement query')
+  expect(tab('Passage map')).toBeUndefined()
+  expect(host.querySelector('.passage-neighborhood')).toBeNull()
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+})
+
+it('handles an isolated anchor and rejects invalid neighborhood references', async () => {
+  const response = fixtureResponse()
+  response.passageNeighborhoods![0] = []
+  await render({ phase: 'ready', response })
+  await click(tab('Passage map')!)
+  const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
+  expect(map.textContent).toContain('No close matches for this passage')
+  const picker = map.querySelector('select')!
+  await act(() => {
+    picker.value = '7'
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(map.querySelectorAll('svg line')).toHaveLength(2)
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
+
+  await render({ phase: 'ready', response: {
+    ...response, passageNeighborhoods: [[0], ...response.passageNeighborhoods!.slice(1)],
+  } })
+  expect(tab('Passage map')).toBeUndefined()
+})
+
+it('switches presentation locally and clears the map on new queries, scope, model or reader return', async () => {
+  const before = fixtureResponse()
+  const after = fixtureResponse()
+  after.results[0].title = 'New scoped result'
+  invoke.mockResolvedValueOnce(before).mockResolvedValue(after)
+  const library: DocumentInfo[] = []
+  const initial = {
+    revision: 1,
+    unquotedText: 'coastal habitats',
+    exactPhrases: ['tidal flats'],
+    documentUrls: undefined,
+  }
+  const semantic = {
+    enabled: true,
+    format: 'float32',
+    provider: {
+      compiled: true,
+      activeFormat: 'float32',
+    },
+  } as SemanticSearchController
+  const live = (submission: SubmittedSearch, provider = semantic, showSearch = true) => act(() =>
+    root.render(<Search submission={submission} provider={provider} showSearch={showSearch} />))
+  function Search({ submission, provider, showSearch }: {
+    submission: SubmittedSearch
+    provider: SemanticSearchController
+    showSearch: boolean
+  }) {
+    const state = useConceptualSearch({
+      semantic: provider,
+      submittedSearch: submission,
+      library,
+    })
+    return showSearch
+      ? <ConceptualResults state={state} onViewDocument={open}
+        submittedQuery={`${submission.unquotedText} "tidal flats"`} />
+      : null
+  }
+
+  await live(initial)
+  await click(tab('Passage map')!)
+  expect(host.querySelector('.passage-neighborhood-query')?.textContent).toBe('coastal habitats "tidal flats"')
+  await click(tab('Results')!)
+  await click(tab('Passage map')!)
+  expect(invoke).toHaveBeenCalledTimes(1)
+
+  let finish!: (value: ConceptualResponse) => void
+  const pending = new Promise<ConceptualResponse>(resolve => {
+    finish = resolve
+  })
+  invoke.mockReturnValueOnce(pending)
+  await live({
+    ...initial,
+    revision: 2,
+    unquotedText: 'old scope',
+  })
+  expect(tab('Passage map')).toBeUndefined()
+  const scoped = {
+    ...initial,
+    revision: 3,
+    unquotedText: 'new scope',
+    documentUrls: ['/uploads/guide.pdf'],
+  }
+  await live(scoped)
+  await act(() => finish(before))
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector('.passage-neighborhood')).toBeNull()
+  expect(invoke).toHaveBeenCalledTimes(3)
+  expect(invoke.mock.lastCall?.[1].request.documentUrls).toEqual(scoped.documentUrls)
+  await click(tab('Passage map')!)
+  expect(host.querySelector('.passage-neighborhood .result-title')?.textContent).toBe('New scoped result')
+  const replacement: SemanticSearchController = {
+    ...semantic,
+    format: 'dynamic-int8',
+    provider: {
+      ...semantic.provider!,
+      activeFormat: 'dynamic-int8',
+    },
+  }
+  await live(scoped, {
+    ...replacement,
+    provider: {
+      ...replacement.provider!,
+      activeFormat: null,
+    },
+  })
+  expect(tab('Passage map')).toBeUndefined()
+  await live(scoped, replacement)
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  await click(tab('Passage map')!)
+  await live(scoped, replacement, false)
+  await live(scoped, replacement)
+  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(invoke).toHaveBeenCalledTimes(4)
+})
