@@ -3,6 +3,80 @@ use super::{
     RankRejectedPair, UnavailableReason, MAX_TOPICS,
 };
 
+const RELEVANCE_WINDOW: usize = 12;
+
+pub(super) fn relevance_first(
+    candidates: &[Candidate<'_>],
+    query: &str,
+) -> Result<Exploration, UnavailableReason> {
+    let labels = Labels::new(candidates, query);
+    let terms = labels.relevance_terms();
+    if terms.is_empty() {
+        return Err(UnavailableReason::NoQueryEvidence);
+    }
+    let coverage = |mask: u64| terms.iter().filter(|term| **term & mask != 0).count();
+    let eligible: Vec<_> = (0..candidates.len().min(RELEVANCE_WINDOW))
+        .filter(|&index| coverage(1 << index) > 0)
+        .collect();
+    // A pair may address one facet of a broad query. Check overall query
+    // coverage before pairing so other well-supported facets stay eligible.
+    let covered = eligible
+        .iter()
+        .fold(0u64, |mask, index| mask | (1 << index));
+    if eligible.len() < 2 || coverage(covered) <= terms.len() / 2 {
+        return Err(UnavailableReason::NoQueryEvidence);
+    }
+    let distances = Distances::new(candidates).ok_or(UnavailableReason::InvalidInput)?;
+    let mut pairs = Vec::new();
+    let pair_coverage = terms.len().div_ceil(2).min(3);
+    for (offset, &first) in eligible.iter().enumerate() {
+        for &second in &eligible[offset + 1..] {
+            if coverage((1 << first) | (1 << second)) >= pair_coverage
+                && candidates[first].text.trim() != candidates[second].text.trim()
+            {
+                pairs.push((distances.get(first, second), [first, second]));
+            }
+        }
+    }
+    // Compare cohesion within the query-supported pool, where absolute E5
+    // distances otherwise move with the model and with the subject matter.
+    pairs.sort_by(|(a_distance, a_pair), (b_distance, b_pair)| {
+        a_distance
+            .total_cmp(b_distance)
+            .then_with(|| a_pair.cmp(b_pair))
+    });
+    let Some((median, _)) = pairs.get(pairs.len() / 2).copied() else {
+        return Err(UnavailableReason::InsufficientLabeledGroups);
+    };
+    let mut groups: Vec<Group> = Vec::new();
+    let mut assigned = 0u64;
+    for (distance, indices @ [first, second]) in pairs {
+        if distance > median {
+            break;
+        }
+        let mask = (1 << first) | (1 << second);
+        if assigned & mask != 0 {
+            continue;
+        }
+        if let Some(label) = labels.best_where(
+            &indices,
+            groups.iter().map(|group| group.label.as_str()),
+            super::labels::relevance_label,
+        ) {
+            groups.push(Group {
+                id: first,
+                label: label.to_owned(),
+                result_indices: indices.to_vec(),
+            });
+            assigned |= mask;
+            if groups.len() == MAX_TOPICS {
+                break;
+            }
+        }
+    }
+    finish(candidates.len(), groups)
+}
+
 #[cfg(all(test, feature = "experimental-search-embeddings-core"))]
 fn close_neighbors(
     candidates: &[Candidate<'_>],
@@ -320,6 +394,7 @@ pub(in crate::document_uploads::semantic) fn compare(
         "phrases": recurring_phrases(candidates, query),
         "anchored": anchored_phrases(candidates, query),
         "anchoredNeighbors": anchored_neighbors_in_window(candidates, query, [3, 8], None),
+        "relevanceFirst": super::build(candidates, query, &mut Vec::new(), || false),
         "rankWindows": rank_windows,
     })
 }

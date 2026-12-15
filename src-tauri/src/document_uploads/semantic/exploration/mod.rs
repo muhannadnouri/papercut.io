@@ -93,7 +93,7 @@ pub(super) fn build(
     candidates: &[Candidate<'_>],
     query: &str,
     rank_rejected: &mut Vec<RankRejectedPair>,
-    allow_label_inspection: impl FnMut() -> bool,
+    mut allow_label_inspection: impl FnMut() -> bool,
 ) -> Result<Exploration, UnavailableReason> {
     if candidates.len() < MIN_RESULTS {
         return Err(UnavailableReason::TooFewResults);
@@ -101,7 +101,18 @@ pub(super) fn build(
     if candidates.len() > MAX_RESULTS {
         return Err(UnavailableReason::InvalidInput);
     }
-    strategies::anchored_neighbors(candidates, query, rank_rejected, allow_label_inspection)
+    let result = strategies::relevance_first(candidates, query);
+    if result.is_err() && allow_label_inspection() {
+        // The older pair inspector is useful for comparing behavior on a
+        // local library. Its replay cannot determine the displayed groups.
+        let _ = strategies::anchored_neighbors(
+            candidates,
+            query,
+            rank_rejected,
+            allow_label_inspection,
+        );
+    }
+    result
 }
 
 #[cfg(test)]

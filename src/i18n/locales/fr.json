@@ -120,7 +120,7 @@
     "exploration": {
       "rankInspection": {
         "title": "Examiner les paires hors des limites de classement",
-        "description": "L’aperçu utilise tous les rangs des résultats et applique les autres règles de regroupement.",
+        "description": "L’ancienne règle des passages les plus proches réexaminerait ces paires avec une plage de rangs élargie.",
         "rank": "Rang {{rank, number}}",
         "check": {
           "no-shared-term": "Échec de la vérification des termes communs",
@@ -156,6 +156,7 @@
       "title": "Carte conceptuelle",
       "groupedTitle": "Résultats groupés",
       "topics": "Thèmes trouvés",
+      "selectTopic": "Sélectionnez un thème pour voir les passages correspondants.",
       "other": "Autres résultats apparentés",
       "coverage": "{{returned, number}} documents trouvés · {{indexed, number}} indexés dans le périmètre",
       "topicCount_one": "{{count, number}} groupe thématique",

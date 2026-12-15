@@ -120,7 +120,7 @@
     "exploration": {
       "rankInspection": {
         "title": "Esamina le coppie oltre i limiti di posizione",
-        "description": "L’anteprima usa tutte le posizioni dei risultati e applica le altre regole di raggruppamento.",
+        "description": "La precedente regola delle corrispondenze più vicine rivaluterebbe queste coppie con un intervallo di posizioni più ampio.",
         "rank": "Posizione {{rank, number}}",
         "check": {
           "no-shared-term": "Non supera il controllo dei termini condivisi",
@@ -156,6 +156,7 @@
       "title": "Mappa concettuale",
       "groupedTitle": "Risultati raggruppati",
       "topics": "Argomenti trovati",
+      "selectTopic": "Seleziona un argomento per vedere i passaggi delle fonti.",
       "other": "Altri risultati correlati",
       "coverage": "{{returned, number}} documenti trovati · {{indexed, number}} indicizzati nell’ambito",
       "topicCount_one": "{{count, number}} gruppo tematico",

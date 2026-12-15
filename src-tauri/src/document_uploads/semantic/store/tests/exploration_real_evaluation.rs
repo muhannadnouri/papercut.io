@@ -137,9 +137,9 @@ fn compare_real_exploration_methods() {
             })
             .collect();
         let methods = compare(&candidates, &query.query);
-        assert_eq!(methods["anchoredNeighbors"]["Ok"], response["exploration"]);
+        assert_eq!(methods["relevanceFirst"]["Ok"], response["exploration"]);
         assert_eq!(
-            methods["anchoredNeighbors"]["Err"],
+            methods["relevanceFirst"]["Err"],
             response["explorationUnavailableReason"]
         );
         reports.push(

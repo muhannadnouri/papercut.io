@@ -120,7 +120,7 @@
     "exploration": {
       "rankInspection": {
         "title": "Inspeccionar pares fuera de los límites de posición",
-        "description": "La vista previa usa todas las posiciones de los resultados y aplica las demás reglas de agrupación.",
+        "description": "La regla anterior de coincidencias cercanas reconsideraría estos pares con un intervalo de posiciones más amplio.",
         "rank": "Posición {{rank, number}}",
         "check": {
           "no-shared-term": "No supera la comprobación de términos comunes",
@@ -156,6 +156,7 @@
       "title": "Mapa conceptual",
       "groupedTitle": "Resultados agrupados",
       "topics": "Temas recuperados",
+      "selectTopic": "Selecciona un tema para ver sus pasajes de origen.",
       "other": "Otros resultados relacionados",
       "coverage": "{{returned, number}} documentos recuperados · {{indexed, number}} indexados en el ámbito",
       "topicCount_one": "{{count, number}} grupo temático",

@@ -120,7 +120,7 @@
     "exploration": {
       "rankInspection": {
         "title": "Inspecionar pares fora dos limites de posição",
-        "description": "A prévia usa todas as posições dos resultados e aplica as demais regras de agrupamento.",
+        "description": "A regra anterior de pares mais próximos reavaliaria estes pares com uma faixa de posições mais ampla.",
         "rank": "Posição {{rank, number}}",
         "check": {
           "no-shared-term": "Falha na verificação de termos compartilhados",
@@ -156,6 +156,7 @@
       "title": "Mapa conceitual",
       "groupedTitle": "Resultados agrupados",
       "topics": "Tópicos encontrados",
+      "selectTopic": "Selecione um tópico para ver as passagens das fontes.",
       "other": "Outros resultados relacionados",
       "coverage": "{{returned, number}} documentos encontrados · {{indexed, number}} indexados no escopo",
       "topicCount_one": "{{count, number}} grupo temático",

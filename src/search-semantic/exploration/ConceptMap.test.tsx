@@ -97,6 +97,15 @@ it('explains why grouping was withheld for the current response and keeps ranked
 
 it('defaults to ranked Results and opens ranked members and nearby evidence through the original targets', async () => {
   const response = fixtureResponse()
+  response.results[2].context[0].text = 'Earlier observations were recorded. The survey recorded the same sites in two seasons.'
+  response.results[2].context.push({
+    text: 'The sites were visited again. A table lists later observations.',
+    sectionIndex: 3,
+    pageIndex: 4,
+    byteStart: 0,
+    byteEnd: 62,
+    sectionTitle: null,
+  })
   await render({
     phase: 'ready',
     response,
@@ -104,6 +113,7 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
   expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
   const rankedDisclosure = host.querySelector<HTMLDetailsElement>('details')!
+  expect(rankedDisclosure.open).toBe(false)
   rankedDisclosure.open = true
   await click(tab('Grouped results')!)
   expect(tab('Grouped results')?.getAttribute('aria-selected')).toBe('true')
@@ -112,8 +122,9 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
   expect(host.textContent).not.toContain('More documents may be relevant')
   const topics = [...host.querySelectorAll<HTMLButtonElement>('.concept-map-topic')]
   expect(topics).toHaveLength(6)
-  expect(topics[0]?.getAttribute('aria-pressed')).toBe('true')
-  expect(sourceTitles()).toEqual(['Reef field notes', 'Coastal survey'])
+  expect(topics[0]?.getAttribute('aria-pressed')).toBe('false')
+  expect(sourceTitles()).toEqual([])
+  expect(host.querySelector('.concept-map-sources')?.textContent).toContain('Select a topic')
   topics[2].focus()
   await click(topics[2])
   expect(document.activeElement).toBe(topics[2])
@@ -124,9 +135,14 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
   const card = host.querySelector<HTMLElement>('.concept-map-sources .result-card')!
   const original = response.results[2]
   expect(card.textContent).toContain('Page 4')
+  expect(card.querySelector<HTMLDetailsElement>('details')?.open).toBe(true)
+  const nearby = card.querySelector<HTMLButtonElement>('.conceptual-context-block .result-card-primary')!
+  expect(nearby.textContent).toContain('The survey recorded the same sites in two seasons.')
+  expect(nearby.textContent).not.toContain('Earlier observations')
+  expect(card.textContent).toContain('The sites were visited again.')
+  expect(card.textContent).not.toContain('A table lists later observations')
   await click(card.querySelector<HTMLButtonElement>('.result-card-primary')!)
-  await click(card.querySelector<HTMLElement>('summary')!)
-  await click(card.querySelector<HTMLButtonElement>('.conceptual-context-block .result-card-primary')!)
+  await click(nearby)
   expect(open).toHaveBeenNthCalledWith(1, original.url, {
     text: original.text,
     sectionIndex: original.sectionIndex,
@@ -336,6 +352,7 @@ it('accepts a single sparse topic and keeps ungrouped cards in ranked Results', 
   await click(tab('Grouped results')!)
   expect(host.textContent).toContain('More documents may be relevant')
   expect(host.querySelector('.concept-map-coverage')?.textContent).toContain('50 returned · 550 indexed in scope')
+  await click(host.querySelector<HTMLButtonElement>('.concept-map-topic')!)
   expect(sourceTitles()).toEqual([results[0].title, results[2].title])
   expect(host.querySelector('.concept-map-other')).toBeNull()
   await click(tab('Results')!)

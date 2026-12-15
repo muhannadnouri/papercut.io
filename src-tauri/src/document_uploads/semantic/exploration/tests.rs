@@ -12,7 +12,7 @@ fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
 }
 
 #[test]
-fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
+fn previous_pair_rule_reports_when_all_neighbors_are_outside_rank_limits() {
     let inputs = [
         candidate(&[0.0, 1.0], "Cool waters."),
         candidate(&[1.0, 0.0], "A storm approaches."),
@@ -22,7 +22,7 @@ fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
     ];
     let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "thermal stress", &mut rejected, || true),
+        super::strategies::anchored_neighbors(&inputs, "thermal stress", &mut rejected, || true),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
     assert_eq!(rejected.len(), 1);
@@ -36,7 +36,7 @@ fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
     assert_eq!(rejected[0].query_terms.as_ref().unwrap().len(), 2);
     rejected.clear();
     assert_eq!(
-        super::build(&inputs, "thermal stress", &mut rejected, || false),
+        super::strategies::anchored_neighbors(&inputs, "thermal stress", &mut rejected, || false),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
     assert_eq!(rejected[0].check, RankPairCheck::LabelNotChecked);
@@ -44,7 +44,7 @@ fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
 }
 
 #[test]
-fn production_reports_when_ranked_pairs_have_no_shared_eligible_query_term() {
+fn previous_pair_rule_reports_when_neighbors_have_no_shared_query_term() {
     let inputs = [
         candidate(&[1.0, 0.0], "Heat affects coral."),
         candidate(&[1.0, 0.0], "Storm waves damage coral."),
@@ -53,14 +53,14 @@ fn production_reports_when_ranked_pairs_have_no_shared_eligible_query_term() {
     ];
     let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "heat and storm", &mut rejected, || true),
+        super::strategies::anchored_neighbors(&inputs, "heat and storm", &mut rejected, || true),
         Err(UnavailableReason::NoSharedQueryTerm)
     );
     assert!(rejected.is_empty());
 }
 
 #[test]
-fn production_pair_requires_a_query_term_in_both_passages() {
+fn previous_pair_rule_requires_a_query_term_in_both_passages() {
     let inputs = [
         candidate(&[1.0, 0.0, 0.0], "Coral bleaching follows heat stress."),
         candidate(&[1.0, 0.0, 0.0], "Coral bleaching rises with heat."),
@@ -70,7 +70,7 @@ fn production_pair_requires_a_query_term_in_both_passages() {
         candidate(&[0.0, 0.0, 1.0], "Harvest surveys follow planting."),
     ];
     let mut rejected = Vec::new();
-    let map = super::build(
+    let map = super::strategies::anchored_neighbors(
         &inputs,
         "How do heat and other shifts affect growth?",
         &mut rejected,
@@ -84,6 +84,65 @@ fn production_pair_requires_a_query_term_in_both_passages() {
     assert_eq!(rejected.len(), 1);
     assert_eq!(rejected[0].result_indices, [4, 5]);
     assert_eq!(rejected[0].check, RankPairCheck::NoSharedTerm);
+}
+
+#[test]
+fn relevance_first_pairs_sources_after_removing_irrelevant_neighbors() {
+    let inputs = [
+        candidate(
+            &[1.0, 0.0],
+            "Coral bleaching follows heat stress along the coast.",
+        ),
+        candidate(&[1.0, 0.0], "Coral bleaching was recorded in a photograph."),
+        candidate(&[-1.0, 0.0], "A guide to trees."),
+        candidate(&[0.0, -1.0], "Field observations of birds."),
+        candidate(
+            &[0.96, 0.28],
+            "Coral bleaching increased after warming waves near the coast.",
+        ),
+    ];
+    let mut rejected = Vec::new();
+    let map = super::build(
+        &inputs,
+        "heat and waves along the coast",
+        &mut rejected,
+        || true,
+    )
+    .unwrap();
+    assert_partition(&map, inputs.len());
+    assert_eq!(map.groups.len(), 1);
+    assert_eq!(map.groups[0].result_indices, [0, 4]);
+    assert_eq!(map.groups[0].label, "Coral bleaching");
+    assert!(rejected.is_empty());
+    assert_eq!(
+        super::build(&inputs, "optimistic locking", &mut rejected, || true),
+        Err(UnavailableReason::NoQueryEvidence)
+    );
+}
+
+#[test]
+fn relevance_first_withholds_pairs_that_only_match_the_subject_of_an_unrelated_task() {
+    let inputs = [
+        candidate(
+            &[1.0, 0.0],
+            "A solar eclipse occurs when the Moon crosses the Sun.",
+        ),
+        candidate(
+            &[1.0, 0.0],
+            "A solar eclipse changes the amount of sunlight.",
+        ),
+        candidate(&[-1.0, 0.0], "A guide to trees."),
+        candidate(&[0.0, -1.0], "Field observations of birds."),
+    ];
+    assert_eq!(
+        super::build(
+            &inputs,
+            "solar eclipse animation editor",
+            &mut Vec::new(),
+            || true
+        ),
+        Err(UnavailableReason::NoQueryEvidence)
+    );
 }
 
 #[test]
@@ -130,7 +189,7 @@ fn replay_filters_the_best_label_using_the_same_topic_words() {
     ];
     let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "thermal impacts", &mut rejected, || true),
+        super::strategies::anchored_neighbors(&inputs, "thermal impacts", &mut rejected, || true),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
     assert_eq!(rejected[0].check, RankPairCheck::NoLabel);

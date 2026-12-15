@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useId,
   useState,
   type ReactNode,
@@ -31,7 +32,7 @@ export function ConceptMap({ exploration, query, resultCount, indexedDocuments, 
   const { t } = useTranslation()
   const sourceId = useId()
   const titleId = useId()
-  const [selected, setSelected] = useState<number | 'other'>(exploration.groups[0].id)
+  const [selected, setSelected] = useState<number | 'other' | null>(layout === 'list' ? null : exploration.groups[0].id)
   const group = exploration.groups.find(candidate => candidate.id === selected)
   const activeLabel = group?.label ?? t('search.exploration.other')
   const sources = group?.resultIndices ?? exploration.ungroupedResultIndices
@@ -73,11 +74,15 @@ export function ConceptMap({ exploration, query, resultCount, indexedDocuments, 
         {resultCount === CONCEPTUAL_RESULT_LIMIT && <p className="concept-map-coverage">{t('search.exploration.limit', { limit: CONCEPTUAL_RESULT_LIMIT })}</p>}
       </div>
       <section className="concept-map-sources results-container" id={sourceId} aria-labelledby={titleId}>
-        <div className="result-group-heading" aria-live="polite" aria-atomic="true">
-          <h3 id={titleId} dir="auto">{activeLabel}</h3>
-          <span>{t('search.conceptual.shown', { count: sources.length })}</span>
+        <div aria-live="polite" aria-atomic="true">
+          {selected === null
+            ? <p id={titleId} className="search-feedback">{t('search.exploration.selectTopic')}</p>
+            : <div className="result-group-heading">
+              <h3 id={titleId} dir="auto">{activeLabel}</h3>
+              <span>{t('search.conceptual.shown', { count: sources.length })}</span>
+            </div>}
         </div>
-        {renderSources(sources)}
+        {selected !== null && <Fragment key={selected}>{renderSources(sources)}</Fragment>}
       </section>
     </div>
   </section>

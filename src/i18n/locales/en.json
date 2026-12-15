@@ -115,7 +115,7 @@
     "exploration": {
       "rankInspection": {
         "title": "Inspect pairs outside rank limits",
-        "description": "The preview uses all returned ranks and keeps the other grouping checks.",
+        "description": "These are pairs the earlier closest-match rule would reconsider with a wider rank window.",
         "rank": "Rank {{rank, number}}",
         "check": {
           "no-shared-term": "Fails the shared-term check",
@@ -151,6 +151,7 @@
       "title": "Concept Map",
       "groupedTitle": "Grouped results",
       "topics": "Retrieved topics",
+      "selectTopic": "Select a topic to see its source passages.",
       "other": "Other related results",
       "coverage": "{{returned, number}} returned · {{indexed, number}} indexed in scope",
       "topicCount_one": "{{count, number}} topic group",

@@ -549,7 +549,11 @@ pub(super) fn retrieve(
                 .collect();
             exploration::build(
                 &candidates,
-                input.strip_prefix("query: ").unwrap_or(&input),
+                if request.query.trim().is_empty() {
+                    input.strip_prefix("query: ").unwrap_or(&input)
+                } else {
+                    &request.query
+                },
                 &mut response.exploration_rank_rejected_pairs,
                 &mut allow_exploration,
             )

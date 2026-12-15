@@ -10,6 +10,12 @@ const MAX_WORDS: usize = 256;
 const MAX_LABEL_CHARS: usize = 56;
 static WORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[\p{L}\p{N}][\p{L}\p{M}\p{N}]*").unwrap());
+static RELEVANCE_STOPWORDS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
+    "change al cómo con cuando cuándo de del dos el en es la las lo los ocurre para por puede que qué se ser su un una
+     بين حول عند هل هي هو ما كل لماذا ظاهرة وهو قد توجد يحدث يكون"
+        .split_whitespace()
+        .collect()
+});
 
 struct Evidence<'a> {
     documents: u64,
@@ -147,6 +153,19 @@ impl<'a> Labels<'a> {
             .collect()
     }
 
+    pub(super) fn relevance_terms(&self) -> Vec<u64> {
+        let mut seen = HashSet::new();
+        self.query
+            .split_whitespace()
+            .filter(|&word| relevance_word(word) && seen.insert(word))
+            .map(|word| {
+                self.phrases
+                    .get(word)
+                    .map_or(0, |evidence| evidence.documents)
+            })
+            .collect()
+    }
+
     fn too_common(&self, documents: u64) -> bool {
         documents.count_ones() as usize * 2 > self.candidates.len()
     }
@@ -204,6 +223,15 @@ impl<'a> Labels<'a> {
         indices: &[usize],
         used: impl Iterator<Item = &'b str>,
     ) -> Option<&'a str> {
+        self.best_where(indices, used, |_| true)
+    }
+
+    pub(super) fn best_where<'b>(
+        &self,
+        indices: &[usize],
+        used: impl Iterator<Item = &'b str>,
+        informative: impl Fn(&str) -> bool,
+    ) -> Option<&'a str> {
         let used: Vec<_> = used.map(key).collect();
         let group = indices
             .iter()
@@ -215,7 +243,7 @@ impl<'a> Labels<'a> {
             .iter()
             .filter_map(|(phrase, evidence)| {
                 let support = (evidence.documents & group).count_ones();
-                if support < 2 || used.contains(phrase) {
+                if support < 2 || used.contains(phrase) || !informative(phrase) {
                     return None;
                 }
                 let inside = f64::from(support) / group_size;
@@ -261,6 +289,34 @@ impl<'a> Labels<'a> {
         });
         found
     }
+}
+
+fn relevance_word(word: &str) -> bool {
+    topic_word(word) && !RELEVANCE_STOPWORDS.contains(word)
+}
+
+pub(super) fn relevance_label(label: &str) -> bool {
+    if !informative_heading(label)
+        || matches!(
+            label,
+            "حقائق رئيسية"
+                | "panorama general"
+                | "información general"
+                | "datos y cifras"
+                | "principales datos"
+        )
+    {
+        return false;
+    }
+    let words: Vec<_> = WORD.find_iter(label).map(|word| word.as_str()).collect();
+    words.first().is_some_and(|word| relevance_word(word))
+        && words.last().is_some_and(|word| relevance_word(word))
+        && words
+            .iter()
+            .filter(|word| relevance_word(word))
+            .take(2)
+            .count()
+            == 2
 }
 
 pub(super) fn topic_word(word: &str) -> bool {

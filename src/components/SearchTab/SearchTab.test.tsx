@@ -734,6 +734,8 @@ it('keeps the Results/Grouped results presentation inside Conceptual and uses th
   expect(value.onSubmitSearch).not.toHaveBeenCalled()
   expect(value.onToggleFilter).not.toHaveBeenCalled()
 
+  expect(panel('conceptual').querySelector('.concept-map-sources .result-card-primary')).toBeNull()
+  await click(panel('conceptual').querySelector<HTMLButtonElement>('.concept-map-topic')!)
   const first = panel('conceptual').querySelector<HTMLButtonElement>('.concept-map-sources .result-card-primary')!
   await click(first)
   expect(value.onViewConceptualResult).toHaveBeenCalledWith(response.results[0].url, {

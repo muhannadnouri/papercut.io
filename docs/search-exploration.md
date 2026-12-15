@@ -2,7 +2,7 @@
 
 **Status.** Exploration is unreleased. The draft now tests a grouped list
 after a Linux smoke test returned 50 ranked results without qualifying Map
-groups. The draft now uses close neighbors with a per-pair query check.
+groups. The native draft now checks query relevance before pairing passages.
 The original Map remains available in the development fixture.
 [Held-out findings and Stage 6 recommendation](search-exploration-evaluation.md#stage-6-recommendation)
 
@@ -39,12 +39,10 @@ the payload absent. For a ready response without groups,
 `explorationUnavailableReason` identifies the first reason grouping stopped.
 The message appears under **Conceptual Results** above the ranked cards.
 Reasons distinguish too few returned documents, insufficient time within the
-search budget, invalid input, too little query-term evidence across the
-response, and insufficient source-supported labels. The pair checks also
-report which stage eliminated all remaining pairs. These stages are finding
-reciprocal nearest neighbors, applying the rank limits, and requiring a
-shared eligible query term. A later reason means at least one pair passed
-the earlier checks. If any reciprocal pairs failed the rank check,
+search budget, invalid input, too little query-term evidence in the relevance
+window, and insufficient source-supported labels. When the new policy yields
+no groups, the draft can replay the earlier closest-match rule for diagnosis.
+If reciprocal pairs in that replay fail the earlier rank check,
 **Inspect pairs outside rank limits** appears in Results. Open it to compare
 each pair's original one-based ranks, document titles, and full matched
 passages. The preview replays the shared-term and label checks in rank order
@@ -93,23 +91,24 @@ requires no new model, service, schema, stored map, or user preference.
   values, and near-unit norms. Compute cosine distances from the `f32` inputs
   using `f64` accumulation and clamped similarity. In the production query the
   storage decoder has already verified vector bytes, checksums, and norms.
-- Build reciprocal nearest-neighbor pairs using the same cosine distances.
-  A pair must include a result in the first three ranks and both members must
-  be in the first eight. Equal distances resolve in existing result order.
-  This makes at most three suggestions and keeps lower-ranked material
-  available through Results.
-- Require both passages in a candidate pair to support the same content term
-  from the query. Terms present in more than half the returned documents are
-  too common to anchor a pair. This check uses exact normalized text and the
-  labeler's source evidence. It can miss relevant paraphrases and
-  cross-language matches. It can also accept wrong passages that share a
-  particular query term.
-- Label with short authored headings, unigrams, or bigrams from the winning
+- Start from the first 12 documents in the existing E5 rank order. Require
+  a content term from the query in each passage or heading. The eligible
+  window as a whole must cover more than half of the query's content terms.
+  Required quotes still filter at document scope. They supply topic terms
+  only when the reader searches by quotes alone. These lexical checks can miss
+  paraphrases and cross-language matches. The development benchmark also
+  used a separate reranker, which the app does not require.
+- Pair the eligible passages in cosine-distance order. Each pair must
+  cover half the query's content terms, rounded up and capped at three.
+  Exclude identical text, consider distances at or below the pairs' median, and
+  choose disjoint pairs with a shared label. Equal distances resolve in
+  existing rank order.
+- Label with short authored headings or multiword spans from the winning
   passages. Require support from at least two members and at least half the
   group, plus a 25-percentage-point advantage over incidence outside it.
   Count each document once, favor supported headings and multiword phrases,
-  and discount query echoes. The pair is omitted when the best label contains
-  generic words covered by the topic filter. Short English and Arabic lists filter function
+  and discount query echoes. Candidate labels contain multiple words and
+  pass the topic-word filter. Short English and Arabic lists filter function
   words, generic headings, and numbered section names. NFC,
   lowercase, and collapsed whitespace affect comparison keys. The label
   displayed is an original span from an actual group member. The labeler
@@ -119,7 +118,7 @@ requires no new model, service, schema, stored map, or user preference.
   A single supported label can keep a topic available. If no supported label
   survives, omit exploration.
 - The corpus-independent bound is 50 candidates, 1,225 pairs, one
-  condensed `f64` buffer of about 9.6 KiB, up to three topic labels, and
+  condensed `f64` buffer of about 9.6 KiB, up to six topic labels, and
   at most 256 terms considered per source passage. Passage text is already
   bounded by source validation. At 384, 768, and 1,024 dimensions, 50 raw
   vectors occupy 75, 150, and 200 KiB, respectively. The current index identity
@@ -131,7 +130,7 @@ requires no new model, service, schema, stored map, or user preference.
 [Kodama 0.3.0](https://crates.io/crates/kodama/0.3.0) is a dev dependency.
 It preserves the previous average-linkage algorithm for the comparison
 and its unit tests. The experimental app build uses the existing cosine
-calculation followed by reciprocal neighbor selection, so it needs no
+calculation and normalized text evidence, so it needs no
 additional runtime dependency. The generated Android attribution inventory
 includes resolved Cargo dev packages and still records Kodama. The previous
 dependency review found an MIT license, pure Rust, no library build or
@@ -187,6 +186,11 @@ relevance judgments. Exploration uses colocated fixtures because the current
 evaluator supplies no independent topic or label judgments.
 
 ### Backend validation results
+
+- A development replay of 63 previous queries used cached winning passages
+  and E5 vectors to exercise the draft's relevance checks. Eight queries
+  showed topics, and none of the 18 unrelated controls showed topics. The
+  same queries informed tuning, so these counts describe regression coverage.
 
 - Linux default Rust suite passed, with 368 tests passed and 11 ignored.
   The feature-enabled Linux provider build passed `cargo check`. The
@@ -273,8 +277,8 @@ need measurements on representative hardware.
 
 Conceptual search opens in **Results**. **Grouped results** appears when a
 ready response has at least one valid topic and the references partition the
-ranked results. The list shows only the supported topics, with the
-highest-ranked topic selected initially. All results, including ungrouped
+ranked results. The list shows only the supported topics and waits for
+the reader to select one before showing its sources. All results, including ungrouped
 cards, remain in **Results** in their original order. Switching views or
 choosing a topic uses the same response and leaves query and scope in place.
 
@@ -283,8 +287,11 @@ React Aria tabs and topic controls expose selected state. The submitted
 query and authored labels follow their text direction. The overview reports
 returned documents, indexed documents in scope, and the number of topics.
 
-Both views use the existing cards, context, and reader targets. Ranked-card
-disclosures stay open when switching back within a response. A new response,
+Both views use the existing cards, context, and reader targets. Selecting a
+topic opens its sources' context disclosures. Each initially shows the
+matched passage and the nearest available sentence on each side. The
+sentence previews are display-only and open the original source targets.
+Ranked-card disclosures stay open when switching back within a response. A new response,
 scope or model invalidation, or reader return resets presentation to Results.
 
 ### Human smoke tests
@@ -299,9 +306,11 @@ for iOS smoke testing.
   conceptual query. When Grouped results is missing, record the message under
   **Conceptual Results** and the returned document count. Reuse the same model
   and index to compare a full-library search with a smaller scope. When
-  Grouped results appears, try a topic and open a matched passage and nearby
-  text. Check the remaining cards in ranked Results. Verify the reader
-  location and that returning opens Results for the same submission.
+  Grouped results appears, verify that no source cards are shown until you
+  select a topic. Open the matched passage and each available adjacent
+  sentence from one card. Check the remaining cards in ranked Results.
+  Verify the reader location and that returning opens Results for the same
+  submission.
 - Edit the draft without submitting and verify the grouped view still shows
   the submitted query. Submit a new query, change document scope, and switch
   model or

@@ -8,7 +8,10 @@ import { WarningIcon } from '../components/WarningIcon/WarningIcon'
 import type { semanticSearchStatus } from './semanticSearchStatus'
 import type { SearchOpenTarget } from '../types/search'
 import { indexedSearchOpenTarget } from '../utils/searchOpenTarget'
-import { contextPreview } from './contextPreview'
+import {
+  adjacentSentence,
+  contextPreview,
+} from './contextPreview'
 import { ExplorationViews } from './exploration/ExplorationViews'
 import type {
   ConceptualResult,
@@ -64,9 +67,10 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
   }
   const indexWarning = state.phase === 'fallback' && ['missing-index', 'incompatible-index', 'partial'].includes(state.reason ?? '')
   const results = state.phase === 'ready' ? state.response?.results ?? [] : []
-  const renderCards = (sources: ConceptualResult[]) => sources.map(result =>
+  const renderCards = (sources: ConceptualResult[], showNearby = false) => sources.map(result =>
     <ConceptualResultCard key={`${result.documentId}:${result.sectionIndex}:${result.byteStart}:${result.byteEnd}`}
-      result={result} opening={result.url === openingDocumentUrl} openingDisabled={openingDisabled} onViewDocument={onViewDocument} />)
+      result={result} opening={result.url === openingDocumentUrl} openingDisabled={openingDisabled}
+      onViewDocument={onViewDocument} showNearby={showNearby} />)
   return <section className="results-container result-group conceptual-results" aria-labelledby={id}
     aria-busy={state.phase === 'loading'}>
     <div className="result-group-heading">
@@ -87,7 +91,7 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
     </p>}
     {state.phase === 'ready' && results.length === 0 && <p role="status">{t('search.conceptual.empty')}</p>}
     <ExplorationViews query={submittedQuery} response={state.phase === 'ready' ? state.response : undefined}
-      renderSources={indices => renderCards(indices.map(index => results[index]))}
+      renderSources={indices => renderCards(indices.map(index => results[index]), true)}
       ranked={<>
         {renderCards(results.slice(0, visibleLimit))}
         {onShowMore && results.length > 10 && <div className="result-list-more">
@@ -109,11 +113,12 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
   </section>
 }
 
-export function ConceptualResultCard({ result, opening, openingDisabled, onViewDocument }: {
+export function ConceptualResultCard({ result, opening, openingDisabled, onViewDocument, showNearby = false }: {
   result: ConceptualResult
   opening: boolean
   openingDisabled: boolean
   onViewDocument: (url: string, target: SearchOpenTarget) => void
+  showNearby?: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -137,22 +142,26 @@ export function ConceptualResultCard({ result, opening, openingDisabled, onViewD
       {resultLocation && <span className="conceptual-location">{resultLocation}</span>}
       <span className="result-excerpt" dir="auto">{contextPreview(result.text, result.format)}</span>
     </button>
-    <details className="result-explore conceptual-context">
+    <details className="result-explore conceptual-context" open={showNearby && result.context.length > 0 ? true : undefined}>
       <summary>{t('search.conceptual.contextTitle')}</summary>
       <div className="result-evidence-content">
         <p className="conceptual-context-help">{t('search.conceptual.contextHelp')}</p>
         <div id={id} className="conceptual-context-previews">
           {visible.map((passage) => {
             const passageLocation = location(passage)
-            return <div className={`conceptual-context-block${passage === result ? ' conceptual-context-block-matched' : ''}`}
+            const matched = passage === result
+            const preview = showNearby && !expanded && !matched
+              ? adjacentSentence(passage.text, result.format, passages.indexOf(passage) < match)
+              : `${!matched && passage.byteStart > 0 ? '… ' : ''}${contextPreview(passage.text, result.format)}`
+            return <div className={`conceptual-context-block${matched ? ' conceptual-context-block-matched' : ''}`}
               key={`${passage.sectionIndex}:${passage.byteStart}`}>
-              <h3 className="conceptual-context-label">{t(passage === result
+              <h3 className="conceptual-context-label">{t(matched
                 ? 'search.conceptual.matchedPassage' : 'search.conceptual.nearbyText')}</h3>
               <button type="button" className="result-card-primary" disabled={openingDisabled || opening}
                 onClick={() => onViewDocument(result.url, indexedSearchOpenTarget(passage))}>
                 {passage.sectionTitle && <span className="result-meta" dir="auto"><bdi>{passage.sectionTitle}</bdi></span>}
                 {passageLocation && <span className="conceptual-location">{passageLocation}</span>}
-                <span className="conceptual-context-text" dir="auto">{passage !== result && passage.byteStart > 0 ? '… ' : ''}{contextPreview(passage.text, result.format)}</span>
+                <span className="conceptual-context-text" dir="auto">{preview}</span>
                 <span className="conceptual-context-open">{t('search.conceptual.openPassage')}</span>
               </button>
             </div>
