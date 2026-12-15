@@ -118,6 +118,9 @@
         "time-budget": "Grouping skipped. Too little search time remained to group the results.",
         "invalid-input": "Topics unavailable. The data needed to group these results could not be validated.",
         "no-distinct-groups": "Topics unavailable. The returned passages did not form sufficiently distinct topic groups.",
+        "no-reciprocal-pairs": "Topics unavailable. No two passages were each other’s closest match.",
+        "no-rank-eligible-pairs": "Topics unavailable. None of the closest-match pairs met the rank limits. One passage must be in the top 3 and both must be in the top 8.",
+        "no-shared-query-term": "Topics unavailable. No pair within the rank limits shared an eligible query term. Common terms can be excluded.",
         "no-query-evidence": "Topics unavailable. Too few returned passages shared terms with the query.",
         "insufficient-labeled-groups": "Topics unavailable. No topic had a distinct label supported by its passages."
       },

@@ -123,6 +123,9 @@
         "time-budget": "Le regroupement a été ignoré. Le temps de recherche restant était insuffisant pour regrouper les résultats.",
         "invalid-input": "Thèmes indisponibles. Les données nécessaires au regroupement de ces résultats n’ont pas pu être validées.",
         "no-distinct-groups": "Thèmes indisponibles. Les passages trouvés ne formaient pas de groupes thématiques suffisamment distincts.",
+        "no-reciprocal-pairs": "Thèmes indisponibles. Aucun couple de passages ne constituait la correspondance la plus proche pour chacun.",
+        "no-rank-eligible-pairs": "Thèmes indisponibles. Aucun des couples de passages les plus proches ne respectait les limites de classement. Un passage doit être parmi les 3 premiers et les deux parmi les 8 premiers.",
+        "no-shared-query-term": "Thèmes indisponibles. Aucun couple dans les limites de classement ne partageait de terme admissible de la requête. Les termes courants peuvent être exclus.",
         "no-query-evidence": "Thèmes indisponibles. Trop peu de passages trouvés partageaient des termes avec la requête.",
         "insufficient-labeled-groups": "Thèmes indisponibles. Aucun thème n’avait de libellé distinctif étayé par ses passages."
       },

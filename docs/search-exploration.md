@@ -39,9 +39,12 @@ the payload absent. For a ready response without groups,
 `explorationUnavailableReason` identifies the first reason grouping stopped.
 The message appears under **Conceptual Results** above the ranked cards.
 Reasons distinguish too few returned documents, insufficient time within the
-search budget, invalid input, insufficiently distinct groups, too little
-query-term evidence, and insufficient source-supported labels. This diagnostic contains only a reason
-code. It adds no query text, source excerpts, or vectors to the response and
+search budget, invalid input, too little query-term evidence across the
+response, and insufficient source-supported labels. The pair checks also
+report which stage eliminated all remaining pairs. These stages are finding
+reciprocal nearest neighbors, applying the rank limits, and requiring a
+shared eligible query term. A later reason means at least one pair passed
+the earlier checks. The diagnostic adds only a reason code to the response and
 creates no logs or saved data. Searches that fall back before a ready response
 continue to show the existing model, index, or search status.
 

@@ -123,6 +123,9 @@
         "time-budget": "Raggruppamento omesso. Il tempo di ricerca rimanente non bastava per raggruppare i risultati.",
         "invalid-input": "Argomenti non disponibili. Non è stato possibile convalidare i dati necessari per raggruppare questi risultati.",
         "no-distinct-groups": "Argomenti non disponibili. I passaggi recuperati non hanno formato gruppi tematici abbastanza distinti.",
+        "no-reciprocal-pairs": "Argomenti non disponibili. Nessuna coppia di passaggi era la corrispondenza più vicina per entrambi.",
+        "no-rank-eligible-pairs": "Argomenti non disponibili. Nessuna coppia di corrispondenze più vicine rispettava i limiti di posizione. Un passaggio deve essere tra i primi 3 ed entrambi tra i primi 8.",
+        "no-shared-query-term": "Argomenti non disponibili. Nessuna coppia entro i limiti di posizione condivideva un termine idoneo della ricerca. I termini comuni possono essere esclusi.",
         "no-query-evidence": "Argomenti non disponibili. Troppi pochi passaggi contenevano termini della ricerca.",
         "insufficient-labeled-groups": "Argomenti non disponibili. Nessun argomento aveva un’etichetta distintiva supportata dai suoi passaggi."
       },

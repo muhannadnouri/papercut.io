@@ -74,6 +74,9 @@ it('explains why grouping was withheld for the current response and keeps ranked
     ['time-budget', 'Too little search time remained'],
     ['invalid-input', 'could not be validated'],
     ['no-distinct-groups', 'did not form sufficiently distinct topic groups'],
+    ['no-reciprocal-pairs', 'No two passages were each other’s closest match'],
+    ['no-rank-eligible-pairs', 'None of the closest-match pairs met the rank limits'],
+    ['no-shared-query-term', 'No pair within the rank limits shared an eligible query term'],
     ['no-query-evidence', 'Too few returned passages shared terms with the query'],
     ['insufficient-labeled-groups', 'No topic had a distinct label supported by its passages'],
   ] as const) {

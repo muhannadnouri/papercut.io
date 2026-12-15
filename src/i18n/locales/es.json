@@ -123,6 +123,9 @@
         "time-budget": "Se omitió la agrupación. Quedaba muy poco tiempo de búsqueda para agrupar los resultados.",
         "invalid-input": "Temas no disponibles. No se pudieron validar los datos necesarios para agrupar estos resultados.",
         "no-distinct-groups": "Temas no disponibles. Los pasajes recuperados no formaron grupos temáticos lo bastante distintos.",
+        "no-reciprocal-pairs": "Temas no disponibles. Ningún par de pasajes era la coincidencia más cercana para ambos.",
+        "no-rank-eligible-pairs": "Temas no disponibles. Ningún par de coincidencias más cercanas cumplió los límites de posición. Un pasaje debe estar entre los 3 primeros y ambos entre los 8 primeros.",
+        "no-shared-query-term": "Temas no disponibles. Ningún par dentro de los límites de posición compartía un término válido de la consulta. Los términos comunes pueden quedar excluidos.",
         "no-query-evidence": "Temas no disponibles. Muy pocos pasajes recuperados compartían términos con la consulta.",
         "insufficient-labeled-groups": "Temas no disponibles. Ningún tema tenía una etiqueta distintiva respaldada por sus pasajes."
       },

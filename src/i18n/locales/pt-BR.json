@@ -123,6 +123,9 @@
         "time-budget": "O agrupamento foi omitido. Restou pouco tempo de busca para agrupar os resultados.",
         "invalid-input": "Tópicos indisponíveis. Não foi possível validar os dados necessários para agrupar estes resultados.",
         "no-distinct-groups": "Tópicos indisponíveis. Os trechos recuperados não formaram grupos temáticos suficientemente distintos.",
+        "no-reciprocal-pairs": "Tópicos indisponíveis. Nenhum par de trechos era a correspondência mais próxima um do outro.",
+        "no-rank-eligible-pairs": "Tópicos indisponíveis. Nenhum par de correspondências mais próximas atendeu aos limites de posição. Um trecho deve estar entre os 3 primeiros e ambos entre os 8 primeiros.",
+        "no-shared-query-term": "Tópicos indisponíveis. Nenhum par dentro dos limites de posição compartilhava um termo elegível da consulta. Termos comuns podem ser excluídos.",
         "no-query-evidence": "Tópicos indisponíveis. Poucos trechos recuperados continham termos da consulta.",
         "insufficient-labeled-groups": "Tópicos indisponíveis. Nenhum tópico tinha um rótulo distinto sustentado por seus trechos."
       },

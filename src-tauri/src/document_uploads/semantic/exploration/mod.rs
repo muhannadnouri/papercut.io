@@ -43,7 +43,11 @@ pub(super) enum UnavailableReason {
     TooFewResults,
     TimeBudget,
     InvalidInput,
+    #[cfg(test)]
     NoDistinctGroups,
+    NoReciprocalPairs,
+    NoRankEligiblePairs,
+    NoSharedQueryTerm,
     NoQueryEvidence,
     InsufficientLabeledGroups,
 }

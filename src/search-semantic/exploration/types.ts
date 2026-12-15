@@ -16,6 +16,9 @@ export type ExplorationUnavailableReason =
   | 'time-budget'
   | 'invalid-input'
   | 'no-distinct-groups'
+  | 'no-reciprocal-pairs'
+  | 'no-rank-eligible-pairs'
+  | 'no-shared-query-term'
   | 'no-query-evidence'
   | 'insufficient-labeled-groups'
 

@@ -12,6 +12,35 @@ fn candidate<'a>(vector: &'a [f32], text: &'a str) -> Candidate<'a> {
 }
 
 #[test]
+fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
+    let inputs = [
+        candidate(&[0.0, 1.0], "Cool waters."),
+        candidate(&[1.0, 0.0], "A storm approaches."),
+        candidate(&[-1.0, 0.0], "Extended field notes."),
+        candidate(&[0.6, 0.8], "Thermal stress and coral."),
+        candidate(&[0.6, 0.8], "Thermal stress and algae."),
+    ];
+    assert_eq!(
+        super::build(&inputs, "thermal stress"),
+        Err(UnavailableReason::NoRankEligiblePairs)
+    );
+}
+
+#[test]
+fn production_reports_when_ranked_pairs_have_no_shared_eligible_query_term() {
+    let inputs = [
+        candidate(&[1.0, 0.0], "Heat affects coral."),
+        candidate(&[1.0, 0.0], "Storm waves damage coral."),
+        candidate(&[0.0, 1.0], "Field observations of insects."),
+        candidate(&[0.0, 1.0], "Field observations of birds."),
+    ];
+    assert_eq!(
+        super::build(&inputs, "heat and storm"),
+        Err(UnavailableReason::NoSharedQueryTerm)
+    );
+}
+
+#[test]
 fn production_pair_requires_a_query_term_in_both_passages() {
     let inputs = [
         candidate(&[1.0, 0.0, 0.0], "Coral bleaching follows heat stress."),
