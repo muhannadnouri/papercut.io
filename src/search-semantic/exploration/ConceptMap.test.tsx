@@ -146,6 +146,40 @@ it('defaults to ranked Results and opens ranked members and nearby evidence thro
   expect(sourceTitles()).toContain('Shore temperatures')
 })
 
+it('shows exact passages and original ranks for the current response on demand', async () => {
+  const response: ConceptualResponse = {
+    ...fixtureResponse(),
+    explorationRankRejectedPairs: [[3, 11], [5, 999], [10, 7]],
+  }
+  await render({ phase: 'ready', response })
+  const details = host.querySelector<HTMLDetailsElement>('.exploration-rank-inspection')!
+  expect(details.querySelector('summary')?.textContent).toBe('Inspect pairs outside rank limits')
+  expect(details.open).toBe(false)
+  expect(details.querySelector('.exploration-rank-pair')).toBeNull()
+  await act(() => {
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+  })
+  const passages = [...details.querySelectorAll('.exploration-rank-pair > div')]
+  expect(passages).toHaveLength(2)
+  for (const [position, index] of [3, 11].entries()) {
+    expect(passages[position].querySelector('strong')?.textContent).toBe(`Rank ${index + 1}`)
+    expect(passages[position].querySelector('bdi')?.textContent).toBe(response.results[index].title)
+    expect(passages[position].querySelector('p[dir="auto"]')?.textContent).toBe(response.results[index].text)
+  }
+  await render({ phase: 'ready', response: { ...response, explorationRankRejectedPairs: [[4, 6]] } })
+  expect(details.open).toBe(false)
+  expect(details.querySelector('.exploration-rank-pair')).toBeNull()
+  await render({ phase: 'loading', response })
+  expect(host.querySelector('.exploration-rank-inspection')).toBeNull()
+  await render({
+    phase: 'ready',
+    response: { ...response, exploration: undefined, explorationUnavailableReason: 'no-rank-eligible-pairs' },
+  })
+  expect(host.querySelector('.exploration-rank-inspection summary')).not.toBeNull()
+  expect(tab('Grouped results')).toBeUndefined()
+})
+
 it('only renders grouped results for an eligible ready response with a complete ordered partition', async () => {
   const response = fixtureResponse()
   const map = response.exploration!

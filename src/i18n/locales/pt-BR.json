@@ -118,6 +118,11 @@
       "welcomeHint": "Coloque uma frase entre aspas duplas para pesquisa de correspondência exata."
     },
     "exploration": {
+      "rankInspection": {
+        "title": "Inspecionar pares fora dos limites de posição",
+        "description": "A verificação de posição descartou esses pares antes da análise dos termos compartilhados e dos rótulos. Um trecho deve estar entre os 3 primeiros e ambos entre os 8 primeiros.",
+        "rank": "Posição {{rank, number}}"
+      },
       "unavailable": {
         "too-few-results": "Tópicos indisponíveis. São necessários pelo menos quatro documentos nos resultados.",
         "time-budget": "O agrupamento foi omitido. Restou pouco tempo de busca para agrupar os resultados.",

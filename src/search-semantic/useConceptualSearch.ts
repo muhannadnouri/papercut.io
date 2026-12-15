@@ -43,6 +43,7 @@ export interface ConceptualResponse {
   scannedPassages: number
   exploration?: ExplorationMap
   explorationUnavailableReason?: ExplorationUnavailableReason
+  explorationRankRejectedPairs?: [number, number][]
 }
 export type ConceptualState = {
   phase: 'loading' | 'ready' | 'fallback'

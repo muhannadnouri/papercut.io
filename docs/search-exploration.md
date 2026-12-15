@@ -44,9 +44,18 @@ response, and insufficient source-supported labels. The pair checks also
 report which stage eliminated all remaining pairs. These stages are finding
 reciprocal nearest neighbors, applying the rank limits, and requiring a
 shared eligible query term. A later reason means at least one pair passed
-the earlier checks. The diagnostic adds only a reason code to the response and
-creates no logs or saved data. Searches that fall back before a ready response
-continue to show the existing model, index, or search status.
+the earlier checks. If any reciprocal pairs failed the rank check,
+**Inspect pairs outside rank limits** appears in Results. Open it to compare
+each pair's original one-based ranks, document titles, and full matched
+passages. It lists only pairs that reached the rank check. The shared-term
+and label checks run later.
+
+The optional `explorationRankRejectedPairs` field carries zero-based result
+index pairs. Pair members are disjoint, so 50 results can yield at most 25
+pairs. The disclosure reads passages from the current ranked response on
+the device and closes when the response changes. The diagnostic adds no
+logs or saved data. Searches that fall back before a ready response continue
+to show the existing model, index, or search status.
 
 An optional `exploration` field appears alongside `results`:
 

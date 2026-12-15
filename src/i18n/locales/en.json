@@ -113,6 +113,11 @@
       "welcomeHint": "Wrap a phrase in double quotes for exact-match search."
     },
     "exploration": {
+      "rankInspection": {
+        "title": "Inspect pairs outside rank limits",
+        "description": "The rank check stopped these pairs before the shared-term and label checks. One passage must be in the top 3 and both must be in the top 8.",
+        "rank": "Rank {{rank, number}}"
+      },
       "unavailable": {
         "too-few-results": "Topics unavailable. At least four returned documents are needed.",
         "time-budget": "Grouping skipped. Too little search time remained to group the results.",

@@ -247,6 +247,10 @@ fn conceptual_exploration_scale() {
         .unwrap()
         .remove("exploration")
         .unwrap();
+    mapped
+        .as_object_mut()
+        .unwrap()
+        .remove("explorationRankRejectedPairs");
     assert_eq!(baseline, mapped);
     assert_eq!(mapped["scannedPassages"], DOCUMENTS * SECTIONS);
     assert_eq!(mapped["indexedDocuments"], DOCUMENTS);

@@ -28,8 +28,9 @@ fn close_neighbors(
 pub(super) fn anchored_neighbors(
     candidates: &[Candidate<'_>],
     query: &str,
+    record_rank_rejected: impl FnMut([usize; 2]),
 ) -> Result<Exploration, UnavailableReason> {
-    anchored_neighbors_in_window(candidates, query, 3, 8)
+    anchored_neighbors_in_window(candidates, query, 3, 8, record_rank_rejected)
 }
 
 fn anchored_neighbors_in_window(
@@ -37,6 +38,7 @@ fn anchored_neighbors_in_window(
     query: &str,
     first_limit: usize,
     second_limit: usize,
+    mut record_rank_rejected: impl FnMut([usize; 2]),
 ) -> Result<Exploration, UnavailableReason> {
     let labels = Labels::new(candidates, query);
     let anchors = labels.query_anchors();
@@ -48,7 +50,13 @@ fn anchored_neighbors_in_window(
     neighbor_groups(
         candidates,
         &labels,
-        |first, second| first < first_limit && second < second_limit,
+        |first, second| {
+            let eligible = first < first_limit && second < second_limit;
+            if !eligible {
+                record_rank_rejected([first, second]);
+            }
+            eligible
+        },
         |first, second| {
             let pair = (1 << first) | (1 << second);
             anchors.iter().any(|anchor| anchor & pair == pair)
@@ -65,7 +73,7 @@ fn anchored_neighbors_in_window(
 fn neighbor_groups(
     candidates: &[Candidate<'_>],
     labels: &Labels<'_>,
-    rank_eligible: impl Fn(usize, usize) -> bool,
+    mut rank_eligible: impl FnMut(usize, usize) -> bool,
     has_query_support: impl Fn(usize, usize) -> bool,
     informative: impl Fn(&str) -> bool,
 ) -> Result<Exploration, UnavailableReason> {
@@ -235,7 +243,7 @@ pub(in crate::document_uploads::semantic) fn compare(
             serde_json::json!({
                 "first": first,
                 "second": second,
-                "outcome": anchored_neighbors_in_window(candidates, query, first, second)
+                "outcome": anchored_neighbors_in_window(candidates, query, first, second, |_| {})
             })
         });
     serde_json::json!({
@@ -243,7 +251,7 @@ pub(in crate::document_uploads::semantic) fn compare(
         "neighbors": close_neighbors(candidates, query),
         "phrases": recurring_phrases(candidates, query),
         "anchored": anchored_phrases(candidates, query),
-        "anchoredNeighbors": anchored_neighbors(candidates, query),
+        "anchoredNeighbors": anchored_neighbors(candidates, query, |_| {}),
         "rankWindows": rank_windows,
     })
 }

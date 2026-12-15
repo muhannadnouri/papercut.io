@@ -118,6 +118,11 @@
       "welcomeHint": "Envuelva una frase entre comillas dobles para una búsqueda de coincidencia exacta."
     },
     "exploration": {
+      "rankInspection": {
+        "title": "Inspeccionar pares fuera de los límites de posición",
+        "description": "El filtro de posición descartó estos pares antes de comprobar los términos compartidos y las etiquetas. Un pasaje debe estar entre los 3 primeros y ambos entre los 8 primeros.",
+        "rank": "Posición {{rank, number}}"
+      },
       "unavailable": {
         "too-few-results": "Temas no disponibles. Se necesitan al menos cuatro documentos en los resultados.",
         "time-budget": "Se omitió la agrupación. Quedaba muy poco tiempo de búsqueda para agrupar los resultados.",

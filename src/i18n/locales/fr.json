@@ -118,6 +118,11 @@
       "welcomeHint": "Enveloppez une phrase entre guillemets doubles pour une recherche de correspondance exacte."
     },
     "exploration": {
+      "rankInspection": {
+        "title": "Examiner les paires hors des limites de classement",
+        "description": "Le classement a écarté ces paires avant la vérification des termes communs et des libellés. Un passage doit figurer parmi les 3 premiers et les deux parmi les 8 premiers.",
+        "rank": "Rang {{rank, number}}"
+      },
       "unavailable": {
         "too-few-results": "Thèmes indisponibles. Il faut au moins quatre documents dans les résultats.",
         "time-budget": "Le regroupement a été ignoré. Le temps de recherche restant était insuffisant pour regrouper les résultats.",

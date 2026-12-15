@@ -118,6 +118,11 @@
       "welcomeHint": "Racchiudi una frase tra virgolette doppie per la ricerca con corrispondenza esatta."
     },
     "exploration": {
+      "rankInspection": {
+        "title": "Esamina le coppie oltre i limiti di posizione",
+        "description": "Il controllo della posizione ha escluso queste coppie prima della verifica dei termini condivisi e delle etichette. Un passaggio deve essere tra i primi 3 ed entrambi tra i primi 8.",
+        "rank": "Posizione {{rank, number}}"
+      },
       "unavailable": {
         "too-few-results": "Argomenti non disponibili. Servono almeno quattro documenti nei risultati.",
         "time-budget": "Raggruppamento omesso. Il tempo di ricerca rimanente non bastava per raggruppare i risultati.",

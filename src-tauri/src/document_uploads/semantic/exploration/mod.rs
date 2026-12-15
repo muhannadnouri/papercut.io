@@ -55,6 +55,7 @@ pub(super) enum UnavailableReason {
 pub(super) fn build(
     candidates: &[Candidate<'_>],
     query: &str,
+    record_rank_rejected: impl FnMut([usize; 2]),
 ) -> Result<Exploration, UnavailableReason> {
     if candidates.len() < MIN_RESULTS {
         return Err(UnavailableReason::TooFewResults);
@@ -62,7 +63,7 @@ pub(super) fn build(
     if candidates.len() > MAX_RESULTS {
         return Err(UnavailableReason::InvalidInput);
     }
-    strategies::anchored_neighbors(candidates, query)
+    strategies::anchored_neighbors(candidates, query, record_rank_rejected)
 }
 
 #[cfg(test)]

@@ -108,6 +108,11 @@
       "welcomeHint": "将短语括在双引号中以进行精确匹配搜索。"
     },
     "exploration": {
+      "rankInspection": {
+        "title": "查看超出排名限制的段落对",
+        "description": "这些段落对在检查共同查询词和标签之前就因排名被排除。至少一个段落须排在前 3 名，两个段落都须排在前 8 名。",
+        "rank": "第 {{rank, number}} 名"
+      },
       "unavailable": {
         "too-few-results": "主题不可用。搜索结果中至少需要有四份文档。",
         "time-budget": "已跳过分组。剩余搜索时间不足以对结果分组。",

@@ -11,6 +11,7 @@ import {
 } from 'react-aria-components'
 import type { ConceptualResponse } from '../useConceptualSearch'
 import { ConceptMap } from './ConceptMap'
+import { RankRejectedPairs } from './RankRejectedPairs'
 import { usableExploration } from './types'
 
 export function ExplorationViews({ response, query, ranked, renderSources }: {
@@ -27,12 +28,14 @@ export function ExplorationViews({ response, query, ranked, renderSources }: {
   if (response?.availability !== 'ready' || !query) {
     return ranked
   }
+  const inspection = <RankRejectedPairs response={response} />
   if (!usableExploration(response.exploration, response.results.length)) {
     const reason = response.exploration ? 'invalid-input' : response.explorationUnavailableReason
     return <>
       {reason && <p className="search-feedback exploration-unavailable" role="status">
         {t(`search.exploration.unavailable.${reason}`)}
       </p>}
+      {inspection}
       {ranked}
     </>
   }
@@ -43,7 +46,10 @@ export function ExplorationViews({ response, query, ranked, renderSources }: {
       <Tab id="results" className="exploration-view">{t('search.exploration.results')}</Tab>
       <Tab id="groups" className="exploration-view">{t('search.exploration.groupedTitle')}</Tab>
     </TabList>
-    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={isGrouped}>{ranked}</TabPanel>
+    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={isGrouped}>
+      {inspection}
+      {ranked}
+    </TabPanel>
     <TabPanel id="groups" className="exploration-panel">
       <ConceptMap exploration={response.exploration} query={query} resultCount={response.results.length}
         indexedDocuments={response.indexedDocuments} renderSources={renderSources} layout="list" showUngrouped={false} />

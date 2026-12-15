@@ -20,10 +20,12 @@ fn production_reports_when_all_neighbor_pairs_are_outside_rank_limits() {
         candidate(&[0.6, 0.8], "Thermal stress and coral."),
         candidate(&[0.6, 0.8], "Thermal stress and algae."),
     ];
+    let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "thermal stress"),
+        super::build(&inputs, "thermal stress", |pair| rejected.push(pair)),
         Err(UnavailableReason::NoRankEligiblePairs)
     );
+    assert_eq!(rejected, [[3, 4]]);
 }
 
 #[test]
@@ -34,10 +36,12 @@ fn production_reports_when_ranked_pairs_have_no_shared_eligible_query_term() {
         candidate(&[0.0, 1.0], "Field observations of insects."),
         candidate(&[0.0, 1.0], "Field observations of birds."),
     ];
+    let mut rejected = Vec::new();
     assert_eq!(
-        super::build(&inputs, "heat and storm"),
+        super::build(&inputs, "heat and storm", |pair| rejected.push(pair)),
         Err(UnavailableReason::NoSharedQueryTerm)
     );
+    assert!(rejected.is_empty());
 }
 
 #[test]
@@ -50,11 +54,20 @@ fn production_pair_requires_a_query_term_in_both_passages() {
         candidate(&[0.0, 0.0, 1.0], "Harvest surveys examine seed loss."),
         candidate(&[0.0, 0.0, 1.0], "Harvest surveys follow planting."),
     ];
-    let map = super::build(&inputs, "How do heat and other shifts affect growth?").unwrap();
+    let mut rejected = Vec::new();
+    let map = super::build(
+        &inputs,
+        "How do heat and other shifts affect growth?",
+        |pair| {
+            rejected.push(pair);
+        },
+    )
+    .unwrap();
     assert_partition(&map, inputs.len());
     assert_eq!(map.groups.len(), 1);
     assert_eq!(map.groups[0].result_indices, [0, 1]);
     assert_eq!(map.groups[0].label, "Coral bleaching");
+    assert_eq!(rejected, [[4, 5]]);
 }
 
 fn assert_partition(map: &Exploration, count: usize) {
