@@ -62,6 +62,75 @@ cases. Establishing a general advantage over the list would require readers
 to find a second source on the same idea in each view with equal inspection
 budgets and counterbalanced order.
 
+## Installed Linux walkthrough
+
+The Linux x86-64 CI build passed for `a946459`. Artifact download was
+unavailable in the test environment, so the same commit was rebuilt as an
+optimized Debian package with `npm run desktop -- --bundles deb`. The
+packaged app ran on Debian 13 with WebKitGTK from a user-local `dpkg-deb -x`
+installation and an isolated profile. The desktop import added 104 public
+HTML documents with zero failures. The corpus combined the 103 documents
+from the recenter comparison with Mayo Clinic's Arabic handwashing page.
+The cached multilingual E5 Small INT8 model indexed all 104 documents and
+4,152 passages. All four test queries returned 50 documents and displayed
+the search-limit label. The ignored native `evaluate_passage_map` test also
+passed with the same corpus and queries.
+
+The installed app opened the original text from List and from the map.
+The map's **Matched Passage** and **Nearby Text** links highlighted their
+respective sentences in the reader. The view control and map nodes accepted
+keyboard selection and showed focus. Editing the query without submitting
+kept the original query in **Results for**. A one-document scope returned
+one result, explained that the map needs at least three, and hid the map.
+Clearing the scope restored the 50-result List and the map option.
+Switching from the map to List and back preserved the recenter trail. Reader
+**Back** restored the submitted query and List. Reopening Passage map then
+started at rank 1, so a reader could lose their exploration position after
+following the evidence into the reader.
+
+Both views shared the same submission, scope, and rank-1 starting passage.
+The walkthrough alternated which view came first. It inspected up to five
+additional passages in List rank order or initial map neighbor order, from
+top to bottom and left to right within a row. A useful second source was a
+different document with evidence for the specific task. Translations that
+repeated the starting passage did not count. A wrong turn was an inspected
+passage that did not help, including duplicate evidence. The rank used for
+the video-editing control was a common starting point and did not answer
+the task either.
+
+| Submitted query | Useful evidence sought | List (inspections / wrong turns) | Passage map (inspections / wrong turns) |
+| --- | --- | --- | --- |
+| <bdi>Hand hygiene متى يكون غسل اليدين أهم أثناء تحضير الطعام؟</bdi> | When to wash hands during food preparation | **1 / 0**. Rank 2 gave before-and-after timing and a 20-second recommendation. | **3 / 2**. Ranks 4 and 5 offered general diarrhoea prevention and an equivalent translation before reaching rank 2. |
+| <bdi>When do browsers reuse cached responses وكيف تؤثر مدة الصلاحية؟</bdi> | A concrete freshness or reuse rule | **1 / 0**. Rank 2 explained stale-while-revalidate. | **2 / 1**. Rank 8 discussed HTTP caching in general before reaching rank 2. |
+| <bdi>كيف أميز بين أطوار القمر والخسوف الناتج عن ظل الأرض؟</bdi> | Distinguish lunar phases from the effect of Earth's shadow | **1 / 0**. Rank 2 explained the cycle of lunar phases. | **3 / 2**. Ranks 3 and 4 discussed solar eclipses and tides before reaching rank 2. |
+| How do I make a solar eclipse transition in a video editor? | Actual video-editing instructions | **5 / 5**, no useful passage. The cards included eclipse information and a video playback placeholder. | **5 / 5**, no useful passage. The links also led to heat exhaustion, hypertension, and earthquakes. |
+
+List reached the same useful second passage with fewer inspections on all
+three answerable tasks. It took three inspections in total, against eight
+for the map, with zero versus five wrong turns. Those passages came from
+different documents and shared the same publisher as their respective
+starting passages. This single scripted order measures inspection effort.
+A reader could choose a different node based on its title or rank. The
+walkthrough had prior access to the native results and did not measure
+human reading or decision time.
+
+Recentering gave the map a separate, useful path in the handwashing query.
+Rank 1 (Mayo Clinic) led to rank 3 (CDC), whose passage adds *during* food
+preparation. **Explore from here** surfaced rank 15 (NHS), which explains
+food contamination by an unwashed handler. Rank 15 was absent from the
+initial map and beyond the five-inspection List budget. It was available
+in the full List. On the control, both views inherited a weak retrieval
+set, and similarity links could take readers further from the question.
+
+Keep List as the default and Passage map in the draft. For the next
+reader comparison, test discovery after the reader already has a good
+source. Let readers choose their own path, record elapsed time and wrong
+turns, and see whether they can continue after reading a passage. Decide
+whether restoring the view and trail on return is worth pursuing based on
+that task. The installed narrow layout, RTL interface, screen reader,
+exact-phrase behavior, and keyboard focus after clearing scope still need
+separate checks.
+
 ## Implementation
 
 `search_semantic_query` retains the already-decoded winning vectors in
@@ -128,7 +197,7 @@ The interface pass was checked directly in Chromium at desktop width, at
 320 px with enlarged Arabic text, and at 280 and 352 px in both directions
 for the Search tab controls. The repository's browser harness timed out in
 the development environment, so these checks used localhost fixtures. The
-installed-app and screen-reader smoke tests remain part of the reader review.
+installed Linux desktop findings are recorded above.
 
 On Linux, rebuild the draft with `npm run desktop -- --bundles deb` and
 reuse the existing conceptual index.
