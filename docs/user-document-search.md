@@ -455,6 +455,14 @@ Passage map links similar passages within the returned results. Readers can
 recenter on a linked passage and open the original in the reader.
 [Passage map experiment](search-exploration.md)
 
+The Keyword and Conceptual tabs choose which results to browse for the
+submitted query. Keyword matching is a separate, labeled control. **Search
+in** shows the current document selection, with **Clear scope** available
+when a selection is active. While the search box contains an edited draft,
+**Results for** identifies the query associated with the cards below it.
+Conceptual results shows its document count and marks the 50-result limit
+when reached.
+
 The conceptual request has `query`, optional `exactPhrases`, `documentUrls` and `limit`.
 Absent/null scope means all uploads; an empty array means none. Scope rejects over
 10,000 URLs, blank entries or URLs over 2,048 bytes. Limits are 1–50, default 50.

@@ -1,4 +1,7 @@
-import { useMemo } from 'react'
+import {
+  useMemo,
+  useRef,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentInfo } from '../../types/search'
 import type {
@@ -51,6 +54,7 @@ export function SearchScope({
   onToggleFilter,
 }: SearchScopeProps) {
   const { t, i18n } = useTranslation()
+  const scopeToggle = useRef<HTMLButtonElement>(null)
   const count = selectedFilters.size
   const scopeLabel = count === 0 ? t('search.scope.allDocuments') : (
     <>
@@ -82,6 +86,7 @@ export function SearchScope({
       <Panel
         className="document-browser-panel search-scope-panel"
         ariaLabel={t('search.scope.ariaLabel')}
+        toggleRef={scopeToggle}
         title={(
           <span className="search-scope-title">
             <svg className="search-scope-title-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -98,6 +103,7 @@ export function SearchScope({
             type="text"
             dir="auto"
             className="document-filter-input"
+            aria-label={t('search.scope.filterPlaceholder')}
             placeholder={t('search.scope.filterPlaceholder')}
             value={documentFilter}
             onChange={(e) => onFilterChange(e.target.value)}
@@ -114,11 +120,6 @@ export function SearchScope({
               </button>
             ))}
           </div>
-          {count > 0 && (
-            <button className="clear-filters" onClick={onClearFilters}>
-              {t('search.scope.clear')}
-            </button>
-          )}
         </div>
 
         {showUploadedTree && libraryOrganization && (
@@ -159,22 +160,36 @@ export function SearchScope({
       </Panel>
 
       {count > 0 && (
-        <div className="active-filters" tabIndex={0} aria-label={t('search.scope.selectedFiltersLabel')}>
-          {selectedFilterUrls.map((url) => {
-            const title = filterTitleByUrl.get(url) ?? url
-            return (
-              <span key={url} className="filter-tag">
-                <bdi>{title}</bdi>
-                <button
-                  className="filter-tag-remove"
-                  aria-label={t('search.scope.removeFilter', { title })}
-                  onClick={() => onToggleFilter(url)}
-                >
-                  &times;
-                </button>
-              </span>
-            )
-          })}
+        <div className="search-scope-selection">
+          <button type="button" className="clear-filters" onClick={() => {
+            scopeToggle.current?.focus()
+            onClearFilters()
+          }}>{t('search.scope.clear')}</button>
+          <div className="active-filters" tabIndex={0} aria-label={t('search.scope.selectedFiltersLabel')}>
+            {selectedFilterUrls.map((url) => {
+              const title = filterTitleByUrl.get(url) ?? url
+              return (
+                <span key={url} className="filter-tag">
+                  <bdi>{title}</bdi>
+                  <button
+                    type="button"
+                    className="filter-tag-remove"
+                    aria-label={t('search.scope.removeFilter', { title })}
+                    onClick={event => {
+                      if (count === 1) {
+                        scopeToggle.current?.focus()
+                      } else if (document.activeElement === event.currentTarget) {
+                        event.currentTarget.closest<HTMLElement>('.active-filters')?.focus()
+                      }
+                      onToggleFilter(url)
+                    }}
+                  >
+                    &times;
+                  </button>
+                </span>
+              )
+            })}
+          </div>
         </div>
       )}
     </div>

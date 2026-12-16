@@ -7,19 +7,23 @@ experiment is available in the draft's Git history.
 
 ## What readers can do
 
-Submit a conceptual query, then open **Passage map** when it is available.
+Submit a conceptual query, then switch from **List** to **Passage map**
+below **Conceptual Results** when it is available.
 The map starts from rank 1 and shows up to five similar passages from that
 response. Select a node to inspect its original passage and surrounding
 sentences. Use **Explore from here** to make that passage the center. The
 trail returns to an earlier center, and the picker starts a new trail
-from any returned document. Switching between Results and Passage map
+from any returned document. Switching between List and Passage map
 preserves the trail for the same response.
 
 Graph nodes show original result ranks and document titles. Links represent
 similarity between passages. Edge length carries no numeric meaning. A passage
 can be near another passage while being far from the question. A narrow view
-puts the map above the evidence. Nodes, trail steps, and the center picker
-are keyboard controls. Selecting a card opens its original source location.
+keeps the numbered map above a list of full passage titles and the selected
+evidence. At that width, passage selection uses the list. On wider layouts,
+the nodes themselves are the controls. Both use the same selection and
+source card. After a reader has used the map, a ready result set without a
+map shows an explanation near the list.
 
 ## Recenter comparison
 
@@ -94,7 +98,8 @@ Run the frontend build, search evaluator, and focused regressions.
 npm run build
 npm run test:search-eval
 npm test -- src/search-semantic/exploration/PassageNeighborhood.test.tsx \
-  src/components/SearchTab/SearchTab.test.tsx src/App.search.test.tsx
+  src/components/SearchTab/SearchTab.test.tsx src/components/SearchBar/SearchBar.test.tsx \
+  src/search-semantic/ConceptualResults.test.tsx src/App.search.test.tsx
 cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
   --features experimental-search-embeddings document_uploads::semantic
 ```
@@ -119,12 +124,43 @@ The report contains ranked passages and map rows. The UI-only fixture at
 `/src/search-semantic/exploration/evaluation/` uses synthetic content and
 fixed links for layout and navigation checks.
 
+The interface pass was checked directly in Chromium at desktop width, at
+320 px with enlarged Arabic text, and at 280 and 352 px in both directions
+for the Search tab controls. The repository's browser harness timed out in
+the development environment, so these checks used localhost fixtures. The
+installed-app and screen-reader smoke tests remain part of the reader review.
+
 On Linux, rebuild the draft with `npm run desktop -- --bundles deb` and
-reuse the existing conceptual index. Compare the first 10 Results with
-a two-link trail from the same search. Open the endpoint in the reader,
-then verify an earlier center from the trail. On a second query, start
-in the map. Record whether the map surfaced useful evidence sooner and
-where a link lost the idea.
+reuse the existing conceptual index.
+
+1. Run a conceptual query. Edit the box without submitting and check that
+   **Results for** describes the submitted search. Scope the same search
+   to one document, verify the scope and result update, then clear the
+   scope with the panel closed. Try an exact phrase and check that the
+   displayed passage can be somewhere else in the matching document.
+2. Select **Passage map**, inspect a neighbor, and choose **Explore from
+   here**. Switch to **List** and back to verify that the trail is still
+   available. Return to an earlier center from the trail and open the
+   selected passage in the reader. Try a one-document scope and check
+   the map availability message as the ranked results settle.
+3. Repeat at narrow width and enlarged RTL text using the keyboard or a
+   screen reader. Check that the view switch stays in one row, the passage
+   titles in the compact list are readable, and focus returns to the scope
+   control after clearing it.
+
+For the next reader comparison, use the same query, starting passage,
+and inspection budget in List and Passage map. Alternate which view
+participants use first. Record whether they find a useful second source,
+time to evidence, passages inspected, and off-topic detours. Ask where
+they expect to begin exploring before showing them the controls. Test a
+card-level **Related passages** entry point only if readers repeatedly
+try to start there.
+
+The interface pass follows NN/G's guidance on visible status, short
+tab labels, and progressive disclosure.
+[Usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) ·
+[Tabs](https://www.nngroup.com/articles/tabs-used-right/) ·
+[Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/)
 
 ## Removal
 

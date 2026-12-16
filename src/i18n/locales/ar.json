@@ -44,11 +44,11 @@
       "examplesLabel": "أمثلة على البحث",
       "exampleBroad": "كلمات البحث",
       "exampleExact": "\"عبارة مطابقة\"",
-      "helpConceptual": "ابحث عن مقاطع ذات صلة. استخدم علامتَي الاقتباس لعبارة مطابقة."
+      "helpConceptual": "يجب أن ترد العبارات بين علامتي الاقتباس حرفيًا في المستند. وقد يأتي المقطع من قسم آخر."
     },
     "scope": {
       "ariaLabel": "نطاق البحث",
-      "title": "تصفية حسب المستند",
+      "title": "البحث في",
       "allDocuments": "جميع المستندات",
       "modeLabel": "طريقة تحديد المستندات",
       "include": "تضمين",
@@ -60,11 +60,12 @@
       "documentCount_many": "{{count, number}} مستندًا",
       "documentCount_other": "{{count, number}} مستند",
       "filterPlaceholder": "تصفية المستندات...",
-      "clear": "مسح عوامل التصفية",
+      "clear": "مسح نطاق البحث",
       "selectedFiltersLabel": "عوامل تصفية المستندات المحددة",
-      "removeFilter": "إزالة {{title}} من نطاق البحث"
+      "removeFilter": "إزالة {{title}} من التحديد"
     },
     "results": {
+      "forQuery": "نتائج «{{query}}»",
       "searching": "جارٍ البحث...",
       "searchingDocuments_zero": "لا توجد مستندات للبحث فيها...",
       "searchingDocuments_one": "جارٍ البحث في مستند واحد...",
@@ -134,6 +135,10 @@
     },
     "exploration": {
       "neighborhood": {
+        "centered": "مركز الخريطة",
+        "select": "اختر مقطعًا لقراءته.",
+        "tooFew": "تحتاج خريطة المقاطع إلى ثلاث نتائج على الأقل.",
+        "unavailable": "خريطة المقاطع غير متاحة لهذه النتائج.",
         "title": "خريطة المقاطع",
         "center": "اختر النتيجة في مركز الخريطة",
         "similar": "تربط الخطوط بين المقاطع المتشابهة ضمن النتائج المعروضة.",
@@ -144,11 +149,12 @@
         "trail": "مسار الاستكشاف"
       },
       "views": "طريقة عرض النتائج المفاهيمية",
-      "results": "النتائج",
+      "list": "قائمة",
       "page": "الصفحة {{page, number}}",
       "section": "القسم {{section, number}}"
     },
     "conceptual": {
+      "resultLimit": "تم إرجاع {{count, number}} مستندًا (الحد الأقصى للبحث)",
       "title": "نتائج مفاهيمية",
       "description": "يجد البحث المفاهيمي معاني ذات صلة. قد يتناول المقطع جزءًا فقط من سؤالك.",
       "contextTitle": "المقطع والنص المجاور",

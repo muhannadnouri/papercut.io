@@ -13,21 +13,23 @@ import {
   contextPreview,
 } from './contextPreview'
 import { ExplorationViews } from './exploration/ExplorationViews'
-import type {
-  ConceptualResult,
-  ConceptualState,
-  SourceContext,
+import {
+  CONCEPTUAL_RESULT_LIMIT,
+  type ConceptualResult,
+  type ConceptualState,
+  type SourceContext,
 } from './useConceptualSearch'
 import '../components/SearchResults/SearchResults.css'
 import './ConceptualResults.css'
 
 /** Render authored passage text as text, with no synthetic query marks or literal counts.
  * UTF-8 byte spans stay native metadata; reader navigation uses existing section/page/text targets. */
-export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, submittedQuery = '', setupStatus, hasStoredIndex = false, onOpenSearchSettings, openingDisabled = false, openingDocumentUrl, onViewDocument }: {
+export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, submittedQuery = '', showMapQuery = true, setupStatus, hasStoredIndex = false, onOpenSearchSettings, openingDisabled = false, openingDocumentUrl, onViewDocument }: {
   visibleLimit?: number
   onShowMore?: () => void
   state: ConceptualState
   submittedQuery?: string
+  showMapQuery?: boolean
   setupStatus?: ReturnType<typeof semanticSearchStatus> | 'downloading'
   hasStoredIndex?: boolean
   onOpenSearchSettings?: () => void
@@ -37,6 +39,7 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
 }) {
   const { t } = useTranslation()
   const id = useId()
+  const [usedMap, setUsedMap] = useState(false)
   if (!state) {
     if (!setupStatus) {
       return null
@@ -75,7 +78,8 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
     aria-busy={state.phase === 'loading'}>
     <div className="result-group-heading">
       <h2 id={id}>{t('search.conceptual.title')}</h2>
-      {state.phase === 'ready' && <span>{t('search.conceptual.shown', { count: results.length })}</span>}
+      {state.phase === 'ready' && <span>{t(results.length === CONCEPTUAL_RESULT_LIMIT
+        ? 'search.conceptual.resultLimit' : 'search.conceptual.shown', { count: results.length })}</span>}
     </div>
     {state.phase === 'loading' && <p role="status">{t('search.conceptual.loading')}</p>}
     {state.phase === 'fallback' && <p className={`search-feedback${indexWarning ? ' conceptual-index-warning' : ''}`} role="status">
@@ -90,7 +94,8 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
       })}
     </p>}
     {state.phase === 'ready' && results.length === 0 && <p role="status">{t('search.conceptual.empty')}</p>}
-    <ExplorationViews query={submittedQuery} response={state.phase === 'ready' ? state.response : undefined}
+    <ExplorationViews query={submittedQuery} showQuery={showMapQuery} reportUnavailable={usedMap}
+      onOpenMap={() => setUsedMap(true)} response={state.phase === 'ready' ? state.response : undefined}
       renderSource={index => renderCard(results[index], true)}
       ranked={<>
         {results.slice(0, visibleLimit).map(result => renderCard(result))}

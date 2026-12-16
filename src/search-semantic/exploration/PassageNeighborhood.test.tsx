@@ -70,7 +70,7 @@ it('compares the same ranked response in a passage map, opens evidence, and rece
   const response = fixtureResponse()
   const ready = { phase: 'ready', response } as const
   await render(ready)
-  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
   await click(tab('Passage map')!)
 
@@ -81,6 +81,11 @@ it('compares the same ranked response in a passage map, opens evidence, and rece
   expect(map.querySelectorAll('svg line')).toHaveLength(2)
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[0].title)
   expect(picker.options).toHaveLength(response.results.length)
+  const list = map.querySelector('.passage-neighborhood-list')!
+  expect(list.textContent).toContain(response.results[7].title)
+  expect(list.textContent).toContain('Map center')
+  await click(list.querySelectorAll('button')[1])
+  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
   await click(nodes[1])
   expect(nodes[1].getAttribute('aria-pressed')).toBe('true')
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
@@ -94,7 +99,7 @@ it('compares the same ranked response in a passage map, opens evidence, and rece
   expect(picker.value).toBe('7')
   expect(map.querySelector('.passage-neighborhood-recenter')).toBeNull()
   expect(map.querySelector('[aria-current="step"]')?.textContent).toBe('Rank 8')
-  await click(tab('Results')!)
+  await click(tab('List')!)
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
   await click(tab('Passage map')!)
   expect(picker.value).toBe('7')
@@ -106,8 +111,13 @@ it('compares the same ranked response in a passage map, opens evidence, and rece
 
   await render({ phase: 'ready', response: { ...response, passageNeighborhoods: undefined } }, 'A replacement query')
   expect(tab('Passage map')).toBeUndefined()
+  expect(host.textContent).toContain('Passage map is unavailable for these results.')
   expect(host.querySelector('.passage-neighborhood')).toBeNull()
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  await render({ phase: 'ready', response: { ...response, results: response.results.slice(0, 2) } }, 'Narrow scope')
+  expect(host.textContent).toContain('Passage map needs at least three results.')
+  await render({ phase: 'loading' }, 'Another query')
+  expect(host.textContent).not.toContain('Passage map needs')
 })
 
 it('handles an isolated anchor and rejects invalid neighborhood references', async () => {
@@ -172,7 +182,7 @@ it('switches presentation locally and clears the map on new queries, scope, mode
   await live(initial)
   await click(tab('Passage map')!)
   expect(host.querySelector('.passage-neighborhood-query')?.textContent).toBe('coastal habitats "tidal flats"')
-  await click(tab('Results')!)
+  await click(tab('List')!)
   await click(tab('Passage map')!)
   expect(invoke).toHaveBeenCalledTimes(1)
 
@@ -195,7 +205,7 @@ it('switches presentation locally and clears the map on new queries, scope, mode
   }
   await live(scoped)
   await act(() => finish(before))
-  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
   expect(host.querySelector('.passage-neighborhood')).toBeNull()
   expect(invoke).toHaveBeenCalledTimes(3)
   expect(invoke.mock.lastCall?.[1].request.documentUrls).toEqual(scoped.documentUrls)
@@ -218,10 +228,25 @@ it('switches presentation locally and clears the map on new queries, scope, mode
   })
   expect(tab('Passage map')).toBeUndefined()
   await live(scoped, replacement)
-  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
   await click(tab('Passage map')!)
   await live(scoped, replacement, false)
   await live(scoped, replacement)
-  expect(tab('Results')?.getAttribute('aria-selected')).toBe('true')
+  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
   expect(invoke).toHaveBeenCalledTimes(4)
+})
+
+it('explains the search limit without showing an unavailable-map notice on first use', async () => {
+  const source = fixtureResponse()
+  const response = {
+    ...source,
+    passageNeighborhoods: undefined,
+    results: Array.from({ length: 50 }, (_, index) => ({
+      ...source.results[0],
+      documentId: String(index),
+    })),
+  }
+  await render({ phase: 'ready', response })
+  expect(host.querySelector('.result-group-heading')?.textContent).toContain('50 documents returned (search limit)')
+  expect(host.textContent).not.toContain('Passage map is unavailable')
 })

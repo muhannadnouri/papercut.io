@@ -104,12 +104,18 @@
   transform: scaleX(-1);
 }
 
-.passage-neighborhood-node {
+.passage-neighborhood-slot {
   z-index: 1;
+  min-width: 0;
+  margin: 0.2rem clamp(0.2rem, 1.1vw, 0.75rem);
+}
+
+.passage-neighborhood-node,
+.passage-neighborhood-list button {
   display: grid;
   gap: 0.15rem;
   align-content: center;
-  margin: 0.2rem clamp(0.2rem, 1.1vw, 0.75rem);
+  width: 100%;
   min-width: 0;
   min-height: 44px;
   padding: 0.32rem;
@@ -125,7 +131,8 @@
   cursor: pointer;
 }
 
-.passage-neighborhood-node small {
+.passage-neighborhood-node small,
+.passage-neighborhood-list small {
   color: var(--text-muted);
 }
 
@@ -136,17 +143,21 @@
   overflow: hidden;
 }
 
-.passage-neighborhood-node[aria-pressed="true"] {
+.passage-neighborhood-node[aria-pressed="true"],
+.passage-neighborhood-list button[aria-pressed="true"],
+.passage-neighborhood-marker[data-selected] {
   border-color: var(--accent-text);
   background: var(--surface-accent-strong);
   font-weight: 700;
 }
 
-.passage-neighborhood-node[data-anchor] {
-  border-color: var(--accent-text);
+.passage-neighborhood-marker,
+.passage-neighborhood-list {
+  display: none;
 }
 
 .passage-neighborhood-node:focus-visible,
+.passage-neighborhood-list button:focus-visible,
 .passage-neighborhood-trail button:focus-visible,
 .passage-neighborhood-picker select:focus-visible {
   outline: 2px solid var(--accent-text);
@@ -170,6 +181,59 @@
 
 .passage-neighborhood-recenter {
   justify-self: start;
+}
+
+.passage-neighborhood-evidence-heading {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 30rem) {
+  .passage-neighborhood-graph {
+    grid-template-rows: repeat(3, minmax(2.25rem, 1fr));
+  }
+
+  .passage-neighborhood-graph[data-rows="1"] {
+    grid-template-rows: minmax(2.25rem, 1fr);
+  }
+
+  .passage-neighborhood-graph[data-rows="2"] {
+    grid-template-rows: repeat(2, minmax(2.25rem, 1fr));
+  }
+
+  .passage-neighborhood-node {
+    display: none;
+  }
+
+  .passage-neighborhood-marker {
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    min-height: 1.7rem;
+    margin-inline: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--surface-raised);
+    font-size: 0.78rem;
+  }
+
+  .passage-neighborhood-marker[data-anchor] {
+    outline: 1px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+
+  .passage-neighborhood-list {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .passage-neighborhood-list button {
+    text-align: start;
+    padding-inline: 0.55rem;
+  }
 }
 
 @media (min-width: 65rem) {

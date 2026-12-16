@@ -207,7 +207,7 @@ it('uses linked tabs with one active focus target, hides inactive evidence and s
   expect(panel('conceptual').hidden).toBe(true)
   expect(container.querySelector('input[name="search-mode"]')).toBeNull()
   expect(container.querySelector('.search-matching-trigger')).not.toBeNull()
-  expect(tab('keyword').querySelector('.search-keyword-mode')!.textContent).toBe('search.input.allWordsMode')
+  expect(container.querySelector('.search-matching-trigger')!.textContent).toBe('search.input.allWordsMode')
   for (const view of ['keyword', 'conceptual'] as const) {
     const icon = tab(view).querySelector('.search-result-tab-icon')!
     const label = tab(view).querySelector('span[dir="auto"]')!
@@ -265,8 +265,10 @@ it('switches by keyboard without submitting or resetting the shared query and ke
 it('reveals ten returned cards at a time per channel, retains expansion and keeps source opening unchanged', async () => {
   const value = props()
   await render(value)
-  expect(tab('keyword').textContent).toContain('"count":23')
-  expect(tab('conceptual').textContent).toContain('"count":23')
+  expect(tab('keyword').textContent).toBe('search.results.keyword')
+  expect(panel('keyword').querySelector('.search-info')).toBeTruthy()
+  expect(tab('conceptual').textContent).toBe('search.results.conceptual')
+  expect(panel('conceptual').querySelector('.result-group-heading')?.textContent).toContain('"count":23')
   expect(panel('keyword').querySelectorAll('.result-card')).toHaveLength(10)
   expect(panel('conceptual').querySelectorAll('.result-card')).toHaveLength(10)
   await click(panel('keyword').querySelector('summary')!)
@@ -334,8 +336,7 @@ it('resets list windows for a new request/scope but retains the chosen view and 
   expect(tab('conceptual').getAttribute('aria-selected')).toBe('true')
   expect(panel('keyword').querySelectorAll('.result-card')).toHaveLength(10)
   expect(panel('conceptual').querySelectorAll('.result-card')).toHaveLength(10)
-  expect(tab('keyword').textContent).toContain('"count":12')
-  expect(tab('conceptual').textContent).toContain('"count":12')
+  expect(panel('conceptual').querySelector('.result-group-heading')?.textContent).toContain('"count":12')
   expect(panel('keyword').textContent).not.toContain('Keyword 0')
   expect(panel('keyword').querySelector('.result-list-more')!.textContent).toContain('"shown":10,"total":12')
 })
@@ -454,8 +455,8 @@ it('distinguishes pending/failed keyword counts from ready empty results and kee
       },
     },
   })
-  expect(tab('keyword').textContent).toContain('"count":0')
-  expect(tab('conceptual').textContent).toContain('"count":0')
+  expect(panel('keyword').textContent).toContain('search.results.noResults')
+  expect(panel('conceptual').querySelector('.result-group-heading')?.textContent).toContain('"count":0')
   await render({
     ...value,
     openingDisabled: true,
@@ -507,7 +508,7 @@ it('groups the selector and keyword options before the shared scope while preser
   expect(document.getElementById('search-input-help')!.textContent).toBe('search.input.helpConceptual')
   expect(input.value).toBe(value.query)
   await click(tab('keyword'))
-  expect(tab('keyword').querySelector('.search-keyword-mode')!.textContent).toBe('search.input.broaderMode')
+  expect(container.querySelector('.search-matching-trigger')!.textContent).toBe('search.input.broaderMode')
   expect(container.querySelector('.search-matching-trigger')).not.toBeNull()
 })
 
@@ -694,7 +695,7 @@ it('leaves validation feedback in charge rather than showing setup or no-results
   expect(value.onOpenSearchSettings).not.toHaveBeenCalled()
 })
 
-it('keeps the Results/Passage map presentation inside Conceptual and uses the submitted query', async () => {
+it('keeps the List/Passage map presentation inside Conceptual and uses the submitted query', async () => {
   const value = {
     ...props(),
     query: 'changed draft',
@@ -715,7 +716,10 @@ it('keeps the Results/Passage map presentation inside Conceptual and uses the su
   await click(mapTab)
   expect(mapTab.getAttribute('aria-selected')).toBe('true')
   expect(tab('conceptual').getAttribute('aria-selected')).toBe('true')
-  expect(panel('conceptual').querySelector('.passage-neighborhood-query')?.textContent).toBe(value.submittedQuery)
+  expect(container.querySelector('.search-submitted-query')?.textContent).toBe(
+    'search.results.forQuery' + JSON.stringify({ query: value.submittedQuery }),
+  )
+  expect(panel('conceptual').querySelector('.passage-neighborhood-query')).toBeNull()
   expect(value.onResultViewChange).toHaveBeenCalledExactlyOnceWith('conceptual')
   expect(value.onSubmitSearch).not.toHaveBeenCalled()
   expect(value.onToggleFilter).not.toHaveBeenCalled()
@@ -727,4 +731,24 @@ it('keeps the Results/Passage map presentation inside Conceptual and uses the su
     sectionIndex: response.results[0].sectionIndex,
     pageIndex: response.results[0].pageIndex,
   })
+})
+
+it('makes an active scope clearable from the collapsed search scope and restores focus', async () => {
+  const value = props()
+  const url = value.results[0].url
+  await render({
+    ...value,
+    scopeMode: 'exclude',
+    selectedFilters: new Set([url]),
+    filterTitleByUrl: new Map([[url, 'Field guide']]),
+  })
+  const scope = container.querySelector<HTMLButtonElement>('.search-scope .panel-toggle')!
+  expect(scope.getAttribute('aria-expanded')).toBe('false')
+  const clear = container.querySelector<HTMLButtonElement>('.clear-filters')!
+  expect(clear.textContent).toBe('search.scope.clear')
+  await click(clear)
+  expect(value.onClearFilters).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(scope)
+  await render(value)
+  expect(container.querySelector('.clear-filters')).toBeNull()
 })

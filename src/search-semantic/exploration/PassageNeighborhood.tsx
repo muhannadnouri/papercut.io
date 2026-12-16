@@ -21,7 +21,7 @@ const slotsByCount: Record<number, number[][]> = {
 export function PassageNeighborhood({ rows, results, query, renderSource }: {
   rows: number[][]
   results: ConceptualResult[]
-  query: string
+  query?: string
   renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -40,11 +40,13 @@ export function PassageNeighborhood({ rows, results, query, renderSource }: {
     setSelected(index)
   }
   const rank = (index: number) => t('search.exploration.neighborhood.rank', { rank: index + 1 })
+  const nodeLabel = (index: number) => index === anchor
+    ? `${t('search.exploration.neighborhood.centered')} · ${rank(index)}` : rank(index)
   const visibleTrail = trail.length > 5 ? [trail[0], ...trail.slice(-4)] : trail
 
   return <section className="passage-neighborhood" aria-label={t('search.exploration.neighborhood.title')}>
     <div className="passage-neighborhood-overview">
-      <p className="passage-neighborhood-query" dir="auto">{query}</p>
+      {query && <p className="passage-neighborhood-query" dir="auto">{query}</p>}
       <label className="passage-neighborhood-picker">
         <span>{t('search.exploration.neighborhood.center')}</span>
         <select ref={selector} value={anchor} onChange={event => recenter(Number(event.currentTarget.value), true)}>
@@ -67,28 +69,45 @@ export function PassageNeighborhood({ rows, results, query, renderSource }: {
         </ol>
       </nav>}
       {neighbors.length > 0
-        ? <div className="passage-neighborhood-graph" data-rows={rowCount} role="group"
-          aria-label={t('search.exploration.neighborhood.similar')}>
-          <svg className="passage-neighborhood-links" viewBox={`0 0 6 ${rowCount * 2}`} preserveAspectRatio="none"
-            aria-hidden="true" focusable="false">
-            {neighbors.map((index, position) => {
-              const [centerRow, centerColumn] = slots[0]
-              const [row, column] = slots[position + 1]
-              return <line key={index} x1={centerColumn * 2 - 1} y1={centerRow * 2 - 1} x2={column * 2 - 1} y2={row * 2 - 1}
-                vectorEffect="non-scaling-stroke" />
+        ? <>
+          <p className="passage-neighborhood-caption">{t('search.exploration.neighborhood.select')}</p>
+          <div className="passage-neighborhood-graph" data-rows={rowCount} role="group"
+            aria-label={t('search.exploration.neighborhood.similar')}>
+            <svg className="passage-neighborhood-links" viewBox={`0 0 6 ${rowCount * 2}`} preserveAspectRatio="none"
+              aria-hidden="true" focusable="false">
+              {neighbors.map((index, position) => {
+                const [centerRow, centerColumn] = slots[0]
+                const [row, column] = slots[position + 1]
+                return <line key={index} x1={centerColumn * 2 - 1} y1={centerRow * 2 - 1} x2={column * 2 - 1} y2={row * 2 - 1}
+                  vectorEffect="non-scaling-stroke" />
+              })}
+            </svg>
+            {nodes.map((index, position) => {
+              const [row, column] = slots[position]
+              return <div key={index} className="passage-neighborhood-slot" style={{ gridArea: `${row} / ${column}` }}>
+                <Button className="passage-neighborhood-node" data-anchor={index === anchor || undefined}
+                  aria-controls={evidence} aria-label={`${nodeLabel(index)} · ${results[index].title}`}
+                  aria-pressed={selected === index} onPress={() => setSelected(index)}>
+                  <small>{nodeLabel(index)}</small>
+                  <span dir="auto">{results[index].title}</span>
+                </Button>
+                <span className="passage-neighborhood-marker" aria-hidden="true"
+                  data-anchor={index === anchor || undefined} data-selected={selected === index || undefined}>
+                  {t('search.results.count', { count: index + 1 })}
+                </span>
+              </div>
             })}
-          </svg>
-          {nodes.map((index, position) => {
-            const [row, column] = slots[position]
-            return <Button key={index} className="passage-neighborhood-node" data-anchor={index === anchor || undefined}
-              style={{ gridArea: `${row} / ${column}` }} aria-controls={evidence}
-              aria-label={`${rank(index)} · ${results[index].title}`}
-              aria-pressed={selected === index} onPress={() => setSelected(index)}>
-              <small>{rank(index)}</small>
-              <span dir="auto">{results[index].title}</span>
-            </Button>
-          })}
-        </div>
+          </div>
+          <ul className="passage-neighborhood-list">
+            {nodes.map(index => <li key={index}>
+              <Button aria-controls={evidence} aria-pressed={selected === index}
+                onPress={() => setSelected(index)}>
+                <small>{nodeLabel(index)}</small>
+                <span dir="auto">{results[index].title}</span>
+              </Button>
+            </li>)}
+          </ul>
+        </>
         : <p className="search-feedback" role="status">{t('search.exploration.neighborhood.empty')}</p>}
       {neighbors.length > 0 && <p className="passage-neighborhood-caption">
         {t('search.exploration.neighborhood.similar')}
@@ -96,6 +115,7 @@ export function PassageNeighborhood({ rows, results, query, renderSource }: {
     </div>
     <section id={evidence} className="passage-neighborhood-evidence results-container"
       aria-label={t('search.exploration.neighborhood.evidence')}>
+      <h3 className="passage-neighborhood-evidence-heading">{t('search.exploration.neighborhood.evidence')}</h3>
       <p className="passage-neighborhood-selection" role="status" dir="auto">
         {rank(selected)} · {results[selected].title}
       </p>

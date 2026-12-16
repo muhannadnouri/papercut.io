@@ -1,6 +1,7 @@
 import {
   useState,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import './Panel.css'
@@ -18,6 +19,7 @@ interface PanelProps {
   className?: string
   /** Accessible label for the section landmark. */
   ariaLabel?: string
+  toggleRef?: Ref<HTMLButtonElement>
   children: ReactNode
 }
 
@@ -33,6 +35,7 @@ export function Panel({
   onToggle,
   className = '',
   ariaLabel,
+  toggleRef,
   children,
 }: PanelProps) {
   const [internalOpen, setInternalOpen] = useState(defaultOpen)
@@ -52,6 +55,7 @@ export function Panel({
       <button
         type="button"
         className="panel-toggle"
+        ref={toggleRef}
         aria-expanded={isOpen}
         onClick={handleToggle}
       >

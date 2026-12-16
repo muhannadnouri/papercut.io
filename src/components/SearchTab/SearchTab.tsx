@@ -166,7 +166,10 @@ export function SearchTab({
       restoreScroll.current = null
     }
   }, [view])
-  const keywordCount = scopeActive ? results.filter(result => scopeUrls.has(result.url)).length : results.length
+  const hasDraft = Boolean(submittedQuery && query.trim() !== submittedQuery)
+  const submittedNotice = hasDraft && <p className="search-submitted-query" role="status" dir="auto">
+    {t('search.results.forQuery', { query: submittedQuery })}
+  </p>
   const keywordResults = <SearchResults
     results={results}
     loading={loading}
@@ -192,23 +195,16 @@ export function SearchTab({
   />
 
   const resultSelector = semanticEnabled ? (
-    <div className="search-result-selector" data-keyword-active={view === 'keyword'}>
+    <div className="search-result-selector">
       <TabList className="search-result-tabs" aria-label={t('search.results.views')}>
         <Tab id="keyword" className="search-result-tab search-keyword-tab">
           <SearchIcon className="search-result-tab-icon" />
-          <span className="search-keyword-label">
-            <span dir="auto">{t('search.results.keyword')}{submittedQuery && !loading && !searchFailed
-              ? ` (${t('search.results.count', { count: keywordCount })})` : ''}</span>
-            {view === 'keyword' && <span className="search-keyword-mode" dir="auto">
-              {t(mode === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')}
-            </span>}
-          </span>
+          <span dir="auto">{t('search.results.keyword')}</span>
           {loading && <span className="spinner" role="img" aria-label={t('search.results.searching')} />}
         </Tab>
         <Tab id="conceptual" className="search-result-tab">
           <ConceptualIcon className="search-result-tab-icon" />
-          <span dir="auto">{t('search.results.conceptual')}{conceptualState?.phase === 'ready'
-            ? ` (${t('search.results.count', { count: conceptualState.response?.results.length ?? 0 })})` : ''}</span>
+          <span dir="auto">{t('search.results.conceptual')}</span>
           {conceptualState?.phase === 'loading' && <span className="spinner" role="img" aria-label={t('search.conceptual.loading')} />}
         </Tab>
       </TabList>
@@ -265,9 +261,11 @@ export function SearchTab({
         }}>
         {searchOptions}
         {searchScope}
+        {submittedNotice}
         <TabPanel id="keyword" className="search-result-panel" hidden={view !== 'keyword'} shouldForceMount>{keywordResults}</TabPanel>
         <TabPanel id="conceptual" className="search-result-panel" hidden={view !== 'conceptual'} shouldForceMount>
           <ConceptualResults state={conceptualState} submittedQuery={submittedQuery} openingDisabled={openingDisabled}
+            showMapQuery={!hasDraft}
             setupStatus={!submittedQuery && !queryError ? semanticStatus : undefined}
             hasStoredIndex={hasStoredIndex} onOpenSearchSettings={onOpenSearchSettings}
             openingDocumentUrl={openingDocumentUrl} onViewDocument={onViewConceptualResult}
@@ -277,7 +275,7 @@ export function SearchTab({
               conceptual: current.conceptual + 10,
             }))} />
         </TabPanel>
-      </Tabs> : <>{searchOptions}{searchScope}{keywordResults}</>}
+      </Tabs> : <>{searchOptions}{searchScope}{submittedNotice}{keywordResults}</>}
     </section>
   )
 }
@@ -285,11 +283,13 @@ export function SearchTab({
 function KeywordMatchingMenu({ mode, onChange }: { mode: SearchMode;
   onChange: (mode: SearchMode) => void }) {
   const { t } = useTranslation()
+  const matching = t(mode === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')
   return (
     <div className="search-keyword-matching">
       <MenuTrigger>
         <Button className="search-matching-trigger"
-          aria-label={`${t('search.input.modeLabel')}: ${t(mode === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')}`}>
+          aria-label={`${t('search.input.modeLabel')}: ${matching}`}>
+          <span dir="auto">{matching}</span>
           <ChevronIcon direction="down" />
         </Button>
         <Popover className="search-matching-popover" placement="bottom start" offset={6} containerPadding={8} shouldFlip>
