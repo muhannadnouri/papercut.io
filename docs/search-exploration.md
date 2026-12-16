@@ -443,6 +443,106 @@ and test that evidence on the same pairs. Keep that evaluation offline
 until it can preserve useful cross-language links. The draft's production
 map and ranked search stay on the existing E5 logic.
 
+## Exact evidence quote replay
+
+This replay reused the 110 directed passage pairs at the same 19 centers,
+including the nine multilingual search and control queries and five
+earlier probes in the contribution study. It used the saved native result
+order, winning passages, candidate pools, and two-end and binary judge
+decisions. The experiment introduced no new retrieval or score cutoff.
+
+The same cached Qwen2.5 model got the submitted query, the center and
+destination headings and matched text, and the destination's exact
+sentence choices. `Intl.Segmenter` identified sentence boundaries with
+the fixture's English, Arabic, or Spanish locale where available. Only
+units ending in sentence punctuation were eligible. Surrounding
+whitespace was trimmed, and terminal ellipses were excluded. This
+punctuation check is a reproducible proxy for a complete authored
+sentence. The model had to output `NONE` or one full eligible sentence as
+a JSON string. The decoding grammar restricted the output to those
+choices, and the evaluator verified the exact string against the winning
+passage. The same order by E5 distance and cap of five displayed links
+applied after judging. The reviewer assessed the selected sentence's
+contribution to the question and center, including whether its meaning
+was already present there.
+
+Only 69 of the 110 pairs had an eligible sentence. The remaining 41
+could return no link under this rule. Those included three important
+retrieved lines. The CDC handwashing timing and the NHS food-handling
+and heat-emergency passages are authored list items whose context comes
+from their headings. A separate three-pair diagnostic offered each
+entire original item as the only legal quote, with its heading still
+available for interpretation. That result does not enter the strict
+sentence comparison.
+
+| Rule | Useful links / shown on fresh tasks | Tasks with a useful link | False links at six fresh control centers | False links at two earlier camera-control centers |
+| --- | ---: | ---: | ---: | ---: |
+| Two-end MiniLM | 4 / 12 | 2 / 6 | 0 | 3 |
+| Binary contribution judge | 2 / 9 | 2 / 6 | 0 | 0 |
+| Exact sentence judge | 2 / 26 | 2 / 6 | 9 | 5 |
+
+The model returned 60 verified quotes and declined nine pairs. The
+remaining 41 had no eligible sentence. The strict replay took 268.24
+seconds with four CPU threads, two inference slots, and prompt caching,
+excluding model startup and the separate list-item diagnostic. These are
+offline replay measurements on the same shortlists.
+
+For comparison, a punctuation-only post-filter on the already shown
+two-end links would keep all four useful links on the fresh tasks and
+remove two false leads. It would also remove one of the three earlier
+camera-control links. This post-filter comparison used the prior displayed
+links as-is and did not backfill positions.
+
+On the fresh tasks, the strict judge surfaced the Spanish description
+of vertical water displacement for the tsunami query. On the solar
+eclipse query it quoted the timing of the Sun's return to an orbital
+node. It chose an annual-frequency sentence from the English eclipse
+result, omitting that passage's actual explanation about orbital tilt.
+The useful Spanish alignment sentence was quoted as well, but later
+in the distance order than the five displayed links. The database
+transaction query acquired five detours, including a sentence about
+version-control systems tracking changes to files. Each quote was exact.
+
+| Earlier useful detour | What survived |
+| --- | --- |
+| Handwashing, ranks 1 → 3 → 15 | Neither hop had an eligible sentence. The separate list-item diagnostic recovered both exact quotes, first the CDC timing during food preparation and then the NHS connection to food handled with unwashed hands. |
+| Heat emergency, ranks 1 → 23 | The NHS warning lacked final punctuation. The list-item diagnostic recovered the fast-breathing warning using the emergency heading for context. |
+| Seismology, ranks 1 → 29 | The quoted sentence named the boundary between crust and mantle. The two-end link had exposed the next sentence explaining how a change in seismic-wave speeds identifies it. The exact quote lost that useful mechanism. |
+| Spring tides, ranks 1 → 42 | The candidate was outside the shared E5 distance limit and outside this replay's inputs. |
+
+The three list-item probes offered one exact option per pair plus the
+ability to decline. They show that evidence format mattered on those
+paths. The probes do not measure how a list-item rule would behave on
+the full cohort or its controls.
+
+### What the experiment supports
+
+The passage-based map gives readers a way to follow evidence from a
+specific source, and the installed Linux walkthrough verified that
+Reader Back can resume the trail. The earlier matched walkthrough still
+favored List for finding a useful second source quickly. It took three
+inspections across the three answerable tasks, versus eight in the map.
+The map's distinct opportunity is deeper discovery, illustrated by the
+CDC-to-NHS handwashing path.
+
+The link bottleneck varies by query. Some useful passages are already
+among the returned documents and sit outside the neighborhood. In other
+cases a useful document contributed the wrong winning excerpt, as with
+the CDC floodwater result. Widening the pool with the two-end query
+check was the strongest offline comparator for reducing false links on
+weak controls, though it lost useful indirect evidence. The binary and
+quote judges show why a model-generated decision or a verified source
+string should be reviewed against the actual reading task.
+
+The next offline test should distinguish headings and navigation from
+authored evidence lists, preserving list items together with their
+headings. Then test one bounded alternative passage per already
+retrieved document in the map pool, using the same stored index, to
+measure whether better excerpts recover missing evidence. Compare on
+new held-out queries and keep a separate check of multi-hop usefulness.
+A timed reader comparison of List and Passage map can then measure
+whether the graph helps readers discover and resume a useful path.
+
 ## Implementation
 
 `search_semantic_query` retains the already-decoded winning vectors in
