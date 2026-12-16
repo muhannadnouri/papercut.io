@@ -10,8 +10,11 @@ use std::io::{Cursor, Read};
 use roxmltree::Document;
 use zip::ZipArchive;
 
-use super::html::{extract_body_inner, normalize_text, parsed_html_document, strip_tags};
-use super::parsed::{ParsedDocument, ParsedDocumentCover};
+use super::html::{
+    emphasis::{Normalizer, SourceKind},
+    extract_body_inner, normalize_text, parsed_html_document, strip_tags, SOURCE_EMPHASIS_POLICY,
+};
+use super::parsed::{ParsedDocument, ParsedDocumentCover, SourceFormatting};
 
 mod assets;
 mod inline_svg;
@@ -24,6 +27,7 @@ pub(crate) use stored_outline::{
 mod paths;
 mod render;
 mod rewrite;
+mod stylesheets;
 
 use assets::{load_cover_asset, load_image_assets, LoadedImageAssets, ManifestItem};
 use paths::{opf_base_dir, resolve_archive_path};
@@ -39,6 +43,11 @@ const MAX_OPF_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_CHAPTER_TEXT_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_TOTAL_CHAPTER_TEXT_BYTES: u64 = 120 * 1024 * 1024;
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
+
+#[cfg(test)]
+mod emphasis_tests;
+#[cfg(test)]
+mod stylesheet_tests;
 
 /// Parse an EPUB archive into Papercut's format-neutral document shape.
 ///
@@ -74,30 +83,71 @@ pub(crate) fn parse_epub_document(
     let mut chapter_drafts = Vec::new();
     let mut referenced_image_paths = HashSet::new();
     let mut total_chapter_text_bytes = 0u64;
+    // One budget spans the complete book; no chapter may reset exhausted CSS work.
+    let mut normalizer = Normalizer::default();
+    let manifest_css: HashSet<&str> = package.css_paths.iter().map(String::as_str).collect();
+    let mut source_formatting = SourceFormatting {
+        policy: SOURCE_EMPHASIS_POLICY.into(),
+        warnings: Vec::new(),
+    };
     for (index, item) in package.spine_items.iter().enumerate() {
         let chapter_path = &item.href;
-        let raw = read_zip_text_limited(&mut archive, chapter_path, MAX_CHAPTER_TEXT_BYTES)?;
+        let mut raw = read_zip_text_limited(&mut archive, chapter_path, MAX_CHAPTER_TEXT_BYTES)?;
         total_chapter_text_bytes = total_chapter_text_bytes
             .checked_add(raw.len() as u64)
             .ok_or_else(|| "EPUB chapter text is too large to import".to_string())?;
         if total_chapter_text_bytes > MAX_TOTAL_CHAPTER_TEXT_BYTES {
             return Err("EPUB chapter text is too large to import".into());
         }
-        let xml = parse_chapter_xml(&raw);
-        let (language, direction, body_id) =
-            extract_chapter_metadata(&raw, &item.media_type, xml.as_ref());
-        let raw = match xml {
-            Some(document) => inline_svg::externalize_inline_svgs(
-                &document,
-                chapter_path,
-                &mut archive,
-                &package.manifest,
-                &mut image_assets,
-            ),
-            None => raw,
+        let source_kind = if item.media_type.eq_ignore_ascii_case("text/html") {
+            SourceKind::Html
+        } else {
+            SourceKind::Xhtml
         };
-        let body = extract_body_inner(&raw).unwrap_or(raw.as_str());
-        let sanitized = sanitize_epub_fragment(body);
+        let xml = parse_chapter_xml(&raw);
+        let ChapterMetadata {
+            language,
+            direction,
+            body_id,
+            translate,
+        } = extract_chapter_metadata(&raw, &item.media_type, xml.as_ref());
+        let externalized = inline_svg::externalize_inline_svgs(
+            &raw,
+            xml.as_ref(),
+            source_kind,
+            chapter_path,
+            &mut archive,
+            &package.manifest,
+            &mut image_assets,
+        );
+        drop(xml);
+        raw = externalized.html;
+        // Only XML self-closes non-void tags; HTML must retain its own parsing semantics.
+        // Keep the head/html/body through normalization for sheet detection and inheritance.
+        let normalized = if let Some(warning) = externalized.stylesheet_warning {
+            super::html::emphasis::Normalized {
+                html: normalize_empty_xhtml_elements(&raw, source_kind),
+                warning: Some(warning),
+            }
+        } else {
+            normalizer.normalize_with(
+                &normalize_empty_xhtml_elements(&raw, source_kind),
+                source_kind,
+                |href| stylesheets::resolve(chapter_path, href, &manifest_css),
+                |path, limit| stylesheets::read(&mut archive, path, limit),
+            )
+        };
+        if let Some(warning) = normalized.warning {
+            if !source_formatting
+                .warnings
+                .iter()
+                .any(|value| value == warning)
+            {
+                source_formatting.warnings.push(warning.into());
+            }
+        }
+        let body = extract_body_inner(&normalized.html).unwrap_or(normalized.html.as_str());
+        let sanitized = sanitize_epub_fragment(body, source_kind);
         let image_paths = collect_image_paths(&sanitized, chapter_path);
         if normalize_text(&strip_tags(&sanitized)).is_empty()
             && image_paths.is_empty()
@@ -114,6 +164,7 @@ pub(crate) fn parse_epub_document(
             image_paths,
             language,
             direction,
+            translate,
         });
     }
 
@@ -158,6 +209,7 @@ pub(crate) fn parse_epub_document(
             &rewritten,
             chapter.language.as_deref(),
             chapter.direction.as_deref(),
+            chapter.translate,
         ));
     }
 
@@ -172,6 +224,7 @@ pub(crate) fn parse_epub_document(
         package.direction.as_deref(),
     );
     let mut parsed = parsed_html_document(package.title, "epub", view_html);
+    parsed.source_formatting = Some(source_formatting);
     if parsed.sections.is_empty() {
         return Err("EPUB did not contain readable sections".into());
     }
@@ -189,6 +242,7 @@ struct ParsedPackage {
     nav: Option<String>,
     ncx: Option<String>,
     manifest: Vec<ManifestItem>,
+    css_paths: HashSet<String>,
     cover: Option<ManifestItem>,
 }
 
@@ -200,6 +254,7 @@ struct ChapterDraft {
     image_paths: HashSet<String>,
     language: Option<String>,
     direction: Option<String>,
+    translate: Option<&'static str>,
 }
 
 /// Verify the EPUB-required `mimetype` entry before trusting the ZIP contents.
@@ -277,6 +332,7 @@ fn parse_opf(opf: &str, opf_path: &str, fallback_title: &str) -> Result<ParsedPa
     let mut nav = None;
     let mut manifest_by_id = HashMap::new();
     let mut manifest = Vec::new();
+    let mut css_paths = HashSet::new();
     let mut cover = None;
     for item in doc
         .descendants()
@@ -293,6 +349,16 @@ fn parse_opf(opf: &str, opf_path: &str, fallback_title: &str) -> Result<ParsedPa
             .unwrap_or_default()
             .split_ascii_whitespace();
         let media_type = item.attribute("media-type").unwrap_or_default().to_string();
+        // Unhandled XML bases or nonlocal URL syntax cannot certify an archive-local CSS source.
+        if media_type.eq_ignore_ascii_case("text/css")
+            && !item
+                .ancestors()
+                .any(|node| node.attribute((XML_NAMESPACE, "base")).is_some())
+        {
+            if let Ok(path) = stylesheets::local_path(&base, href) {
+                css_paths.insert(path);
+            }
+        }
         let item = ManifestItem {
             href: resolve_archive_path(&base, href)?,
             media_type,
@@ -345,6 +411,7 @@ fn parse_opf(opf: &str, opf_path: &str, fallback_title: &str) -> Result<ParsedPa
         direction,
         spine_items,
         manifest,
+        css_paths,
         cover,
     })
 }
@@ -365,13 +432,26 @@ fn parse_chapter_xml(raw: &str) -> Option<Document<'_>> {
     .ok()
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ChapterMetadata {
+    language: Option<String>,
+    direction: Option<String>,
+    body_id: Option<String>,
+    translate: Option<&'static str>,
+}
+
+fn inherited_translate(body: Option<&str>, root: Option<&str>) -> Option<&'static str> {
+    body.and_then(super::html::valid_translate)
+        .or_else(|| root.and_then(super::html::valid_translate))
+}
+
 /// XHTML permits a self-closing style element that an HTML parser would treat as
 /// the start of raw text. Declared HTML and malformed chapters keep HTML recovery.
 fn extract_chapter_metadata(
     html: &str,
     media_type: &str,
     xml: Option<&Document>,
-) -> (Option<String>, Option<String>, Option<String>) {
+) -> ChapterMetadata {
     use kuchikiki::{parse_html, traits::TendrilSink};
 
     let xhtml_root = xml
@@ -387,16 +467,20 @@ fn extract_chapter_metadata(
                 .or(body.attribute((XML_NAMESPACE, "lang")))
                 .or(root.attribute("lang"))
                 .or(root.attribute((XML_NAMESPACE, "lang")));
-            return (
-                document_language(language),
-                document_direction(body.attribute("dir").or(root.attribute("dir"))),
-                body.attribute("id").map(str::to_owned),
-            );
+            return ChapterMetadata {
+                language: document_language(language),
+                direction: document_direction(body.attribute("dir").or(root.attribute("dir"))),
+                body_id: body.attribute("id").map(str::to_owned),
+                translate: inherited_translate(
+                    body.attribute("translate"),
+                    root.attribute("translate"),
+                ),
+            };
         }
     }
     let doc = parse_html().one(html).document_node;
     let (Ok(root), Ok(body)) = (doc.select_first("html"), doc.select_first("body")) else {
-        return (None, None, None);
+        return ChapterMetadata::default();
     };
     let root = root.attributes.borrow();
     let body = body.attributes.borrow();
@@ -407,7 +491,12 @@ fn extract_chapter_metadata(
             .or(root.get("xml:lang")),
     );
     let direction = document_direction(body.get("dir").or(root.get("dir")));
-    (language, direction, body.get("id").map(str::to_owned))
+    ChapterMetadata {
+        language,
+        direction,
+        body_id: body.get("id").map(str::to_owned),
+        translate: inherited_translate(body.get("translate"), root.get("translate")),
+    }
 }
 
 fn document_language(value: Option<&str>) -> Option<String> {
@@ -474,15 +563,20 @@ fn read_zip_text_limited<R: Read + std::io::Seek>(
 ///
 /// IDs are needed for TOC links, footnotes, and backlinks. We preserve them here
 /// and prefix them later so duplicate ids across chapters cannot collide.
-fn sanitize_epub_fragment(fragment: &str) -> String {
-    let normalized = normalize_empty_xhtml_elements(fragment);
+fn sanitize_epub_fragment(fragment: &str, kind: SourceKind) -> String {
+    let normalized = normalize_empty_xhtml_elements(fragment, kind);
     let annotated = rewrite::annotate_image_issues(&normalized);
     let mut builder = ammonia::Builder::default();
     builder.add_tags(&["aside", "nav", "section"]);
-    builder.add_generic_attributes(&["id", "name", "role", "epub:type"]);
-    builder.attribute_filter(|_, attribute, value| {
-        if matches!(attribute, "role" | "epub:type") {
+    builder.add_tag_attributes("span", &["class"]);
+    builder.add_generic_attributes(&["id", "name", "role", "epub:type", "translate"]);
+    builder.attribute_filter(|element, attribute, value| {
+        if element == "span" && attribute == "class" {
+            super::html::line_label_class(value).map(std::borrow::Cow::Borrowed)
+        } else if matches!(attribute, "role" | "epub:type") {
             super::search_content::safe_role(attribute, value).map(std::borrow::Cow::Owned)
+        } else if attribute == "translate" {
+            super::html::valid_translate(value).map(std::borrow::Cow::Borrowed)
         } else {
             Some(std::borrow::Cow::Borrowed(value))
         }
@@ -496,7 +590,11 @@ fn sanitize_epub_fragment(fragment: &str) -> String {
 /// HTML parsers do not self-close non-void tags such as `<a/>`, `<div/>`, or
 /// `<pre/>`; leaving them intact can wrap the rest of a chapter in that element.
 /// Keep genuine HTML void tags unchanged and expand every other XHTML empty tag.
-fn normalize_empty_xhtml_elements(fragment: &str) -> String {
+/// HTML inputs must bypass this pass: their self-closing flag does not close a span/em/etc.
+fn normalize_empty_xhtml_elements(fragment: &str, kind: SourceKind) -> String {
+    if kind == SourceKind::Html {
+        return fragment.to_owned();
+    }
     let mut out = String::with_capacity(fragment.len());
     let mut pos = 0usize;
 
@@ -619,6 +717,7 @@ mod tests {
     fn normalizes_empty_xhtml_non_void_elements_before_html_parsing() {
         let normalized = normalize_empty_xhtml_elements(
             r#"<h2><a id="chap01"/>I.</h2><div/><pre/><p>After</p>"#,
+            SourceKind::Xhtml,
         );
 
         assert_eq!(
@@ -629,8 +728,10 @@ mod tests {
 
     #[test]
     fn preserves_html_void_elements_and_quoted_angle_brackets() {
-        let normalized =
-            normalize_empty_xhtml_elements(r#"<a title="1 > 0"/><br/><img src="cover.jpg"/><hr/>"#);
+        let normalized = normalize_empty_xhtml_elements(
+            r#"<a title="1 > 0"/><br/><img src="cover.jpg"/><hr/>"#,
+            SourceKind::Xhtml,
+        );
 
         assert_eq!(
             normalized,
@@ -640,7 +741,10 @@ mod tests {
 
     #[test]
     fn self_closing_xhtml_anchor_does_not_wrap_chapter_prose() {
-        let sanitized = sanitize_epub_fragment(r#"<h2><a id="chap01"/>I.</h2><p>Body</p>"#);
+        let sanitized = sanitize_epub_fragment(
+            r#"<h2><a id="chap01"/>I.</h2><p>Body</p>"#,
+            SourceKind::Xhtml,
+        );
 
         let anchor_end = sanitized.find("</a>").expect("anchor should be preserved");
         let heading_text = sanitized
@@ -656,10 +760,13 @@ mod tests {
     #[test]
     fn chapter_sanitizer_strips_css_url_variants() {
         for function in ["url", "URL", "uRl"] {
-            let sanitized = sanitize_epub_fragment(&format!(
-                r#"<style>p {{ background-image: {function}("https://tracker.invalid/pixel"); }}</style>
+            let sanitized = sanitize_epub_fragment(
+                &format!(
+                    r#"<style>p {{ background-image: {function}("https://tracker.invalid/pixel"); }}</style>
                 <p id="passage" style='background-image: {function}("https://tracker.invalid/pixel"); color: red'>Readable passage.</p>"#
-            ));
+                ),
+                SourceKind::Xhtml,
+            );
 
             assert!(!sanitized.contains("<style"));
             assert!(!sanitized.contains("style="));
@@ -675,6 +782,7 @@ mod tests {
             r#"<aside epub:type="footnote" id="note" onclick="alert(1)"><p>Harbor note.</p></aside>
             <section role="doc-bibliography button"><p>A citation.</p></section>
             <p>港 Ferry routes. <span epub:type="footnote"><b>Inline note.</b></span> Island stops.</p>"#,
+            SourceKind::Xhtml,
         );
         let parsed = parsed_html_document(
             "Transit guide".into(),
@@ -699,13 +807,93 @@ mod tests {
     }
 
     #[test]
+    fn imported_epub_preserves_translation_metadata_through_reader_sanitization() {
+        let mut bytes = Vec::new();
+        {
+            let mut zip = zip::ZipWriter::new(Cursor::new(&mut bytes));
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            for (name, content) in [
+                ("mimetype", "application/epub+zip"),
+                ("META-INF/container.xml", flat_container_xml()),
+                (
+                    "content.opf",
+                    r#"<package><metadata><title>Metadata fixture</title></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>"#,
+                ),
+                (
+                    "chapter.xhtml",
+                    r#"<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" translate="no"><body translate="yes"><p translate="NO">user_id</p><p id="r">Texte<a role="doc-noteref button" epub:type="noteref" href='#n'>1</a>.</p><p id="n">Note<a role="doc-backlink" href='#r'>Back</a>.</p><span translate="invalid" onclick="alert(1)">Safe</span></body></html>"#,
+                ),
+            ] {
+                zip.start_file(name, options).unwrap();
+                zip.write_all(content.as_bytes()).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let parsed = parse_epub_document(&bytes, "Fallback").unwrap();
+        let reader = crate::document_uploads::sanitize_html(&parsed.view_html);
+        use kuchikiki::{parse_html, traits::TendrilSink};
+        let document = parse_html().one(reader.clone()).document_node;
+        assert_eq!(
+            document
+                .select_first("section.epub-chapter")
+                .unwrap()
+                .attributes
+                .borrow()
+                .get("translate"),
+            Some("yes")
+        );
+        assert_eq!(
+            document
+                .select_first("p")
+                .unwrap()
+                .attributes
+                .borrow()
+                .get("translate"),
+            Some("no")
+        );
+        for selector in [
+            "a[role=doc-noteref]",
+            "a[role=doc-backlink]",
+            "a[epub\\:type=noteref]",
+        ] {
+            assert!(document.select_first(selector).is_ok(), "{selector}");
+        }
+        assert!(document.select_first("span[translate]").is_err());
+        assert!(!reader.contains("onclick"));
+        assert!(reader.contains("href=\"#ch0-n\""));
+        assert!(reader.contains("href=\"#ch0-r\""));
+        for (raw, expected) in [
+            (
+                r#"<html translate="no"><body><p>Protected</p></body></html>"#,
+                Some("no"),
+            ),
+            (
+                r#"<html translate="no"><body translate="invalid"/></html>"#,
+                Some("no"),
+            ),
+            (
+                r#"<!DOCTYPE html [<!ENTITY flag "no">]><html translate="&flag;"><body/></html>"#,
+                None,
+            ),
+        ] {
+            let metadata = extract_chapter_metadata(
+                raw,
+                "application/xhtml+xml",
+                parse_chapter_xml(raw).as_ref(),
+            );
+            assert_eq!(metadata.translate, expected);
+        }
+    }
+
+    #[test]
     fn imports_body_outline_target_after_self_closing_style() {
         let opf = r#"<package><manifest>
             <item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>
             <item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/>
             </manifest><spine><itemref idref="c"/></spine></package>"#;
         let nav = r#"<nav xmlns="http://www.w3.org/1999/xhtml" xmlns:e="http://www.idpf.org/2007/ops" e:type="toc"><ol><li><a href="chapter.xhtml#opening">Opening</a></li></ol></nav>"#;
-        let chapter = r#"<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" lang="en" dir="ltr"><head><style/></head><body xml:lang="ar" dir="rtl" id="opening"><p>نص الفصل</p></body></html>"#;
+        let chapter = r#"<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" lang="en" dir="ltr"><head><style/></head><body xml:lang="ar" dir="rtl" translate="no" id="opening"><p>نص الفصل</p></body></html>"#;
         let mut book = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (path, content) in [
             ("mimetype", "application/epub+zip"),
@@ -727,9 +915,9 @@ mod tests {
             panic!("expected the body target to resolve")
         };
         assert_eq!(entry.target.as_deref(), Some("chapter-0"));
-        assert!(parsed
-            .view_html
-            .contains(r#"id="chapter-0" data-source="OPS/chapter.xhtml" lang="ar" dir="rtl""#));
+        assert!(parsed.view_html.contains(
+            r#"id="chapter-0" data-source="OPS/chapter.xhtml" lang="ar" dir="rtl" translate="no""#
+        ));
         assert!(parsed
             .sections
             .iter()
@@ -742,11 +930,12 @@ mod tests {
         let xml = parse_chapter_xml(raw).unwrap();
         assert_eq!(
             extract_chapter_metadata(raw, "text/html", Some(&xml)),
-            (
-                Some("ar".into()),
-                Some("rtl".into()),
-                Some("opening".into())
-            )
+            ChapterMetadata {
+                language: Some("ar".into()),
+                direction: Some("rtl".into()),
+                body_id: Some("opening".into()),
+                translate: None
+            }
         );
     }
 
@@ -762,7 +951,12 @@ mod tests {
         assert_eq!(package.direction.as_deref(), Some("rtl"));
 
         let raw = r#"<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" dir="ltr"><body lang="ar" dir="rtl" id="opening"><br><p>نص</p></body></html>"#;
-        let (language, direction, body_id) = extract_chapter_metadata(
+        let ChapterMetadata {
+            language,
+            direction,
+            body_id,
+            translate,
+        } = extract_chapter_metadata(
             raw,
             "application/xhtml+xml",
             parse_chapter_xml(raw).as_ref(),
@@ -777,6 +971,7 @@ mod tests {
             "<p>نص</p>",
             language.as_deref(),
             direction.as_deref(),
+            translate,
         );
         let html = render_reading_html(
             &package.title,

@@ -89,6 +89,7 @@ vi.mock("node:fs/promises", () => ({
 }))
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")
+const arch = Object.getOwnPropertyDescriptor(process, "arch")
 const argv = process.argv
 beforeEach(() => {
   vi.stubEnv("SHERPA_ONNX_LIB_DIR", undefined)
@@ -110,6 +111,7 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {})
 })
 afterEach(() => {
+  Object.defineProperty(process, "arch", arch)
   Object.defineProperty(process, "platform", platform)
   process.argv = argv
   vi.restoreAllMocks()
@@ -119,6 +121,7 @@ afterEach(() => {
 // Capture the actual entry scripts' native boundary without a toolchain, downloads or signing.
 async function build(file, target, args = []) {
   Object.defineProperty(process, "platform", { value: target })
+  if (target === "win32" || target === "linux") Object.defineProperty(process, "arch", { value: "x64" })
   process.argv = ["node", file, ...args]
   await import("../" + file)
 }
@@ -126,36 +129,71 @@ async function build(file, target, args = []) {
 it.each(["linux", "win32", "darwin"])("desktop ships the shared provider on %s without a new build path", async target => {
   const bundles = target === "linux" ? ["--bundles", "deb"] : []
   await build("desktop/build-desktop.js", target, bundles)
-  const features = "native-tts-shared,experimental-search-embeddings"
+  const features = "native-tts-shared,experimental-search-embeddings," + (target === "linux" ? "native-translation-vulkan" : "native-translation-llama")
   expect(calls.resources.mock.calls[0][0]).toBe(({
     linux: "linux",
     win32: "windows",
     darwin: "macos",
   })[target])
   expect(calls.resources.mock.calls[0][1].feature).toBe(features)
-  expect(calls.runSync.mock.calls[0][1]).toEqual(["build", "--features", features, ...bundles])
+  const args = calls.runSync.mock.calls[0][1]
+  if (target === "win32") {
+    expect(args.slice(0, -1)).toEqual(["build", "--features", features, "--config"])
+    expect(Object.values(JSON.parse(args.at(-1)).bundle.resources)).toEqual([
+      "onnxruntime.dll", "onnxruntime_providers_shared.dll", "piper_phonemize_core.dll",
+      "sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll",
+    ])
+  } else {
+    expect(args).toEqual(["build", "--features", features, ...bundles])
+  }
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_NATIVE_TTS_LINK).toBe("shared")
   expect(calls.runSync.mock.calls[0][2].env.PAPERCUT_BUILD_REVISION).toBe("cd".repeat(20))
 })
+it("requests Vulkan for the Windows installer trial", async () => {
+  await build("desktop/build-desktop.js", "win32", ["--vulkan"])
+  const args = calls.runSync.mock.calls[0][1]
+  expect(args.slice(0, -1)).toEqual(["build", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-vulkan", "--config"])
+  expect(Object.values(JSON.parse(args.at(-1)).bundle.resources)).toContain("piper_phonemize_core.dll")
+})
+it("rejects a Windows Vulkan build with translation disabled", async () => {
+  await expect(build("desktop/build-desktop.js", "win32", ["--vulkan", "--no-translation"])).rejects.toThrow("--vulkan")
+})
+it("builds the separate CUDA flavor with all configured Linux formats", async () => {
+  vi.stubEnv("CARGO_TARGET_DIR", "build-cache")
+  await build("desktop/build-desktop.js", "linux", ["--cuda"])
+  const [, args, { env }] = calls.runSync.mock.calls[0]
+  expect(env.CMAKE_POSITION_INDEPENDENT_CODE).toBe("ON")
+  expect(env.CARGO_TARGET_DIR).toBe(join(ROOT, "build-cache", "cuda"))
+  expect(args).toEqual(["build", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-cuda",
+    "--config", "src-tauri/tauri.cuda.conf.json"])
+})
 it("keeps the explicit static desktop alternative separate", async () => {
   await build("desktop/build-desktop.js", "linux", ["--static"])
-  expect(calls.runSync.mock.calls[0][1].slice(0, 3)).toEqual(["build", "--features", "native-tts-static"])
+  expect(calls.runSync.mock.calls[0][1].slice(0, 3)).toEqual(["build", "--features", "native-tts-static,native-translation-vulkan"])
+})
+it("builds the opt-in Android Vulkan trial for arm64", async () => {
+  await build("android/build-android.js", "linux", ["--translation-trial"])
+  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-translation-vulkan"])
+})
+it("includes translation in an iOS arm64 trial with the existing native features", async () => {
+  await build("ios/build-ios.js", "darwin", ["--translation-trial", "--native-tts", "--target", "aarch64"])
+  expect(calls.runSync.mock.calls[0][1]).toContain("native-tts-ios,experimental-search-embeddings-linked,native-translation-llama")
 })
 it("Android's shipping native APK includes the provider and its prepared runtime", async () => {
   await build("android/build-android.js", "linux", ["--native-tts"])
   expect(calls.androidLibs).toHaveBeenCalledOnce()
   expect(process.env.SHERPA_REQUIRE_SOURCE).toBe("1")
   expect(process.env.SHERPA_ONNX_LIB_DIR).toBe(join(ROOT, ".cache/android-production/source-arm64"))
-  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings"], {
+  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-llama"], {
     SHERPA_ONNX_LIB_DIR: "/prepared/android",
     ORT_LIB_LOCATION: "/prepared/android",
   })
 })
-it("keeps the explicit no-native Android build and custom native arguments", async () => {
+it("keeps translation in the Android build without native TTS and custom native arguments", async () => {
   await build("android/build-android.js", "linux")
   expect(calls.clearAndroidLibs).toHaveBeenCalledOnce()
   expect(calls.androidLibs).not.toHaveBeenCalled()
-  expect(calls.android).toHaveBeenLastCalledWith(["android", "build", "--apk", "--debug"])
+  expect(calls.android).toHaveBeenLastCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-translation-llama"])
   vi.resetModules()
   const args = ["android", "build", "--apk", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings"]
   await build("android/build-android.js", "linux", ["--native-tts", ...args])
@@ -165,7 +203,7 @@ it("production Android builds retain native TTS/search and require source PDF/OC
   vi.stubEnv("PAPERCUT_PDF_OCR_FROM_SOURCE", "0")
   vi.stubEnv("PAGEFIND_EXTENDED_BINARY_PATH", "/prebuilt/pagefind")
   await build("android/build-android.js", "linux", ["--native-tts", "--production"])
-  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings"], {
+  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--target", "aarch64", "--features", "native-tts-shared,experimental-search-embeddings,native-translation-llama"], {
     RUSTUP_TOOLCHAIN: "1.98.1",
     PAPERCUT_BUILD_REVISION: "cd".repeat(20),
     CARGO_ENCODED_RUSTFLAGS: "production remaps",
@@ -229,4 +267,21 @@ it("unsigned iOS device validation checks the same linked provider and packaged 
   expect(cargo[2].env.PAPERCUT_BUILD_REVISION).toBe("cd".repeat(20))
   expect(cargo[1][cargo[1].indexOf("--features") + 1]).toBe("native-tts-ios,experimental-search-embeddings-linked,tauri/custom-protocol")
   expect(calls.runSync.mock.calls.find(([command]) => command === "xcodebuild")[1]).toContain("CODE_SIGNING_ALLOWED=NO")
+})
+
+it("disabling translation retains shared TTS and conceptual search", async () => {
+  await build("desktop/build-desktop.js", "linux", ["--no-translation"])
+  const features = "native-tts-shared,experimental-search-embeddings"
+  expect(calls.resources.mock.calls[0][1].feature).toBe(features)
+  expect(calls.runSync.mock.calls[0][1]).toEqual(["build", "--features", features])
+})
+it("Android preserves runner arguments after the wrapper delimiter", async () => {
+  const args = ["android", "build", "--apk", "--", "--stacktrace"]
+  await build("android/build-android.js", "linux", args)
+  expect(calls.android.mock.calls[0][0]).toEqual(args)
+})
+it("iOS preserves runner targets after the wrapper delimiter", async () => {
+  const runner = ["--", "--target", "xcode-only-target"]
+  await build("ios/build-ios.js", "darwin", ["--ci-check", ...runner])
+  expect(calls.runSync.mock.calls[0][1]).toEqual(["ios", "build", "--target", "aarch64-sim", "--archive-only", ...runner])
 })

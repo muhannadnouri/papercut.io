@@ -19,14 +19,19 @@ import { SRC_TAURI_DIR } from "../lib/paths.js"
 import { tauriCommand } from "../lib/tauri.js"
 import { productionBuildRevision } from "../lib/build-revision.js"
 
-const initProject = process.argv.includes("--init")
-const nativeTts = process.argv.includes("--native-tts")
-const ciCheck = process.argv.includes("--ci-check")
+// Parse only wrapper/build options; Xcode runner arguments after '--' are opaque.
 const rawArgs = process.argv.slice(2)
-const extraArgs = rawArgs.filter((arg) => arg !== "--init" && arg !== "--native-tts" && arg !== "--ci-check")
+const runnerIndex = rawArgs.indexOf("--")
+const buildArgs = runnerIndex < 0 ? rawArgs : rawArgs.slice(0, runnerIndex)
+const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
+const initProject = buildArgs.includes("--init")
+const nativeTts = buildArgs.includes("--native-tts")
+const ciCheck = buildArgs.includes("--ci-check")
+const translationTrial = buildArgs.includes("--translation-trial")
+const extraArgs = buildArgs.filter((arg) => arg !== "--translation-trial" && arg !== "--init" && arg !== "--native-tts" && arg !== "--ci-check")
 const requestedTarget = optionValue(extraArgs, "--target")
 const effectiveTarget = ciCheck ? "aarch64-sim" : requestedTarget
-const forwardedExtraArgs = ciCheck ? withoutOption(extraArgs, "--target") : extraArgs
+const forwardedExtraArgs = [...(ciCheck ? withoutOption(extraArgs, "--target") : extraArgs), ...runnerArgs]
 const appleProjectDir = join(SRC_TAURI_DIR, "gen", "apple")
 const iosConfigPath = join(SRC_TAURI_DIR, "tauri.ios.conf.json")
 const expectedIosBundleId = "io.papercut.app"
@@ -35,6 +40,10 @@ verifyIosBundleId()
 
 if (process.platform !== "darwin") {
   fail("iOS builds require macOS with full Xcode. Use a GitHub macos-26 runner or MacInCloud; Linux cannot run tauri ios build.")
+}
+
+if (translationTrial && (initProject || ciCheck || (requestedTarget && requestedTarget !== "aarch64"))) {
+  fail("--translation-trial requires an arm64 iOS device build.")
 }
 
 if (ciCheck && initProject) {
@@ -56,7 +65,7 @@ if (initProject) {
     ...process.env,
     PAPERCUT_BUILD_REVISION: productionBuildRevision(),
   }
-  const featureArgs = []
+  const features = []
   if (nativeTts) {
     const slice = sherpaSliceForTarget(effectiveTarget)
     await ensureIosSherpaLibs({ includeSimulator: slice === SHERPA_IOS_SIMULATOR_ARM64_SLICE })
@@ -64,14 +73,16 @@ if (initProject) {
     env.SHERPA_ONNX_LIB_DIR = libDir
     env.ORT_LIB_LOCATION = libDir
     // iOS uses linked ORT; compiling the provider does not enable saved user consent.
-    featureArgs.push("--features", "native-tts-ios,experimental-search-embeddings-linked")
+    features.push("native-tts-ios", "experimental-search-embeddings-linked")
     console.log("[ios-build] native TTS enabled with SHERPA_ONNX_LIB_DIR=" + env.SHERPA_ONNX_LIB_DIR)
   }
+  if (translationTrial) features.push("native-translation-llama")
+  const featureArgs = features.length ? ["--features", features.join(",")] : []
 
   // CI needs compilation/linking, not an export that collides on repeated simulator builds.
   const args = ciCheck
     ? ["ios", "build", "--target", "aarch64-sim", "--archive-only", ...featureArgs, ...forwardedExtraArgs]
-    : extraArgs.length > 0
+    : forwardedExtraArgs.length > 0
       ? ["ios", "build", ...featureArgs, ...forwardedExtraArgs]
       : ["ios", "build", "--export-method", "app-store-connect", ...featureArgs]
 

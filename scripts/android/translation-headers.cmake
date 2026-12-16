@@ -1,0 +1,18 @@
+# Only expose Khronos headers to the NDK compiler. Adding /usr/include would
+# mix host libc headers with Android's sysroot. Vulkan itself links from the NDK.
+if(ANDROID)
+    find_package(SPIRV-Headers CONFIG REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+    find_path(PAPERCUT_VULKAN_INCLUDE vulkan/vulkan.hpp REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+    find_path(PAPERCUT_SPIRV_INCLUDE spirv/unified1/spirv.hpp REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+    set(headers "${CMAKE_BINARY_DIR}/android-graphics-headers")
+    file(MAKE_DIRECTORY "${headers}")
+    foreach(dir vulkan vk_video)
+        if(EXISTS "${PAPERCUT_VULKAN_INCLUDE}/${dir}" AND NOT EXISTS "${headers}/${dir}")
+            file(CREATE_LINK "${PAPERCUT_VULKAN_INCLUDE}/${dir}" "${headers}/${dir}" SYMBOLIC)
+        endif()
+    endforeach()
+    if(NOT EXISTS "${headers}/spirv")
+        file(CREATE_LINK "${PAPERCUT_SPIRV_INCLUDE}/spirv" "${headers}/spirv" SYMBOLIC)
+    endif()
+    include_directories(BEFORE "${headers}")
+endif()

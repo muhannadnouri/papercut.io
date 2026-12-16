@@ -1,7 +1,7 @@
 [package]
 name = "app"
 version = "1.11.3"
-description = "Search, Read, & Listen Offline"
+description = "Search, Read, Translate & Listen Offline"
 authors = ["Muhannad"]
 license = "MIT"
 repository = "https://github.com/muhannadnouri/papercut.io"
@@ -15,6 +15,7 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+cc = "1"
 bzip2 = "0.4"
 tar = "0.4"
 ureq = { version = "2.12", features = ["proxy-from-env"] }
@@ -33,12 +34,21 @@ native-text-preprocessing-static = ["native-text-preprocessing-core"]
 native-tts-ios = ["native-tts-core", "native-text-preprocessing-static", "sherpa-onnx/static"]
 native-tts-static = ["native-tts-core", "sherpa-onnx/static"]
 native-tts-shared = ["native-tts-core", "native-text-preprocessing", "sherpa-onnx/shared"]
+native-translation-llama = ["dep:reqwest", "dep:llama-cpp-2"]
+native-translation-vulkan = ["native-translation-llama", "llama-cpp-2/vulkan", "dep:llama-cpp-sys-2"]
+# The static CUDA runtime opens the host driver at runtime, allowing CPU use on driverless hosts.
+native-translation-cuda = ["native-translation-llama", "llama-cpp-2/cuda-no-vmm"]
 # Shipping scripts compile this optional capability; ordinary search never enables or loads it.
 experimental-search-embeddings = ["experimental-search-embeddings-core", "ort/load-dynamic"]
 experimental-search-embeddings-linked = ["experimental-search-embeddings-core"]
 experimental-search-embeddings-core = ["dep:fastembed", "dep:ort", "dep:reqwest"]
 
+[target.'cfg(target_os = "android")'.dependencies]
+# Its Cargo links metadata provides the matching installed ggml headers to build.rs.
+llama-cpp-sys-2 = { version = "=0.1.153", default-features = false, optional = true }
+
 [dependencies]
+llama-cpp-2 = { version = "=0.1.153", optional = true, default-features = false, features = ["common"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -76,14 +86,20 @@ fs4 = { version = "1", features = ["sync"] }
 image = { version = "=0.25.2", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 roxmltree = "0.20"
 zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+tempfile = "3"
 percent-encoding = "2.3"
 regex = "1.12"
 icu_normalizer = { version = "2.1", default-features = false, features = ["compiled_data"] }
 kuchikiki = "=0.8.8-speedreader"
+cssparser = "=0.29.6"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 tauri-plugin-opener = "=2.5.3"
+unicode-segmentation = "1.13"
 # cast: libopus translated to Rust, so no target needs a C build of it.
 unsafe-libopus = "=0.2.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = "=0.9.12"
 
 [dev-dependencies]
 # Exercise the same pinned downloader used by the build script without adding a runtime dependency.
@@ -99,13 +115,14 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-[target.'cfg(target_os = "linux")'.dependencies]
-dbus = "=0.9.12"
-
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = ["Win32_NetworkManagement_Dns", "Win32_System_LibraryLoader"] }
 
 [profile.dev.package.unsafe-libopus]
+opt-level = 3
+
+# The preview verifies a 5 GB model on every request, including in desktop dev builds.
+[profile.dev.package.sha2]
 opt-level = 3
 
 [profile.dev.package.image]

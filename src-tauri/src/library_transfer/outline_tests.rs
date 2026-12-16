@@ -1,19 +1,9 @@
 //! Round-trip the document payload through the ZIP path used by file and nearby transfer.
+use super::test_support::library;
 use super::*;
-use crate::document_uploads::{commands, DocumentUploadState};
+use crate::document_uploads::commands;
 use kuchikiki::{parse_html, traits::TendrilSink};
 use std::io::Cursor;
-
-/// Separate app-data roots ensure the recipient cannot resolve an outline from the sender's files.
-fn library(root: &Path) -> tauri::App<tauri::test::MockRuntime> {
-    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
-    context.config_mut().identifier = root.to_str().unwrap().to_owned();
-    tauri::test::mock_builder()
-        .manage(DocumentUploadState::default())
-        .plugin(tauri_plugin_fs::init())
-        .build(context)
-        .unwrap()
-}
 
 /// Image-free HTML stays on v1; an EPUB publisher outline selects v5.
 /// Reopen the written ZIP so restore sees exactly what a recipient would receive.
@@ -23,7 +13,7 @@ fn export_book(
     damaged_outline: Option<&str>,
 ) -> (ZipArchive<Cursor<Vec<u8>>>, TransferDocument) {
     let mut payloads = HashMap::new();
-    let mut document = prepare_document(sender, book, &mut payloads).unwrap();
+    let mut document = prepare_document(sender, book, &mut payloads, None, false).unwrap();
     assert!(document.assets.is_empty());
     // Model damaged incoming packages independently of the sender's preflight.
     if let Some(json) = damaged_outline {
@@ -115,7 +105,7 @@ fn image_free_epub_restores_publisher_targets_into_a_fresh_library() {
     ] {
         fs::write(&sender_outline, json).unwrap();
         let export_error =
-            prepare_document(sender.handle(), book, &mut HashMap::new()).unwrap_err();
+            prepare_document(sender.handle(), book, &mut HashMap::new(), None, false).unwrap_err();
         assert!(
             export_error.contains(&book.title) && export_error.contains(error),
             "{export_error}"

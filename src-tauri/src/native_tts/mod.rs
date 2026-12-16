@@ -34,7 +34,7 @@ mod platform;
 mod stub;
 
 pub(crate) use book_lock::lock_audiobook_directory;
-pub(crate) use references::{document_has_audiobook_reference, with_audiobook_reference_lock};
+pub(crate) use references::document_has_audiobook_reference;
 pub use state::NativeTtsState;
 
 #[cfg(feature = "native-tts-core")]

@@ -14,7 +14,10 @@ import {
   it,
   vi,
 } from 'vitest'
-import { SearchModelSetup } from './SearchModelSetup'
+import {
+  SearchModelDownloads,
+  SearchModelSetup,
+} from './SearchModelSetup'
 import {
   useSemanticSearch,
   type ProviderStatus,
@@ -67,12 +70,13 @@ function downloadEvent(phase: DownloadProgress['phase'], error: string | null = 
   }
 }
 
+let downloads: boolean
 function Harness() {
   const controller = useSemanticSearch()
   useEffect(() => {
     semantic = controller
   }, [controller])
-  return <SearchModelSetup semantic={controller} />
+  return downloads ? <SearchModelDownloads semantic={controller} /> : <SearchModelSetup semantic={controller} />
 }
 
 beforeEach(async () => {
@@ -81,6 +85,7 @@ beforeEach(async () => {
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
+  downloads = false
   filesPresent = true
   storedFiles = true
   downloadJob = 0
@@ -214,6 +219,13 @@ it('announces activation once, keeps Off usable, then clears loading and exposes
   expect(phase()).toBeNull()
   expect(container.querySelector('.search-model-management > summary')?.textContent).toContain('settings.searchModel.loaded')
   assertToggleRow('ready')
+  const modelFields = [...container.querySelectorAll<HTMLSelectElement>('.search-model-management select')]
+  expect(modelFields).toHaveLength(2)
+  for (const field of modelFields) {
+    expect(field.disabled).toBe(true)
+    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent)
+      .toBe('settings.searchModel.changeWhileOff')
+  }
   expect(container.querySelector('.search-library-index')?.textContent).toContain('settings.semantic.indexReady')
   // Settings without the switch still need their compact readiness summary.
   expect(semanticSearchStatus(semantic)).toBe('ready')
@@ -270,8 +282,10 @@ it('keeps native loading feedback after activation IPC settles, while download w
   expect(phase()).toBeNull()
   expect(toggle().disabled).toBe(true)
   await act(() => vi.advanceTimersByTimeAsync(1000))
+  expect(container.querySelector('.search-download-progress')).toBeNull()
+  downloads = true
+  await reopen()
   expect(container.querySelector('.search-download-progress')?.textContent).toContain('settings.searchModel.verifying')
-  assertDescriptionsResolve()
 })
 
 function button(key: string) {
@@ -283,12 +297,13 @@ async function reopen() {
   await act(() => root.render(<Harness />))
 }
 async function startDownload() {
+  downloads = true
   filesPresent = false
   storedFiles = false
   await reopen()
-  expect(button('settings.searchModel.download')?.disabled).toBe(true)
+  expect(button('common.download')?.disabled).toBe(true)
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('settings.searchModel.download')!.click())
+  await act(() => button('common.download')!.click())
 }
 function downloadCalls() {
   return vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_download')
@@ -297,7 +312,7 @@ function downloadCalls() {
 it.each([true, false])('keeps cancellation local and guarded through cleanup (terminal event: %s)', async (withEvent) => {
   vi.useFakeTimers()
   await startDownload()
-  const cancel = button('settings.searchModel.cancel')!
+  const cancel = button('common.cancel')!
   expect(cancel.classList.contains('search-remove-confirm')).toBe(false)
   expect(cancel.firstElementChild?.tagName.toLowerCase()).toBe('svg')
   expect(cancel.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
@@ -306,8 +321,8 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   await act(() => cancel.click())
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_cancel_download')).toHaveLength(1)
   expect(container.querySelector('.search-removal-confirmation')).toBeNull()
-  expect(button('settings.searchModel.cancel')?.disabled).toBe(true)
-  expect(toggle().disabled).toBe(true)
+  expect(button('common.cancel')?.disabled).toBe(true)
+  expect(container.querySelector('[role="switch"]')).toBeNull()
   expect(container.querySelector('.search-model-management')?.textContent).not.toContain('settings.searchModel.cancelled')
   expect(downloadCalls()).toHaveLength(1)
   await act(() => {
@@ -324,36 +339,38 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   // Native polling reconciles the controller even when its terminal event is missed.
   await act(() => vi.advanceTimersByTimeAsync(1000))
   const panel = container.querySelector<HTMLDetailsElement>('.search-model-management')!
-  expect(panel.open).toBe(true)
+  expect(panel.tagName).toBe('DIV')
   expect([...panel.querySelectorAll('[role="status"]')].filter(item => item.textContent === 'settings.searchModel.cancelled')).toHaveLength(1)
   expect(container.textContent).not.toContain('Embedding download cancelled')
   expect(container.querySelector('[role="alert"]')).toBeNull()
   expect(button('common.retry')).toBeUndefined()
   expect(panel.querySelector<HTMLInputElement>('.search-model-consent input')?.checked).toBe(false)
-  expect(button('settings.searchModel.download')?.disabled).toBe(true)
-  expect(button('settings.searchModel.remove')?.disabled).toBe(false)
+  expect(button('common.download')?.disabled).toBe(true)
+  expect(button('common.removeModel')?.disabled).toBe(false)
   expect(downloadCalls()).toHaveLength(1)
   expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'search_embedding_configure')).toBe(false)
 })
 
 it('groups storage guidance and distinguishes stored, pending and explicitly verified files without activation', async () => {
-  const metadata = container.querySelector('.search-model-metadata')!
-  expect(metadata.querySelector('dt')?.textContent).toBe('settings.searchModel.downloadSize')
-  expect(metadata.querySelector('dd')?.textContent).toContain('444 MB')
-  expect(metadata.querySelector('dd .search-model-reserve')?.textContent).toBe('settings.searchModel.reserve')
   const guidance = container.querySelector('.search-model-guidance')!
   expect(guidance.textContent).toBe('settings.searchModel.switchHint')
   expect(guidance.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   expect(guidance.querySelector('svg')?.getAttribute('focusable')).toBe('false')
   expect(guidance.getAttribute('role')).toBeNull()
+  downloads = true
+  await reopen()
+  const metadata = container.querySelector('.search-model-metadata')!
+  expect(metadata.querySelector('dt')?.textContent).toBe('settings.searchModel.downloadSize')
+  expect(metadata.querySelector('dd')?.textContent).toContain('444 MB')
+  expect(metadata.querySelector('dd .search-model-reserve')?.textContent).toBe('settings.searchModel.reserve')
   const fileStatus = () => container.querySelector('.search-model-file-status')
   expect(fileStatus()?.textContent).toBe('settings.searchModel.present')
   expect(fileStatus()?.querySelector('svg')).toBeNull()
-  expect(button('settings.searchModel.verify')?.disabled).toBe(true)
+  expect(button('common.verify')?.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(0)
 
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('settings.searchModel.verify')!.click())
+  await act(() => button('common.verify')!.click())
   expect(fileStatus()).toBeNull()
   expect(container.querySelector('.search-model-verified')).toBeNull()
   await act(() => {
@@ -370,10 +387,10 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
   expect(verified.getAttribute('role')).toBe('status')
   expect(verified.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
   expect(verified.querySelector('svg')?.getAttribute('focusable')).toBe('false')
-  expect(toggle().checked).toBe(false)
+  expect(semantic.enabled).toBe(false)
   expect(semantic.provider?.activeFormat).toBeNull()
   expect(vi.mocked(invoke).mock.calls.some(([command]) => ['search_embedding_configure', 'search_semantic_index_build'].includes(command))).toBe(false)
-  expect(button('settings.searchModel.verify')?.disabled).toBe(true)
+  expect(button('common.verify')?.disabled).toBe(true)
 
   const format = container.querySelectorAll<HTMLSelectElement>('select')[1]
   await act(() => {
@@ -394,7 +411,7 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
 
 it('keeps real download failure and Retry in the model panel, even after a cancellation request', async () => {
   await startDownload()
-  await act(() => button('settings.searchModel.cancel')!.click())
+  await act(() => button('common.cancel')!.click())
   const diagnostic = 'Embedding download unavailable: connection cancelled by proxy'
   await act(() => {
     provider = {
@@ -405,7 +422,7 @@ it('keeps real download failure and Retry in the model panel, even after a cance
     rejectDownload(diagnostic)
   })
   const panel = container.querySelector<HTMLDetailsElement>('.search-model-management')!
-  expect(panel.open).toBe(true)
+  expect(panel.tagName).toBe('DIV')
   expect(panel.querySelector('[role="alert"]')?.textContent).toBe(diagnostic)
   expect(panel.querySelector('.search-model-verified')).toBeNull()
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1)
@@ -413,10 +430,10 @@ it('keeps real download failure and Retry in the model panel, even after a cance
   expect(panel.textContent).not.toContain('settings.searchModel.cancelled')
   await act(() => button('common.retry')!.click())
   expect(container.querySelector('.search-model-management [role="alert"]')?.textContent).toBe(diagnostic)
-  expect(button('settings.searchModel.download')?.disabled).toBe(true)
+  expect(button('common.download')?.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(1)
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('settings.searchModel.download')!.click())
+  await act(() => button('common.download')!.click())
   expect(downloadCalls()).toHaveLength(2)
   expect(container.querySelector('[role="alert"]')).toBeNull()
   await act(() => {
@@ -430,7 +447,7 @@ it('keeps real download failure and Retry in the model panel, even after a cance
     resolveDownload()
   })
   expect(container.querySelector('.search-model-management')?.textContent).toContain('settings.searchModel.verified')
-  expect(toggle().checked).toBe(false)
+  expect(semantic.enabled).toBe(false)
 })
 
 it('keeps setup recovery available when the initial cache-status read cannot open the model panel', async () => {

@@ -1,14 +1,212 @@
 {
   "app": {
-    "subtitle": "Search, Read, & Listen Offline"
+    "subtitle": "Search, Read, Translate & Listen Offline"
   },
   "navigation": {
     "label": "App sections",
     "search": "Search",
     "library": "Library",
+    "translation": "Translate",
     "audiobooks": "Audiobooks"
   },
+  "translation": {
+    "passageReview": {
+      "title": "Review Passage",
+      "original": "Original ({{language}})",
+      "english": "English Translation",
+      "hint": "Compare the passages, especially the ending. Check who did what and whether any footnote still belongs to the same statement.",
+      "use": "Accept Translation",
+      "keep": "Keep Original",
+      "failed": "Your choice could not be saved. Please try again."
+    },
+    "retry": "Retry",
+    "status": {
+      "checking": "Checking",
+      "unavailable": "Unavailable in this build",
+      "unavailableReason": "Offline translation is unavailable in this build.",
+      "translationComplete": "English Draft Saved",
+      "retryInProgress": "Retrying Original Passages",
+      "translationInProgress": "Translation in Progress",
+      "translationFailed": "Translation Failed",
+      "savedWithOriginals": "Remaining Passages in the Original Language: {{count, number}}.",
+      "partialTranslationSaved": "Partial English Draft Saved",
+      "translationCompleteMessage": "The English draft is ready for review.",
+      "saved": "Saved",
+      "dismissTranslation": "Dismiss translation status",
+      "modelInstalled": "Model Installed",
+      "modelInstall": "Model Installation",
+      "modelInstallFailed": "Model Installation Failed",
+      "modelInstalledMessage": "The translation model is installed.",
+      "dismissModelInstall": "Dismiss model installation status",
+      "modelRemoved": "Model Removed",
+      "modelRemove": "Model Removal",
+      "modelRemoveFailed": "Model Removal Failed",
+      "modelRemovedMessage": "Removed {{size}} of downloaded model data.",
+      "dismissModelRemove": "Dismiss model removal status",
+      "verifyingModel": "Verifying Translation Model…",
+      "preparingModel": "Preparing Translation Model Download...",
+      "downloadingModel": "Downloading Translation Model...",
+      "removingModel": "Removing Translation Model...",
+      "preparingJob": "Preparing Translation Job...",
+      "cancellingJob": "Cancelling Translation Job...",
+      "documentDeleted": "Translated Document Deleted."
+    },
+    "errors": {
+      "unavailable": "Offline translation is unavailable in this build.",
+      "modelNotInstalled": "Install the selected translation model before translating.",
+      "unsupportedOption": "The selected translation model or option is not supported.",
+      "operationInProgress": "This translation operation is already in progress.",
+      "operationCancelled": "Translation stopped.",
+      "sourceNotFound": "The source document could not be found.",
+      "draftExists": "An English draft already exists for these settings. Open the saved draft to review it.",
+      "noAcceptedPassages": "No passages could be translated. You can still open the original in your library.",
+      "noTranslatableText": "This document has no text that can be translated.",
+      "qualityCheckFailed": "The translated document did not pass quality checks and was not saved.",
+      "documentNotFound": "The translated document could not be found.",
+      "libraryRefresh": "Translation changed, but the document library could not refresh: {{detail}}"
+    },
+    "recovery": {
+      "resumeRetry": "Resume Retry",
+      "resume": "Resume Translation",
+      "discard": "Discard",
+      "progress": "Saved Progress · {{completed, number}} of {{total, number}} Passages"
+    },
+    "request": {
+      "textTitle": "Translate Text",
+      "textDescription": "The original text is saved in your Library. The translation is saved as a separate draft.",
+      "textStart": "Translate to {{language}}",
+      "title": "Translate Document",
+      "description": "The translation is saved as a separate draft. Your original stays in the Library.",
+      "from": "From",
+      "to": "To",
+      "chooseSource": "Choose Language",
+      "start": "Start Translation",
+      "viewSavedDraft": "View Saved Draft",
+      "viewProgress": "View Progress"
+    },
+    "workbench": {
+      "translating": "Translating...",
+      "cancelling": "Cancelling...",
+      "noDocument": "Open a document and choose Translate from its actions menu.",
+      "document": "Document"
+    },
+    "hardware": {
+      "advanced": "Advanced",
+      "acceleration": "Hardware Acceleration",
+      "twoPassages": "Translate in Pairs",
+      "memoryFallback": "Translates two passages at a time when enough memory is available.",
+      "parallelRequiresGpu": "Requires a supported GPU with hardware acceleration enabled.",
+      "checking": "Checking translation hardware…",
+      "onePassageSummary": "Device: {{device}} · One Passage at a Time",
+      "twoPassageSummary": "Device: {{device}} · Up to Two Passages at a Time",
+      "noGpu": "No compatible GPU detected.",
+      "probeFailed": "Couldn’t check GPU availability. CPU selected."
+    },
+    "models": {
+      "downloadRequired": "Model Download Required",
+      "model": "Model",
+      "smallModelDescription": "Uses less memory on phones and when translating on the CPU. Try it for a quick first draft, and check important details against the original.",
+      "setup": "Translation Setup",
+      "ariaLabel": "Translation Models",
+      "title": "Translation Models",
+      "installed": "Installed",
+      "install": "Install",
+      "filesStored": "Files stored — incomplete or invalid"
+    },
+    "documents": {
+      "englishDraft": "English Draft",
+      "partialDraft": "Partial English Draft · {{count, number}} Kept in {{language}}",
+      "originalPassageHint": "Open the original at the selected or first visible passage",
+      "returnToDraft": "Return to English Draft",
+      "passageCoverage": "Passages Translated: {{translated, number}} of {{total, number}}",
+      "modelFact": "Model: {{model}}",
+      "quantizationFact": "Quantization: {{value}}",
+      "simplifiedFormatting": "Simplified Formatting",
+      "formattingNeedsReview": "Formatting Needs Review",
+      "meaningNoticeLabel": "Note",
+      "meaningNotice": "Machine translations can get who did what wrong or change the meaning of sentences. The passage count shows how much of the document has a draft. A complete draft can still contain untranslated words.",
+      "comparePassage": "If any passages seem unclear, choose “{{action}}” to compare them with the source text.",
+      "viewOriginal": "View Original",
+      "retryOriginals": "Retry ({{count, number}})",
+      "retryOriginalsHint": "Retry eligible passages still in the original language",
+      "exportPair": "Export",
+      "exportPairDescription": "English Draft & Original",
+      "exportLabel": "Export the English draft and full original of “{{title}}” as a ZIP",
+      "exportSaved": "Saved the English draft and full original of “{{title}}” in a ZIP.",
+      "exportFailed": "Could not export “{{title}}”. {{detail}}",
+      "retryUnavailable": "Selective retry needs a saved source snapshot. This copy or its source is unavailable for retry.",
+      "unchanged": "Retry finished. No additional passages were translated.",
+      "ariaLabel": "Translated Documents",
+      "title": "Translated Documents",
+      "savedCount_one": "{{count, number}} Saved",
+      "savedCount_other": "{{count, number}} Saved",
+      "viewLabel": "View {{title}}",
+      "deleteLabel": "Delete {{title}}",
+      "empty": "No saved translations yet"
+    },
+    "confirmDelete": {
+      "title": "Delete Translated Document?",
+      "description": "\"{{title}}\" will be deleted. The original document will stay in your Library, where you can translate it again."
+    },
+    "confirmModelRemove": {
+      "title": "Remove Translation Model?",
+      "description": "\"{{name}}\" and {{size}} of downloaded model data will be removed. Existing translated documents will remain."
+    },
+    "progress": {
+      "liveDraft": "View Live Draft",
+      "jumpToLatest": "Jump to Latest Passage",
+      "earlierPassages": "Load Earlier Passages",
+      "draftTitle": "Live Draft",
+      "cancelTranslation": "Cancel Translation",
+      "draftLoadFailed": "Couldn’t load these passages.",
+      "awaitingPassage": "Waiting for the First Passage…",
+      "retryCoverage": "Full Draft · {{translated, number}} Translated · {{retained, number}} Kept in Original Language",
+      "extraFragments": "Additional Source Fragments Kept: {{count, number}}",
+      "coverage": "{{translated, number}} Translated · {{retained, number}} Kept in Original Language",
+      "retentionReasons": {
+        "unsupported-source": "The translator could not process this source content.",
+        "protected-destination": "Translating this passage could break a link destination.",
+        "input-limit": "The passage exceeded the model’s input limit.",
+        "output-limit": "The draft exceeded the model’s output limit.",
+        "invalid-draft": "The model did not produce a usable draft.",
+        "reference-label": "The draft changed a protected reference label.",
+        "formatting": "The draft could not preserve the required formatting.",
+        "timed-out": "The translation took too long."
+      },
+      "retainedPassage": "Kept in the Original Language ({{language}})",
+      "job": "Translation Job {{percent, number}}% Complete",
+      "downloadSize": "{{downloaded}} of {{total}}",
+      "modelDownload": "Translation Model Download {{percent, number}}% Complete",
+      "counts": "Passages Processed: {{completedSegments, number}} of {{totalSegments, number}}",
+      "device": "Using {{device}}",
+      "status": {
+        "loadingModel": "Loading Model",
+        "starting": "Starting",
+        "recovering": "Retrying in Smaller Sections",
+        "translating": "Translating",
+        "validating": "Validating",
+        "storing": "Saving",
+        "completed": "Completed",
+        "cancelled": "Stopped"
+      }
+    },
+    "languages": {
+      "autoDetect": "Auto Detect"
+    }
+  },
   "common": {
+    "removeModel": "Remove",
+    "removeModelLabel": "Remove {{name}}",
+    "moreActions": "More Actions",
+    "exporting": "Exporting",
+    "savedSection": "Saved",
+    "manageModels": "Manage Models",
+    "modelCategories": {
+      "label": "Model categories",
+      "search": "Search",
+      "translation": "Translation",
+      "audio": "Audio"
+    },
     "back": "Back",
     "cancel": "Cancel",
     "close": "Close",
@@ -22,7 +220,9 @@
     "retry": "Retry",
     "save": "Save",
     "selectAll": "Select All",
-    "view": "View"
+    "view": "View",
+    "download": "Download",
+    "verify": "Verify"
   },
   "externalLink": {
     "title": "Open External Link?",
@@ -249,6 +449,9 @@
       "batchNoChanges": "No new documents added. Already in Library: {{already, number}}.",
       "alreadyInLibraryFiles": "Already in Library: {{count, number}}",
       "failedFiles": "Failed Files: {{count, number}}",
+      "sourceFormattingWarnings": "Source formatting may be incomplete",
+      "sourceFormattingWarning": "The text was imported, but some bold or italic styling could not be verified or preserved.",
+      "sourceFormattingMore": "Additional affected files: {{count, number}}",
       "dismissNotice": "Dismiss library notice",
       "preparingDeleteBatch": "Preparing document deletion...",
       "deleteBatchProgress": "Deleting {{processed, number}} of {{total, number}} documents...",
@@ -386,7 +589,7 @@
       "removedDocuments": "Imported documents and folders, including recognized text",
       "removedAudiobooks": "Saved audiobooks",
       "removedPreferences": "Bookmarks and settings",
-      "removedModels": "Downloaded voice and search models, which you can download again",
+      "removedModels": "Downloaded voice, search, and translation models, which you can download again",
       "loading": "Calculating how much data will be erased…",
       "documentCount": "Documents",
       "audiobookCount": "Audiobooks",
@@ -412,6 +615,7 @@
         "imports": "Finish or cancel the current import or text recognition first.",
         "search": "Wait for semantic search indexing or its model download to finish first.",
         "audio": "Wait for audiobook generation or the voice download to finish first.",
+        "translation": "Wait for the translation or translation model operation to finish first.",
         "transfer": "Finish or cancel the library transfer first."
       }
     },
@@ -426,6 +630,7 @@
     "versionUnavailable": "Unavailable",
     "webBuild": "Web build",
     "searchModel": {
+      "selection": "Model",
       "title": "Download Model",
       "loading": "Checking model setup…",
       "unavailable": "Model setup is unavailable in this build. Ordinary search remains available.",
@@ -435,6 +640,7 @@
       "resources": "Search runs on this device. Only the selected model is loaded. Memory use, indexing speed and battery impact depend on the model, your hardware and library size. Downloading model files connects to Hugging Face.",
       "int8Warning": "INT8 uses a quantized model. Results and performance may differ from FP32. Try FP32 if INT8 fails to load.",
       "largerWarning": "Base and Large use more memory and processing than Small. Large is best suited to devices with plenty of available memory.",
+      "changeWhileOff": "Turn off Semantic Search above to change the model or format.",
       "switchHint": "Changing the model or format requires rebuilding the index.",
       "present": "Files present; integrity is checked when the model loads.",
       "absent": "No model files stored.",
@@ -536,7 +742,8 @@
       "updateHelp": "Update the index to include the remaining documents.",
       "retryStatus": "Retry Status",
       "statusUnavailable": "Index status is unavailable."
-    }
+    },
+    "otherModels": "Other Models"
   },
   "libraryTransfer": {
     "chooseContent": "Choose Content",
@@ -817,13 +1024,14 @@
       "invalidBundle": "The selected file is not a valid or supported Papercut audiobook bundle."
     },
     "setup": {
+      "confirmRemoveVoice": "Remove the downloaded files for {{name}}? Saved audiobooks will remain playable.",
+      "modelInUse": "This voice model is in use.",
       "voiceSettings": "Voice settings",
-      "voiceSection": "Voice",
       "language": "Language",
       "speechLanguage": "Speech language",
       "model": "Model",
       "installed": "Installed",
-      "speechModel": "Speech model",
+      "speechModel": "Speech Models",
       "voice": "Voice",
       "recommended": "Recommended",
       "recommendedVoice": "Recommended: {{voice}}",
@@ -889,7 +1097,9 @@
       "preparingDownload": "Preparing model download",
       "runtimeMissing": "SILMA runtime pack is not installed",
       "smallModel": "Small",
-      "singleVoice": "Single voice"
+      "singleVoice": "Single voice",
+      "notInstalled": "Not Installed",
+      "installing": "Installing…"
     },
     "controls": {
       "ariaLabel": "Audiobook controls",
@@ -921,7 +1131,7 @@
       "save": "Save audiobook",
       "saveAgain": "Save PDF audiobook again",
       "saveCurrentSetup": "Save Audiobook with Current Setup",
-      "modelRequired": "Download the selected voice model in Audio Setup before saving",
+      "modelRequired": "Download the selected voice model in Manage Models before saving",
       "savedVersions": "Saved Audiobooks ({{count, number}})",
       "currentSetup": "Current Setup",
       "savedVersionsMismatch": "No saved audiobook matches the current setup.",
@@ -974,15 +1184,12 @@
       "savingAria": "Saving audiobook",
       "queueSection": "Queue",
       "queueAria": "Audiobook queue",
-      "savedSection": "Saved",
       "savedAria": "Saved audiobooks",
       "pause": "Pause",
       "retry": "Retry",
       "resume": "Resume",
       "remove": "Remove",
       "export": "Export",
-      "moreActions": "More Actions",
-      "exporting": "Exporting",
       "deleting": "Deleting",
       "delete": "Delete",
       "dismissNotice": "Dismiss audiobook notice",
@@ -991,8 +1198,8 @@
       "metaSaving": "saving",
       "metaQueued_one": "{{count, number}} queued",
       "metaQueued_other": "{{count, number}} queued",
-      "metaSaved_one": "{{count, number}} saved",
-      "metaSaved_other": "{{count, number}} saved",
+      "metaSaved_one": "{{count, number}} Saved",
+      "metaSaved_other": "{{count, number}} Saved",
       "defaultTitle": "Audiobook",
       "modelFallback": "Model",
       "installFailed": "Install failed",

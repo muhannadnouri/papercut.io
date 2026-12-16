@@ -1,14 +1,213 @@
 {
   "app": {
-    "subtitle": "Rechercher, lire et écouter hors ligne"
+    "subtitle": "Rechercher, lire, traduire et écouter hors ligne"
   },
   "navigation": {
     "label": "Sections de l'application",
     "search": "Recherche",
     "library": "Bibliothèque",
+    "translation": "Traduire",
     "audiobooks": "Livres audio"
   },
+  "translation": {
+    "passageReview": {
+      "title": "Vérifier le passage",
+      "original": "Original ({{language}})",
+      "english": "Traduction anglaise",
+      "hint": "Comparez les passages, en particulier la fin. Vérifiez qui a fait quoi et si la note se rapporte toujours à la même affirmation.",
+      "use": "Accepter la traduction",
+      "keep": "Garder l’original",
+      "failed": "Impossible d’enregistrer votre choix. Réessayez."
+    },
+    "retry": "Réessayer",
+    "status": {
+      "checking": "Vérification",
+      "unavailable": "Indisponible dans cette version",
+      "unavailableReason": "La traduction hors ligne est indisponible dans cette version.",
+      "translationComplete": "Brouillon en anglais enregistré",
+      "retryInProgress": "Nouvel essai pour les passages en langue originale",
+      "translationInProgress": "Traduction En Cours",
+      "translationFailed": "Échec De La Traduction",
+      "savedWithOriginals": "Passages conservés dans la langue d’origine : {{count, number}}.",
+      "partialTranslationSaved": "Brouillon partiel en anglais enregistré",
+      "translationCompleteMessage": "Le brouillon en anglais est prêt à être relu.",
+      "saved": "Enregistré",
+      "dismissTranslation": "Fermer l’état de la traduction",
+      "modelInstalled": "Modèle Installé",
+      "modelInstall": "Installation Du Modèle",
+      "modelInstallFailed": "Échec De L’installation Du Modèle",
+      "modelInstalledMessage": "Le modèle de traduction est installé.",
+      "dismissModelInstall": "Fermer l’état d’installation du modèle",
+      "modelRemoved": "Modèle Supprimé",
+      "modelRemove": "Suppression Du Modèle",
+      "modelRemoveFailed": "Échec De La Suppression Du Modèle",
+      "modelRemovedMessage": "{{size}} de données de modèle téléchargées ont été supprimées.",
+      "dismissModelRemove": "Fermer l’état de suppression du modèle",
+      "verifyingModel": "Vérification du modèle de traduction…",
+      "preparingModel": "Préparation du téléchargement du modèle de traduction...",
+      "downloadingModel": "Téléchargement du modèle de traduction...",
+      "removingModel": "Suppression du modèle de traduction...",
+      "preparingJob": "Préparation de la tâche de traduction...",
+      "cancellingJob": "Annulation de la tâche de traduction...",
+      "documentDeleted": "Document traduit supprimé."
+    },
+    "errors": {
+      "unavailable": "La traduction hors ligne est indisponible dans cette version.",
+      "modelNotInstalled": "Installez le modèle de traduction sélectionné avant de traduire.",
+      "unsupportedOption": "Le modèle ou l’option de traduction sélectionné n’est pas pris en charge.",
+      "operationInProgress": "Cette opération de traduction est déjà en cours.",
+      "operationCancelled": "La traduction s’est arrêtée.",
+      "sourceNotFound": "Le document source est introuvable.",
+      "draftExists": "Un brouillon en anglais existe déjà pour ces paramètres. Ouvrez le brouillon enregistré pour le relire.",
+      "noAcceptedPassages": "Aucun passage n’a pu être traduit. Vous pouvez ouvrir l’original dans votre bibliothèque.",
+      "noTranslatableText": "Ce document ne contient aucun texte traduisible.",
+      "qualityCheckFailed": "Le document traduit n’a pas réussi les contrôles de qualité et n’a pas été enregistré.",
+      "documentNotFound": "Le document traduit est introuvable.",
+      "libraryRefresh": "La traduction a changé, mais la bibliothèque de documents n’a pas pu être actualisée : {{detail}}"
+    },
+    "recovery": {
+      "resumeRetry": "Reprendre la tentative",
+      "resume": "Reprendre la traduction",
+      "discard": "Abandonner",
+      "progress": "Progression enregistrée · {{completed, number}} passages sur {{total, number}}"
+    },
+    "request": {
+      "textTitle": "Traduire du Texte",
+      "textDescription": "Le texte original est enregistré dans votre Bibliothèque. La traduction est enregistrée dans un brouillon distinct.",
+      "textStart": "Traduire en {{language}}",
+      "title": "Traduire le document",
+      "description": "La traduction est enregistrée dans un brouillon distinct. L’original reste dans la bibliothèque.",
+      "from": "De",
+      "to": "Vers",
+      "chooseSource": "Choisir la langue source",
+      "start": "Lancer la traduction",
+      "viewSavedDraft": "Voir le brouillon enregistré",
+      "viewProgress": "Voir la progression"
+    },
+    "workbench": {
+      "translating": "Traduction...",
+      "cancelling": "Annulation...",
+      "noDocument": "Ouvrez un document et choisissez Traduire dans son menu d’actions.",
+      "document": "Document"
+    },
+    "hardware": {
+      "advanced": "Options avancées",
+      "acceleration": "Accélération matérielle",
+      "twoPassages": "Traduire par deux",
+      "memoryFallback": "Traduit deux passages à la fois si la mémoire disponible le permet.",
+      "parallelRequiresGpu": "Nécessite un processeur graphique compatible et l’activation de l’accélération matérielle.",
+      "checking": "Détection du matériel de traduction…",
+      "onePassageSummary": "Périphérique : {{device}} · 1 passage à la fois",
+      "twoPassageSummary": "Périphérique : {{device}} · Jusqu’à 2 passages à la fois",
+      "noGpu": "Aucun processeur graphique compatible détecté.",
+      "probeFailed": "Impossible de vérifier la disponibilité du processeur graphique. Le processeur central est sélectionné."
+    },
+    "models": {
+      "downloadRequired": "Téléchargement du modèle requis",
+      "model": "Modèle",
+      "smallModelDescription": "Utilise moins de mémoire sur téléphone et lors des traductions sur processeur. Essayez-le pour un premier brouillon rapide et vérifiez les détails importants dans l’original.",
+      "setup": "Réglages de traduction",
+      "ariaLabel": "Modèles de traduction",
+      "title": "Modèles De Traduction",
+      "installed": "Installé",
+      "install": "Installer",
+      "filesStored": "Fichiers présents — incomplets ou non valides"
+    },
+    "documents": {
+      "englishDraft": "Brouillon en anglais",
+      "partialDraft": "Brouillon partiel en anglais · Passages conservés en {{language}} : {{count, number}}",
+      "originalPassageHint": "Ouvrir l’original au passage sélectionné ou au premier passage visible",
+      "returnToDraft": "Revenir au brouillon en anglais",
+      "passageCoverage": "Passages traduits : {{translated, number}} sur {{total, number}}",
+      "modelFact": "Modèle : {{model}}",
+      "quantizationFact": "Quantification : {{value}}",
+      "simplifiedFormatting": "Mise en forme simplifiée",
+      "formattingNeedsReview": "Mise en forme à vérifier",
+      "meaningNoticeLabel": "Note",
+      "meaningNotice": "Les traductions automatiques peuvent se tromper sur qui a fait quoi ou modifier le sens des phrases. Le nombre de passages indique quelle part du document a été traitée. Même un brouillon complet peut contenir des mots non traduits.",
+      "comparePassage": "Si certains passages vous semblent peu clairs, choisissez « {{action}} » pour les comparer au texte original.",
+      "viewOriginal": "Voir l’original",
+      "retryOriginals": "Réessayer ({{count, number}})",
+      "retryOriginalsHint": "Réessayer la traduction des passages admissibles restés dans la langue d’origine",
+      "exportPair": "Exporter",
+      "exportPairDescription": "Brouillon en anglais et original",
+      "exportLabel": "Exporter le brouillon anglais et l’original intégral de « {{title}} » au format ZIP",
+      "exportSaved": "Le brouillon anglais et l’original intégral de « {{title}} » ont été enregistrés dans une archive ZIP.",
+      "exportFailed": "Impossible d’exporter « {{title}} ». {{detail}}",
+      "retryUnavailable": "La reprise nécessite un instantané du texte source. Cette copie ou sa source ne permet pas la reprise.",
+      "unchanged": "Nouvel essai terminé. Aucun passage supplémentaire traduit.",
+      "ariaLabel": "Documents traduits",
+      "title": "Documents Traduits",
+      "savedCount_one": "{{count, number}} enregistré",
+      "savedCount_many": "{{count, number}} enregistrés",
+      "savedCount_other": "{{count, number}} enregistrés",
+      "viewLabel": "Afficher {{title}}",
+      "deleteLabel": "Supprimer {{title}}",
+      "empty": "Aucun document traduit pour le moment."
+    },
+    "confirmDelete": {
+      "title": "Supprimer Le Document Traduit ?",
+      "description": "« {{title}} » sera supprimé. Le document original ne sera pas affecté ; relancer la traduction le recréera."
+    },
+    "confirmModelRemove": {
+      "title": "Supprimer Le Modèle De Traduction ?",
+      "description": "« {{name}} » et {{size}} de données de modèle téléchargées seront supprimés. Les documents traduits existants seront conservés."
+    },
+    "progress": {
+      "liveDraft": "Voir le brouillon en cours",
+      "jumpToLatest": "Aller au passage le plus récent",
+      "earlierPassages": "Charger les passages précédents",
+      "draftTitle": "Brouillon en cours",
+      "cancelTranslation": "Annuler la traduction",
+      "draftLoadFailed": "Impossible de charger ces passages.",
+      "awaitingPassage": "En attente du premier passage terminé…",
+      "retryCoverage": "Brouillon complet · Passages traduits : {{translated, number}} · Passages conservés : {{retained, number}}",
+      "extraFragments": "Fragments du texte original conservés en dehors de ces passages : {{count, number}}",
+      "coverage": "Passages traduits : {{translated, number}} · Conservés dans la langue d’origine : {{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "Le traducteur n’a pas pu traiter ce contenu.",
+        "protected-destination": "La traduction de ce passage risquait de rendre un lien inutilisable.",
+        "input-limit": "Le passage dépassait la limite d’entrée du modèle.",
+        "output-limit": "La traduction dépassait la limite de sortie du modèle.",
+        "invalid-draft": "Le modèle n’a pas produit de traduction utilisable.",
+        "reference-label": "La traduction modifiait le libellé d’une référence protégée.",
+        "formatting": "La traduction ne préservait pas la mise en forme requise.",
+        "timed-out": "La traduction a dépassé le délai imparti."
+      },
+      "retainedPassage": "Passage conservé dans la langue d’origine ({{language}})",
+      "job": "Tâche de traduction terminée à {{percent, number}} %",
+      "downloadSize": "{{downloaded}} sur {{total}}",
+      "modelDownload": "Téléchargement du modèle de traduction terminé à {{percent, number}} %",
+      "counts": "Passages traités : {{completedSegments, number}} sur {{totalSegments, number}}",
+      "device": "Appareil utilisé : {{device}}",
+      "status": {
+        "loadingModel": "Chargement Du Modèle",
+        "starting": "Démarrage",
+        "recovering": "Nouvelle tentative par sections plus courtes",
+        "translating": "Traduction",
+        "validating": "Validation",
+        "storing": "Enregistrement",
+        "completed": "Terminé",
+        "cancelled": "Arrêtée"
+      }
+    },
+    "languages": {
+      "autoDetect": "Détection Automatique"
+    }
+  },
   "common": {
+    "removeModel": "Supprimer",
+    "removeModelLabel": "Supprimer {{name}}",
+    "moreActions": "Plus d’actions",
+    "exporting": "Exportation",
+    "savedSection": "Enregistré",
+    "manageModels": "Gérer les modèles",
+    "modelCategories": {
+      "label": "Catégories de modèles",
+      "search": "Recherche",
+      "translation": "Traduction",
+      "audio": "Audio"
+    },
     "back": "Retour",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -22,7 +221,9 @@
     "retry": "Réessayer",
     "save": "Sauvegarder",
     "selectAll": "Sélectionner tout",
-    "view": "Voir"
+    "view": "Voir",
+    "download": "Télécharger",
+    "verify": "Vérifier"
   },
   "externalLink": {
     "title": "Ouvrir un lien externe ?",
@@ -255,6 +456,9 @@
       "batchNoChanges": "Aucun nouveau document ajouté. Déjà dans la bibliothèque : {{already, number}}.",
       "alreadyInLibraryFiles": "Déjà dans la bibliothèque : {{count, number}}",
       "failedFiles": "Fichiers en échec : {{count, number}}",
+      "sourceFormattingWarnings": "La mise en forme du document source peut être incomplète",
+      "sourceFormattingWarning": "Le texte a été importé, mais certaines mises en gras ou en italique n’ont pas pu être vérifiées ou conservées.",
+      "sourceFormattingMore": "Autres fichiers concernés : {{count, number}}",
       "dismissNotice": "Fermer l’avis de la bibliothèque",
       "preparingDeleteBatch": "Préparation de la suppression des documents...",
       "deleteBatchProgress": "Suppression de {{processed, number}} documents sur {{total, number}}...",
@@ -393,7 +597,7 @@
       "removedDocuments": "Documents et dossiers importés, y compris le texte reconnu",
       "removedAudiobooks": "Livres audio enregistrés",
       "removedPreferences": "Signets et réglages",
-      "removedModels": "Modèles de voix et de recherche téléchargés, que vous pouvez retélécharger",
+      "removedModels": "Les modèles de voix, de recherche et de traduction téléchargés, que vous pouvez télécharger à nouveau",
       "loading": "Calcul de la quantité de données à effacer…",
       "documentCount": "Documents",
       "audiobookCount": "Livres audio",
@@ -419,6 +623,7 @@
         "imports": "Terminez ou annulez d'abord l'importation ou la reconnaissance de texte en cours.",
         "search": "Attendez d'abord la fin de l'indexation de la recherche sémantique ou du téléchargement de son modèle.",
         "audio": "Attendez d'abord la fin de la génération du livre audio ou du téléchargement de la voix.",
+        "translation": "Attendez la fin de la traduction ou de l’opération sur le modèle de traduction.",
         "transfer": "Terminez ou annulez d'abord le transfert de la bibliothèque."
       }
     },
@@ -433,6 +638,7 @@
     "versionUnavailable": "Indisponible",
     "webBuild": "Création Web",
     "searchModel": {
+      "selection": "Modèle",
       "title": "Télécharger le modèle",
       "loading": "Vérification de la configuration…",
       "unavailable": "La configuration du modèle est indisponible dans cette version. La recherche habituelle reste disponible.",
@@ -442,6 +648,7 @@
       "resources": "La recherche s’exécute sur cet appareil. Seul le modèle sélectionné est chargé. L’utilisation de la mémoire, la vitesse d’indexation et la consommation de batterie dépendent du modèle, du matériel et de la taille de la bibliothèque. Le téléchargement des fichiers du modèle se connecte à Hugging Face.",
       "int8Warning": "INT8 utilise un modèle quantifié. Les résultats et les performances peuvent différer de FP32. Essayez FP32 si INT8 ne se charge pas.",
       "largerWarning": "Base et Large utilisent plus de mémoire et de ressources que Small. Large convient aux appareils disposant de beaucoup de mémoire disponible.",
+      "changeWhileOff": "Désactivez la recherche sémantique ci-dessus pour changer de modèle ou de format.",
       "switchHint": "Changer de modèle ou de format nécessite de reconstruire l’index.",
       "present": "Fichiers présents ; leur intégrité est vérifiée au chargement du modèle.",
       "absent": "Aucun fichier de modèle enregistré.",
@@ -543,7 +750,8 @@
       "updateHelp": "Mettez à jour l’index pour inclure les documents restants.",
       "retryStatus": "Réessayer le Statut",
       "statusUnavailable": "Le statut de l’index est indisponible."
-    }
+    },
+    "otherModels": "Autres modèles"
   },
   "libraryTransfer": {
     "chooseContent": "Choisir le contenu",
@@ -824,8 +1032,9 @@
       "invalidBundle": "Le fichier sélectionné n'est pas un ensemble de livres audio Papercut valide ou pris en charge."
     },
     "setup": {
+      "confirmRemoveVoice": "Supprimer les fichiers téléchargés pour {{name}} ? Vous pourrez toujours écouter les livres audio enregistrés.",
+      "modelInUse": "Ce modèle de voix est en cours d’utilisation.",
       "voiceSettings": "Paramètres vocaux",
-      "voiceSection": "Voix",
       "language": "Langue",
       "speechLanguage": "Langage de la parole",
       "model": "Modèle",
@@ -897,7 +1106,9 @@
       "threadCount_many": "Fils {{count, number}}",
       "threadCount_other": "Fils {{count, number}}",
       "smallModel": "Petit",
-      "singleVoice": "Voix unique"
+      "singleVoice": "Voix unique",
+      "notInstalled": "Non installé",
+      "installing": "Installation…"
     },
     "controls": {
       "ariaLabel": "Commandes de livres audio",
@@ -929,7 +1140,7 @@
       "save": "Enregistrer le livre audio",
       "saveAgain": "Enregistrer à nouveau le livre audio PDF",
       "saveCurrentSetup": "Enregistrer le livre audio avec la configuration actuelle",
-      "modelRequired": "Téléchargez le modèle vocal sélectionné dans Configuration audio avant d’enregistrer",
+      "modelRequired": "Avant d’enregistrer, téléchargez le modèle vocal sélectionné dans « Gérer les modèles »",
       "savedVersions": "Livres audio enregistrés ({{count, number}})",
       "currentSetup": "Configuration actuelle",
       "savedVersionsMismatch": "Aucun livre audio enregistré ne correspond à la configuration actuelle.",
@@ -983,15 +1194,12 @@
       "savingAria": "Enregistrer un livre audio",
       "queueSection": "File d'attente",
       "queueAria": "File d'attente de livres audio",
-      "savedSection": "Enregistré",
       "savedAria": "Livres audio enregistrés",
       "pause": "Pause",
       "retry": "Réessayer",
       "resume": "CV",
       "remove": "Retirer",
       "export": "Exporter",
-      "moreActions": "Plus d’actions",
-      "exporting": "Exportation",
       "deleting": "Suppression",
       "delete": "Supprimer",
       "dismissNotice": "Ignorer l'avis de livre audio",

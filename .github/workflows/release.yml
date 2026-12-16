@@ -8,8 +8,15 @@ on:
     inputs:
       tag:
         description: "Release tag to publish, for example v1.0.0"
-        required: true
         type: string
+      cuda_candidate:
+        description: Build and test CUDA installers as artifacts only
+        type: boolean
+        default: false
+      cold_cuda_cache:
+        description: Skip Rust cache restoration in CUDA candidate builds
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,9 +24,10 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  RELEASE_SOURCE: ${{ inputs.cuda_candidate && github.sha || inputs.tag || github.ref }}
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+  group: ${{ inputs.cuda_candidate && format('cuda-candidate-{0}', github.ref) || format('release-{0}', inputs.tag || github.ref_name) }}
   cancel-in-progress: false
 
 jobs:
@@ -27,11 +35,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - name: Require a tag when publishing from a manual dispatch
+        if: github.event_name == 'workflow_dispatch' && !inputs.cuda_candidate && inputs.tag == ''
+        run: |
+          echo 'Enter a release tag or select CUDA candidate mode.'
+          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
-      - uses: actions/setup-node@v6
+          ref: ${{ env.RELEASE_SOURCE }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - name: Require published, checksum-matching model assets
@@ -44,24 +57,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux
-            cache_suffix: ""
-          - os: windows-2022
-            platform: windows
-            cache_suffix: ""
+        platform: ${{ fromJSON(inputs.cuda_candidate && '["linux-cuda"]' || '["linux", "linux-cuda", "windows"]') }}
 
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ env.RELEASE_SOURCE }}
 
       - name: Install system dependencies (Linux)
-        if: matrix.platform == 'linux'
+        if: startsWith(matrix.platform, 'linux')
         run: |
           sudo apt-get update
           xargs sudo apt-get install -y <<'APT'
@@ -70,44 +77,156 @@ jobs:
           libayatana-appindicator3-dev
           librsvg2-dev
           build-essential
+          clang
+          libclang-dev
+          cmake
+          libvulkan-dev
+          glslc
+          spirv-headers
           curl
           wget
           file
           libssl-dev
           libxdo-dev
+          xdotool
+          xauth
+          xvfb
           patchelf
           gstreamer1.0-plugins-base
           gstreamer1.0-plugins-good
           APT
 
+      - name: Install CUDA build tools
+        if: matrix.platform == 'linux-cuda'
+        run: |
+          curl -fsSLO https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          echo 'd2a6b11c096396d868758b86dab1823b25e14d70333f1dfa74da5ddaf6a06dba  cuda-keyring_1.1-1_all.deb' | sha256sum -c -
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cuda-minimal-build-13-5 libcublas-dev-13-5
+          echo /usr/local/cuda-13.5/bin >> "$GITHUB_PATH"
+          # Keep restore keys separate when NVIDIA or the runner updates a compiler.
+          nvcc_version=$(dpkg-query -W -f='${Version}' cuda-nvcc-13-5)
+          cublas_version=$(dpkg-query -W -f='${Version}' libcublas-dev-13-5)
+          gcc_version=$(gcc -dumpfullversion)
+          gxx_version=$(g++ -dumpfullversion)
+          echo "PAPERCUT_CUDA_CACHE_KEY=nvcc-${nvcc_version}-cublas-${cublas_version}-gcc-${gcc_version}-gxx-${gxx_version}" >> "$GITHUB_ENV"
+
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
           cache: npm
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@1.98.1
-
-      - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          shared-key: desktop
+        uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
 
       - name: Install dependencies
         run: npm ci
 
+      - name: Start Linux CUDA cache timer
+        if: matrix.platform == 'linux-cuda'
+        id: cuda-cache-clock
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Rust build artifacts
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri -> ${{ matrix.platform == 'linux-cuda' && 'target/cuda' || 'target' }}
+          shared-key: ${{ matrix.platform == 'linux-cuda' && 'desktop-cuda' || 'desktop' }}
+          key: ${{ env.PAPERCUT_CUDA_CACHE_KEY }}
+          lookup-only: ${{ matrix.platform == 'linux-cuda' && inputs.cuda_candidate && inputs.cold_cuda_cache || false }}
+
+      - name: Build CUDA Linux bundles
+        if: matrix.platform == 'linux-cuda'
+        env:
+          CACHE_STARTED: ${{ steps.cuda-cache-clock.outputs.started }}
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          COLD_CACHE: ${{ inputs.cuda_candidate && inputs.cold_cuda_cache || false }}
+        run: |
+          build_started=$(date +%s)
+          npm run desktop:cuda
+          printf '### Linux CUDA\n\n- Rust cache lookup only: %s\n- Exact cache hit: %s\n- Cache step: %ss\n- Build and bundle: %ss\n' \
+            "$COLD_CACHE" "$CACHE_HIT" "$((build_started - CACHE_STARTED))" "$(( $(date +%s) - build_started ))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify CUDA kernels and AppImage media
+        if: matrix.platform == 'linux-cuda'
+        run: |
+          npm run verify:appimage-media -- --cuda
+          readelf -SW src-tauri/target/cuda/release/bundle/appimage/Papercut-CUDA.AppDir/usr/bin/app | grep -F .nv_fatbin
+          shopt -s nullglob
+          bundle=src-tauri/target/cuda/release/bundle
+          appimage=("$bundle"/appimage/Papercut-CUDA_*.AppImage)
+          deb=("$bundle"/deb/Papercut-CUDA_*.deb)
+          rpm=("$bundle"/rpm/Papercut-CUDA-*.rpm)
+          if (( ${#appimage[@]} != 1 || ${#deb[@]} != 1 || ${#rpm[@]} != 1 )); then
+            echo 'Expected one Linux CUDA AppImage, DEB and RPM.'
+            exit 1
+          fi
+
       - name: Build Tauri app
+        if: matrix.platform != 'linux-cuda'
         run: npm run desktop
 
       - name: Verify AppImage media bundle
         if: matrix.platform == 'linux'
         run: npm run verify:appimage-media
 
+      - name: Check Linux executable linkage and AppImage startup
+        if: matrix.platform == 'linux' || matrix.platform == 'linux-cuda'
+        env:
+          FLAVOR: ${{ matrix.platform }}
+        run: |
+          profile=src-tauri/target/release
+          if [[ "$FLAVOR" == linux-cuda ]]; then profile=src-tauri/target/cuda/release; fi
+          readelf -d "$profile/app" > "$RUNNER_TEMP/papercut-dynamic.txt"
+          if grep -F 'Shared library: [libbz2.so' "$RUNNER_TEMP/papercut-dynamic.txt"; then
+            echo 'Host bzip2 linkage prevents the same binary from running on Debian and Fedora.'
+            exit 1
+          fi
+          # A newer libc requirement in a bundled library can prevent AppRun from starting.
+          APPIMAGE_EXTRACT_AND_RUN=1 GDK_BACKEND=x11 dbus-run-session -- xvfb-run -a bash -eu -c '
+            "$1" &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            timeout 60s xdotool search --sync --onlyvisible --name "^Papercut$"
+          ' _ "$profile"/bundle/appimage/*.AppImage
+
+      - name: Upload CUDA Linux bundles
+        if: matrix.platform == 'linux-cuda'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: papercut-linux-cuda-bundle
+          path: |
+            src-tauri/target/cuda/release/bundle/appimage/Papercut-CUDA_*.AppImage
+            src-tauri/target/cuda/release/bundle/deb/Papercut-CUDA_*.deb
+            src-tauri/target/cuda/release/bundle/rpm/Papercut-CUDA-*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Smoke test Retry and Export in the CUDA AppImage
+        # Reuse the measured bundle on the warm candidate pass. Hosted runners exercise CPU fallback.
+        if: matrix.platform == 'linux-cuda' && inputs.cuda_candidate && !inputs.cold_cuda_cache
+        timeout-minutes: 30
+        run: |
+          sudo apt-get install -y --no-install-recommends webkit2gtk-driver dbus-daemon unzip
+          cargo install tauri-driver --locked --version 2.1.0
+          export PAPERCUT_SMOKE_LIBRARY="$RUNNER_TEMP/retry.papercut-library"
+          # Generate the portable draft without a model, then exercise inference in the packaged app.
+          CARGO_TARGET_DIR="$PWD/src-tauri/target/cuda" cargo test --locked --release \
+            --manifest-path src-tauri/Cargo.toml --lib write_packaged_retry_fixture -- --ignored
+          export PAPERCUT_TRANSLATION_SMOKE_MODEL="$RUNNER_TEMP/Hy-MT3-1.8B-Q4_K_M.gguf"
+          # DS-016 installs this catalog revision in a disposable profile. Retry verifies its SHA-256.
+          curl --fail --silent --show-error --location --retry 2 \
+            'https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf' \
+            -o "$PAPERCUT_TRANSLATION_SMOKE_MODEL"
+          export TMPDIR="$RUNNER_TEMP"
+          npm run smoke:desktop -- --artifact src-tauri/target/cuda/release/bundle/appimage/Papercut-CUDA_*.AppImage --case DS-016
+
       - name: Upload Linux bundles
         if: matrix.platform == 'linux'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: papercut-linux-bundles
           path: |
@@ -119,7 +238,7 @@ jobs:
 
       - name: Upload Windows bundles
         if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: papercut-windows-bundles
           path: |
@@ -128,7 +247,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-windows-cuda:
+    needs: model-assets
+    uses: ./.github/workflows/windows-cuda.yml
+    with:
+      source-ref: ${{ inputs.cuda_candidate && github.sha || inputs.tag || github.ref }}
+      cold-cache: ${{ inputs.cuda_candidate && inputs.cold_cuda_cache || false }}
+
   build-macos:
+    if: ${{ !inputs.cuda_candidate }}
     needs: model-assets
     environment: apple-release
     strategy:
@@ -145,18 +272,18 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@1.98.1
+        uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
 
       - name: Install dependencies
         run: npm ci
@@ -248,7 +375,7 @@ jobs:
           spctl --assess --type open --context context:primary-signature --verbose=4 src-tauri/target/release/bundle/dmg/*.dmg
 
       - name: Upload macOS bundles
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: papercut-macos-${{ matrix.arch }}-bundles
           path: src-tauri/target/release/bundle/dmg/*.dmg
@@ -256,6 +383,7 @@ jobs:
           retention-days: 14
 
   build-android:
+    if: ${{ !inputs.cuda_candidate }}
     needs: model-assets
     runs-on: ubuntu-24.04
     outputs:
@@ -331,6 +459,7 @@ jobs:
           retention-days: 1
 
   sign-android:
+    if: ${{ !inputs.cuda_candidate }}
     needs: build-android
     environment: android-release
     runs-on: ubuntu-24.04
@@ -426,12 +555,13 @@ jobs:
           retention-days: 14
 
   build-ios:
+    if: ${{ !inputs.cuda_candidate }}
     needs: model-assets
     environment: apple-release
     runs-on: macos-26
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
@@ -464,12 +594,12 @@ jobs:
           printf '%s\n' "$swift_compat_libs"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
 
       - name: Setup Rust with iOS targets
-        uses: dtolnay/rust-toolchain@1.98.1
+        uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
         with:
           targets: aarch64-apple-ios,x86_64-apple-ios,aarch64-apple-ios-sim
 
@@ -619,7 +749,7 @@ jobs:
           PY
 
       - name: Upload iOS IPA artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ios-app-store-ipa
           path: src-tauri/gen/apple/build/arm64/*.ipa
@@ -639,8 +769,10 @@ jobs:
           xcrun altool --upload-app --type ios --file "$ipa_path" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
 
   publish-release:
+    if: ${{ !inputs.cuda_candidate }}
     needs:
       - build-desktop
+      - build-windows-cuda
       - build-macos
       - sign-android
       - build-ios
@@ -649,17 +781,19 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           ref: ${{ env.RELEASE_TAG }}
 
       - name: Download release artifacts
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: papercut-*
-          path: release-artifacts
-          merge-multiple: true
+          path: downloaded-release-artifacts
+
+      - name: Stage release assets and reject duplicate filenames
+        run: node scripts/checks/stage-release-assets.mjs downloaded-release-artifacts release-artifacts
 
       - name: Generate checksums
         run: |

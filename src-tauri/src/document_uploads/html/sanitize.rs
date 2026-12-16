@@ -15,12 +15,25 @@ use crate::document_uploads::parsed::is_reader_asset_file_name;
 /// document keeps title/language/direction metadata without retaining an
 /// untrusted head, stylesheet, or document-level attribute.
 pub(crate) fn sanitize_html(html: &str) -> String {
+    sanitize_reader(html, true)
+}
+
+/// External documents cannot opt out of search or narration using saved-draft markers.
+pub(in crate::document_uploads) fn sanitize_source_html(html: &str) -> String {
+    sanitize_reader(html, false)
+}
+
+fn sanitize_reader(html: &str, saved_reader: bool) -> String {
     let document = parse_html().one(html).document_node;
     let title = selected_text(&document, "title");
     let root_language = selected_attribute(&document, "html", "lang").and_then(valid_language);
     let root_direction = selected_attribute(&document, "html", "dir").and_then(valid_direction);
     let body_language = selected_attribute(&document, "body", "lang").and_then(valid_language);
     let body_direction = selected_attribute(&document, "body", "dir").and_then(valid_direction);
+    let root_translate = selected_attribute(&document, "html", "translate")
+        .and_then(|value| valid_translate(&value));
+    let body_translate = selected_attribute(&document, "body", "translate")
+        .and_then(|value| valid_translate(&value));
     let body = document
         .select_first("body")
         .ok()
@@ -35,9 +48,14 @@ pub(crate) fn sanitize_html(html: &str) -> String {
             "id",
             "name",
             "data-papercut-section",
+            "data-papercut-translation-review",
+            "data-papercut-retention-reason",
             "role",
             "epub:type",
+            "translate",
         ])
+        .add_tag_attributes("p", &["data-papercut-formatting-review"])
+        .add_tag_attributes("blockquote", &["data-papercut-formatting-review"])
         .add_tag_attributes(
             "img",
             &[
@@ -48,8 +66,21 @@ pub(crate) fn sanitize_html(html: &str) -> String {
             ],
         )
         .add_allowed_classes("section", &["epub-chapter"])
+        .add_tag_attributes("span", &["class"])
         .url_schemes(HashSet::from(["data", "http", "https", "mailto", "tel"]))
-        .attribute_filter(filter_reader_attribute);
+        .attribute_filter(move |element, attribute, value| {
+            if !saved_reader
+                && matches!(
+                    attribute,
+                    "data-papercut-translation-review"
+                        | "data-papercut-retention-reason"
+                        | "data-papercut-formatting-review"
+                )
+            {
+                return None;
+            }
+            filter_reader_attribute(element, attribute, value)
+        });
     let safe_body = builder.clean(&serialize_children(&body)).to_string();
 
     let mut safe = String::from("<!doctype html><html");
@@ -57,6 +88,7 @@ pub(crate) fn sanitize_html(html: &str) -> String {
         &mut safe,
         root_language.as_deref(),
         root_direction.as_deref(),
+        root_translate,
     );
     safe.push_str("><head>");
     if let Some(title) = title.filter(|title| !title.is_empty()) {
@@ -69,6 +101,7 @@ pub(crate) fn sanitize_html(html: &str) -> String {
         &mut safe,
         body_language.as_deref(),
         body_direction.as_deref(),
+        body_translate,
     );
     safe.push('>');
     safe.push_str(&safe_body);
@@ -87,6 +120,27 @@ fn filter_reader_attribute<'a>(
     value: &'a str,
 ) -> Option<Cow<'a, str>> {
     match (element, attribute) {
+        ("span", "class") => line_label_class(value).map(Cow::Borrowed),
+        ("p" | "blockquote", "data-papercut-formatting-review") => {
+            matches!(value, "true" | "simplified").then_some(Cow::Borrowed(value))
+        }
+        (_, "translate") => valid_translate(value).map(Cow::Borrowed),
+        (_, "data-papercut-translation-review") if matches!(value, "original" | "label") => {
+            Some(Cow::Borrowed(value))
+        }
+        (_, "data-papercut-translation-review") => None,
+        (_, "data-papercut-retention-reason") => matches!(
+            value,
+            "unsupported-source"
+                | "protected-destination"
+                | "input-limit"
+                | "output-limit"
+                | "timed-out"
+                | "invalid-draft"
+                | "reference-label"
+                | "formatting"
+        )
+        .then_some(Cow::Borrowed(value)),
         (_, "role" | "epub:type") => {
             super::super::search_content::safe_role(attribute, value).map(Cow::Owned)
         }
@@ -115,13 +169,28 @@ fn filter_reader_attribute<'a>(
     }
 }
 
+pub(crate) fn line_label_class(value: &str) -> Option<&'static str> {
+    value
+        .split_ascii_whitespace()
+        .any(|c| c == "linenum")
+        .then_some("linenum")
+}
+
+/// The explicit publisher class supplies the meaning. The shape check prevents
+/// a mislabeled sentence or range with units from disappearing from a draft.
+pub(crate) fn is_line_label_text(value: &str) -> bool {
+    let mut parts = value.trim().split(['-', '–']);
+    let numeric = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    parts.next().is_some_and(numeric) && parts.next().is_none_or(numeric) && parts.next().is_none()
+}
+
 fn is_section_ordinal(value: &str) -> bool {
     value
         .parse::<usize>()
         .is_ok_and(|ordinal| value == ordinal.to_string())
 }
 
-fn is_reader_href(value: &str) -> bool {
+pub(crate) fn is_reader_href(value: &str) -> bool {
     let lower = value.trim().to_ascii_lowercase();
     lower.starts_with('#')
         || lower.starts_with("http://")
@@ -175,7 +244,21 @@ fn valid_direction(value: String) -> Option<String> {
     matches!(value.as_str(), "ltr" | "rtl" | "auto").then_some(value)
 }
 
-fn push_document_attributes(html: &mut String, language: Option<&str>, direction: Option<&str>) {
+/// Canonical inert values only; an empty HTML translate attribute means yes.
+pub(crate) fn valid_translate(value: &str) -> Option<&'static str> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "no" => Some("no"),
+        "yes" | "" => Some("yes"),
+        _ => None,
+    }
+}
+
+fn push_document_attributes(
+    html: &mut String,
+    language: Option<&str>,
+    direction: Option<&str>,
+    translate: Option<&str>,
+) {
     if let Some(language) = language {
         html.push_str(" lang=\"");
         html.push_str(language);
@@ -184,6 +267,11 @@ fn push_document_attributes(html: &mut String, language: Option<&str>, direction
     if let Some(direction) = direction {
         html.push_str(" dir=\"");
         html.push_str(direction);
+        html.push('"');
+    }
+    if let Some(value) = translate {
+        html.push_str(" translate=\"");
+        html.push_str(value);
         html.push('"');
     }
 }
@@ -306,6 +394,97 @@ pub(crate) fn normalize_text(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_translation_review_markers_survive_resanitization() {
+        let safe = sanitize_html("<p data-papercut-translation-review='original'>Source</p><p data-papercut-translation-review='label'>Original</p><p data-papercut-translation-review='translation' onclick='alert(1)'>Target</p>");
+        let document = parse_html().one(sanitize_html(&safe)).document_node;
+        assert_eq!(
+            document
+                .select("[data-papercut-translation-review='original']")
+                .unwrap()
+                .count(),
+            1
+        );
+        assert_eq!(
+            document
+                .select("[data-papercut-translation-review='label']")
+                .unwrap()
+                .count(),
+            1
+        );
+        assert_eq!(
+            document
+                .select("[data-papercut-translation-review='translation'], [onclick]")
+                .unwrap()
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn formatting_review_survives_on_paragraphs_and_blockquotes() {
+        let safe = sanitize_html("<p data-papercut-formatting-review='true'>English.</p><blockquote data-papercut-formatting-review='true'>Quote.</blockquote><p data-papercut-formatting-review='false'>Plain.</p><div data-papercut-formatting-review='true'>Other.</div>");
+        let twice = sanitize_html(&safe);
+        assert_eq!(twice.matches("data-papercut-formatting-review").count(), 2);
+        assert!(twice
+            .contains("<blockquote data-papercut-formatting-review=\"true\">Quote.</blockquote>"));
+        assert!(twice.contains("<p data-papercut-formatting-review=\"true\">English.</p>"));
+    }
+
+    #[test]
+    fn protection_and_marker_metadata_survive_without_active_attributes() {
+        let safe = sanitize_html(
+            r#"<html translate="NO" onload="alert(1)"><body translate="Yes">
+            <p translate=" no ">user_id</p><p translate="">Translatable</p>
+            <span translate="javascript:alert(1)">Invalid</span>
+            <a role="button doc-noteref" href='#n' onclick="alert(1)">1</a>
+            <a role="doc-backlink" href='#r'>Back</a><a epub:type="noteref" href='#n'>2</a>
+            <script>alert(1)</script></body></html>"#,
+        );
+        let document = parse_html().one(safe.clone()).document_node;
+        for (selector, expected) in [("html", "no"), ("body", "yes"), ("p", "no")] {
+            assert_eq!(
+                document
+                    .select_first(selector)
+                    .unwrap()
+                    .attributes
+                    .borrow()
+                    .get("translate"),
+                Some(expected)
+            );
+        }
+        assert_eq!(
+            document
+                .select_first("p + p")
+                .unwrap()
+                .attributes
+                .borrow()
+                .get("translate"),
+            Some("yes")
+        );
+        assert!(document
+            .select_first("span")
+            .unwrap()
+            .attributes
+            .borrow()
+            .get("translate")
+            .is_none());
+        assert_eq!(
+            document
+                .select_first("a")
+                .unwrap()
+                .attributes
+                .borrow()
+                .get("role"),
+            Some("doc-noteref")
+        );
+        assert!(!safe.contains("onclick"));
+        assert!(!safe.contains("onload"));
+        assert!(!safe.contains("<script"));
+        assert!(!safe.contains("javascript:"));
+        assert_eq!(sanitize_html(&safe), safe);
+    }
 
     #[test]
     fn removes_active_content_and_decoded_script_urls() {

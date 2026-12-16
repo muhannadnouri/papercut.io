@@ -58,10 +58,17 @@ pub(super) fn auxiliary(node: &kuchikiki::NodeRef) -> bool {
 pub(super) fn safe_role(attribute: &str, value: &str) -> Option<String> {
     let tokens = value
         .split_whitespace()
-        .filter(|token| auxiliary_role(attribute, token))
+        .filter(|token| auxiliary_role(attribute, token) || marker_role(attribute, token))
         .collect::<Vec<_>>()
         .join(" ");
     (!tokens.is_empty()).then_some(tokens)
+}
+
+fn marker_role(attribute: &str, token: &str) -> bool {
+    matches!(
+        (attribute, token),
+        ("role", "doc-noteref" | "doc-backlink") | ("epub:type", "noteref")
+    )
 }
 
 fn auxiliary_role(attribute: &str, token: &str) -> bool {

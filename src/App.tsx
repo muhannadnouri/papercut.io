@@ -3,10 +3,12 @@ import {
   useEffect,
   useCallback,
   useMemo,
+  useRef,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isTauri } from '@tauri-apps/api/core'
 import './App.css'
+import type { ActionNoticeState } from './hooks/useActionNotice'
 import { usePagefind } from './hooks/usePagefind'
 import { useSearch } from './hooks/useSearch'
 import { semanticSearchStatus } from './search-semantic/semanticSearchStatus'
@@ -29,7 +31,16 @@ import {
   TabNav,
   type AppTab,
 } from './components/TabNav/TabNav'
+import { VoiceDownloads } from './tts/components/VoiceDownloads'
+import { SearchModelDownloads } from './components/AppSettings/SearchModelSetup'
+import { ManageModelsDialog } from './components/ManageModelsDialog'
 import { AppSettings } from './components/AppSettings/AppSettings'
+import { TranslationPanel } from './translation/components/TranslationPanel'
+import { TranslateDocumentControl } from './translation/components/TranslateDocumentControl'
+import { TranslateDocumentDialog, type TranslationSeedDocument } from './translation/components/TranslateDocumentDialog'
+import { translationModelName } from './translation/api/nativeTranslation'
+import { savedDraftLabel, supportsTranslation } from './translation/utils/presentation'
+import { useTranslationManager } from './translation/hooks/useTranslationManager'
 import { useAppConfirmation } from './components/AppDialog/useAppConfirmation'
 import { useDocumentFilters } from './hooks/useDocumentFilters'
 import { useDocumentViewerState } from './hooks/useDocumentViewerState'
@@ -119,18 +130,26 @@ async function loadReaderDocument(url: string): Promise<ReaderDocument> {
 }
 
 function App() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const theme = useTheme()
   const bookmarkedDocumentUrls = useBookmarkedDocumentUrls()
   const documentScanner = useDocumentScanner()
   const [activeTab, setActiveTab] = useState<AppTab>('library')
+  const readerContainerRef = useRef<HTMLDivElement>(null)
+  const [translationSeedDocument, setTranslationSeedDocument] =
+    useState<TranslationSeedDocument | null>(null)
+  const [translateTextOpen, setTranslateTextOpen] = useState(false)
   const [manageEditorOpen, setManageEditorOpen] = useState(false)
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'reader-translation' | 'text-translation' | 'audio' | null>(null)
+  const [reopenSetupRequest, setReopenSetupRequest] = useState(0)
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
   const [userUploads, setUserUploads] = useState<UserUploadDocument[]>(() => getUserUploads())
   const [ttsDiagnosticsEnabled, setTtsDiagnosticsEnabled] = useState(() => isDebugEnabled())
   const [scanSetupSource, setScanSetupSource] = useState<'camera' | 'photos' | null>(null)
+  const [reopenAudioSetupRequest, setReopenAudioSetupRequest] = useState(0)
   const [readerAudioSetupOpen, setReaderAudioSetupOpen] = useState(false)
   const { pagefindRef, pagefindReady, allDocuments, documentsLoading } = usePagefind()
   const { confirm: confirmDocumentAction, dialog: documentConfirmationDialog } = useAppConfirmation()
@@ -318,6 +337,65 @@ function App() {
     library: uploadedDocuments,
   })
 
+  const handleTranslationDocumentLibraryChanged = useCallback(async (changedDocumentUrl?: string) => {
+    await refreshUploadedLibrary()
+    if (!changedDocumentUrl) return
+    removeResultsForUrl(changedDocumentUrl)
+    clearPhraseFetchCache(changedDocumentUrl)
+    removeFilter(changedDocumentUrl)
+  }, [refreshUploadedLibrary, removeFilter, removeResultsForUrl])
+
+  const translation = useTranslationManager({
+    enabled: activeTab === 'translation' || translationSeedDocument?.url === selectedDoc || modelsOrigin !== null,
+    readerUrl: selectedDoc,
+    onDocumentLibraryChanged: handleTranslationDocumentLibraryChanged,
+  })
+
+  const manageModelsDialog = modelsOrigin && (
+    <ManageModelsDialog
+      translation={translation}
+      initialSection={modelsOrigin === 'settings' ? undefined
+        : modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation' ? 'translation' : modelsOrigin}
+      searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
+      voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
+      onClose={() => setModelsOrigin(null)}
+      onBack={() => {
+        switch (modelsOrigin) {
+          case 'search':
+            setSettingsOpen(true)
+            setSearchSettingsOpen(true)
+            break
+          case 'settings':
+            setSettingsOpen(true)
+            break
+          case 'audio':
+            if (selectedDoc) {
+              setReaderAudioSetupOpen(true)
+            } else {
+              setReopenAudioSetupRequest(value => value + 1)
+            }
+            break
+          case 'translation':
+            setReopenSetupRequest(value => value + 1)
+            break
+        }
+        setModelsOrigin(null)
+      }}
+    />
+  )
+
+  const notice = audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
+    status: 'success' as const,
+    message: t('translation.status.modelInstalledMessage'),
+  } : null)
+  const actionNotice = notice && <ActionNotice
+    notice={notice}
+    dismissLabel={audiobookNotice ? t('tts.audiobooks.dismissNotice')
+      : translation.actionNotice ? t('common.close') : t('translation.status.dismissModelInstall')}
+    onDismiss={audiobookNotice ? dismissAudiobookNotice
+      : translation.actionNotice ? translation.dismissActionNotice : translation.dismissModelInstalledNotice}
+  />
+
   useEffect(() => {
     rerunSearch()
   }, [rerunSearch])
@@ -342,6 +420,7 @@ function App() {
   }, [handleViewDocument])
 
   const handleCloseDocument = useCallback(() => {
+    setTranslationSeedDocument(null)
     closeDocumentAudio()
     clearSelectedDocument()
   }, [clearSelectedDocument, closeDocumentAudio])
@@ -360,7 +439,29 @@ function App() {
     () => (selectedDoc ? libraryDocuments.find((doc) => doc.url === selectedDoc) : undefined),
     [selectedDoc, libraryDocuments],
   )
+  const selectedTitle = selectedDocument?.title
   const selectedFormat = selectedDocument?.format
+  const canTranslateSelectedDocument =
+    !documentOpening && documentLoad.status !== 'error' &&
+    translation.readerIsOriginal && selectedDocument?.source === 'upload' &&
+    supportsTranslation(selectedFormat)
+
+  const handleRequestDocumentTranslation = useCallback(() => {
+    if (!selectedDoc || !canTranslateSelectedDocument || translation.startState.checking) return
+    setTranslationSeedDocument({
+      title: selectedTitle ?? selectedDoc,
+      url: selectedDoc,
+      language: readerContainerRef.current?.querySelector<HTMLElement>('article.document-html-surface')?.lang,
+    })
+  }, [canTranslateSelectedDocument, selectedDoc, selectedTitle, translation.startState.checking])
+
+  const handleViewTranslationProgress = useCallback(() => {
+    setTranslationSeedDocument(null)
+    closeDocumentAudio()
+    clearSelectedDocument({ restoreBrowseScroll: false })
+    setActiveTab('translation')
+    window.scrollTo({ top: 0 })
+  }, [clearSelectedDocument, closeDocumentAudio])
 
   /** Apply the same post-import behavior to picker, drop, and Open With entry
    * points so one reflowable document opens while batches remain in Library. */
@@ -526,6 +627,11 @@ function App() {
   }, [applyDeletedDocumentResults, deleteLibraryFolder])
 
   if (selectedDoc) {
+    const draft = translation.readerDraft
+    const modelName = draft?.modelId && (translation.capabilities?.models.find(model => model.id === draft.modelId)?.name ?? translationModelName(draft.modelId))
+    const quantization = modelName?.match(/ (Q4_K_M|Q8_0)$/)?.[1]
+    const returnDraftUrl = searchOpenTarget?.returnDraftUrl
+    const original = draft && libraryDocuments.find(doc => doc.url === draft.sourceDocumentUrl)
     const recognitionIssueCount = documentImport.documentUrl === selectedDoc &&
       documentImport.status === 'recognized'
       ? (documentImport.recognitionIssues?.failedPages.length ?? 0) +
@@ -534,26 +640,64 @@ function App() {
       : 0
     return (
       <>
-        <div inert={audiobookActionBusy ? true : undefined}>
+        <div ref={readerContainerRef} inert={audiobookActionBusy ? true : undefined}>
           <DocumentViewer
             key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
             url={selectedDoc}
             format={selectedFormat}
+            isTranslationDraft={Boolean(draft)}
+            readerNotice={draft && (
+              <div className="translation-reader-notice">
+                <strong>{savedDraftLabel(draft.retainedOriginals, draft.sourceLanguage, i18n.resolvedLanguage ?? i18n.language, t)}</strong>
+                <ul>
+                  {modelName && <li>{t('translation.documents.modelFact', {
+                    model: quantization ? modelName.slice(0, -quantization.length - 1) : modelName,
+                  })}</li>}
+                  {quantization && <li>{t('translation.documents.quantizationFact', { value: quantization })}</li>}
+                  {draft.retainedOriginals != null && draft.translatedPassages != null && (
+                    <li>{t('translation.documents.passageCoverage', {
+                      translated: draft.translatedPassages,
+                      total: draft.translatedPassages + draft.retainedOriginals,
+                    })}</li>
+                  )}
+                </ul>
+                <p>
+                  <strong>{t('translation.documents.meaningNoticeLabel')}</strong> — {t('translation.documents.meaningNotice')}
+                  {original && !documentOpening && <> {t('translation.documents.comparePassage', { action: t('translation.documents.viewOriginal') })}</>}
+                </p>
+              </div>
+            )}
+            onViewOriginal={original && !documentOpening ? path => {
+              void handleViewDocument(original.url, { readerPassagePath: path, returnDraftUrl: selectedDoc })
+            } : undefined}
+            onReturnToDraft={returnDraftUrl && !documentOpening ? () => {
+              void handleViewDocument(returnDraftUrl, { readerPassagePath: searchOpenTarget?.readerPassagePath })
+            } : undefined}
             content={docContent}
             outline={docOutline}
             className={hasFloatingAudioControls ? 'app-audio-floating' : ''}
             appControls={(
-              <AppSettings
-                themeChoice={theme.choice}
-                onThemeChange={theme.setChoice}
-                developerMode={ttsDiagnosticsEnabled}
-                onDeveloperModeChange={handleTtsDiagnosticsChange}
-                onLibraryImported={handleLibraryTransferImported}
-                semanticSearch={semanticSearch}
-                searchOpen={searchSettingsOpen}
-                onSearchOpenChange={setSearchSettingsOpen}
-                eraseBlockedBy={eraseBlockedBy}
-              />
+              <>
+                {canTranslateSelectedDocument && <TranslateDocumentControl
+                  active={translation.startState.checking}
+                  onTranslate={handleRequestDocumentTranslation}
+                  onViewProgress={handleViewTranslationProgress}
+                />}
+                <AppSettings
+                  open={settingsOpen}
+                  onOpenChange={setSettingsOpen}
+                  onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
+                  themeChoice={theme.choice}
+                  onThemeChange={theme.setChoice}
+                  developerMode={ttsDiagnosticsEnabled}
+                  onDeveloperModeChange={handleTtsDiagnosticsChange}
+                  onLibraryImported={handleLibraryTransferImported}
+                  semanticSearch={semanticSearch}
+                  searchOpen={searchSettingsOpen}
+                  onSearchOpenChange={setSearchSettingsOpen}
+                  eraseBlockedBy={eraseBlockedBy}
+                />
+              </>
             )}
             headerControls={(
               <>
@@ -594,9 +738,7 @@ function App() {
                 onPlayFromSelection={readerPlayback.playFromSelection}
               />
             ) : undefined}
-            beforeDocument={(
-              <TtsDiagnosticsPanel enabled={ttsDiagnosticsEnabled} />
-            )}
+            beforeDocument={<TtsDiagnosticsPanel enabled={ttsDiagnosticsEnabled} />}
             ttsHighlight={ttsHighlight}
             audioFollowPolicy={readerPlayback.followPolicy}
             onReaderBrowse={readerPlayback.browse}
@@ -612,11 +754,15 @@ function App() {
           />
         </div>
         {audiobookActionBusy && <AppBusyOverlay message={audiobookActionMessage} />}
-        <AudiobookActionNotice notice={audiobookNotice} onDismiss={dismissAudiobookNotice} />
+        {actionNotice}
         {readerAudioSetupOpen && (
           <AudioSetupDialog
             audioSetup={{
               ...audioSetupProps,
+              onOpenManageModels: isTauri() ? () => {
+                setReaderAudioSetupOpen(false)
+                setModelsOrigin('audio')
+              } : undefined,
               debugEnabled: ttsDiagnosticsEnabled,
               onDiagnosticsChange: handleTtsDiagnosticsChange,
             }}
@@ -624,6 +770,17 @@ function App() {
             onClose={() => setReaderAudioSetupOpen(false)}
           />
         )}
+        {translationSeedDocument?.url === selectedDoc && <TranslateDocumentDialog
+          key={selectedDoc}
+          document={translationSeedDocument}
+          translation={translation}
+          suspended={modelsOrigin === 'reader-translation'}
+          onManageModels={() => setModelsOrigin('reader-translation')}
+          onClose={() => setTranslationSeedDocument(null)}
+          onViewProgress={handleViewTranslationProgress}
+          onViewSavedDraft={handleViewLibraryDocument}
+        />}
+        {manageModelsDialog}
         {documentConfirmationDialog}
         {audiobook.confirmationDialog}
       </>
@@ -638,6 +795,9 @@ function App() {
       >
         <AppHeader actions={(
           <AppSettings
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
             themeChoice={theme.choice}
             onThemeChange={theme.setChoice}
             developerMode={ttsDiagnosticsEnabled}
@@ -656,6 +816,7 @@ function App() {
           active={activeTab}
           busyTabs={{
             library: documentImport.status === 'recognizing' && documentImport.format === 'pdf-ocr',
+            translation: translation.startState.checking,
             audiobooks: audiobooksPanelProps.isSaving,
           }}
           onChange={handleTabChange}
@@ -759,10 +920,36 @@ function App() {
           />
         )}
 
+        {activeTab === 'translation' && (
+          <section className="tab-panel" role="tabpanel" aria-label={t('navigation.translation')}>
+            <TranslationPanel
+              {...translation}
+              modelOperationBusy={Boolean(translation.modelInstallState.installingModelId || translation.modelRemoveState.removingModelId)}
+              onManageModels={() => setModelsOrigin('translation')}
+              onTranslateText={() => setTranslateTextOpen(true)}
+              reopenSetupRequest={reopenSetupRequest}
+              onOpenTranslatedDocument={handleViewDocument}
+            />
+            {translateTextOpen && <TranslateDocumentDialog
+              onImportText={importPastedText}
+              translation={translation}
+              suspended={modelsOrigin === 'text-translation'}
+              onManageModels={() => setModelsOrigin('text-translation')}
+              onViewProgress={() => setTranslateTextOpen(false)}
+              onViewSavedDraft={handleViewDocument}
+              onClose={() => setTranslateTextOpen(false)}
+            />}
+          </section>
+        )}
+
         {activeTab === 'audiobooks' && (
           <AudiobooksTab
             audiobooksPanelProps={audiobooksPanelProps}
-            audioSetupProps={audioSetupProps}
+            reopenSetupRequest={reopenAudioSetupRequest}
+            audioSetupProps={{
+              ...audioSetupProps,
+              onOpenManageModels: isTauri() ? () => setModelsOrigin('audio') : undefined,
+            }}
             audiobookImport={audiobookImport}
             documentOpening={documentOpening}
             ttsDiagnosticsEnabled={ttsDiagnosticsEnabled}
@@ -775,7 +962,7 @@ function App() {
         )}
       </div>
       {audiobookActionBusy && <AppBusyOverlay message={audiobookActionMessage} />}
-      <AudiobookActionNotice notice={audiobookNotice} onDismiss={dismissAudiobookNotice} />
+      {actionNotice}
       {scanSetupSource && (
         <ScanSetupDialog
           source={scanSetupSource}
@@ -785,24 +972,24 @@ function App() {
           }}
         />
       )}
+      {manageModelsDialog}
       {documentConfirmationDialog}
       {audiobook.confirmationDialog}
     </div>
   )
 }
 
-function AudiobookActionNotice({ notice, onDismiss }: {
-  notice: { status: 'success' | 'cancelled' | 'error';
-    message: string } | null
+function ActionNotice({ notice, dismissLabel, onDismiss }: {
+  notice: ActionNoticeState
+  dismissLabel: string
   onDismiss: () => void
 }) {
-  const { t } = useTranslation()
-  return notice && (
-    <div className={'audiobook-action-toast audiobook-action-toast-' + notice.status}
+  return (
+    <div className={'app-action-toast app-action-toast-' + notice.status}
       role={notice.status === 'error' ? 'alert' : 'status'} aria-live="polite">
       <span dir="auto">{notice.message}</span>
-      <button type="button" className="audiobook-action-toast-dismiss"
-        aria-label={t('tts.audiobooks.dismissNotice')} onClick={onDismiss}>×</button>
+      <button type="button" className="app-action-toast-dismiss"
+        aria-label={dismissLabel} onClick={onDismiss}>×</button>
     </div>
   )
 }

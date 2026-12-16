@@ -4,8 +4,10 @@ import {
   it,
 } from "vitest"
 import { resolve } from "node:path"
+import { readFileSync } from "node:fs"
 
 import { nativeCacheDir } from "../native-paths.js"
+import { SHERPA_VERSION } from "../constants.js"
 import {
   ROOT,
   SRC_TAURI_DIR,
@@ -14,6 +16,12 @@ import { windowsDesktopEnv } from "../desktop/windows.js"
 import { desktopBuildEnv } from "../desktop/platform.js"
 
 describe("native archive paths", () => {
+  it("keeps Linux bundle resource copies away from the shared libraries mapped by Cargo tests", () => {
+    const config = JSON.parse(readFileSync(resolve(SRC_TAURI_DIR, "tauri.linux.conf.json"), "utf8"))
+    const source = `tts/runtime/linux-x64-shared-libs-${SHERPA_VERSION}/`
+    expect(config.bundle.resources[source]).toBe("native")
+  })
+
   it("keeps default caches and resolves relative custom targets from the wrapper cwd", () => {
     expect(nativeCacheDir("sherpa", "archive", {})).toBe(resolve(SRC_TAURI_DIR, "target/sherpa/archive/lib"))
     expect(nativeCacheDir("piper", "archive", { CARGO_TARGET_DIR: "target with spaces" })).toBe(resolve("target with spaces/piper/archive/lib"))

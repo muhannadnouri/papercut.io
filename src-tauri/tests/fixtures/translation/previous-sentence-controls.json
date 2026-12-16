@@ -1,0 +1,26 @@
+{
+  "es": [
+    {
+      "paragraph": "<p>El aprendiz dejó la caja de música junto a la ventana del taller. Esta guardaba un <em>cilindro de latón</em><a href=\"https://example.org/reader#n5\" id=\"r5\" role=\"doc-noteref\"><sup>5</sup></a> que solo giraba los domingos.</p>",
+      "note": "<aside id=\"n5\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r5\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The music box contains the brass cylinder. It turns only on Sundays."
+    },
+    {
+      "paragraph": "<p>La bibliotecaria devolvió el folleto al carpintero después de la reunión. Él había dibujado la <strong>mesa plegable</strong><a href=\"https://example.org/reader#n6\" id=\"r6\" role=\"doc-noteref\"><sup>6</sup></a>, pero nunca llegó a construirla.</p>",
+      "note": "<aside id=\"n6\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r6\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The carpenter drew the folding table but never built it."
+    }
+  ],
+  "fr": [
+    {
+      "paragraph": "<p>Le mécanicien a posé la lanterne sur le banc à côté du phare. Elle contenait une <em>mèche bleue</em><a href=\"https://example.org/reader#n5\" id=\"r5\" role=\"doc-noteref\"><sup>5</sup></a> qui ne brûlait plus.</p>",
+      "note": "<aside id=\"n5\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r5\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The lantern contains the blue wick, which no longer burns."
+    },
+    {
+      "paragraph": "<p>La photographe a prêté son trépied au relieur pour le marché. Il devait photographier la <strong>reliure verte</strong><a href=\"https://example.org/reader#n6\" id=\"r6\" role=\"doc-noteref\"><sup>6</sup></a> avant de la rendre à sa cliente.</p>",
+      "note": "<aside id=\"n6\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r6\" role=\"doc-backlink\">↩</a></p></aside>",
+      "requiredMeaning": "The bookbinder must photograph the green binding before returning it to his client."
+    }
+  ]
+}

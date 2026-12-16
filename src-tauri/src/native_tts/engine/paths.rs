@@ -86,7 +86,7 @@ pub(super) fn resolve_model_dir(
     }
 
     Err(format!(
-        "Missing {}. Open Audiobook settings and download this voice model before offline TTS. Checked: {}",
+        "Missing {}. Open Manage Models and download this voice model before offline TTS. Checked: {}",
         model.display_name,
         model_dir.display()
     ))

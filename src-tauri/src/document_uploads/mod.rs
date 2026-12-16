@@ -27,12 +27,15 @@
 mod batch;
 pub(crate) mod commands;
 mod cover;
+mod derived;
 mod epub;
 mod html;
 mod organization;
+pub(crate) mod original;
 mod parsed;
 mod pdf;
 mod pipeline;
+mod reader_assets;
 mod search;
 mod search_content;
 mod search_form;
@@ -45,6 +48,10 @@ mod text;
 mod types;
 
 pub(crate) use batch::import_scanner_source;
+pub(crate) use derived::{
+    delete_derived_document, open_document_uploads_db, persist_derived_document,
+    read_uploaded_document_source, restore_derived_document,
+};
 pub(crate) use epub::{
     read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
 };
@@ -54,25 +61,44 @@ pub(crate) use store::schedule_search_index_rebuild;
 // Library transfer consumes this narrow storage API so its removable package
 // module never duplicates document parsing, sanitization, indexing, or folder rules.
 pub(crate) use organization::{create_folder, list_organization, move_items};
-pub(crate) use parsed::{is_reader_asset_file_name, ParsedDocumentAsset};
+pub(crate) use parsed::{is_reader_asset_file_name, ParsedDocumentAsset, SourceFormatting};
 pub(crate) use pdf::restore_transferred_pdf;
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pdf::{get_pdf_source_path, restore_audiobook_pdf};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pipeline::ensure_uploaded_source_exists;
-pub(crate) use pipeline::{restore_transferred_document, stored_reader_asset_paths};
+pub(crate) use pipeline::{
+    get_source, get_source_locked, restore_transferred_document, stored_reader_asset_paths,
+};
+pub(crate) use reader_assets::{open_asset_snapshot, read_asset_snapshot};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use storage::release_source_access;
 pub(crate) use storage::{
-    now_ms, upload_dir, upload_id_from_url, upload_source_path, StoredSourceKind,
-    MAX_PDF_UPLOAD_BYTES,
+    now_ms, upload_dir, upload_id_from_url, upload_source_path, validate_upload_id,
+    StoredSourceKind, MAX_EPUB_UPLOAD_BYTES, MAX_PDF_UPLOAD_BYTES, MAX_UPLOAD_BYTES,
 };
 pub(crate) use store::list_uploads;
 #[cfg(test)]
 pub(crate) use types::UploadedDocumentLocation;
 pub(crate) use types::{
-    UploadedDocument, UploadedDocumentBatchResult, UploadedLibraryCreateFolderRequest,
-    UploadedLibraryFolder, UploadedLibraryMoveItemsRequest, UploadedLibraryOrganization,
+    UploadedDocument, UploadedDocumentBatchResult, UploadedDocumentSourceRequest,
+    UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveItemsRequest,
+    UploadedLibraryOrganization,
 };
 
-pub(crate) use html::sanitize_html;
+#[cfg(test)]
+pub(crate) use html::prepare_html_document;
+pub(crate) use html::{
+    is_line_label_text, is_reader_href, normalize_text, reader_block_nodes, sanitize_html,
+};
+
+/// The Library serializes reader publication and deletion with reference snapshots.
+pub(crate) fn with_document_reference_lock<T>(
+    operation: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK
+        .lock()
+        .map_err(|_| "Document reference lock poisoned".to_string())?;
+    operation()
+}

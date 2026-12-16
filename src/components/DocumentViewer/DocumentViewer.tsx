@@ -1,9 +1,10 @@
-import { SearchIcon } from '../icons'
+import { BookIcon, DocumentIcon, SearchIcon } from '../icons'
 import {
   useState,
   useRef,
   useEffect,
   useCallback,
+  useEffectEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react'
@@ -48,6 +49,8 @@ import {
   decodeReaderHash,
   highlightFirstSearchTarget,
   highlightSearchTarget,
+  readerBlockPath,
+  readerPassagePath,
   readerSectionSelector,
   readerScrollBehavior,
   scrollToReaderElement,
@@ -77,6 +80,10 @@ interface DocumentViewerProps {
   outline?: OutlineEntry[]
   className?: string
   appControls?: ReactNode
+  onReturnToDraft?: () => void
+  onViewOriginal?: (path?: string) => void
+  isTranslationDraft?: boolean
+  readerNotice?: ReactNode
   headerControls?: ReactNode
   beforeDocument?: ReactNode
   floatingControls?: ReactNode
@@ -103,6 +110,10 @@ export function DocumentViewer({
   outline,
   className = '',
   appControls,
+  isTranslationDraft = false,
+  readerNotice,
+  onViewOriginal,
+  onReturnToDraft,
   headerControls,
   beforeDocument,
   floatingControls,
@@ -121,6 +132,7 @@ export function DocumentViewer({
 }: DocumentViewerProps) {
   const { t } = useTranslation()
   const readerShellRef = useRef<HTMLDivElement | null>(null)
+  const clickedPassage = useRef<Element | null>(null)
   const readerRef = useRef<HTMLElement | null>(null)
   const fullscreenToolbarTimerRef = useRef<number | null>(null)
   const fullscreenPointerActivityRef = useRef(0)
@@ -139,6 +151,42 @@ export function DocumentViewer({
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
   const [pdfToolbarVisible, setPdfToolbarVisible] = useState(true)
   const [showScrollTop, setShowScrollTop] = useState(false)
+  const canViewOriginal = Boolean(onViewOriginal)
+  const openReviewOriginal = useEffectEvent((body: Element, block: Element) => {
+    onViewOriginal?.(readerBlockPath(body, block))
+  })
+  useEffect(() => {
+    if (!isTranslationDraft || loading || loadError) return
+    const body = readerRef.current?.querySelector('.document-html-content')
+    if (!body) return
+    const controls = Array.from(body.querySelectorAll('[data-papercut-formatting-review]'), block => {
+      // A distinct sibling tag leaves source text and nth-of-type passage paths intact.
+      const title = document.createElement('papercut-review-tools')
+      title.dataset.papercutTranslationReview = 'label'
+      title.lang = document.documentElement.lang
+      title.dir = document.documentElement.dir || 'auto'
+      const footer = title.cloneNode(false) as HTMLElement
+      title.className = 'review-card-title'
+      footer.className = 'review-card-footer'
+      title.textContent = t(block.getAttribute('data-papercut-formatting-review') === 'simplified'
+        ? 'translation.documents.simplifiedFormatting' : 'translation.documents.formattingNeedsReview')
+      block.before(title)
+      if (canViewOriginal) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = t('translation.documents.viewOriginal')
+        button.onclick = () => openReviewOriginal(body, block)
+        footer.append(button)
+      }
+      block.after(footer)
+      return [title, footer]
+    })
+    return () => controls.forEach(([title, footer]) => {
+      title.remove()
+      footer.remove()
+    })
+  }, [canViewOriginal, content, isTranslationDraft, loadError, loading, t, url])
+  const hasComparisonAction = Boolean(onViewOriginal || onReturnToDraft)
   useEffect(() => {
     const shell = readerShellRef.current
     const actions = shell?.querySelector<HTMLElement>('.reader-floating-actions')
@@ -154,7 +202,7 @@ export function DocumentViewer({
       resize?.disconnect()
       shell.style.removeProperty('--reader-actions-height')
     }
-  }, [showScrollTop])
+  }, [showScrollTop, hasComparisonAction])
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null)
   const [externalLinkError, setExternalLinkError] = useState('')
   const { applyingFontFamily, readerSettingsStyle, readerSettingsProps } = useReaderSettings()
@@ -447,6 +495,15 @@ export function DocumentViewer({
     }
 
     onReaderBrowse?.()
+    if (searchTarget.readerPassagePath) {
+      const passage = readerRef.current?.querySelector('.document-html-content')?.querySelector<HTMLElement>(searchTarget.readerPassagePath)
+      if (passage) {
+        scrollToReaderElement(passage)
+        if (!passage.hasAttribute('tabindex')) passage.tabIndex = -1
+        passage.focus({ preventScroll: true })
+      }
+      return
+    }
     let highlightedRoot: HTMLElement | null = null
     const frame = requestAnimationFrame(() => {
       const root = readerRef.current
@@ -489,6 +546,20 @@ export function DocumentViewer({
     }
   }, [content, loadError, loading, onReaderBrowse, plugin.id, scrollToHash, searchTarget, url])
 
+  const followReaderLink = useCallback((href: string) => {
+    const internalHash = getInternalDocumentHash(href)
+    if (internalHash) {
+      scrollToHash(internalHash)
+      return
+    }
+
+    const externalUrl = getExternalLinkUrl(href)
+    if (!externalUrl) return
+
+    setExternalLinkError('')
+    setPendingExternalUrl(externalUrl)
+  }, [scrollToHash])
+
   // Direct rendering makes document links ordinary DOM events again. Internal
   // hash links scroll in-place; everything else asks before leaving the app.
   useEffect(() => {
@@ -514,24 +585,12 @@ export function DocumentViewer({
       // malformed or disallowed URLs remain inert even if backend sanitation
       // regresses or an older stored document reaches this reader.
       event.preventDefault()
-      const internalHash = getInternalDocumentHash(href)
-      if (internalHash) {
-        scrollToHash(internalHash)
-        return
-      }
-
-      const externalUrl = getExternalLinkUrl(href)
-      if (!externalUrl) {
-        return
-      }
-
-      setExternalLinkError('')
-      setPendingExternalUrl(externalUrl)
+      followReaderLink(href)
     }
 
     readerRoot.addEventListener('click', handleReaderClick)
     return () => readerRoot.removeEventListener('click', handleReaderClick)
-  }, [content, scrollToHash, url])
+  }, [content, followReaderLink, url])
 
   const closeExternalLinkPrompt = useCallback(() => {
     setPendingExternalUrl(null)
@@ -597,6 +656,9 @@ export function DocumentViewer({
       ref={readerShellRef}
       className={appClassName}
       data-reader-theme={plugin.id !== 'pdf' ? readerSettingsProps.settings.pageTheme : undefined}
+      onClickCapture={onViewOriginal ? event => {
+        if (event.target instanceof Element && readerRef.current?.contains(event.target)) clickedPassage.current = event.target
+      } : undefined}
       onFocusCapture={revealFullscreenToolbar}
       onPointerCancel={() => {
         fullscreenTouchStartRef.current = null
@@ -651,6 +713,7 @@ export function DocumentViewer({
           />
         )}
       </header>
+      {readerNotice}
 
       {showFind && (
         <FindBar
@@ -740,25 +803,43 @@ export function DocumentViewer({
         )}
       </main>
 
-      {showScrollTop && (
+      {(hasComparisonAction || showScrollTop) && (
         <div className="reader-floating-actions">
-          {floatingControls}
-          <ReaderBookmarkButton
-            hasBookmark={hasBookmark}
-            isAtBookmark={isAtBookmark}
-            onMove={moveBookmark}
-            onRemove={removeBookmark}
-            onRestore={() => {
-              onReaderBrowse?.()
-              returnToBookmark()
-            }}
-            onSave={saveBookmark}
-          />
+          {onReturnToDraft && <button type="button" className="reader-comparison-btn" onClick={onReturnToDraft}>
+            <DocumentIcon className="translation-action-icon" />
+            {t('translation.documents.returnToDraft')}
+          </button>}
+          {onViewOriginal && <button type="button" className="reader-comparison-btn"
+            title={t('translation.documents.originalPassageHint')}
+            onClick={() => {
+              const reader = readerRef.current
+              const selection = window.getSelection()
+              onViewOriginal(reader ? readerPassagePath(reader, selection?.isCollapsed ? null : selection?.anchorNode ?? null, clickedPassage.current) : undefined)
+            }}>
+            <BookIcon className="translation-action-icon" />
+            {t('translation.documents.viewOriginal')}
+          </button>}
+          {showScrollTop && (
+            <>
+              {floatingControls}
+              <ReaderBookmarkButton
+                hasBookmark={hasBookmark}
+                isAtBookmark={isAtBookmark}
+                onMove={moveBookmark}
+                onRemove={removeBookmark}
+                onRestore={() => {
+                  onReaderBrowse?.()
+                  returnToBookmark()
+                }}
+                onSave={saveBookmark}
+              />
 
-          <ScrollTopButton
-            visible={showScrollTop}
-            onClick={scrollToTop}
-          />
+              <ScrollTopButton
+                visible={showScrollTop}
+                onClick={scrollToTop}
+              />
+            </>
+          )}
         </div>
       )}
 

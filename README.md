@@ -96,13 +96,13 @@ Tauri requires the following system libraries. Refer to the Tauri [documentation
 **Debian-based (Ubuntu,Mint etc.):**
 
 ```bash
-sudo apt install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev build-essential curl wget file libssl-dev libxdo-dev patchelf gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+sudo apt install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev build-essential clang libclang-dev cmake libvulkan-dev glslc spirv-headers curl wget file libssl-dev libxdo-dev patchelf gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 ```
 
 **Arch-based (CachyOS, Manjaro, etc.):**
 
 ```bash
-sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool patchelf gst-plugins-base gst-plugins-good
+sudo pacman -S --needed webkit2gtk-4.1 base-devel clang cmake vulkan-headers vulkan-icd-loader shaderc spirv-headers curl wget file openssl appmenu-gtk-module libappindicator-gtk3 librsvg xdotool patchelf gst-plugins-base gst-plugins-good
 ```
 
 ### System Dependencies (macOS)
@@ -203,6 +203,8 @@ npm run tauri:dev
 
 This starts the Vite dev server and launches the Tauri desktop window with hot reload. On Linux and macOS it automatically prepares the native TTS resource directory and reuses the native TTS ONNX Runtime, so no separate ONNX Runtime setup is required. Bundled-document search requires a built Pagefind index, so bundled search is only available after `npm run build`. Runtime uploaded-document search works inside the Tauri app after documents are imported.
 
+Desktop development enables native translation by default, using the same backend as the standard package for each platform. On Linux this requires the Vulkan build dependencies listed above. Download a model through Translation Setup before starting a translation.
+
 Run the focused frontend unit tests with:
 
 ```bash
@@ -265,7 +267,7 @@ contains `onnxruntime.dll` and `sherpa-onnx-c-api.dll` beside the executable and
 can play a voice preview, including Arabic text preprocessing, on a clean
 Windows machine. A successful compile alone does not verify installer contents.
 
-`npm run desktop` uses the shared native TTS build to keep release compilation/linking memory lower. On Linux, the build copies the sherpa-onnx shared libraries into the Tauri resource directory before bundling, and the app binary includes an rpath to `/usr/lib/Papercut` so installed `.deb`, `.rpm`, and AppImage builds can find those libraries at launch. The AppImage also bundles the GStreamer media framework used by WebKitGTK for audiobook playback; local Linux builders therefore need the GStreamer base and good plugin packages listed above. If you specifically need a fully static native TTS build, use `npm run desktop:static`; that path can require substantially more RAM and may be killed by the OS on memory-constrained machines.
+`npm run desktop` uses shared native TTS and includes Hy-MT3 7B for Spanish and French document translation. On Linux, Papercut automatically selects a compatible Vulkan GPU and shows the device used for each job. Local Linux builders therefore also need the Vulkan headers, loader, and `glslc` packages listed above. The build copies the sherpa-onnx shared libraries into the Tauri resource directory and adds an rpath to `/usr/lib/Papercut/native` so installed `.deb` and `.rpm` builds can find those libraries at launch. For AppImage builds, linuxdeploy collects the shared libraries in `usr/lib` and updates the executable’s search path. The AppImage also bundles the GStreamer media framework used by WebKitGTK for audiobook playback. Native translation builds require CMake, Clang, and libclang. Use `npm run desktop:no-translation` to isolate translation-related build failures. If you specifically need a fully static native TTS build, use `npm run desktop:static`; that path can require substantially more RAM and may be killed by the OS on memory-constrained machines.
 
 Keep `icons/icon.png` (512px) first in `bundle.icon` in `src-tauri/tauri.conf.json`:
 Tauri selects the first PNG as the default Linux window icon. Smaller sizes
@@ -500,7 +502,7 @@ Papercut now has two document paths:
 - **Bundled documents** live in `public/documents/` and are indexed by Pagefind during the production build. This is still the best path for documents you ship to every user.
 - **User uploads** are imported from the app UI and indexed incrementally into a local SQLite FTS database. This is the scalable path for documents users add themselves, because it does not require a rebuild or a packaged Pagefind index update.
 
-The upload/indexing architecture is documented in [docs/user-document-search.md](docs/user-document-search.md). EPUB and PDF implementation details are tracked in [docs/epub-implementation-plan.md](docs/epub-implementation-plan.md) and [docs/pdf-ocr-scanning.md](docs/pdf-ocr-scanning.md). Local transfer architecture is documented in [docs/library-transfer.md](docs/library-transfer.md), and UI localization is tracked in [docs/internationalization.md](docs/internationalization.md).
+The upload/indexing architecture is documented in [docs/user-document-search.md](docs/user-document-search.md). EPUB and PDF implementation details are tracked in [docs/epub-implementation-plan.md](docs/epub-implementation-plan.md) and [docs/pdf-ocr-scanning.md](docs/pdf-ocr-scanning.md). Local transfer architecture is documented in [docs/library-transfer.md](docs/library-transfer.md), and UI localization is tracked in [docs/internationalization.md](docs/internationalization.md). Offline translation is documented in [docs/offline-translation.md](docs/offline-translation.md).
 
 <details>
 <summary><strong>Document formats and search behavior</strong></summary>

@@ -1,0 +1,32 @@
+{
+  "source": {
+    "es": "“La biblioteca abrió temprano y recibió al grupo. El ferry no salió.”",
+    "fr": "« La bibliothèque a ouvert tôt et a accueilli le groupe. Le ferry n’est pas parti. »"
+  },
+  "requiredMeaning": [
+    "The library opened early.",
+    "The library welcomed the group.",
+    "The ferry did not leave."
+  ],
+  "drafts": [
+    {
+      "english": "\"The library opened early and welcomed the group. The ferry did not leave.\"",
+      "grade": "pass"
+    },
+    {
+      "english": "\"The library opened early and welcomed the group.\"",
+      "grade": "fail",
+      "reason": "The final statement about the ferry is missing."
+    },
+    {
+      "english": "\"The library opened early. It welcomed the group.\"",
+      "grade": "fail",
+      "reason": "Two sentences survive, but both describe the library. The ferry is missing."
+    },
+    {
+      "english": "\"The library opened early and welcomed the group, but the ferry did not leave.\"",
+      "grade": "pass",
+      "reason": "One sentence conveys all three facts."
+    }
+  ]
+}

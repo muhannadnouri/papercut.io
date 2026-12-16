@@ -35,12 +35,13 @@ use super::synth::{
 };
 use super::text_normalization::text_preview;
 use crate::document_uploads::ensure_uploaded_source_exists;
+use crate::document_uploads::with_document_reference_lock;
+use crate::native_tts::lock_audiobook_directory;
 use crate::native_tts::platform::resolve_thread_count;
 use crate::native_tts::state::NativeTtsState;
 use crate::native_tts::types::{
     NativeAudiobookSaveProgress, NativeAudiobookSaveRequest, NativeAudiobookSaveResponse,
 };
-use crate::native_tts::{lock_audiobook_directory, with_audiobook_reference_lock};
 
 #[derive(Default)]
 struct SavePerformanceStats {
@@ -151,7 +152,7 @@ fn save_audiobook_native_blocking(
         }
     }
     let chunks_dir = dir.join("chunks");
-    with_audiobook_reference_lock(|| {
+    with_document_reference_lock(|| {
         ensure_uploaded_source_exists(&app, &request.document_url)?;
         fs::create_dir_all(&chunks_dir).map_err(|err| {
             format!(

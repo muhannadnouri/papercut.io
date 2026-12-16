@@ -20,6 +20,38 @@ export function readerSectionSelector(sectionIndex: number | undefined): string 
     : null
 }
 
+const draftBlocks = 'td, th, [data-papercut-section], [data-papercut-translation-review="original"]:not(span)'
+
+/** Retained blocks are left out of the draft search index. Translation keeps block containers
+ * in place, so a body-relative path can also locate passages in older saved drafts. */
+export function readerPassagePath(reader: HTMLElement, selected: Node | null, clicked: Element | null): string | undefined {
+  const body = reader.querySelector('.document-html-content')
+  if (!body) return
+  const visible = (node: Element) => {
+    const rect = node.getBoundingClientRect()
+    return rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+  }
+  const selectedElement = selected instanceof Element ? selected : selected?.parentElement
+  const explicit = [selectedElement, clicked].map(node => node?.closest(draftBlocks))
+    .find(node => node && body.contains(node) && visible(node))
+  const block = explicit ?? Array.from(body.querySelectorAll(draftBlocks)).find(visible)
+  return block ? readerBlockPath(body, block) : undefined
+}
+
+export function readerBlockPath(body: Element, block: Element): string | undefined {
+  if (!body.contains(block)) return
+  const parts: string[] = []
+  for (let el: Element | null = block; el && el !== body; el = el.parentElement) {
+    if (!/^[a-z][a-z0-9-]*$/.test(el.localName)) return
+    let position = 1
+    for (let prev = el.previousElementSibling; prev; prev = prev.previousElementSibling) {
+      if (prev.localName === el.localName) position++
+    }
+    parts.unshift(el.localName + ':nth-of-type(' + position + ')')
+  }
+  return ':scope > ' + parts.join(' > ') + ':is(' + draftBlocks + ')'
+}
+
 export function clearSearchTargetHighlight(root: HTMLElement): void {
   const doc = root.ownerDocument
   clearSearchTargetRegistry(doc)
@@ -141,7 +173,8 @@ function scrollToReaderTarget(rect: DOMRect, offset: number, header: HTMLElement
   }
   window.scrollTo({
     top,
-    behavior: readerScrollBehavior(),
+    // Distant jumps through lazy images can shift while the scroll animates.
+    behavior: Math.abs(top - scrollY) > window.innerHeight ? 'instant' : readerScrollBehavior(),
   })
 }
 

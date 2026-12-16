@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import './TabNav.css'
 
-export type AppTab = 'search' | 'library' | 'audiobooks'
+export type AppTab = 'search' | 'library' | 'translation' | 'audiobooks'
 
 interface TabDef {
   id: AppTab
-  labelKey: 'navigation.search' | 'navigation.library' | 'navigation.audiobooks'
+  labelKey: 'navigation.search' | 'navigation.library' | 'navigation.translation' | 'navigation.audiobooks'
   icon: string
 }
 
@@ -19,6 +19,11 @@ const TABS: TabDef[] = [
     id: 'library',
     labelKey: 'navigation.library',
     icon: '\u{1F4DA}',
+  },
+  {
+    id: 'translation',
+    labelKey: 'navigation.translation',
+    icon: '\u{1F310}',
   },
   {
     id: 'audiobooks',

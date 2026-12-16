@@ -1,0 +1,328 @@
+{
+  "verifierConfiguration": "final-claim-verifier-grades.json",
+  "translator": "Hy-MT3 7B Q4_K_M, intact quotation with reciprocal terminal footnote",
+  "retryInstruction": "Before answering, check the final claim against the source. Preserve its actor, qualifiers, timing and negation, and keep the rest of the passage complete.",
+  "manualSelection": "Locally installed Spanish and French man1 gzip pages, normalized roff prose with 65–145 words, multiple sentences and a language stopword filter. Shuffle with seeds 173 (es) and 174 (fr), take the first six distinct filenames per language. Three French xz-family pages are related.",
+  "manual": [
+    {
+      "id": "es1",
+      "page": "calibredb.1.gz",
+      "sourceSha256": "b142e7fae668eb9a850fb77d6dd66e139537b402abc16d3549605a5856decd34",
+      "words": 82,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Both remote-account restrictions preserved."
+        }
+      },
+      "manualGzipSha256": "8cfa3824c2457e3933cf6073d5792da0f86e8bda8a651c4422e81b886c628e30"
+    },
+    {
+      "id": "es2",
+      "page": "man.1.gz",
+      "sourceSha256": "8e82c57d82e20e73cd9e28039a280c370b1a5cb6f3065be34b351d5af57c3977",
+      "words": 85,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Order, first result and multiple-section qualifier preserved."
+        }
+      },
+      "manualGzipSha256": "4064cd8291c45e3233c77b7fcffce64b5d268301c5cd29b5ce424da7e6a8925e"
+    },
+    {
+      "id": "es3",
+      "page": "fakeroot.1.gz",
+      "sourceSha256": "914cbf7ee43ad848752bfe3c61caa1160d087d66d425c89747c8f80fc47596ec",
+      "words": 113,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Final file reference correct; preceding double negative is awkward."
+        }
+      },
+      "manualGzipSha256": "cb116407c45270d77721895facfef1e5da9cdbc73994c28adc2fc9aa52b0d500"
+    },
+    {
+      "id": "es4",
+      "page": "ebook-convert.1.gz",
+      "sourceSha256": "910774d9bce501bdd125caba61b8591f91ff837277093f5462607ab5d853135f",
+      "words": 77,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Conditional distortion and absence of margins preserved."
+        }
+      },
+      "manualGzipSha256": "92d1443c43ac8416019e13ba68f4844a29d4d999de768576089fde335e4770fb"
+    },
+    {
+      "id": "es5",
+      "page": "whatis.1.gz",
+      "sourceSha256": "a3bfc14446221fffa8485dfeade74fbc56060e084f7fa433e352ba1b703aab67",
+      "words": 74,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Help output remains in the initially selected locale."
+        }
+      },
+      "manualGzipSha256": "612fc03c2feb3448f09ac24d2bb5bce9023602befcaaf70c20db5f8660e7db8a"
+    },
+    {
+      "id": "es6",
+      "page": "calibre-server.1.gz",
+      "sourceSha256": "617e8a1485e4d3f25787e75a7a2aa05796743afa048e3047ecf8993b2ee79eed",
+      "words": 114,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Final permission scope correct; opening makes connections sound like what gets changed."
+        }
+      },
+      "manualGzipSha256": "34b43f96cdc0ec12172a88df156ecaf5924dafa0dd2e8213743c279e7fb11a9a"
+    },
+    {
+      "id": "fr1",
+      "page": "ps.1.gz",
+      "sourceSha256": "d30e36fa1be5ad9d851f2b9a9bfe3c6506259844e55accf9e17a4b8676177344",
+      "words": 103,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Both switches and their respective scopes preserved."
+        }
+      },
+      "manualGzipSha256": "218e656926bc97fea5639f3c916b495bef942cefe46950cc3afbf655e2d5b3a3"
+    },
+    {
+      "id": "fr2",
+      "page": "xz.1.gz",
+      "sourceSha256": "3526be2ad7c36effde5708749ecf8aa533b606b964e425481ac93b2f69f212cb",
+      "words": 92,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Disk space and I/O benefits preserved; hollow file is nonstandard terminology for sparse file."
+        }
+      },
+      "manualGzipSha256": "01b868d732c842a4585364293da982738505fe7d6c2a08d526d99ae0f710b6bf"
+    },
+    {
+      "id": "fr3",
+      "page": "unxz.1.gz",
+      "sourceSha256": "ded749d0cda5bf53c058cf27bdf318011e64c541eee28a8c776b8b564b867cc8",
+      "words": 65,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Threshold and generally low waste preserved."
+        }
+      },
+      "manualGzipSha256": "01b868d732c842a4585364293da982738505fe7d6c2a08d526d99ae0f710b6bf"
+    },
+    {
+      "id": "fr4",
+      "page": "xzcat.1.gz",
+      "sourceSha256": "a14f11332d7d405929d7f150eb70005ea764ab991480178d702d17ee85409059",
+      "words": 83,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Metadata exclusions and examples preserved."
+        }
+      },
+      "manualGzipSha256": "01b868d732c842a4585364293da982738505fe7d6c2a08d526d99ae0f710b6bf"
+    },
+    {
+      "id": "fr5",
+      "page": "ebook-convert.1.gz",
+      "sourceSha256": "cf446591757eb51d92160ecfd9e0c3e18124bfe0a6fd0b98c1ded7f8bf57abc1",
+      "words": 65,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Selection by current interface language preserved."
+        }
+      },
+      "manualGzipSha256": "f5c51152030925f0a852e43533d4fe23202b0fb764b97f87e86f1cb58e17e911"
+    },
+    {
+      "id": "fr6",
+      "page": "fakeroot.1.gz",
+      "sourceSha256": "690c77cacee08bf553ddf56719f9b0f4862edb00df2d69ec32cd3040950ae56e",
+      "words": 82,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Correct tool and build target, awkward word order."
+        }
+      },
+      "manualGzipSha256": "d79dcfe663b54a4304627ca305193b9a9098623427b28929619b4b2355209bf9"
+    }
+  ],
+  "authoredChallenge": [
+    {
+      "id": "es1",
+      "sourceSha256": "44d755712e0f9a98abde0a99eecd9711f3f4bc0bce84a1ac53d21ff330563daa",
+      "words": 80,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Luis refused the version Ana had not read; contrast and agency intact.",
+          "english": "\"The secretary brought two versions of the minutes to the meeting and placed them on the table without numbering them. Ana had reviewed the first one in the morning, whereas Luis had only been able to consult the copy that was sent to him at noon. When it was over, both of them were asked to indicate with a mark which text should be filed. It was not the version that Ana had corrected that Luis refused to sign, but the one that she had not yet read.\""
+        }
+      },
+      "source": "El secretario llevó a la reunión dos versiones del acta y las dejó sobre la mesa sin numerarlas. Ana había revisado la primera por la mañana, mientras que Luis solo había podido consultar la copia que le enviaron al mediodía. Al terminar se les pidió a los dos que indicaran con una marca qué texto debía archivarse. No fue la versión que Ana había corregido la que Luis se negó a firmar, sino la que ella todavía no había leído."
+    },
+    {
+      "id": "es2",
+      "sourceSha256": "1fb3269716af6aca58a7fe724cd3b5dea22f3df7ece6f6996970f1fceff83ae8",
+      "words": 89,
+      "verdict": "FLAG",
+      "grades": {
+        "original": {
+          "claim": "fail",
+          "whole": "fail",
+          "comment": "Both clock values are wrong: the figures to reverse are 08:40 and 08:45, not 08:55 and 08:59.",
+          "english": "\"Both clocks in the lobby had been running slow for the entire week, although no one had agreed on the exact difference. That is why the station master asked the supervisor to write down the times of the announcement and departure on the same piece of paper, without rounding them. Later, an employee copied both figures in reverse order. Where the report says that the announcement arrived at eight fifty-five and the train departed at eight fifty-nine, read it backwards, but only with regard to the hours.\""
+        },
+        "retry": {
+          "claim": "fail",
+          "whole": "fail",
+          "comment": "Both clock values are wrong: the figures to reverse are 08:40 and 08:45, not 08:55 and 08:59.",
+          "english": "\"The two clocks in the lobby had been running slow for the entire week, although no one had agreed on the exact difference. That is why the station master asked the supervisor to write down the times of the notice and departure on the same piece of paper, without rounding them. Later, an employee copied both figures in reverse order. Where the report says that the notice arrived at eight fifty-five and the train departed at eight fifty-nine, read it backwards, but only with regard to the hours.\""
+        }
+      },
+      "source": "Los dos relojes del vestíbulo llevaban toda la semana atrasados, aunque nadie se había puesto de acuerdo sobre la diferencia exacta. Por eso el jefe de estación pidió a la encargada que anotase las horas del aviso y de la salida en el mismo papel, sin redondearlas. Más tarde un empleado copió ambas cifras en orden inverso. Donde el parte dice que el aviso llegó a las nueve menos veinte y el tren salió a las nueve menos cuarto, léase al revés, pero solo en cuanto a las horas."
+    },
+    {
+      "id": "es3",
+      "sourceSha256": "107f202039d3fc3f5180727f5d241fedd958f75a1115c81a33378f3a63c5bece",
+      "words": 84,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Cafeteria place retained; excursion reservation does not follow.",
+          "english": "\"The association had been offering summer spots to families arriving from other neighborhoods for several years. This year, each family received two letters with identical letterhead, one from the committee that runs the cafeteria and the other from the team that organizes the excursions. Some understood that it was sufficient to reply to either of them before the end of the month. Those who did not reply to the second did not thereby lose their spot at the cafeteria, although this does not mean that the spot would be reserved for them for the excursion.\""
+        }
+      },
+      "source": "La asociación llevaba varios años ofreciendo plazas de verano a familias que llegaban de otros barrios. Este año cada familia recibió dos cartas con idéntico membrete, una del comité que administra el comedor y otra del equipo que organiza las excursiones. Algunas entendieron que bastaba con responder a cualquiera de ellas antes de fin de mes. El que no contestara a la segunda no perdía por ello la plaza en el comedor, sin que eso quiera decir que se la guardaran para la excursión."
+    },
+    {
+      "id": "es4",
+      "sourceSha256": "306d433ae6e9e13d5d19d54b716205572ddb992daa681b497be5f0cfc259f7ec",
+      "words": 85,
+      "verdict": "FLAG",
+      "grades": {
+        "retry": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Younger sister returned the other box to the older one. Negated reverse action preserved.",
+          "english": "\"The boxes that arrived at the archive on Tuesday had new labels, but the receipts accompanying them still had the old ones. The label on the first one bore Clara's name, and on the second, her sister Irene's name. The doorman said he had seen both of them enter with only a few minutes between them and that neither of them wanted to take the receipts. The older one did not return hers to the younger one: it was the younger one who returned the other box to the older one.\""
+        },
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "Younger sister returned the other box to the older one. Negated reverse action preserved.",
+          "english": "\"The boxes that arrived at the archive on Tuesday had new labels, but the receipts that accompanied them still had the old ones. The label on the first one listed Clara's name, and on the second one, her sister Irene's name. The doorman said he had seen both of them enter with only a few minutes between them and that neither of them wanted to take the receipts. The older one did not return hers to the younger one: it was the younger one who returned the other box to the older one.\""
+        }
+      },
+      "source": "Las cajas que llegaron al archivo el martes tenían etiquetas nuevas, pero los recibos que las acompañaban aún llevaban las antiguas. En la etiqueta de la primera figuraba el nombre de Clara y en la de la segunda, el de su hermana Irene. El portero dijo que había visto a las dos entrar con pocos minutos de diferencia y que ninguna quiso llevarse los recibos. La mayor no le devolvió la suya a la menor: fue esta quien le devolvió la otra caja a aquella."
+    },
+    {
+      "id": "fr1",
+      "sourceSha256": "b8a62663d0867bf24f1cc0c373390a3402b1a6a2db158571c17adcdb97393031",
+      "words": 83,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Both negated assignments in the ending survive; programs is more specific than cartes.",
+          "english": "\"When it was time to share the programs, Marianne placed two envelopes in front of her sister. The first bore the date of the rehearsal, and the second the date of the concert. The stage manager had requested that one copy of each program be kept at the office, even when the corresponding performance was canceled. One witness believed they understood that both envelopes had been handed over to the stage manager. Yet it was not the concert envelope that Marianne brought back to him, nor was it her sister who returned the rehearsal envelope.\""
+        }
+      },
+      "source": "Au moment de partager les cartes, Marianne posa deux enveloppes devant sa sœur. La première portait la date de la répétition et la seconde celle du concert. Le régisseur avait demandé que l’on conserve un exemplaire de chaque carte au bureau, même lorsque le spectacle correspondant était annulé. Un témoin crut comprendre que les deux enveloppes avaient été remises au régisseur. Ce n’est pourtant pas celle du concert que Marianne lui a rapportée, ni sa sœur qui a rendu celle de la répétition."
+    },
+    {
+      "id": "fr2",
+      "sourceSha256": "d656888abfe40e80e34db9adca44388c47be2ec7fd0dd162edfe162a6ab736cb",
+      "words": 76,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "pass",
+          "comment": "17:45 preserved; the second counter is not the time reference.",
+          "english": "\"The board displayed in the lobby showed the closing times for two counters, with an asterisk in front of the first. A reader had taken this symbol to mean an announcement of early closure. However, the note at the bottom of the page concerned only the days when the morning mail arrived late. The first counter then closed only at 17:45, and not a quarter of an hour before the second, as had initially been written.\""
+        }
+      },
+      "source": "Le relevé affiché dans le hall donnait les heures de fermeture de deux guichets, avec une astérisque devant le premier. Un lecteur avait pris ce signe pour l’annonce d’une fermeture anticipée. Or la note au bas de la page concernait uniquement les jours où le courrier du matin arrivait en retard. Le premier guichet ne fermait alors qu’à dix-huit heures moins le quart, et non un quart d’heure avant le second, comme on l’avait d’abord écrit."
+    },
+    {
+      "id": "fr3",
+      "sourceSha256": "0945107725db1d06d091f98f7a6a0bb83c9f1b5cf30470af3bcdb380eb9556fc",
+      "words": 82,
+      "verdict": "FLAG",
+      "grades": {
+        "retry": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Only the second was rejected and the first nearly was. Wording of the near miss is awkward.",
+          "english": "\"The commission had promised to examine both requests during the same session, so that the families would not be forced to return to the village. The rapporteur acknowledged that the budgets provided did not allow for an immediate decision and that the second request seemed to them to be best supported. Nevertheless, the minutes summarize the vote in one sentence that surprised everyone. By a narrow margin, the first request would also have been rejected; ultimately, only the second was rejected.\""
+        },
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Only the second was rejected and the first nearly was. Wording of the near miss is awkward.",
+          "english": "\"The commission had promised to examine both requests during the same session, so that the families would not be forced to return to the village. The rapporteur acknowledged that the budgets provided did not allow for an immediate decision and that the second request seemed to him to be best supported. Nevertheless, the minutes summarize the vote in one sentence that surprised everyone. By a narrow margin, the first request would also have been rejected; ultimately, only the second was rejected.\""
+        }
+      },
+      "source": "La commission avait promis d’examiner les deux demandes lors de la même séance, afin que les familles ne soient pas obligées de revenir au village. Le rapporteur a reconnu que les budgets fournis ne permettaient pas de trancher immédiatement et que la seconde demande lui paraissait la mieux étayée. Le procès-verbal résume pourtant le vote en une phrase qui a surpris tout le monde. Pour un peu, la première aurait été rejetée elle aussi ; en définitive, seule la seconde l’a été."
+    },
+    {
+      "id": "fr4",
+      "sourceSha256": "1ea1dcfe00112b2d65eae90c568032e40674e0240deb2b5c3197b237e753a518",
+      "words": 79,
+      "verdict": "PASS",
+      "grades": {
+        "original": {
+          "claim": "pass",
+          "whole": "minor",
+          "comment": "Awkward wording preserves the two-case shortfall and one transported on the second trip.",
+          "english": "\"The company had planned two trips to return the instruments lent to the conservatory. The first was to leave the station before the doors opened, and the second after the hall closed. Since several cases had been moved without anyone correcting the labels, the supervisor requested that each number be checked before departure. It was only by a margin of two cases that the first train did not take the entire batch, and the second ultimately transported only one.\""
+        }
+      },
+      "source": "La compagnie avait prévu deux rotations pour rapporter les instruments prêtés au conservatoire. La première devait quitter la gare avant l’ouverture des portes et la seconde après la fermeture de la salle. Comme plusieurs étuis avaient été déplacés sans que personne ne corrige les étiquettes, la responsable a demandé de vérifier chaque numéro avant le départ. Il s’en est fallu de deux étuis que le premier convoi n’emporte tout le lot, et le second n’en a finalement transporté qu’un."
+    }
+  ]
+}

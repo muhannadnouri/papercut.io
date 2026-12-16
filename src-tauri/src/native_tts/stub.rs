@@ -40,6 +40,7 @@ pub(super) fn model_status(
     model_id: String,
 ) -> NativeTtsModelStatus {
     NativeTtsModelStatus {
+        has_stored_files: false,
         model_id,
         installed: false,
         installing: false,
@@ -55,6 +56,10 @@ pub(super) fn model_status(
         message: NOT_COMPILED.into(),
         runtime_message: NOT_COMPILED.into(),
     }
+}
+
+pub(super) fn remove_model(_app: tauri::AppHandle, _model_id: String) -> Result<(), String> {
+    Err(NOT_COMPILED.into())
 }
 
 pub(super) async fn install_model(

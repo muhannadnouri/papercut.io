@@ -353,7 +353,7 @@ export function AudioControls({
         )}
         {!showFloatingPlayback && canPlayAudiobook && (
           <button ref={registerIdlePlay} className="audio-icon-btn audio-primary-btn" onClick={playFromInlineButton} disabled={playAnywhere?.pending && ttsState.status !== 'error'} aria-label={t(playAnywhere ? 'tts.playAnywhere.here' : 'tts.controls.playSaved')} title={t(playAnywhere ? 'tts.playAnywhere.description' : 'tts.controls.playSaved')}>
-            {playAnywhere?.pending ? <span className="spinner audio-save-spinner" aria-hidden="true" /> : <AudioIcon name="play" />}
+            {playAnywhere?.pending ? <span className="spinner audio-control-spinner" aria-hidden="true" /> : <AudioIcon name="play" />}
           </button>
         )}
         {!showFloatingPlayback && playAnywhere && canPlayAudiobook && (
@@ -529,7 +529,7 @@ export function AudioControls({
           aria-label={t('tts.controls.saveProgress', { percent: audiobookPercent })}
           title={t('tts.controls.saveProgressTitle', { percent: audiobookPercent })}
         >
-          <span className="spinner audio-save-spinner" />
+          <span className="spinner audio-control-spinner" />
         </button>
       )
     }

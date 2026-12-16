@@ -15,26 +15,10 @@
   color: var(--danger-strong);
 }
 
-.search-model-field {
-  display: grid;
-  gap: 0.4rem;
-}
-
 .search-model-selection {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-}
-
-.search-model-field select {
-  width: 100%;
-  min-height: 2.35rem;
-  padding: 0.4rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
-  color: var(--text-body);
-  font: inherit;
 }
 
 .search-model-consent {
@@ -117,6 +101,11 @@
   text-align: start;
 }
 
+.app-settings-search-dialog .app-dialog-body {
+  align-content: start;
+  overflow-anchor: none;
+}
+
 .app-settings-search-dialog .search-model-setup {
   border-top: 0;
   padding-top: 0;
@@ -135,19 +124,9 @@
 }
 
 .search-model-setup .search-model-panel h3,
-.search-model-panel summary {
+.search-model-setup .search-model-panel > .setup-advanced-summary {
   font-size: 1rem;
   font-weight: 700;
-}
-
-.search-model-panel summary {
-  cursor: pointer;
-  min-height: 2rem;
-}
-
-.search-model-panel summary:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 3px;
 }
 
 .search-model-panel > p {

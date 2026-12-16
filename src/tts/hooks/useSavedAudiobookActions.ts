@@ -1,10 +1,9 @@
 import {
   useCallback,
-  useEffect,
-  useRef,
   useState,
 } from 'react'
 import i18n from '../../i18n'
+import { useActionNotice } from '../../hooks/useActionNotice'
 import {
   deleteNativeAudiobook,
   exportNativeAudiobook,
@@ -48,9 +47,6 @@ type DeleteState = { id: string;
   message: string }
 type ImportState = { status: 'idle' | 'importing';
   message: string }
-type NoticeState = { id: string;
-  status: 'success' | 'cancelled' | 'error';
-  message: string }
 type ExportPreparation = { chunks: TtsChunk[];
   sourceHtml?: string }
 
@@ -60,7 +56,6 @@ interface SavedAudiobookActionsOptions {
   onUploadedDocumentsChanged: () => void | Promise<void>
 }
 
-const NOTICE_TIMEOUT_MS = 10000
 const IDLE_IMPORT_STATE: ImportState = {
   status: 'idle',
   message: '',
@@ -75,36 +70,7 @@ export function useSavedAudiobookActions({
   const [exportState, setExportState] = useState<ExportState | null>(null)
   const [deleteState, setDeleteState] = useState<DeleteState | null>(null)
   const [importState, setImportState] = useState<ImportState>(IDLE_IMPORT_STATE)
-  const [noticeState, setNoticeState] = useState<NoticeState | null>(null)
-  const noticeTimerRef = useRef<number | null>(null)
-
-  const clearNoticeTimer = useCallback(() => {
-    if (noticeTimerRef.current === null) {
-      return
-    }
-    window.clearTimeout(noticeTimerRef.current)
-    noticeTimerRef.current = null
-  }, [])
-
-  const dismissNotice = useCallback(() => {
-    clearNoticeTimer()
-    setNoticeState(null)
-  }, [clearNoticeTimer])
-
-  const showNotice = useCallback((nextNotice: NoticeState) => {
-    clearNoticeTimer()
-    setNoticeState(nextNotice)
-    noticeTimerRef.current = window.setTimeout(() => {
-      setNoticeState((current) => (
-        current?.id === nextNotice.id &&
-        current.status === nextNotice.status &&
-        current.message === nextNotice.message
-          ? null
-          : current
-      ))
-      noticeTimerRef.current = null
-    }, NOTICE_TIMEOUT_MS)
-  }, [clearNoticeTimer])
+  const { noticeState, dismissNotice, showNotice } = useActionNotice()
 
   const exportSaved = useCallback(async (
     record: SavedAudiobookRecord,
@@ -138,7 +104,6 @@ export function useSavedAudiobookActions({
       })
       setExportState(null)
       showNotice({
-        id: 'export:' + record.id,
         status: 'success',
         message: formatAudiobookExportMessage(i18n.t, result.path, exportFormat),
       })
@@ -146,7 +111,6 @@ export function useSavedAudiobookActions({
       const cancelled = isNativeTtsCancellation(error)
       setExportState(null)
       showNotice({
-        id: 'export:' + record.id,
         status: cancelled ? 'cancelled' : 'error',
         message: cancelled
           ? i18n.t('tts.audiobooks.exportCancelled')
@@ -181,7 +145,6 @@ export function useSavedAudiobookActions({
       const storage = formatStorageSize(result.bytesFreed)
       setDeleteState(null)
       showNotice({
-        id: 'delete:' + record.id,
         status: 'success',
         message: storage
           ? i18n.t('tts.audiobooks.deletedWithStorage', { storage })
@@ -190,7 +153,6 @@ export function useSavedAudiobookActions({
     } catch (error) {
       setDeleteState(null)
       showNotice({
-        id: 'delete:' + record.id,
         status: 'error',
         message: nativeTtsErrorMessage(error),
       })
@@ -265,7 +227,6 @@ export function useSavedAudiobookActions({
       await onImported(result)
       setImportState(IDLE_IMPORT_STATE)
       showNotice({
-        id: 'import:' + result.documentUrl,
         status: 'success',
         message: i18n.t('tts.audiobooks.imported', { title: result.title }),
       })
@@ -273,7 +234,6 @@ export function useSavedAudiobookActions({
         await openDocument?.(result.documentUrl)
       } catch (error) {
         showNotice({
-          id: 'open:' + result.documentUrl,
           status: 'error',
           message: i18n.t('reader.unableToOpen') + ' ' + nativeTtsErrorMessage(error),
         })
@@ -282,7 +242,6 @@ export function useSavedAudiobookActions({
       const cancelled = isNativeTtsCancellation(error)
       setImportState(IDLE_IMPORT_STATE)
       showNotice({
-        id: 'import',
         status: cancelled ? 'cancelled' : 'error',
         message: cancelled
           ? i18n.t('tts.audiobooks.importCancelled')
@@ -290,8 +249,6 @@ export function useSavedAudiobookActions({
       })
     }
   }, [dismissNotice, onUploadedDocumentsChanged, onUserUploadsChanged, refreshSavedAudiobooks, showNotice])
-
-  useEffect(() => () => clearNoticeTimer(), [clearNoticeTimer])
 
   const actionMessage = importState.status === 'importing'
     ? importState.message || i18n.t('tts.audiobooks.importingAction')

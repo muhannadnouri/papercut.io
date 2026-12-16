@@ -1,3 +1,5 @@
+import { TrashIcon } from '../TrashIcon/TrashIcon'
+
 type IconProps = { className?: string }
 
 export function SearchIcon({ className }: IconProps) {
@@ -27,6 +29,22 @@ export function OutlineIcon({ className }: IconProps) {
       <circle cx="4" cy="6" r="1" />
       <circle cx="4" cy="12" r="1" />
       <circle cx="4" cy="18" r="1" />
+    </svg>
+  )
+}
+
+export function ExportIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+    </svg>
+  )
+}
+
+export function RetryIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />
     </svg>
   )
 }
@@ -81,13 +99,28 @@ export function HeadphonesIcon() {
   )
 }
 
-/** Circular arrow for "try again" actions. */
-export function RetryIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />
-    </svg>
-  )
+export function ModelsIcon({ className }: IconProps) {
+  return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" />
+  </svg>
+}
+
+export function ModelActionIcon({ action }: { action: 'download' | 'remove' | 'verify' | 'cancel' | 'retry' | 'busy' }) {
+  if (action === 'busy') {
+    return <span className="spinner model-action-icon" aria-hidden="true" />
+  }
+  if (action === 'download') {
+    return <ExportIcon className="model-action-icon" />
+  }
+  if (action === 'retry') {
+    return <RetryIcon className="model-action-icon" />
+  }
+  if (action === 'remove') {
+    return <TrashIcon className="model-action-icon" />
+  }
+  return <svg className="model-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d={action === 'verify' ? 'm4 12 5 5L20 6' : 'm6 6 12 12M18 6 6 18'} />
+  </svg>
 }
 
 /** X mark for cancel, dismiss and close actions. */

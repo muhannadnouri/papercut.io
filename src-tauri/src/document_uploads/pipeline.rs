@@ -19,7 +19,7 @@ use super::cover::{
 use super::epub::{externalize_inline_image_assets, parse_epub_document};
 use super::html::{
     add_section_locators, decode_html_bytes, has_complete_section_locators, parse_html_document,
-    sanitize_html,
+    parse_source_html, prepare_html_document, sanitize_html, sanitize_source_html,
 };
 use super::parsed::{
     is_reader_asset_file_name, ParsedDocument, ParsedDocumentAsset, READER_ASSET_DIR_NAME,
@@ -34,6 +34,7 @@ use super::storage::{
 };
 use super::store::{
     delete_document_rows, find_upload_by_id, normalize_document_title, open_db, upsert_document,
+    validate_upload_deletion_id,
 };
 use super::text::{decode_text_bytes, parse_text_document, TextDocumentFormat};
 use super::types::{
@@ -42,8 +43,8 @@ use super::types::{
 };
 
 const MAX_STORED_COVER_BYTES: u64 = 5 * 1024 * 1024;
-const MAX_STORED_READER_ASSET_BYTES: u64 = 5 * 1024 * 1024;
-const MAX_TOTAL_READER_ASSET_BYTES: u64 = 100 * 1024 * 1024;
+pub(super) const MAX_STORED_READER_ASSET_BYTES: u64 = 5 * 1024 * 1024;
+pub(super) const MAX_TOTAL_READER_ASSET_BYTES: u64 = 100 * 1024 * 1024;
 const READER_SOURCE_FILE_NAME: &str = "reader.html";
 
 /// Import one already-selected HTML source without coupling parsing to a picker.
@@ -64,18 +65,22 @@ pub(crate) fn import_html_source<R: Runtime>(
     )?;
     let id = source_upload_id(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
+        refresh_editorial_labels(app, &existing, || {
+            Ok(prepare_html_document(&decode_html_bytes(&bytes)?))
+        })?;
+        super::original::store(&upload_dir(app, &id)?, &bytes)?;
         return Ok(existing);
     }
     let html = decode_html_bytes(&bytes)?;
 
     progress(UploadedDocumentImportStage::PreparingDocument);
-    let parsed = parse_html_document(&html);
+    let parsed = prepare_html_document(&html);
     if parsed.sections.is_empty() {
         return Err("HTML document did not contain readable text".into());
     }
 
     progress(UploadedDocumentImportStage::StoringDocument);
-    persist_document(app, id, parsed, bytes.len() as u64, original_file_name)
+    persist_document(app, id, parsed, &bytes, original_file_name)
 }
 
 /// Import one already-selected EPUB source without coupling parsing to a picker.
@@ -96,6 +101,10 @@ pub(crate) fn import_epub_source<R: Runtime>(
     )?;
     let id = source_upload_id(&bytes);
     if let Some(existing) = existing_upload(app, &id)? {
+        refresh_editorial_labels(app, &existing, || {
+            parse_epub_document(&bytes, "Imported EPUB Book")
+        })?;
+        super::original::store(&upload_dir(app, &id)?, &bytes)?;
         return Ok(existing);
     }
     progress(UploadedDocumentImportStage::PreparingBook);
@@ -105,7 +114,7 @@ pub(crate) fn import_epub_source<R: Runtime>(
     }
 
     progress(UploadedDocumentImportStage::StoringDocument);
-    persist_document(app, id, parsed, bytes.len() as u64, original_file_name)
+    persist_document(app, id, parsed, &bytes, original_file_name)
 }
 
 /// Import one plain-text or Markdown file through the shared sanitized HTML
@@ -138,7 +147,7 @@ pub(crate) fn import_text_source<R: Runtime>(
     let parsed = prepare_text_document(&text, title, format)?;
 
     progress(UploadedDocumentImportStage::StoringDocument);
-    persist_document(app, id, parsed, bytes.len() as u64, original_file_name)
+    persist_document(app, id, parsed, &bytes, original_file_name)
 }
 
 /// Store text authored in Papercut without creating a temporary file. The
@@ -157,7 +166,7 @@ pub(crate) fn import_pasted_text<R: Runtime>(
         return Ok(existing);
     }
     let parsed = prepare_text_document(text, title, TextDocumentFormat::PlainText)?;
-    persist_document(app, id, parsed, text.len() as u64, None)
+    persist_document(app, id, parsed, text.as_bytes(), None)
 }
 
 /// Enforce the same size ceiling as file-based text import while preserving
@@ -205,14 +214,73 @@ fn existing_upload<R: Runtime>(
     Ok(source_exists.then_some(existing))
 }
 
+// Exact-file reimport can recover publisher line labels lost from a legacy snapshot.
+// Recheck the snapshot under the writer lock because reparsing happens outside it.
+fn refresh_editorial_labels<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    existing: &UploadedDocument,
+    prepare: impl FnOnce() -> Result<ParsedDocument, String>,
+) -> Result<(), String> {
+    let dir = upload_dir(app, &existing.id)?;
+    let reader = dir.join(READER_SOURCE_FILE_NAME);
+    let stored = if reader.is_file() {
+        reader.clone()
+    } else {
+        dir.join(StoredSourceKind::Html.file_name())
+    };
+    let snapshot = fs::read_to_string(&stored).map_err(|e| e.to_string())?;
+    // This prefilter only avoids reparsing books. It never designates a label.
+    if snapshot.contains(r#"class="linenum""#)
+        || !snapshot.split("</span>").any(|s| {
+            s.rsplit_once('>')
+                .is_some_and(|(_, text)| super::is_line_label_text(text))
+        })
+    {
+        return Ok(());
+    }
+    let fresh = prepare()?.view_html;
+    if !fresh.contains(r#"class="linenum""#) {
+        return Ok(());
+    }
+    if !matches_before_line_labels(&snapshot, &fresh) {
+        return Ok(());
+    }
+    crate::document_uploads::with_document_reference_lock(|| {
+        let current = if reader.is_file() { &reader } else { &stored };
+        if fs::read(current).map_err(|e| e.to_string())? == snapshot.as_bytes() {
+            write_reader_source(&reader, &fresh)?;
+        }
+        Ok(())
+    })
+}
+
+// Allow a label-only refresh when stripping the restored classes reproduces the stored DOM.
+fn matches_before_line_labels(stored: &str, fresh: &str) -> bool {
+    use kuchikiki::{parse_html, traits::TendrilSink};
+    let stored = parse_html().one(stored).document_node;
+    let fresh = parse_html().one(fresh).document_node;
+    for span in fresh.select("span.linenum").expect("valid selector") {
+        span.attributes.borrow_mut().remove("class");
+    }
+    // Sanitization can reorder attributes even when the reader DOM is identical.
+    for doc in [&stored, &fresh] {
+        for el in doc.select("*").expect("valid selector") {
+            el.attributes.borrow_mut().map.sort_keys();
+        }
+    }
+    stored.to_string() == fresh.to_string()
+}
+
 fn persist_document<R: Runtime>(
     app: &tauri::AppHandle<R>,
     id: String,
     mut parsed: ParsedDocument,
-    bytes: u64,
+    imported: &[u8],
     original_file_name: Option<String>,
 ) -> Result<UploadedDocument, String> {
     let imported_at_ms = now_ms()?;
+    let bytes = imported.len() as u64;
+    let original = matches!(parsed.format.as_str(), "html" | "epub").then_some(imported);
     let source_kind = StoredSourceKind::Html;
     let url = upload_url(&id, source_kind);
     let dir = upload_dir(app, &id)?;
@@ -226,6 +294,7 @@ fn persist_document<R: Runtime>(
         original_file_name.as_deref(),
         imported_at_ms,
         bytes,
+        original,
     )?;
     let cover_media_type = parsed
         .cover
@@ -233,6 +302,7 @@ fn persist_document<R: Runtime>(
         .map(|cover| cover.media_type.to_string());
 
     Ok(UploadedDocument {
+        source_formatting: parsed.source_formatting,
         import_image_warnings: super::parsed::image_import_warnings(&parsed.view_html),
         id,
         url,
@@ -263,6 +333,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
     bytes: u64,
     transferred_assets: Vec<ParsedDocumentAsset>,
     outline_bytes: Option<Vec<u8>>,
+    original: Option<&[u8]>,
 ) -> Result<UploadedDocument, String> {
     let source_kind = StoredSourceKind::Html;
     let url = upload_url(&id, source_kind);
@@ -281,7 +352,13 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
     } else {
         (source_html, Vec::new())
     };
-    let mut parsed = parse_html_document(&source_html);
+    // Markdown is always an original. Older backups may carry markers from raw Markdown HTML.
+    let mut parsed = if format == "markdown" {
+        parse_source_html(&source_html)
+    } else {
+        // Versioned backups can carry generated readers from before draft provenance existed.
+        parse_html_document(&source_html)
+    };
     parsed.title = title;
     parsed.format = format;
     if let Some(bytes) = outline_bytes {
@@ -314,6 +391,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
         original_file_name.as_deref(),
         imported_at_ms,
         bytes,
+        original,
     )?;
     let cover_media_type = parsed
         .cover
@@ -321,6 +399,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
         .map(|cover| cover.media_type.to_string());
 
     Ok(UploadedDocument {
+        source_formatting: parsed.source_formatting,
         import_image_warnings: super::parsed::image_import_warnings(&parsed.view_html),
         id,
         url,
@@ -348,10 +427,14 @@ fn write_and_index_document(
     original_file_name: Option<&str>,
     imported_at_ms: u128,
     bytes: u64,
+    original: Option<&[u8]>,
 ) -> Result<(), String> {
     fs::create_dir_all(&dir)
         .map_err(|err| format!("Failed to create upload directory {}: {err}", dir.display()))?;
     let result = (|| {
+        if let Some(original) = original {
+            super::original::store(dir, original)?;
+        }
         fs::write(
             dir.join(StoredSourceKind::Html.file_name()),
             parsed.view_html.as_bytes(),
@@ -397,8 +480,19 @@ fn write_and_index_document(
     Ok(())
 }
 
-/// Load sanitized HTML and, for an EPUB reader open, its optional navigation tree.
+/// Load committed reader HTML and optionally its EPUB navigation tree.
 pub(crate) fn get_source<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: UploadedDocumentSourceRequest,
+    include_outline: bool,
+) -> Result<UploadedDocumentSource, String> {
+    crate::document_uploads::with_document_reference_lock(|| {
+        get_source_locked(app, request, include_outline)
+    })
+}
+
+/// The source snapshot caller keeps this lock through its subsequent owned-asset reads.
+pub(crate) fn get_source_locked<R: Runtime>(
     app: &tauri::AppHandle<R>,
     request: UploadedDocumentSourceRequest,
     include_outline: bool,
@@ -408,6 +502,7 @@ pub(crate) fn get_source<R: Runtime>(
         return Err("PDF sources must be loaded through the PDF viewer".into());
     }
     let db = open_db(app)?;
+    super::derived::recover_derived_document_locked(app, &db, &id)?;
     let document = find_upload_by_id(&db, &id)?
         .ok_or_else(|| "Uploaded document metadata is missing".to_string())?;
     if StoredSourceKind::from_str(&document.source_kind)? != source_kind {
@@ -425,7 +520,11 @@ pub(crate) fn get_source<R: Runtime>(
         .map_err(|err| format!("Failed to read uploaded document {}: {err}", path.display()))?;
     // Re-sanitize on read so documents imported by older app versions cannot
     // bypass a newer security policy merely because their stored file persists.
-    let mut html = sanitize_html(&source);
+    let mut html = if document.format == "markdown" {
+        sanitize_source_html(&source)
+    } else {
+        sanitize_html(&source)
+    };
     if path == &source_path && document.format == "epub" {
         let (rewritten, assets) = externalize_inline_image_assets(&html);
         if !assets.is_empty() {
@@ -478,7 +577,10 @@ fn write_reader_source(path: &Path, html: &str) -> Result<(), String> {
 
 /// Persist parser-owned reader images only after rechecking the shared filename
 /// and size contract. Parser checks alone are insufficient for transfer restores.
-fn write_reader_assets(dir: &Path, assets: &[ParsedDocumentAsset]) -> Result<(), String> {
+pub(super) fn write_reader_assets(
+    dir: &Path,
+    assets: &[ParsedDocumentAsset],
+) -> Result<(), String> {
     if assets.is_empty() {
         return Ok(());
     }
@@ -659,25 +761,42 @@ pub(crate) fn delete_upload<R: Runtime>(
     app: &tauri::AppHandle<R>,
     request: UploadedDocumentDeleteRequest,
 ) -> Result<UploadedDocumentDeleteResult, String> {
-    crate::native_tts::with_audiobook_reference_lock(|| {
-        if crate::native_tts::document_has_audiobook_reference(app, &request.document_url)? {
+    let (id, source_kind) = upload_reference_from_url(&request.document_url)?;
+    crate::document_uploads::with_document_reference_lock(|| {
+        let mut db = open_db(app)?;
+        validate_upload_deletion_id(&db, &id)?;
+        let (document_url, owned) = match find_upload_by_id(&db, &id)? {
+            Some(document) => {
+                if StoredSourceKind::from_str(&document.source_kind)? != source_kind {
+                    return Err("Uploaded document source metadata does not match its URL".into());
+                }
+                (document.url, true)
+            }
+            // Keep retries able to clean committed deletion staging without metadata.
+            None => (upload_url(&id, source_kind), false),
+        };
+        if crate::native_tts::document_has_audiobook_reference(app, &document_url)? {
             return Err(
                 "Delete the saved audio that uses this document before removing it from the Library"
                     .into(),
             );
         }
 
-        let id = upload_id_from_url(&request.document_url)?;
         let dir = upload_dir(app, &id)?;
-        let mut db = open_db(app)?;
-        let bytes_freed = delete_stored_document(&dir, &id, || {
-            // Store deletion is transactional, keeping metadata, sections, and FTS in sync.
-            delete_document_rows(&mut db, &id)
-        })?;
+        let retired_bytes = if owned {
+            super::derived::prepare_owned_document_deletion(&db, &id, &dir)?
+        } else {
+            0
+        };
+        let bytes_freed = retired_bytes
+            + delete_stored_document(&dir, &id, || {
+                // Store deletion is transactional, keeping metadata, sections, and FTS in sync.
+                delete_document_rows(&mut db, &id)
+            })?;
 
         Ok(UploadedDocumentDeleteResult {
             id,
-            url: request.document_url,
+            url: document_url,
             bytes_freed,
         })
     })
@@ -686,25 +805,12 @@ pub(crate) fn delete_upload<R: Runtime>(
 /// Stage files beside their live directory so a failed SQLite transaction can
 /// restore them. A leftover staging directory is restored first, making a retry
 /// recover from an interruption on either side of the database commit.
-fn delete_stored_document<F>(dir: &Path, id: &str, mut delete_rows: F) -> Result<u64, String>
+pub(super) fn delete_stored_document<F>(dir: &Path, id: &str, delete_rows: F) -> Result<u64, String>
 where
-    F: FnMut() -> Result<(), String>,
+    F: FnOnce() -> Result<(), String>,
 {
+    recover_stored_document_deletion(dir, id)?;
     let staged = dir.with_file_name(format!(".{id}.deleting"));
-    if staged.exists() {
-        if dir.exists() {
-            return Err(format!(
-                "Uploaded document has conflicting live and staged storage for {id}"
-            ));
-        }
-        fs::rename(&staged, dir).map_err(|err| {
-            format!(
-                "Failed to recover interrupted document deletion {}: {err}",
-                staged.display()
-            )
-        })?;
-    }
-
     let bytes_freed = directory_size(dir)?;
     if !dir.exists() {
         delete_rows()?;
@@ -736,8 +842,72 @@ where
     Ok(bytes_freed)
 }
 
+/// Check every writer-owned name before restoring a prior interrupted deletion.
+/// Publication recovery runs afterward so it cannot conflict with `.deleting`.
+pub(super) fn recover_stored_document_deletion(dir: &Path, id: &str) -> Result<(), String> {
+    let staged_name = format!(".{id}.deleting");
+    let staged = dir.with_file_name(&staged_name);
+    let publication_staging = format!(".{id}.staging");
+    let publication_backup = format!(".{id}.replacing");
+    // SQLite may already be gone on retry. Compare actual names before Windows
+    // can resolve a differently cased path to another live/staged directory.
+    if let Some(parent) = dir.parent().filter(|parent| parent.exists()) {
+        for entry in fs::read_dir(parent)
+            .map_err(|err| format!("Failed to inspect document storage identity: {err}"))?
+        {
+            let name = entry
+                .map_err(|err| format!("Failed to inspect document storage identity: {err}"))?
+                .file_name();
+            if name.to_str().is_some_and(|name| {
+                [
+                    id,
+                    staged_name.as_str(),
+                    publication_staging.as_str(),
+                    publication_backup.as_str(),
+                ]
+                .iter()
+                .any(|expected| name.eq_ignore_ascii_case(expected) && name != *expected)
+            }) {
+                return Err(
+                    "Uploaded document id does not match stored directory letter case".into(),
+                );
+            }
+        }
+    }
+    if staged.exists() {
+        if dir.exists() {
+            return Err(format!(
+                "Uploaded document has conflicting live and staged storage for {id}"
+            ));
+        }
+        fs::rename(&staged, dir).map_err(|err| {
+            format!(
+                "Failed to recover interrupted document deletion {}: {err}",
+                staged.display()
+            )
+        })?;
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn legacy_label_refresh_accepts_only_equivalent_reader_content() {
+        let stored = "<p><span title='line' id='n'>6-10</span> towns</p>";
+        let fresh = "<p><span id='n' class='linenum' title='line'>6-10</span> towns</p>";
+        assert!(super::matches_before_line_labels(stored, fresh));
+        assert!(!super::matches_before_line_labels(
+            stored,
+            &fresh.replace("towns", "houses")
+        ));
+        assert!(!super::matches_before_line_labels(
+            stored,
+            &fresh.replace("id='n'", "id='m'")
+        ));
+    }
+
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -767,8 +937,13 @@ mod tests {
             None,
             100,
             bytes.len() as u64,
+            Some(bytes),
         )
         .unwrap();
+        assert_eq!(
+            super::super::original::read(&dir, &id, "epub").unwrap(),
+            bytes
+        );
         let source = fs::read_to_string(dir.join("source.html")).unwrap();
         assert_eq!(source, parsed.view_html);
         let reader = super::sanitize_html(&source);
@@ -1011,6 +1186,7 @@ mod tests {
                 .as_nanos()
         ));
         let mut parsed = ParsedDocument {
+            source_formatting: None,
             title: "Test".into(),
             format: "html".into(),
             view_html: "<html><body>Test</body></html>".into(),
@@ -1039,6 +1215,7 @@ mod tests {
             Some("example.html"),
             1,
             4,
+            None,
         )
         .expect_err("missing schema must fail");
 

@@ -498,7 +498,7 @@ it('StrictMode effect replay starts only one activation from saved consent', asy
   expect(commands().filter(cmd => cmd === 'search_embedding_configure')).toHaveLength(1)
 })
 
-it('tracks downloads outside Settings, polls only while busy, and ignores byte-progress events', async () => {
+it('tracks downloads outside Settings, polls only while busy, and retains the latest bytes for reopening the manager', async () => {
   render()
   await settle()
   const notify = mocked.listen.mock.calls[0][1]
@@ -507,8 +507,14 @@ it('tracks downloads outside Settings, polls only while busy, and ignores byte-p
   expect((await settle()).busy).toBe(true)
   mocked.invoke.mockClear()
   for (let i = 0; i < 50; i++) {
-    notify({ payload: { phase: 'downloading' } })
+    notify({
+      payload: {
+        phase: 'downloading',
+        downloadedBytes: i,
+      },
+    })
   }
+  expect(render().getDownloadProgress()?.downloadedBytes).toBe(49)
   expect(commands()).toEqual([])
   await vi.advanceTimersByTimeAsync(1000)
   expect(commands()).toEqual(['search_embedding_status', 'search_semantic_index_status'])
@@ -517,6 +523,7 @@ it('tracks downloads outside Settings, polls only while busy, and ignores byte-p
   const value = await settle()
   expect(value.busy).toBe(false)
   expect(value.enabled).toBe(false)
+  expect(value.getDownloadProgress()).toBeNull()
   mocked.invoke.mockClear()
   await vi.advanceTimersByTimeAsync(3000)
   expect(commands()).toEqual([])

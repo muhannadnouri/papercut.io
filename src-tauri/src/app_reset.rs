@@ -21,6 +21,7 @@ use crate::{
     library_transfer::LibraryTransferState,
     native_tts::NativeTtsState,
     search_embeddings::SearchEmbeddingState,
+    translation::TranslationState,
 };
 
 const MARKER_FILE: &str = ".papercut-reset";
@@ -41,6 +42,8 @@ const ERASABLE_CHILDREN: &[&str] = &[
     "runtime-installer",
     "runtimes",
     "silma-sidecar-probe",
+    "translation",
+    "translation-model-installer",
     "user_uploads",
     "voice-previews",
 ];
@@ -272,7 +275,17 @@ pub(crate) fn finish_pending_wipe(app: &tauri::AppHandle) -> bool {
 pub(crate) async fn app_reset_summary(app: tauri::AppHandle) -> Result<AppResetSummary, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let blocked_by = match app.state::<DocumentUploadState>().begin_batch() {
-            Ok(_batch) => active_job(&app),
+            Ok(_batch) => {
+                if app
+                    .state::<TranslationState>()
+                    .reserve_idle_for_reset()
+                    .is_none()
+                {
+                    Some("translation")
+                } else {
+                    active_job(&app)
+                }
+            }
             Err(_) => Some("imports"),
         };
         let (data, cache) = roots(&app)?;
@@ -311,6 +324,10 @@ fn request_blocking(app: &tauri::AppHandle) -> Result<AppResetOutcome, String> {
     let uploads = app.state::<DocumentUploadState>();
     let Ok(_batch) = uploads.begin_batch() else {
         return blocked("imports");
+    };
+    let translation = app.state::<TranslationState>();
+    let Some(_idle_translation) = translation.reserve_idle_for_reset() else {
+        return blocked("translation");
     };
     if let Some(code) = active_job(app) {
         return blocked(code);
@@ -431,6 +448,16 @@ mod tests {
             &roots.data.join("models/sherpa-onnx/kokoro/model.onnx"),
             b"x",
         );
+        put(
+            &roots
+                .data
+                .join("translation/models/hy-mt3-7b-q4-k-m/Hy-MT3-7B-Q4_K_M.gguf"),
+            b"x",
+        );
+        put(
+            &roots.cache.join("translation-model-installer/archive"),
+            b"x",
+        );
         put(&roots.cache.join("model-installer/archive"), b"x");
         put(&roots.cache.join("document-scanner/draft/page.jpg"), b"x");
         // WebView profile and sandbox neighbours share these roots.
@@ -441,6 +468,8 @@ mod tests {
 
         assert!(!roots.data.join("document_uploads").exists());
         assert!(!roots.data.join("models").exists());
+        assert!(!roots.data.join("translation").exists());
+        assert!(!roots.cache.join("translation-model-installer").exists());
         assert!(!roots.cache.join("model-installer").exists());
         assert!(!roots.cache.join("document-scanner").exists());
         assert!(roots.data.join("EBWebView/Default/Local Storage").exists());

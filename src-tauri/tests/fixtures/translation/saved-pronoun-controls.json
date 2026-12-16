@@ -1,0 +1,27 @@
+[
+  {
+    "paragraph": "<p>La ceramista dejó el cuenco junto al horno. Ella pintó el <em>borde exterior</em><a href=\"https://example.org/reader#n1\" id=\"r1\" role=\"doc-noteref\"><sup>1</sup></a> antes de cocerlo.</p>",
+    "note": "<aside id=\"n1\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r1\" role=\"doc-backlink\">↩</a></p></aside>",
+    "requiredMeaning": "The ceramicist painted the outside rim before firing the bowl. Ella is a Spanish pronoun here."
+  },
+  {
+    "paragraph": "<p>El guardabosques llegó cuando ya habían cerrado la entrada principal. Él abrió la <strong>puerta lateral</strong><a href=\"https://example.org/reader#n2\" id=\"r2\" role=\"doc-noteref\"><sup>2</sup></a> para los visitantes.</p>",
+    "note": "<aside id=\"n2\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r2\" role=\"doc-backlink\">↩</a></p></aside>",
+    "requiredMeaning": "The ranger opened the side door. An English He should not trigger another translation."
+  },
+  {
+    "paragraph": "<p>La nueva violinista se llama Ella. Ella contó los <em>cuatro compases</em><a href=\"https://example.org/reader#n3\" id=\"r3\" role=\"doc-noteref\"><sup>3</sup></a> en voz alta.</p>",
+    "note": "<aside id=\"n3\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r3\" role=\"doc-backlink\">↩</a></p></aside>",
+    "requiredMeaning": "Ella is the violinist’s given name. Preserve the name and the musical count."
+  },
+  {
+    "paragraph": "<p>La directora invitó a Ella Fitzgerald a cantar en la sala grande. Ella Fitzgerald eligió la <strong>última canción</strong><a href=\"https://example.org/reader#n4\" id=\"r4\" role=\"doc-noteref\"><sup>4</sup></a>.</p>",
+    "note": "<aside id=\"n4\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r4\" role=\"doc-backlink\">↩</a></p></aside>",
+    "requiredMeaning": "Preserve Ella Fitzgerald’s name and her choice of song."
+  },
+  {
+    "paragraph": "<p>El profesor escribió un pronombre español en la pizarra. La palabra «ella» aparece en el <em>segundo ejemplo</em><a href=\"https://example.org/reader#n5\" id=\"r5\" role=\"doc-noteref\"><sup>5</sup></a>.</p>",
+    "note": "<aside id=\"n5\"><p lang=\"en\">Record. <a href=\"https://example.org/reader#r5\" role=\"doc-backlink\">↩</a></p></aside>",
+    "requiredMeaning": "The quoted Spanish word ella is itself the example. Translating that word changes the lesson."
+  }
+]

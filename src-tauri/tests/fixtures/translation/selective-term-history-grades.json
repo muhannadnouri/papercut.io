@@ -1,0 +1,291 @@
+{
+  "calibration": [
+    0.7757676839828491,
+    0.837571382522583,
+    0.8020197153091431,
+    0.7953133583068848,
+    0.6325837969779968,
+    0.7186005115509033,
+    0.7243266701698303,
+    0.7074829936027527
+  ],
+  "threshold": 0.7500471770763397,
+  "rows": [
+    {
+      "language": "es",
+      "case": "queue",
+      "term": "cola",
+      "stable": false,
+      "cosine": 0.8332220315933228,
+      "select": true,
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The <em>tail</em> was moving slowly in front of the pharmacy. Eva was waiting behind Luis.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The fox's tail brushed against the snow.</p>",
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The <em>cola</em> was moving slowly in front of the pharmacy. Eva was waiting behind Luis.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "es",
+      "case": "letter",
+      "term": "carta",
+      "stable": false,
+      "cosine": 0.86240154504776,
+      "select": true,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The waiter placed the <strong>menu</strong> next to the bread. Eva ordered the cheapest soup.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The letter arrived in Elena's mailbox on Monday.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The waiter placed the <strong>order</strong> next to the bread. Eva ordered the cheapest soup.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "es",
+      "case": "receipt",
+      "term": "resguardo",
+      "stable": true,
+      "cosine": 0.7764127850532532,
+      "select": true,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Luis folded the <em>receipt</em> and put it in his pocket. He didn't ask for another copy.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The protection service confirms that you paid the bail.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Luis folded the <em>receipt</em> and put it in his pocket. He did not ask for another copy.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "es",
+      "case": "spring",
+      "term": "muelle",
+      "stable": false,
+      "cosine": 0.7411637306213379,
+      "select": false,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">In the port workshop, the <strong>dial</strong> of the watch broke. The face remained intact.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The ship returned to the dock before dawn.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">In the port workshop, the <strong>dock</strong> of the clock broke. The dial remained intact.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "es",
+      "case": "dock",
+      "term": "muelle",
+      "stable": true,
+      "cosine": 0.8761281371116638,
+      "select": true,
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Ana returned to the <em>pier</em> with an empty basket. The boat was still there.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">They tied the boat to the pier before eating.</p>",
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Ana returned to the <em>quay</em> with an empty basket. The boat was still there.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "es",
+      "case": "counter",
+      "term": "mostrador",
+      "stable": true,
+      "cosine": 0.9110392332077026,
+      "select": true,
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Someone left a glove on the <strong>counter</strong>. No one claimed the glove.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The nurse placed the brochures on the counter.</p>",
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Someone left a glove on the <strong>counter</strong>. No one claimed the glove.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "fr",
+      "case": "glasses",
+      "term": "verre",
+      "stable": false,
+      "cosine": 0.8368706703186035,
+      "select": true,
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The <em>glass</em> of the window is cracked. The handle still works.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The server filled the glass with juice.</p>",
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The <em>glass</em> of the window is cracked. The handle still works.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "fr",
+      "case": "agency",
+      "term": "agence",
+      "stable": true,
+      "cosine": 0.7765445113182068,
+      "select": true,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Lina returns to <strong>the agency</strong> with the two headsets. She keeps the receipt.</p>",
+        "meaning": false,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The agency rents bicycles near the canal.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Lina returns to <strong>the agency</strong> with the two helmets. She keeps the receipt.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "fr",
+      "case": "hearing",
+      "term": "audience",
+      "stable": false,
+      "cosine": 0.7806621193885803,
+      "select": true,
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">After the trial broadcast, <em>the hearing</em> on the channel doubled. Subscriptions remain stable.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The judge has suspended the hearing for one hour.</p>",
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">After the trial broadcast, <em>the audience</em> on the channel doubled. Subscriptions remain stable.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "fr",
+      "case": "tray",
+      "term": "plateau",
+      "stable": true,
+      "cosine": 0.820701003074646,
+      "select": true,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">He placed the <strong>tray</strong> on the counter without spilling the milk. Two cups were empty.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The server carried a tray loaded with cups.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">He placed the <strong>tray</strong> on the counter without spilling the milk. Two cups were empty.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "fr",
+      "case": "tray-land",
+      "term": "plateau",
+      "stable": false,
+      "cosine": 0.6421950459480286,
+      "select": false,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The village is located on a <em>plateau</em> at one thousand meters. The road climbs further after the bridge.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The pastry chef put the tray away in the kitchen.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">The village is located on a <em>plateau</em> at one thousand meters. The road still climbs after the bridge.</p>",
+        "meaning": true,
+        "exact_english_emphasis": true,
+        "recoveries": 0,
+        "retained": 0
+      }
+    },
+    {
+      "language": "fr",
+      "case": "ferry-new",
+      "term": "bac",
+      "stable": true,
+      "cosine": 0.8636282682418823,
+      "select": true,
+      "baseline": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Émile joins the <strong>bac</strong> with his dog. His sister is still waiting on the bank.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      },
+      "earlier_english": "<p lang=\"en\" data-papercut-section=\"0\">The sailor repainted the hull of the boat in spring.</p>",
+      "prior": {
+        "reopened": "<p lang=\"en\" data-papercut-section=\"1\">Émile joins the <strong>boat</strong> with his dog. His sister is still waiting on the bank.</p>",
+        "meaning": false,
+        "exact_english_emphasis": false,
+        "recoveries": 0,
+        "retained": 0
+      }
+    }
+  ]
+}
