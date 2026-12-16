@@ -38,6 +38,7 @@ export interface ConceptualResponse {
   eligibleDocuments: number
   scannedPassages: number
   passageNeighborhoods?: number[][]
+  passageMapExcluded?: number[]
 }
 export type ConceptualState = {
   phase: 'loading' | 'ready' | 'fallback'

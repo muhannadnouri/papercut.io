@@ -43,6 +43,9 @@ pub(crate) struct QueryResponse {
     #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     passage_neighborhoods: Option<Vec<Vec<usize>>>,
+    #[cfg(any(test, feature = "experimental-search-embeddings-core"))]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    passage_map_excluded: Vec<usize>,
 }
 
 #[derive(Serialize)]
@@ -475,7 +478,7 @@ pub(super) fn retrieve(
             }
         }
     }
-    let mut winning_vectors = Vec::with_capacity(if keep_vectors { candidates.len() } else { 0 });
+    let mut winning_passages = Vec::with_capacity(if keep_vectors { candidates.len() } else { 0 });
     for candidate in candidates {
         check()?;
         let (heading, text, page): (Option<String>, String, Option<usize>) = tx.query_row(
@@ -496,7 +499,7 @@ pub(super) fn retrieve(
         }
         let context = nearby_context(&tx, &candidate, &mut check)?;
         if let Some(vector) = candidate.vector {
-            winning_vectors.push(vector);
+            winning_passages.push((vector, candidate.main_content));
         }
         response.results.push(ConceptualResult {
             document_id: candidate.id,
@@ -523,20 +526,24 @@ pub(super) fn retrieve(
     if matches!(response.availability, Availability::Ready)
         && keep_vectors
         && response.results.len() >= exploration::MIN_NEIGHBORHOOD_RESULTS
-        && winning_vectors.len() == response.results.len()
+        && winning_passages.len() == response.results.len()
         && allow_exploration()
     {
         check()?;
-        let passages: Vec<_> = winning_vectors
+        let passages: Vec<_> = winning_passages
             .iter()
             .zip(&response.results)
-            .map(|(vector, result)| exploration::Candidate {
+            .map(|((vector, main_content), result)| exploration::Candidate {
                 vector,
                 text: &result.text,
                 heading: result.section_title.as_deref(),
+                main_content: *main_content,
             })
             .collect();
-        response.passage_neighborhoods = exploration::neighborhoods(&passages);
+        if let Some(map) = exploration::neighborhoods(&passages) {
+            response.passage_neighborhoods = Some(map.rows);
+            response.passage_map_excluded = map.excluded;
+        }
     }
     // Check a fresh snapshot; an edit/removal during scoring invalidates the whole response.
     let fresh = db.transaction().map_err(db_err)?;

@@ -12,11 +12,6 @@ import { usableNeighborhoods } from './types'
 import type { ExplorationViewController } from './useExplorationView'
 import './ExplorationViews.css'
 
-const initialPosition = {
-  trail: [0],
-  selected: 0,
-}
-
 export function ExplorationViews({ response, query, showQuery, exploration, ranked, renderSource }: {
   response: ConceptualResponse | undefined
   query: string
@@ -29,7 +24,9 @@ export function ExplorationViews({ response, query, showQuery, exploration, rank
   if (response?.availability !== 'ready' || !query || !exploration) {
     return ranked
   }
-  if (!usableNeighborhoods(response.passageNeighborhoods, response.results.length)) {
+  const excluded = response.passageMapExcluded ?? []
+  const rows = response.passageNeighborhoods
+  if (!usableNeighborhoods(rows, response.results.length, excluded)) {
     return <>
       {exploration.usedMap && <p className="search-feedback" role="status">
         {t(response.results.length < 3 ? 'search.exploration.neighborhood.tooFew' : 'search.exploration.neighborhood.unavailable')}
@@ -39,7 +36,12 @@ export function ExplorationViews({ response, query, showQuery, exploration, rank
   }
   const { view, saveView } = exploration
   const showMap = view?.showMap ?? false
-  const position = view?.position ?? initialPosition
+  const auxiliary = new Set(excluded)
+  const center = auxiliary.has(0) ? rows.findIndex(row => row.length > 0) : 0
+  const position = view?.position ?? {
+    trail: [center],
+    selected: center,
+  }
   return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={showMap ? 'passages' : 'results'}
     onSelectionChange={key => saveView({
       position,
@@ -53,7 +55,7 @@ export function ExplorationViews({ response, query, showQuery, exploration, rank
       {ranked}
     </TabPanel>
     <TabPanel id="passages" className="exploration-panel" shouldForceMount={!!view} hidden={!showMap}>
-      <PassageNeighborhood rows={response.passageNeighborhoods} results={response.results} query={showQuery ? query : undefined}
+      <PassageNeighborhood rows={rows} excluded={auxiliary} results={response.results} query={showQuery ? query : undefined}
         position={position} onPositionChange={next => saveView({
           showMap,
           position: next,

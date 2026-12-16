@@ -18,8 +18,9 @@ const slotsByCount: Record<number, number[][]> = {
   5: [[2, 2], [1, 1], [1, 3], [2, 1], [2, 3], [3, 2]],
 }
 
-export function PassageNeighborhood({ rows, results, query, position: { trail, selected }, onPositionChange, renderSource }: {
+export function PassageNeighborhood({ rows, excluded, results, query, position: { trail, selected }, onPositionChange, renderSource }: {
   rows: number[][]
+  excluded: ReadonlySet<number>
   results: ConceptualResult[]
   query?: string
   position: PassageMapPosition
@@ -56,7 +57,7 @@ export function PassageNeighborhood({ rows, results, query, position: { trail, s
       <label className="passage-neighborhood-picker">
         <span>{t('search.exploration.neighborhood.center')}</span>
         <select ref={selector} value={anchor} onChange={event => recenter(Number(event.currentTarget.value), true)}>
-          {results.map((result, index) =>
+          {results.map((result, index) => !excluded.has(index) &&
             <option key={result.documentId} value={index} dir="auto">{rank(index)} · {result.title}</option>)}
         </select>
       </label>

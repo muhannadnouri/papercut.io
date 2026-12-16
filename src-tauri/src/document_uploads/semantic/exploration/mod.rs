@@ -11,4 +11,5 @@ pub(super) struct Candidate<'a> {
     pub vector: &'a [f32],
     pub text: &'a str,
     pub heading: Option<&'a str>,
+    pub main_content: bool,
 }

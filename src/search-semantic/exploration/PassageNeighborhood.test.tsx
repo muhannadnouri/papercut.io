@@ -150,6 +150,31 @@ it('handles an isolated anchor and rejects invalid neighborhood references', asy
   expect(tab('Passage map')).toBeUndefined()
 })
 
+it('skips auxiliary passages in the map and keeps their ranked List entries', async () => {
+  const response = fixtureResponse()
+  response.passageMapExcluded = [0]
+  response.passageNeighborhoods = response.passageNeighborhoods!.map((row, index) =>
+    index === 0 ? [] : row.filter(neighbor => neighbor !== 0))
+  response.results[1].sectionTitle = 'Key times to wash hands'
+  response.results[1].text = 'Before, during, and after preparing food'
+  await render({
+    phase: 'ready',
+    response,
+  })
+  expect(sourceTitles()[0]).toBe(response.results[0].title)
+
+  await click(tab('Passage map')!)
+  const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
+  const picker = map.querySelector('select')!
+  expect(picker.value).toBe('1')
+  expect(picker.querySelector('option[value="0"]')).toBeNull()
+  expect(map.textContent).toContain('Key times to wash hands')
+  expect(map.textContent).toContain('Before, during, and after preparing food')
+
+  await click(tab('List')!)
+  expect(sourceTitles()[0]).toBe(response.results[0].title)
+})
+
 it('switches presentation locally and clears the map when a replacement search or model invalidates the response', async () => {
   const before = fixtureResponse()
   const after = fixtureResponse()

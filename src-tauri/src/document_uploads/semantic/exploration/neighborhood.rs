@@ -6,9 +6,14 @@ const MAX_NEIGHBORS: usize = 5;
 // provisional cutoff is relative to this result set's distance distribution.
 const DISTANCE_FRACTION: f64 = 0.8;
 
+pub(in crate::document_uploads::semantic) struct Neighborhoods {
+    pub rows: Vec<Vec<usize>>,
+    pub excluded: Vec<usize>,
+}
+
 pub(in crate::document_uploads::semantic) fn neighborhoods(
     candidates: &[Candidate<'_>],
-) -> Option<Vec<Vec<usize>>> {
+) -> Option<Neighborhoods> {
     let count = candidates.len();
     if count < MIN_NEIGHBORHOOD_RESULTS {
         return None;
@@ -25,10 +30,12 @@ pub(in crate::document_uploads::semantic) fn neighborhoods(
         })
         .collect();
     let typical: Vec<_> = ordered.iter().map(|row| row[row.len() / 2].0).collect();
-    let reference_only: Vec<_> = candidates
+    let auxiliary: Vec<_> = candidates
         .iter()
         .map(|passage| {
-            reference_label(passage.text) || passage.heading.is_some_and(reference_label)
+            !passage.main_content
+                || reference_label(passage.text)
+                || passage.heading.is_some_and(reference_label)
         })
         .collect();
     let map: Vec<Vec<usize>> = ordered
@@ -38,8 +45,8 @@ pub(in crate::document_uploads::semantic) fn neighborhoods(
             neighbors
                 .into_iter()
                 .filter(|&(distance, other)| {
-                    !reference_only[anchor]
-                        && !reference_only[other]
+                    !auxiliary[anchor]
+                        && !auxiliary[other]
                         && distance + 1e-9 < DISTANCE_FRACTION * typical[anchor].min(typical[other])
                         && candidates[anchor].text.trim() != candidates[other].text.trim()
                 })
@@ -48,7 +55,16 @@ pub(in crate::document_uploads::semantic) fn neighborhoods(
                 .collect()
         })
         .collect();
-    map.iter().any(|row| !row.is_empty()).then_some(map)
+    map.iter()
+        .any(|row| !row.is_empty())
+        .then(|| Neighborhoods {
+            rows: map,
+            excluded: auxiliary
+                .iter()
+                .enumerate()
+                .filter_map(|(index, &auxiliary)| auxiliary.then_some(index))
+                .collect(),
+        })
 }
 
 // Match standalone labels rather than words inside authored passages. These
@@ -88,6 +104,7 @@ mod tests {
             vector,
             text,
             heading: None,
+            main_content: true,
         }
     }
 
@@ -98,8 +115,11 @@ mod tests {
             candidate(&[0.96, 0.28], "Un code 304 autorise la réutilisation."),
             candidate(&[-1.0, 0.0], "Plant seeds after the last frost."),
         ];
-        assert_eq!(neighborhoods(&data), Some(vec![vec![1], vec![0], vec![]]));
-        assert_eq!(neighborhoods(&data[..2]), None);
+        assert_eq!(
+            neighborhoods(&data).unwrap().rows,
+            [vec![1], vec![0], vec![]]
+        );
+        assert!(neighborhoods(&data[..2]).is_none());
     }
 
     #[test]
@@ -107,16 +127,13 @@ mod tests {
         let a = candidate(&[1.0, 0.0], "Copied text");
         let b = candidate(&[1.0, 0.0], " Copied text ");
         let c = candidate(&[0.0, 1.0], "Another subject");
-        assert_eq!(neighborhoods(&[a, b, c]), None);
+        assert!(neighborhoods(&[a, b, c]).is_none());
         let e = candidate(&[1.0, 0.0], "Different text");
         let f = candidate(&[1.0, 0.0], "Third text");
         let g = candidate(&[1.0, 0.0], "Fourth text");
-        assert_eq!(neighborhoods(&[e, f, g]), None);
+        assert!(neighborhoods(&[e, f, g]).is_none());
         let h = candidate(&[f32::NAN, 0.0], "Invalid");
-        assert_eq!(
-            neighborhoods(&[h, candidate(&[1.0], "A"), candidate(&[1.0], "B")]),
-            None
-        );
+        assert!(neighborhoods(&[h, candidate(&[1.0], "A"), candidate(&[1.0], "B")]).is_none());
     }
 
     #[test]
@@ -128,10 +145,10 @@ mod tests {
             .map(|(index, text)| candidate(if index < 8 { &[1.0, 0.0] } else { &[0.0, 1.0] }, text))
             .collect();
         let result = neighborhoods(&data).unwrap();
-        assert_eq!(result.len(), 50);
-        assert_eq!(result[0], [1, 2, 3, 4, 5]);
-        assert_eq!(result[1], [0, 2, 3, 4, 5]);
-        assert!(result[8..].iter().all(Vec::is_empty));
+        assert_eq!(result.rows.len(), 50);
+        assert_eq!(result.rows[0], [1, 2, 3, 4, 5]);
+        assert_eq!(result.rows[1], [0, 2, 3, 4, 5]);
+        assert!(result.rows[8..].iter().all(Vec::is_empty));
     }
 
     #[test]
@@ -147,17 +164,11 @@ mod tests {
             candidate(&[0.0, -1.0], "Another different topic"),
             candidate(&[-1.0, 0.0], "A third different topic"),
         ];
+        let map = neighborhoods(&data).unwrap();
         assert_eq!(
-            neighborhoods(&data),
-            Some(vec![
-                vec![1],
-                vec![0],
-                vec![],
-                vec![],
-                vec![],
-                vec![],
-                vec![]
-            ])
+            map.rows,
+            vec![vec![1], vec![0], vec![], vec![], vec![], vec![], vec![]]
         );
+        assert_eq!(map.excluded, [2, 3]);
     }
 }

@@ -9,15 +9,17 @@ experiment is available in the draft's Git history.
 
 Submit a conceptual query, then switch from **List** to **Passage map**
 below **Conceptual Results** when it is available.
-The map starts from rank 1 and shows up to five similar passages from that
+The map starts from rank 1 when it is eligible, otherwise from the first
+ranked passage with links. It shows up to five similar passages from that
 response. Select a node to inspect its original passage and surrounding
 sentences. Use **Explore from here** to make that passage the center. The
 trail returns to an earlier center, and the picker starts a new trail
-from any returned document. Switching between List and Passage map
+from any map-eligible result. Switching between List and Passage map
 preserves the trail for the same response. When the reader returns to
 that response with **Back**, the active view, map center, selected passage,
 and trail are restored. A new search or changed document scope starts
-in List. Opening the replacement map starts at rank 1 with an empty trail.
+in List. Opening the replacement map applies the same starting rule with
+an empty trail.
 
 Graph nodes show original result ranks and document titles. Links represent
 similarity between passages. Edge length carries no numeric meaning. A passage
@@ -534,14 +536,82 @@ weak controls, though it lost useful indirect evidence. The binary and
 quote judges show why a model-generated decision or a verified source
 string should be reviewed against the actual reading task.
 
-The next offline test should distinguish headings and navigation from
-authored evidence lists, preserving list items together with their
-headings. Then test one bounded alternative passage per already
-retrieved document in the map pool, using the same stored index, to
-measure whether better excerpts recover missing evidence. Compare on
-new held-out queries and keep a separate check of multi-hop usefulness.
-A timed reader comparison of List and Passage map can then measure
-whether the graph helps readers discover and resume a useful path.
+## Source structure and alternate passages
+
+The draft now filters passages marked as auxiliary by the existing index.
+For structured HTML and EPUB, this covers standalone headings, marked
+navigation, and other nonbody content. Authored list items remain eligible
+with their original text and section headings, including items with no final
+punctuation. Ranked List still shows the original results and their original
+reader targets. An existing index supplies the markers where available.
+When ingestion has flattened navigation into ordinary prose, the map cannot
+reliably distinguish it using those markers. The public HTML evaluation
+fixture, for example, flattens a NOAA navigation entry to a paragraph.
+
+The offline replay used the 104-document public fixture, stored Small INT8
+E5 vectors, and the same top 50 documents for each query. A temporary native
+test exporter read the validated winners and alternate spans. It selected the
+highest query-scoring, source-validated body passage with a different,
+non-overlapping span per retrieved document when available. It kept centers,
+document ranks, and distance medians anchored to the original winners. Each
+row still admitted up to five destinations, with at most one per document.
+The replay compared adding alternates under both the current E5 distance
+rule and the earlier wider rule with the offline MiniLM query check on both
+endpoints. The latter uses 100% of the smaller median distance and requires
+a logit of at least −3 at each endpoint. No alternate passage or reranker
+enters the app through this change.
+
+Each of the 12 queries returned 50 documents, and each retrieved document
+had an eligible alternate under these rules. The six fresh tasks below
+were inspected at rank 1. A useful link had to provide a concrete part of
+the answer in its passage. Counts are directed links, so links to the same
+document from different centers are counted separately. The review was a
+single-reader audit of the displayed evidence.
+
+| Fresh query | E5 links, winners only → with alternates | Evidence found from rank 1 |
+| --- | --- | --- |
+| Why does Huffman coding assign shorter codes to more frequent symbols? | 1 → 1 | The wider two-end arm added Arabic compression context that mentions Huffman, without explaining length assignment. |
+| Why do persistent HTTP connections improve page loading when the browser must fetch several resources? | 3 → 3 | The rank-1 passage explains connection reuse. The wider two-end arm added an Arabic HTTP introduction with no explanation of reuse. |
+| ما الفرق بين تطهير مياه الشرب بالغلي أو بالكلور عند الطوارئ؟ | 5 → 5 | Alternate links described sanitation and safe water access. The boiling and chlorine distinction remained missing. |
+| ما الفرق بين الموجات الزلزالية الأولية والثانوية وما الذي يمكن أن تعبره؟ | 2 → 2 | Rank 1 centered on tsunamis. Replacements still missed the difference between P and S waves. At other centers the two-end arm admitted lunar and gravity passages. |
+| What can trigger heat exhaustion during exercise ومتى يجب التوقف عن المجهود؟ | 5 → 5 | Both E5 arms kept WHO advice to avoid strenuous activity in peak heat. The alternate swapped one cooling tip for another and admitted an unrelated salt-intake passage. |
+| What is a DNS reverse lookup وكيف ترتبط سجلات PTR بعناوين الإنترنت؟ | 3 → 5 | Extra links led to replication and database indexes. The alternate Spanish DNS excerpt describes name resolution broadly. |
+
+The three fresh controls asked for painting a surfboard with a tide chart,
+building a database B-tree from Lego in Arabic, and baking and frosting a
+lunar-eclipse cake in English and Arabic. None of the links inspected at
+ranks 1 and 3 answered those tasks. E5 displayed 18 links at the six fixed
+centers with winners only and 26 with alternates. Across all 150 control
+centers, the raw link count rose from 370 to 466. The two-end arm displayed
+zero links on all three controls in both variants. At rank 1 on the fresh
+answerable tasks, the two-end arm displayed one link with winners only and
+three with alternates. None of its newly displayed rank-1 links supplied a
+concrete answer to the task.
+
+Three earlier queries checked for regressions and excerpt choice. Their
+full ranked result arrays, including text, scores, source positions, and
+context, matched the prior exports:
+
+- **Handwashing.** At rank 1 the alternate for the CDC document displaced
+  “Before, during, and after preparing food” with “Before and after eating
+  food.” The link from the original CDC passage at rank 3 to the NHS at
+  rank 15 still existed. The alternate obscured the useful first step.
+- **Floodwater.** A CDC alternate appeared at rank 2 under “Filter” with
+  “Will not remove viruses.” That excerpt adds a limitation of filtration,
+  but does not explain the benefit of boiling clear-looking floodwater.
+- **Arabic heat emergency.** With alternates, the two-end check added a
+  useful Mayo Clinic prevention passage from some later centers. It also
+  admitted a hypertension symptom and diarrhea-related dehydration. That
+  arm still offered no links from the original rank-1 center.
+
+Keep the structural filter in the draft and keep alternate passage
+selection in offline evaluation. The public corpus preparation flattened
+structural markup into paragraphs. The real-document replay exercised
+excerpt selection. The native structured-HTML test verified that navigation
+and headings are excluded and authored lists retain their headings. A useful next
+comparison is to start List and Passage map from the same reader-chosen
+passage. Measure whether the map helps find a useful second source once the
+starting passage is relevant, without extra reranking or a wider pool.
 
 ## Implementation
 
@@ -559,10 +629,12 @@ zero-based indices ordered by ascending cosine distance, with existing
 rank as the tie-breaker. A link qualifies when the distance is below 80%
 of the upper median distance to other returned passages for both endpoints.
 The rule uses relative contrast within the current response. It excludes
-identical trimmed passages and exact bibliography labels in the passage
-or its authored heading. Other scripts, unmarked references, and ambiguous
-headings can still contribute false links. Each row has its own cap, so a
-visible link can be absent in the reverse direction.
+identical trimmed passages, exact bibliography labels in the passage or
+its authored heading, and passages marked as auxiliary by the index.
+Optional `passageMapExcluded` indices keep these endpoints out of the map's
+center picker. Unmarked navigation and references can still contribute false
+links. Each row has its own cap, so a visible link can be absent in the
+reverse direction.
 
 The bounded work is at most 1,225 cosine comparisons and 250 result
 references for 50 returned documents. Raw vectors, and original passage
@@ -629,7 +701,8 @@ reuse the existing conceptual index.
    and trail are restored. Then submit a different query and confirm it
    opens in List. Reopen the map, recenter, and change the scope while
    keeping at least three results. Verify that both replacement maps begin
-   at rank 1 with an empty trail. Try a one-document scope and check the
+   at rank 1 when eligible, or the first rank with links, with an empty
+   trail. Try a one-document scope and check the
    map availability message as the ranked results settle.
 3. Repeat at narrow width and enlarged RTL text using the keyboard or a
    screen reader. Check that the view switch stays in one row, the passage
