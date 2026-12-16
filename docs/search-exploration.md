@@ -352,6 +352,97 @@ complementary evidence such as the NHS handwashing passage while
 reducing the remaining control links. This comparison did not change the
 production map, retrieval pool, or ranked List.
 
+## Does a link add useful evidence?
+
+This offline replay compared the widened two-end MiniLM check with a
+passage-pair judgment. The native evaluator indexed the same 104 public
+documents with multilingual E5 Small INT8. Each new query returned 50
+documents. The rank-1 passage was the fixed center for the six fresh
+tasks. For the three fresh controls, the replay used centers at ranks 1
+and 3. Earlier handwashing, heat, seismology, spring-tide, and camera cases
+were separate regression probes.
+
+| Case | Fresh submission |
+| --- | --- |
+| Transactions | What does a database transaction guarantee when several updates must succeed together? |
+| Tidal locking | What causes tidal locking and why do we usually see one side of the Moon? |
+| Blood pressure | <bdi>كيف يزيد ارتفاع ضغط الدم احتمال الإصابة بالسكتة الدماغية؟</bdi> |
+| Tsunami waves | <bdi>كيف أميّز بين أمواج التسونامي وأمواج البحر التي تولّدها الرياح؟</bdi> |
+| DNS delegation | <bdi>How does a DNS lookup find the right name server وكيف يُفوَّض النطاق الفرعي؟</bdi> |
+| Solar eclipse | <bdi>What causes a total solar eclipse ولماذا لا يحدث كسوف عند كل محاق؟</bdi> |
+| Backup control | How do I restore a PostgreSQL backup from an encrypted USB flash drive on Windows? |
+| Telescope cover control | <bdi>كيف أخيط غطاءً قماشياً مقاوماً للمطر لمنظار فلكي؟</bdi> |
+| Song control | <bdi>How do I write a browser-cache song for a school concert وكيف أوزع الأصوات؟</bdi> |
+
+Both arms used the 1.0 relative passage-distance limit and the same
+bibliography and exact-duplicate exclusions. The baseline required a
+MiniLM logit of at least −3.0 at both ends. For each selected center, the
+contribution arm considered the six closest eligible passages plus the
+five closest eligible destinations that cleared the MiniLM cutoff, with
+overlap removed. This includes every two-end baseline link. Both arms
+showed up to five accepted destinations, ordered by E5 passage distance.
+The native replay reconstructed and checked the current map rows from the
+stored vectors and source spans before applying either rule.
+
+The contribution arm used cached Qwen2.5-1.5B-Instruct Q4_K_M with
+llama.cpp `0d161f02` on a loopback-only server. The prompt included the
+original question, the center's authored heading and matched text, and
+the destination's heading and matched text. Three fixed examples covered
+a useful follow-up, an equivalent translation, and topical overlap.
+Greedy, grammar-constrained decoding returned `Y` or `N`. The model was
+asked to accept a concrete new detail connected to the center and useful
+for answering the question. This judgment took the place of the two-end
+logit cutoff for that arm. Context previews and full source documents
+were outside the decision input.
+
+One reviewer marked a displayed link useful if its matched passage added
+specific evidence for the task beyond the center. For example, the
+Spanish tsunami passage adds vertical water displacement, while the
+English translation repeats the center's explanation. The tidal-locking
+links supplied spring-tide geometry or described lunar illumination
+without explaining the synchronous spin and orbit. These counts describe
+the sampled centers and the evidence shown. They do not estimate
+whole-map precision or reader success.
+
+| Rule | Useful links / shown on fresh tasks | Fresh tasks with a useful link | Off-task links at the six fresh control centers | Off-task links at the two earlier camera-control centers |
+| --- | ---: | ---: | ---: | ---: |
+| Two-end MiniLM | 4 / 12 | 2 / 6 | 0 | 3 |
+| Pair contribution judge | 2 / 9 | 2 / 6 | 0 | 0 |
+
+Both arms kept the Spanish tsunami passage at rank 3 and the Spanish
+solar-eclipse passage at rank 12. The latter explains why totality needs
+precise alignment and why the Moon can appear too small to cover the Sun.
+The pair judge dropped two useful eclipse passages, including the
+rank-3 explanation that orbital tilt usually makes the Moon's shadow
+miss Earth at new moon. It kept a hypertension heading and admitted
+near-equivalent Arabic and English passages about dietary sodium on a
+stroke-mechanism query. The controls all concerned tasks absent from the
+corpus. Two fresh control centers were bibliography entries, so the
+shared filter removed their candidates before either model scored them.
+
+| Earlier route or evidence | Result with the contribution judge |
+| --- | --- |
+| Handwashing, rank 1 → 3 → 15 | It restored the CDC first hop that the two-end check had hidden. At the CDC center it rejected the NHS follow-up at rank 15 even though that passage was scored. The useful rank-2 Mayo Clinic evidence survived, along with generic and translated detours at rank 1. |
+| Heat emergency, rank 1 → 23 | The useful NHS warning was scored and rejected. The surviving WHO passage names heatstroke as an emergency without giving the warning sign sought by the query. |
+| Seismology, rank 1 → 29 | The two-end check kept the explanation of how wave speed reveals the crust–mantle boundary. The pair judge rejected it. |
+| Spring tides, rank 1 → 42 | Both arms excluded the Spanish spring-tide evidence at the shared distance check. The pair judge accepted a NOAA navigation heading at rank 3. |
+
+The pair judge scored 110 candidate pairs across 19 centers in 122.75
+seconds on four CPU threads with two local inference slots and prompt
+caching. Native indexing and retrieval for the nine fresh queries took
+90.01 seconds, and MiniLM scored their 450 results in 19.31 seconds on
+three CPU threads. Model startup was outside the pair replay timer.
+These measurements are from an offline evaluator. They give no
+installed-app latency or mobile performance estimate.
+
+Keep the two-end rule as the comparison baseline. The pair judge removed
+three known false links but did not preserve the valuable deeper detours
+or improve fresh-task evidence. A smaller next experiment would require
+the judge to identify an exact new evidence sentence in the destination
+and test that evidence on the same pairs. Keep that evaluation offline
+until it can preserve useful cross-language links. The draft's production
+map and ranked search stay on the existing E5 logic.
+
 ## Implementation
 
 `search_semantic_query` retains the already-decoded winning vectors in
