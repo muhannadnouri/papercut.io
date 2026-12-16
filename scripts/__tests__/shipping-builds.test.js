@@ -261,11 +261,14 @@ it.each([{ args: [] }, { args: ["--ci-check"] }])("iOS native export/archive use
     expect(call[1]).toContain("app-store-connect")
   }
 })
-it("unsigned iOS device validation checks the same linked provider and packaged protocol", async () => {
-  await build("ios/check-ios-device-build.js", "darwin")
+it.each([
+  { args: [], translation: "" },
+  { args: ["--features", "native-translation-llama"], translation: ",native-translation-llama" },
+])("unsigned iOS device validation preserves the linked provider and protocol with args $args", async ({ args, translation }) => {
+  await build("ios/check-ios-device-build.js", "darwin", args)
   const cargo = calls.runSync.mock.calls.find(([command]) => command === "cargo")
   expect(cargo[2].env.PAPERCUT_BUILD_REVISION).toBe("cd".repeat(20))
-  expect(cargo[1][cargo[1].indexOf("--features") + 1]).toBe("native-tts-ios,experimental-search-embeddings-linked,tauri/custom-protocol")
+  expect(cargo[1][cargo[1].indexOf("--features") + 1]).toBe("native-tts-ios,experimental-search-embeddings-linked,tauri/custom-protocol" + translation)
   expect(calls.runSync.mock.calls.find(([command]) => command === "xcodebuild")[1]).toContain("CODE_SIGNING_ALLOWED=NO")
 })
 

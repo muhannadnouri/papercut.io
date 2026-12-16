@@ -50,6 +50,27 @@ fn unknown_models_cannot_install_run_or_remove_files() {
 }
 
 #[test]
+#[cfg(feature = "native-translation-llama")]
+fn unsupported_language_is_rejected_before_opening_the_source_or_model() {
+    let (_dir, _app, window) = fixture();
+    let result = invoke(
+        &window,
+        "translation_start",
+        json!({"request": {
+            "documentUrl": "/uploads/missing.html",
+            "modelId": crate::translation::models::catalog::HY_MT3_ID,
+            "sourceLanguage": "de",
+            "targetLanguage": "en",
+            "qualityMode": "balanced"
+        }}),
+    );
+    assert_eq!(
+        result.unwrap_err()["message"],
+        "Hy-MT3 does not support the requested language pair or quality mode"
+    );
+}
+
+#[test]
 fn catalog_exposes_verified_models_for_the_platform() {
     let capabilities = translation_capabilities();
     if cfg!(mobile) && !crate::translation::inference::COMPILED {

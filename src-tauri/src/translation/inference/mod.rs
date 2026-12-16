@@ -388,14 +388,11 @@ mod tests {
     }
 
     #[test]
-    fn rejects_missing_weights_and_unsupported_language() {
-        let path = Path::new("");
-        assert!(translate(path, "fr", "Bonjour")
-            .unwrap_err()
-            .contains("missing"));
-        assert!(translate(path, "de", "Hallo")
-            .unwrap_err()
-            .contains("Spanish or French"));
+    fn rejects_missing_weights_before_initializing_the_backend() {
+        let error = Session::load(Path::new(""), false)
+            .err()
+            .expect("missing weights should fail");
+        assert!(error.contains("missing"));
     }
 }
 
