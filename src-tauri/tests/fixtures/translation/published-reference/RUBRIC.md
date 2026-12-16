@@ -1,4 +1,13 @@
-# Frozen reference panel
+# Published-reference translation fixtures
+
+## Tests in the current checkout
+
+- The standard Rust suite runs `restores_archived_organization_drafts_with_their_original_links` on [saved organization drafts](organization-grades.json). It checks link restoration with fixed English output and needs no model weights.
+- `compare_public_reader_drafts` is an opt-in acceptance test. It uses the [Spanish](es-news.html) and [French](fr-news.html) news excerpts alongside two editorial fixtures. Run it with a local candidate GGUF via `PAPERCUT_HY_TEST_MODEL`, then grade the rendered drafts. See the [acceptance procedure](../../../../../docs/offline-translation-maintenance.md#comparing-the-smaller-translation-model).
+
+## Archived frozen reference panel
+
+The original inputs are preserved at a pinned revision. See [Spanish UDHR](https://github.com/muhannadnouri/papercut.io/blob/2c0cc10815f31a3a353e8d86fa417939b741c542/src-tauri/tests/fixtures/translation/published-reference/es-articles.html), [French UDHR](https://github.com/muhannadnouri/papercut.io/blob/2c0cc10815f31a3a353e8d86fa417939b741c542/src-tauri/tests/fixtures/translation/published-reference/fr-articles.html), [Cervantes EPUB](https://github.com/muhannadnouri/papercut.io/blob/2c0cc10815f31a3a353e8d86fa417939b741c542/src-tauri/tests/fixtures/translation/published-reference/es-book.epub), and [Verne EPUB](https://github.com/muhannadnouri/papercut.io/blob/2c0cc10815f31a3a353e8d86fa417939b741c542/src-tauri/tests/fixtures/translation/published-reference/fr-book.epub).
 
 Eight prose blocks. Score meaning as a whole, exact styled range and refusal independently. A lost negation, swapped owner, quantity or action fails meaning. Accept idiomatic alternatives. Ignore generated headings. Source styles are deliberately added stress controls. English references are for grading only.
 
@@ -19,7 +28,9 @@ Four additional prose blocks frozen before news inference. Score the Spanish mar
 
 Text excerpts and inline markup from Global Voices, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), wrapped as standalone fixtures. Lina Ma, translated by Michelle Manríquez, [Spanish edition](https://es.globalvoices.org/2026/12/04/las-mujeres-chinas-solteras-estan-reescribiendo-el-guion-del-matrimonio/) and [English original](https://globalvoices.org/2026/11/05/unmarried-chinese-women-are-rewriting-the-marriage-script/). Global Voices Eurasia, translated by Hitantsoa Fortunat, [French edition](https://fr.globalvoices.org/2026/11/25/304391/) and [English original](https://globalvoices.org/2026/11/14/letter-from-a-jailed-azerbaijani-political-prisoner-reveals-deadly-consequences-of-silence/). These four references test translation back into the original English.
 
-## Terminology and context trial
+## Archived terminology and context trial
+
+The [trial inputs and grades](https://github.com/muhannadnouri/papercut.io/blob/202a70339d4cc9eaf0f6818b728a2be09e32c606/src-tauri/tests/fixtures/translation/published-reference/terminology-grades.json) are preserved for manual comparison.
 
 Score the current desktop prompt, a sense-qualified glossary entry, and a
 single source-language context sentence on the same eight passages. The
