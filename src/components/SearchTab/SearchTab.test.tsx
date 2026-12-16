@@ -21,6 +21,7 @@ import {
 } from './SearchTab'
 import { readFileSync } from 'node:fs'
 import type { ConceptualResponse } from '../../search-semantic/useConceptualSearch'
+import { useExplorationView } from '../../search-semantic/exploration/useExplorationView'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -60,7 +61,9 @@ const response: ConceptualResponse = {
     text: 'Original full source 🙂 straightfor‐\nward passage.',
   })),
 }
-function props(): ComponentProps<typeof SearchTab> {
+type SearchTabFixture = Omit<ComponentProps<typeof SearchTab>, 'exploration'>
+
+function props(): SearchTabFixture {
   return {
     semanticEnabled: true,
     semanticStatus: 'ready',
@@ -134,10 +137,11 @@ function props(): ComponentProps<typeof SearchTab> {
     onViewResult: vi.fn(),
   }
 }
-function Harness({ value }: { value: ComponentProps<typeof SearchTab> }) {
+function Harness({ value }: { value: SearchTabFixture }) {
   // App owns the selected view, independently of either request's completion.
   const [view, setView] = useState<SearchResultView>('keyword')
-  return <SearchTab {...value} resultView={view} onResultViewChange={next => {
+  const exploration = useExplorationView(value.conceptualState)
+  return <SearchTab {...value} exploration={exploration} resultView={view} onResultViewChange={next => {
     value.onResultViewChange(next)
     setView(next)
   }} />
@@ -159,7 +163,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
-async function render(value: ComponentProps<typeof SearchTab>) {
+async function render(value: SearchTabFixture) {
   await act(() => root.render(<Harness value={value} />))
 }
 async function click(node: HTMLElement) {

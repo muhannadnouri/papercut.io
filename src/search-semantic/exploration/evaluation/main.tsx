@@ -8,6 +8,7 @@ import i18n from '../../../i18n'
 import { LocaleProvider } from '../../../i18n/LocaleProvider'
 import type { SearchOpenTarget } from '../../../types/search'
 import { ConceptualResults } from '../../ConceptualResults'
+import { useExplorationView } from '../useExplorationView'
 import {
   fixtureArabicQuery,
   fixtureQuery,
@@ -22,6 +23,10 @@ const arabic = options.get('locale') === 'ar'
 const locale = arabic ? 'ar' : 'en'
 const condition = options.get('view')
 const response = fixtureResponse()
+const state = {
+  phase: 'ready',
+  response,
+} as const
 const submitted = arabic ? fixtureArabicQuery : fixtureQuery
 document.documentElement.lang = locale
 document.documentElement.dir = arabic ? 'rtl' : 'ltr'
@@ -32,6 +37,7 @@ if (options.get('font') === 'large') {
 void i18n.changeLanguage(locale)
 
 export function Evaluation() {
+  const exploration = useExplorationView(state)
   const [target, setTarget] = useState<{ title: string;
     target: SearchOpenTarget }>()
   const [limit, setLimit] = useState(10)
@@ -50,11 +56,8 @@ export function Evaluation() {
 
   return <main className="exploration-evaluation">
     <p className="exploration-fixture-note">{arabic ? 'مواد اصطناعية للتقييم' : 'Synthetic evaluation material'}</p>
-    <ConceptualResults state={{
-      phase: 'ready',
-      response,
-    }} submittedQuery={condition === 'results' ? '' : submitted}
-    visibleLimit={limit} onShowMore={() => setLimit(previous => previous + 10)} onViewDocument={open} />
+    <ConceptualResults state={state} exploration={exploration} submittedQuery={condition === 'results' ? '' : submitted}
+      visibleLimit={limit} onShowMore={() => setLimit(previous => previous + 10)} onViewDocument={open} />
     <dialog ref={dialog} className="exploration-fixture-source" onClose={() => setTarget(undefined)}
       aria-labelledby="fixture-source-title">
       <h2 id="fixture-source-title" dir="auto">{target?.title}</h2>

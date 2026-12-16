@@ -14,7 +14,10 @@ response. Select a node to inspect its original passage and surrounding
 sentences. Use **Explore from here** to make that passage the center. The
 trail returns to an earlier center, and the picker starts a new trail
 from any returned document. Switching between List and Passage map
-preserves the trail for the same response.
+preserves the trail for the same response. When the reader returns to
+that response with **Back**, the active view, map center, selected passage,
+and trail are restored. A new search or changed document scope starts
+in List. Opening the replacement map starts at rank 1 with an empty trail.
 
 Graph nodes show original result ranks and document titles. Links represent
 similarity between passages. Edge length carries no numeric meaning. A passage
@@ -84,9 +87,10 @@ kept the original query in **Results for**. A one-document scope returned
 one result, explained that the map needs at least three, and hid the map.
 Clearing the scope restored the 50-result List and the map option.
 Switching from the map to List and back preserved the recenter trail. Reader
-**Back** restored the submitted query and List. Reopening Passage map then
-started at rank 1, so a reader could lose their exploration position after
-following the evidence into the reader.
+**Back** restored the submitted query and List on the tested commit.
+Reopening Passage map started at rank 1. The current draft restores the
+map position on return, which is covered by the App integration test and
+ready for a repeat installed smoke test.
 
 Both views shared the same submission, scope, and rank-1 starting passage.
 The walkthrough alternated which view came first. It inspected up to five
@@ -125,11 +129,10 @@ set, and similarity links could take readers further from the question.
 Keep List as the default and Passage map in the draft. For the next
 reader comparison, test discovery after the reader already has a good
 source. Let readers choose their own path, record elapsed time and wrong
-turns, and see whether they can continue after reading a passage. Decide
-whether restoring the view and trail on return is worth pursuing based on
-that task. The installed narrow layout, RTL interface, screen reader,
-exact-phrase behavior, and keyboard focus after clearing scope still need
-separate checks.
+turns, and see whether they can continue after reading a passage. The
+installed narrow layout, RTL interface, screen reader, exact-phrase
+behavior, and keyboard focus after clearing scope still need separate
+checks.
 
 ## Implementation
 
@@ -155,9 +158,12 @@ visible link can be absent in the reverse direction.
 The bounded work is at most 1,225 cosine comparisons and 250 result
 references for 50 returned documents. Raw vectors, and original passage
 text beyond existing result fields, never enter the map payload. The map
-uses the existing model, index, source cards, and IPC. The navigation trail
-lives in React memory for the current response. No user data or preference
-persists.
+uses the existing model, index, source cards, and IPC. `useExplorationView`
+holds the presentation and trail in React memory above the reader and
+search screens. The position is tied to the ready response object, so a
+query, scope, model, or index change that invalidates that response also
+clears its map state. Returning from the reader reuses the current result
+without issuing a semantic query. The state is discarded when the app exits.
 
 ## Validation and local smoke test
 
@@ -209,9 +215,13 @@ reuse the existing conceptual index.
    displayed passage can be somewhere else in the matching document.
 2. Select **Passage map**, inspect a neighbor, and choose **Explore from
    here**. Switch to **List** and back to verify that the trail is still
-   available. Return to an earlier center from the trail and open the
-   selected passage in the reader. Try a one-document scope and check
-   the map availability message as the ranked results settle.
+   available. Select a passage other than the center and open it in the
+   reader. Use **Back** and check that the map, center, selected passage,
+   and trail are restored. Then submit a different query and confirm it
+   opens in List. Reopen the map, recenter, and change the scope while
+   keeping at least three results. Verify that both replacement maps begin
+   at rank 1 with an empty trail. Try a one-document scope and check the
+   map availability message as the ranked results settle.
 3. Repeat at narrow width and enlarged RTL text using the keyboard or a
    screen reader. Check that the view switch stays in one row, the passage
    titles in the compact list are readable, and focus returns to the scope
@@ -235,8 +245,9 @@ tab labels, and progressive disclosure.
 
 Delete the backend and frontend `exploration/` modules, map integration
 and optional response field in `semantic/query.rs` and
-`useConceptualSearch.ts`, and associated rendering and submitted-query
-plumbing in `ConceptualResults.tsx` and `SearchTab.tsx`. Drop map-only
-locale keys, the two native map test modules, the public comparison fixture,
-and this documentation. Run the native and frontend search regressions.
+`useConceptualSearch.ts`, the `useExplorationView` call in `App.tsx`, and
+the view state and submitted-query plumbing in `ConceptualResults.tsx` and
+`SearchTab.tsx`. Drop map-only locale keys, the two native map test modules,
+the App reader return regression, the public comparison fixture, and this
+documentation. Run the native and frontend search regressions.
 Existing index files and user data require no migration.

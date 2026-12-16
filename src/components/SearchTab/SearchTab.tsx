@@ -37,6 +37,7 @@ import type {
 } from '../../types/search'
 import type { UploadedLibraryOrganization } from '../../uploads/DocumentUploads'
 import { ConceptualResults } from '../../search-semantic/ConceptualResults'
+import type { ExplorationViewController } from '../../search-semantic/exploration/useExplorationView'
 import type { semanticSearchStatus } from '../../search-semantic/semanticSearchStatus'
 import type { ConceptualState } from '../../search-semantic/useConceptualSearch'
 import './SearchTab.css'
@@ -53,6 +54,7 @@ interface SearchTabProps {
   hasStoredIndex: boolean
   onOpenSearchSettings: () => void
   conceptualState: ConceptualState
+  exploration: ExplorationViewController
   resultView: SearchResultView
   searchRequest: { revision: number }
   onResultViewChange: (view: SearchResultView) => void
@@ -98,6 +100,7 @@ export function SearchTab({
   hasStoredIndex,
   onOpenSearchSettings,
   conceptualState,
+  exploration,
   resultView,
   searchRequest,
   onResultViewChange,
@@ -265,7 +268,7 @@ export function SearchTab({
         <TabPanel id="keyword" className="search-result-panel" hidden={view !== 'keyword'} shouldForceMount>{keywordResults}</TabPanel>
         <TabPanel id="conceptual" className="search-result-panel" hidden={view !== 'conceptual'} shouldForceMount>
           <ConceptualResults state={conceptualState} submittedQuery={submittedQuery} openingDisabled={openingDisabled}
-            showMapQuery={!hasDraft}
+            exploration={exploration} showMapQuery={!hasDraft}
             setupStatus={!submittedQuery && !queryError ? semanticStatus : undefined}
             hasStoredIndex={hasStoredIndex} onOpenSearchSettings={onOpenSearchSettings}
             openingDocumentUrl={openingDocumentUrl} onViewDocument={onViewConceptualResult}

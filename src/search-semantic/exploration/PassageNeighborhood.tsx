@@ -2,12 +2,12 @@ import {
   Fragment,
   useId,
   useRef,
-  useState,
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from 'react-aria-components'
 import type { ConceptualResult } from '../useConceptualSearch'
+import type { PassageMapPosition } from './useExplorationView'
 import './PassageNeighborhood.css'
 
 const slotsByCount: Record<number, number[][]> = {
@@ -18,15 +18,15 @@ const slotsByCount: Record<number, number[][]> = {
   5: [[2, 2], [1, 1], [1, 3], [2, 1], [2, 3], [3, 2]],
 }
 
-export function PassageNeighborhood({ rows, results, query, renderSource }: {
+export function PassageNeighborhood({ rows, results, query, position: { trail, selected }, onPositionChange, renderSource }: {
   rows: number[][]
   results: ConceptualResult[]
   query?: string
+  position: PassageMapPosition
+  onPositionChange: (position: PassageMapPosition) => void
   renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
-  const [trail, setTrail] = useState([0])
-  const [selected, setSelected] = useState(0)
   const selector = useRef<HTMLSelectElement>(null)
   const evidence = useId()
   const anchor = trail[trail.length - 1]
@@ -36,9 +36,15 @@ export function PassageNeighborhood({ rows, results, query, renderSource }: {
   const nodes = [anchor, ...neighbors]
   const recenter = (index: number, fromPicker = false) => {
     const previous = trail.indexOf(index)
-    setTrail(fromPicker ? [index] : previous >= 0 ? trail.slice(0, previous + 1) : [...trail, index])
-    setSelected(index)
+    onPositionChange({
+      trail: fromPicker ? [index] : previous >= 0 ? trail.slice(0, previous + 1) : [...trail, index],
+      selected: index,
+    })
   }
+  const select = (index: number) => onPositionChange({
+    trail,
+    selected: index,
+  })
   const rank = (index: number) => t('search.exploration.neighborhood.rank', { rank: index + 1 })
   const nodeLabel = (index: number) => index === anchor
     ? `${t('search.exploration.neighborhood.centered')} · ${rank(index)}` : rank(index)
@@ -87,7 +93,7 @@ export function PassageNeighborhood({ rows, results, query, renderSource }: {
               return <div key={index} className="passage-neighborhood-slot" style={{ gridArea: `${row} / ${column}` }}>
                 <Button className="passage-neighborhood-node" data-anchor={index === anchor || undefined}
                   aria-controls={evidence} aria-label={`${nodeLabel(index)} · ${results[index].title}`}
-                  aria-pressed={selected === index} onPress={() => setSelected(index)}>
+                  aria-pressed={selected === index} onPress={() => select(index)}>
                   <small>{nodeLabel(index)}</small>
                   <span dir="auto">{results[index].title}</span>
                 </Button>
@@ -101,7 +107,7 @@ export function PassageNeighborhood({ rows, results, query, renderSource }: {
           <ul className="passage-neighborhood-list">
             {nodes.map(index => <li key={index}>
               <Button aria-controls={evidence} aria-pressed={selected === index}
-                onPress={() => setSelected(index)}>
+                onPress={() => select(index)}>
                 <small>{nodeLabel(index)}</small>
                 <span dir="auto">{results[index].title}</span>
               </Button>

@@ -12,6 +12,7 @@ import { useSearch } from './hooks/useSearch'
 import { semanticSearchStatus } from './search-semantic/semanticSearchStatus'
 import { useSemanticSearch } from './search-semantic/useSemanticSearch'
 import { useConceptualSearch } from './search-semantic/useConceptualSearch'
+import { useExplorationView } from './search-semantic/exploration/useExplorationView'
 import { AppHeader } from './components/AppHeader/AppHeader'
 import {
   SearchTab,
@@ -317,6 +318,7 @@ function App() {
     submittedSearch,
     library: uploadedDocuments,
   })
+  const exploration = useExplorationView(conceptualResults)
 
   useEffect(() => {
     rerunSearch()
@@ -670,6 +672,7 @@ function App() {
             hasStoredIndex={!!semanticSearch.index?.hasStoredIndex}
             onOpenSearchSettings={() => setSearchSettingsOpen(true)}
             conceptualState={conceptualResults}
+            exploration={exploration}
             resultView={searchResultView}
             onResultViewChange={setSearchResultView}
             searchRequest={searchRequest}

@@ -21,6 +21,7 @@ import {
   type ConceptualState,
 } from '../useConceptualSearch'
 import type { SemanticSearchController } from '../useSemanticSearch'
+import { useExplorationView } from './useExplorationView'
 import {
   fixtureQuery,
   fixtureResponse,
@@ -63,7 +64,15 @@ function click(element: HTMLElement) {
 }
 
 function render(state: ConceptualState, query = fixtureQuery) {
-  return act(() => root.render(<ConceptualResults state={state} submittedQuery={query} visibleLimit={10} onViewDocument={open} />))
+  return act(() => root.render(<Results state={state} query={query} />))
+}
+
+function Results({ state, query }: {
+  state: ConceptualState
+  query: string
+}) {
+  const exploration = useExplorationView(state)
+  return <ConceptualResults state={state} exploration={exploration} submittedQuery={query} visibleLimit={10} onViewDocument={open} />
 }
 
 it('compares the same ranked response in a passage map, opens evidence, and recenters', async () => {
@@ -141,7 +150,7 @@ it('handles an isolated anchor and rejects invalid neighborhood references', asy
   expect(tab('Passage map')).toBeUndefined()
 })
 
-it('switches presentation locally and clears the map on new queries, scope, model or reader return', async () => {
+it('switches presentation locally and clears the map when a replacement search or model invalidates the response', async () => {
   const before = fixtureResponse()
   const after = fixtureResponse()
   after.results[0].title = 'New scoped result'
@@ -161,22 +170,18 @@ it('switches presentation locally and clears the map on new queries, scope, mode
       activeFormat: 'float32',
     },
   } as SemanticSearchController
-  const live = (submission: SubmittedSearch, provider = semantic, showSearch = true) => act(() =>
-    root.render(<Search submission={submission} provider={provider} showSearch={showSearch} />))
-  function Search({ submission, provider, showSearch }: {
+  const live = (submission: SubmittedSearch, provider = semantic) => act(() =>
+    root.render(<Search submission={submission} provider={provider} />))
+  function Search({ submission, provider }: {
     submission: SubmittedSearch
     provider: SemanticSearchController
-    showSearch: boolean
   }) {
     const state = useConceptualSearch({
       semantic: provider,
       submittedSearch: submission,
       library,
     })
-    return showSearch
-      ? <ConceptualResults state={state} onViewDocument={open}
-        submittedQuery={`${submission.unquotedText} "tidal flats"`} />
-      : null
+    return <Results state={state} query={`${submission.unquotedText} "tidal flats"`} />
   }
 
   await live(initial)
@@ -230,9 +235,7 @@ it('switches presentation locally and clears the map on new queries, scope, mode
   await live(scoped, replacement)
   expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
   await click(tab('Passage map')!)
-  await live(scoped, replacement, false)
-  await live(scoped, replacement)
-  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
+  expect(host.querySelector<HTMLSelectElement>('.passage-neighborhood-picker select')?.value).toBe('0')
   expect(invoke).toHaveBeenCalledTimes(4)
 })
 
