@@ -88,9 +88,14 @@ one result, explained that the map needs at least three, and hid the map.
 Clearing the scope restored the 50-result List and the map option.
 Switching from the map to List and back preserved the recenter trail. Reader
 **Back** restored the submitted query and List on the tested commit.
-Reopening Passage map started at rank 1. The current draft restores the
-map position on return, which is covered by the App integration test and
-ready for a repeat installed smoke test.
+Reopening Passage map started at rank 1. A repeat installed smoke test
+passed on `98b6794` using a locally rebuilt Debian package and the same
+isolated profile and index. Reader **Back** restored Passage map, the
+rank 1 → rank 3 trail, and the selected NHS source at rank 15. The reader
+highlighted the matched sentence. Submitting the browser-cache query
+opened List, and its map opened at rank 1. After recentering on rank 2,
+excluding the first document returned to List again. The scoped map
+opened on the new rank 1 with an empty trail.
 
 Both views shared the same submission, scope, and rank-1 starting passage.
 The walkthrough alternated which view came first. It inspected up to five
@@ -133,6 +138,128 @@ turns, and see whether they can continue after reading a passage. The
 installed narrow layout, RTL interface, screen reader, exact-phrase
 behavior, and keyboard focus after clearing scope still need separate
 checks.
+
+## Query-aware link replay
+
+The native `evaluate_passage_map` test indexed the same 104 public HTML
+documents with multilingual E5 Small INT8 and ran these nine new submissions.
+Each returned 50 documents. The three controls ask for procedures absent
+from this fixture library. All comparisons use the exact returned winning
+passages and start at the same rank-1 anchor. The evaluator was run with a
+cached verified model and completed in 88.89 seconds, including indexing.
+
+| Case | Submitted query |
+| --- | --- |
+| Index range | When can PostgreSQL use a B-tree index for a range comparison? |
+| Floodwater | Why is boiling water after a flood helpful even if the water looks clear? |
+| Heat emergency | <bdi>ما العلامات التي تشير إلى أن الإجهاد الحراري أصبح حالة طارئة تحتاج إلى علاج فوري؟</bdi> |
+| Seismic waves | <bdi>كيف تساعد الموجات الزلزالية العلماء على معرفة البنية الداخلية للأرض؟</bdi> |
+| DNS expiry | <bdi>Why does DNS use caches وكيف يمنع TTL استخدام سجل قديم؟</bdi> |
+| Spring tides | <bdi>Why do the highest tides happen when the Sun and Moon line up وكيف تختلف عن المد الضعيف؟</bdi> |
+| Repair control | How do I replace the clutch cable on a motorcycle after riding in floodwater? |
+| Music control | <bdi>كيف أعزف إيقاع المد والجزر على آلة العود؟</bdi> |
+| Shader control | <bdi>How do I build an eclipse effect in a game shader وكيف أضبط الإضاءة؟</bdi> |
+
+The query-aware comparison kept the links in each current map row and
+sorted them by ascending `0.30 * neighbor_position / max(1, row_size - 1)
++ 0.70 * result_rank / (result_count - 1)` using zero-based ranks and
+stable ties. This gives the original query rank more weight and preserves
+which passages are reachable. The comparison isolates ordering from
+changes to the edge filter, passage retrieval, and rendering. In a
+single-reviewer review of the top three links, a passage counted as useful
+only if its matched text provided concrete evidence for the specific task.
+Generic background, navigation fragments, and links that shared only the
+subject did not count. These are scripted inspections and relevance
+judgments on a small fixture, with no measured reader timing.
+
+Neither ordering surfaced concrete evidence in the first three links for
+any of the six target tasks. Across these tasks, both orders placed 15
+non-answering links in the inspected positions. Each also placed six
+non-answering links across the controls. E5 changed the order in three of
+nine rows, including two changes within the inspected positions. For DNS,
+it moved a Spanish HTTP cache passage into the first three, ahead of an
+unrelated SQL passage. HTTP revalidation still did not address DNS TTL.
+For heat emergencies, the map linked heat-related eye injury during an
+eclipse. The NHS emergency warning sign at rank 23 was outside that row.
+For the floodwater task, CDC's document explained disinfection elsewhere,
+while its returned passage was about improving the taste of boiled water.
+These cases expose two limits separately: a useful winning passage can
+miss the neighborhood, and a useful document can contribute the wrong
+winning passage. Replaying the earlier handwashing example as a positive
+check preserved the rank 1 → 3 → 15 route. Rank 15 stayed fifth among the
+CDC passage's links, so query rank did not make that route easier to find.
+
+### Offline model comparison
+
+Wrong turns persisted, so the replay also scored the public passages
+locally with JevEmbed Qwen3 Embedding 0.6B and the cached INT8 AVX2
+export of the multilingual mMARCO MiniLM cross-encoder. Both saw the
+original query and each candidate's title, authored section heading, and
+winning passage. They used the same 49 alternatives, excluding the rank-1
+anchor. The first comparison restricted each model's ordering to the
+exact current links.
+A second comparison let each model rank all 49 alternatives to test
+whether stronger passages were available outside the edge filter. The
+second comparison measures a relevance shortlist and can admit passages
+without a demonstrated connection to the chosen center.
+
+JevEmbed used its reference Python implementation at `4d052a5` and the
+HIT-TMG checkpoint at `e4a71aa`. The Choice instruction asked for
+evidence answering the specific question and gave preference to
+substantive evidence over topic overlap or headings. Ranking used the
+traced cosine affinities.
+[JevEmbed toolkit](https://github.com/HITsz-TMG/JevEmbed) ·
+[JevEmbed checkpoint](https://huggingface.co/HIT-TMG/JevEmbed-Qwen3-Embedding-0.6B)
+
+The mMARCO MiniLM checkpoint at `1427fd6` used raw logits with a 512-token
+cap and ONNX Runtime CPU execution. Its training data includes Arabic.
+Model files were cached before inference and evaluation ran locally. The
+study used raw scores for ordering with no abstention threshold.
+[mMARCO MiniLM checkpoint](https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1)
+
+| Ordering and pool | Target tasks with useful evidence in the first three | Non-answering links shown in the first three across controls |
+| --- | ---: | ---: |
+| Current map links | 0 of 6 | 6 |
+| Query-aware E5, same links | 0 of 6 | 6 |
+| MiniLM, same links | 0 of 6 | 6 |
+| JevEmbed, same links | 0 of 6 | 6 |
+| MiniLM, all returned alternatives | 3 of 6 | 9 |
+| JevEmbed, all returned alternatives | 1 of 6 | 9 |
+
+Each model scored all 441 query and passage pairs on the same x86-64 host.
+MiniLM took 23.75 seconds including setup with three CPU threads. JevEmbed
+took 249.12 seconds including setup with four CPU threads and PyTorch CPU
+BF16 autocast. These wall times describe the offline replay and include
+tokenization. App latency and smaller candidate budgets remain unmeasured.
+
+MiniLM moved three useful passages into the first three when it could
+score all returned alternatives. In the Arabic heat query, the NHS
+warning sign at rank 23 moved to second. In the Arabic seismology query,
+rank 29 moved to second with an explanation of how changes in wave
+velocity reveal the boundary between crust and mantle. In the mixed
+spring-tide query, the Spanish passage at rank 42 moved to first and
+described the alignment during full and new moons. MiniLM still
+returned three non-answering passages per control in the expanded
+shortlist. The highest-scored shader-control passage even outranked
+the useful seismology passage by raw logit across queries. A global
+cutoff chosen from this sample would trade away useful passages.
+
+JevEmbed also surfaced the Moho explanation, moving rank 29 to first for
+the Arabic seismology query. It left the NHS heat warning at fifth and
+the Spanish spring-tide explanation at fourth in the expanded shortlist.
+Its top floodwater match discussed fault rupture. The evidence supports
+MiniLM as a development comparator on this sample. Reordering the current
+links with either model still left all six target tasks without a useful
+passage in the first three positions.
+
+The next offline experiment should widen the map's candidate pool while
+checking that each proposed link has evidence for the original query and
+connects to the selected center. Evaluate an option to show fewer links
+when evidence is weak, using additional held-out controls. Separately
+test whether a different passage from an already retrieved document can
+recover cases like the CDC floodwater result. This update records the
+evaluation in the draft. The production map continues to use the current
+link rule and local E5 runtime.
 
 ## Implementation
 
