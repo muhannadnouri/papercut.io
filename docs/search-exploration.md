@@ -261,6 +261,97 @@ recover cases like the CDC floodwater result. This update records the
 evaluation in the draft. The production map continues to use the current
 link rule and local E5 runtime.
 
+## Wider pool with two relevance checks
+
+The native replay used the same 104 public documents and cached E5 Small
+INT8 model. All 17 submissions returned 50 documents. Seven repeated the
+earlier queries, including the handwashing path, three known evidence
+cases, and three weak controls. Their complete ranked responses matched
+the earlier runs. The other ten queries were new to this experiment.
+
+| Case | Fresh submission |
+| --- | --- |
+| Compression | How does lossless compression reconstruct the exact original data? |
+| TCP | What happens to lost data in TCP and how does the receiver put bytes in the right order? |
+| Drinking water | <bdi>كيف تنتقل أمراض الإسهال عن طريق مياه الشرب الملوثة؟</bdi> |
+| Tsunami | <bdi>كيف يتسبب تحرّك قاع البحر أثناء الزلزال في حدوث تسونامي؟</bdi> |
+| Cache validation | <bdi>How does an ETag help a browser revalidate its cache ومتى يعيد الخادم استجابة 304؟</bdi> |
+| Dietary sodium | <bdi>Which everyday foods contribute the most sodium وكيف يمكن مقارنة الملح بين المنتجات؟</bdi> |
+| Music control | How do I write a guitar solo that sounds like ocean tides? |
+| Dive watch control | <bdi>كيف أضبط منبّه ساعة الغوص الرقمية لكي يرن وقت المد؟</bdi> |
+| Quilt control | <bdi>How do I sew a moon-phase quilt وكيف أختار نوع القماش؟</bdi> |
+| Camera control | What settings should I use on a camera to film a lunar eclipse in slow motion? |
+
+Every result was eligible as a map candidate. The replay read the exact
+stored vectors for each winning document ID and source span in the
+temporary native evaluator database. It reproduced every current map row
+before scoring the variants. The wider pool raised the passage-distance
+limit from 0.8 to 1.0 times the smaller of the two passages' median
+distances. It kept bibliography and exact-duplicate exclusions and
+selected at most five links in ascending distance order.
+
+The query check used the cached mMARCO MiniLM INT8 reranker from the
+previous comparison. It scored the submitted query against each result's
+title, heading, and winning text once. A candidate needed a raw logit of
+at least −3.0. The symmetric rule required this of both ends. The
+directional rule checked only the destination. The cutoff came from the
+earlier cohort and was fixed before reviewing the fresh outputs. It is a
+provisional development setting. The native run took 97.82 seconds
+including indexing, and local reranking of all 850 passages took 36.78
+seconds on three CPU threads. These times measure offline workloads.
+
+The evidence counts below inspect all links from rank 1 on the six fresh
+target tasks. A link counted when the matched passage added a concrete
+answer or detail. Translations that repeated the center and passages
+that merely shared its subject did not count. Control counts sum directed
+links at fixed centers (rank 1 and 3 per control) and at all 50 possible
+centers across the four fresh controls. A single reviewer judged the
+passages with the query and starting passage visible.
+
+| Rule | Useful links / shown on target tasks | Tasks with a useful link | Control links at fixed centers | Control links across all centers |
+| --- | ---: | ---: | ---: | ---: |
+| Current | 5 / 22 | 4 / 6 | 28 | 539 |
+| Widen only | 6 / 30 | 4 / 6 | 35 | 863 |
+| Current distance + query check at both ends | 4 / 12 | 3 / 6 | 0 | 2 |
+| Widen + query check at both ends | 6 / 17 | 4 / 6 | 0 | 4 |
+| Widen + destination query check | 6 / 17 | 4 / 6 | 3 | 46 |
+
+- **Widening and checking both ends** kept the lossless compression,
+  drinking-water, and ETag evidence. It added the Spanish TCP passage at
+  rank 11 explaining byte sequence numbers and the Spanish food-safety
+  passage at rank 19 explaining waterborne cholera. It lost the short
+  Arabic fast-food passage on the sodium query. The sole remaining
+  rank-1 sodium link repeated the center in English.
+- **The destination-only check** kept the same six useful links at rank 1.
+  From rank 3 on sodium, it added an NHS passage quantifying the share of
+  dietary salt from everyday packaged foods. The symmetric rule closed
+  that row because the center's logit was −3.38. From rank 1 on the
+  earlier Arabic heat query, destination-only also surfaced the NHS rank
+  23 urgent warning sign. The rank-1 center failed the query check.
+- **Distance still excluded some good evidence.** Both widened checks
+  recovered the Arabic seismology query's rank-29 explanation of how wave
+  speeds reveal the crust–mantle boundary. The useful spring-tide passage
+  at rank 42 and the heat query's rank 2 → 23 link passed query relevance
+  but exceeded the widened distance bound. Conversely, the earlier
+  handwashing link from rank 3 to 15 passed the distance check and failed
+  query relevance at the NHS destination. Its food-handling evidence
+  answers a related risk question without repeating the query's wording.
+- **Controls got quieter, with residual failures.** The two-end check
+  cleared the sampled control centers. Across every possible center it
+  still allowed four directed links on the camera control, including a
+  seismology navigation fragment linked to heat-health and telescope
+  passages. The directional check left more false links around weak
+  centers. For example, it linked the camera-settings query to an Arabic
+  passage explaining solar-eclipse geometry.
+
+The two-end check is a useful precision comparator. The destination-only
+variant is a useful recovery comparator when the starting passage is
+weak. The next replay should test whether screening boilerplate and
+scoring a passage's contribution in light of its center can preserve
+complementary evidence such as the NHS handwashing passage while
+reducing the remaining control links. This comparison did not change the
+production map, retrieval pool, or ranked List.
+
 ## Implementation
 
 `search_semantic_query` retains the already-decoded winning vectors in
