@@ -26,8 +26,7 @@ jobs:
       CARGO_TARGET_DIR: D:/t
       CUDAARCHS: '75-virtual;86;120-real'
     steps:
-      - &checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           ref: ${{ inputs.source-ref }}
@@ -115,15 +114,7 @@ jobs:
 
   windows-cuda-install:
     needs: windows-cuda
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [msi, nsis]
-    steps:
-      - *checkout
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: papercut-windows-cuda-${{ matrix.kind }}
-          path: bundles
-      - run: ./scripts/desktop/test-windows-install.ps1 ${{ matrix.kind }} cuda
+    uses: ./.github/workflows/windows-install.yml
+    with:
+      source-ref: ${{ inputs.source-ref }}
+      backend: cuda

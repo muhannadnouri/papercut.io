@@ -150,6 +150,7 @@ while IFS= read -r -d '' path; do
     scripts/fdroid/* | \
     scripts/pdf/prepare-pdf-assets.js | \
     vite.config.ts | \
+    .github/actions/setup-android-build/* | \
     src-tauri/tauri.android.conf.json | \
     src-tauri/gen/android/* | \
     scripts/checks/check-mobile-provider-inference*.mjs | \
@@ -159,6 +160,7 @@ while IFS= read -r -d '' path; do
       ;;
   esac
   case "$path" in
+    .github/actions/setup-ios-build/* | \
     src-tauri/tauri.ios.conf.json | \
     src-tauri/gen/apple/* | \
     src-tauri/icons/ios/* | \

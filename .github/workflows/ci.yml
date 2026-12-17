@@ -88,7 +88,9 @@ jobs:
           (cd "$lint_dir" && echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check)
           tar -xzf "$lint_dir/$archive" -C "$lint_dir" actionlint
           # Keep workflow validation consistent across runners with optional linters installed.
-          "$lint_dir/actionlint" -oneline -shellcheck= -pyflakes=
+          # actionlint 1.7.12 predates GitHub's same-commit action syntax.
+          "$lint_dir/actionlint" -oneline -shellcheck= -pyflakes= \
+            -ignore '^specifying action "\$/\.github/actions/setup-(android|ios)-build" in invalid format because ref is missing'
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -531,49 +533,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Java
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+      - uses: ./.github/actions/setup-android-build
         with:
-          java-version: 17
-          distribution: temurin
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-        with:
-          packages: platform-tools
-
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22.22.1
-          cache: npm
-
-      - name: Install Android NDK
-        run: |
-          task_ndk_version=$(node --input-type=module -e 'import { ANDROID_NDK_VERSION } from "./scripts/lib/android/constants.js"; process.stdout.write(ANDROID_NDK_VERSION)')
-          sdkmanager "ndk;$task_ndk_version" "platforms;android-36" "build-tools;35.0.0"
-          echo "ANDROID_NDK_VERSION=$task_ndk_version" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$task_ndk_version" >> "$GITHUB_ENV"
-
-      - name: Setup Rust with Android targets
-        uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-
-      - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: src-tauri
-          shared-key: android-${{ env.ANDROID_NDK_VERSION }}
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Prepare Android WASM toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends autoconf automake libtool-bin pkg-config
-          node scripts/fdroid/prepare-android-wasm-tools.js
+          rust-targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
       - name: Build unsigned Android release APK
         run: bash scripts/fdroid/build-android-release.sh
@@ -661,59 +623,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify Xcode and iOS SDK version
-        run: |
-          xcodebuild -version
-          xcrun --find swiftc
-          xcrun --find swift
-          swiftc -version
-          sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
-          sdk_path="$(xcrun --sdk iphoneos --show-sdk-path)"
-          swift_lib_dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
-          sdk_major="${sdk_version%%.*}"
-          if [ "$sdk_major" -lt 26 ]; then
-            echo "iOS builds require iOS 26 SDK or newer; App Store uploads reject older SDKs; found $sdk_version" >&2
-            exit 1
-          fi
-          if [ ! -d "$swift_lib_dir" ]; then
-            echo "Missing Xcode Swift library directory: $swift_lib_dir" >&2
-            exit 1
-          fi
-          echo "Using iOS SDK $sdk_version at $sdk_path"
-          echo "Using Swift libraries at $swift_lib_dir"
-          swift_compat_libs="$(find "$swift_lib_dir" -maxdepth 3 \( -name 'libswiftCompatibility56*' -o -name 'libswiftCompatibilityConcurrency*' -o -name 'libswiftCompatibilityPacks*' \) -print)"
-          if [ -z "$swift_compat_libs" ]; then
-            echo "Missing Swift compatibility libraries under $swift_lib_dir" >&2
-            exit 1
-          fi
-          printf '%s\n' "$swift_compat_libs"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - uses: ./.github/actions/setup-ios-build
         with:
-          node-version: 22
-          cache: npm
-
-      - name: Setup Rust with iOS targets
-        uses: dtolnay/rust-toolchain@1.98.1
-        with:
-          targets: aarch64-apple-ios,x86_64-apple-ios,aarch64-apple-ios-sim
-
-      - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ios
-
-      - name: Install CocoaPods
-        run: |
-          if ! command -v pod >/dev/null 2>&1; then
-            brew install cocoapods
-          fi
-          pod --version
-
-      - name: Install dependencies
-        run: npm ci
+          cache: 'true'
 
       - name: Verify generated iOS project files
         run: |
@@ -841,3 +753,4 @@ jobs:
     uses: ./.github/workflows/windows-install.yml
     with:
       source-ref: ${{ github.sha }}
+      backend: vulkan
