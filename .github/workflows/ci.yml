@@ -280,6 +280,9 @@ jobs:
         name: Install system dependencies (Linux)
         if: matrix.platform == 'linux'
         run: |
+          # Clang and CMake come from the Ubuntu runner image.
+          clang --version
+          cmake --version
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
@@ -287,9 +290,7 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             build-essential \
-            clang \
             libclang-dev \
-            cmake \
             libvulkan-dev \
             glslc \
             spirv-headers \

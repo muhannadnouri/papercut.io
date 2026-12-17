@@ -13,6 +13,10 @@ on:
         description: Build and test CUDA installers as artifacts only
         type: boolean
         default: false
+      linux_only:
+        description: In candidate mode, build Linux Vulkan and CUDA only
+        type: boolean
+        default: false
       cold_cuda_cache:
         description: Skip Rust cache restoration in CUDA candidate builds
         type: boolean
@@ -35,6 +39,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Require candidate mode for Linux-only validation
+        if: inputs.linux_only && !inputs.cuda_candidate
+        run: |
+          echo 'Select CUDA candidate mode to validate Linux packages without publishing.'
+          exit 1
       - name: Require a tag when publishing from a manual dispatch
         if: github.event_name == 'workflow_dispatch' && !inputs.cuda_candidate && inputs.tag == ''
         run: |
@@ -57,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.cuda_candidate && '["linux-cuda"]' || '["linux", "linux-cuda", "windows"]') }}
+        platform: ${{ fromJSON(inputs.linux_only && '["linux", "linux-cuda"]' || inputs.cuda_candidate && '["linux-cuda"]' || '["linux", "linux-cuda", "windows"]') }}
 
     runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
 
@@ -70,6 +79,9 @@ jobs:
       - name: Install system dependencies (Linux)
         if: startsWith(matrix.platform, 'linux')
         run: |
+          # Use the hosted toolchain; bindgen still needs the libclang development package.
+          clang --version
+          cmake --version
           sudo apt-get update
           xargs sudo apt-get install -y <<'APT'
           libwebkit2gtk-4.1-dev
@@ -77,12 +89,7 @@ jobs:
           libayatana-appindicator3-dev
           librsvg2-dev
           build-essential
-          clang
           libclang-dev
-          cmake
-          libvulkan-dev
-          glslc
-          spirv-headers
           curl
           wget
           file
@@ -95,6 +102,10 @@ jobs:
           gstreamer1.0-plugins-base
           gstreamer1.0-plugins-good
           APT
+
+      - name: Install Vulkan build tools
+        if: matrix.platform == 'linux'
+        run: sudo apt-get install -y libvulkan-dev glslc spirv-headers
 
       - name: Install CUDA build tools
         if: matrix.platform == 'linux-cuda'
@@ -144,7 +155,7 @@ jobs:
           shared-key: ${{ matrix.platform == 'linux-cuda' && 'desktop-cuda' || 'desktop' }}
           key: ${{ env.PAPERCUT_CUDA_CACHE_KEY }}
           env-vars: PAPERCUT_WINDOWS_VULKAN_SDK_VERSION VCToolsInstallDir WindowsSDKVersion
-          lookup-only: ${{ matrix.platform == 'linux-cuda' && inputs.cuda_candidate && inputs.cold_cuda_cache || false }}
+          lookup-only: ${{ startsWith(matrix.platform, 'linux') && inputs.cuda_candidate && inputs.cold_cuda_cache || false }}
 
       - name: Build CUDA Linux bundles
         if: matrix.platform == 'linux-cuda'
@@ -264,6 +275,7 @@ jobs:
       backend: vulkan
 
   build-windows-cuda:
+    if: ${{ !inputs.linux_only }}
     needs: model-assets
     uses: ./.github/workflows/windows-cuda.yml
     with:
