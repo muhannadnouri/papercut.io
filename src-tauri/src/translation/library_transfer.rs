@@ -62,26 +62,25 @@ impl DraftRecord {
         {
             return false;
         }
-        let parts = [
-            source,
-            &self.source_language,
-            &self.target_language,
-            &self.model_id,
-            &self.quality_mode,
-        ];
         let repair = settings["repairMode"].as_str().unwrap_or("off");
-        let stable_prefix = parts.into_iter().chain([repair]).chain(policy);
-        let matches = |parts: &[&str]| {
+        let matches = |suffix: &[&str]| {
             [4, 8].into_iter().any(|width| {
-                let mut hash = super::hash::StableHasher::new();
-                for part in parts {
+                let mut hash = super::hash::draft_identity_hasher(
+                    source,
+                    &self.source_language,
+                    &self.target_language,
+                    &self.model_id,
+                    &self.quality_mode,
+                    repair,
+                    width,
+                );
+                for part in policy.into_iter().chain(suffix.iter().copied()) {
                     hash.write_with_length(part, width);
                 }
                 hash.finish_hex() == id[..16]
             })
         };
-        let mut stable_parts: Vec<_> = stable_prefix.collect();
-        if matches(&stable_parts) {
+        if matches(&[]) {
             return true;
         }
         // Earlier releases stored a timestamp-derived job identity. Glossary jobs
@@ -105,17 +104,22 @@ impl DraftRecord {
             return false;
         }
         let timestamp = self.created_at_ms.to_string();
-        stable_parts.extend([job, &timestamp]);
-        if matches(&stable_parts) {
+        if matches(&[job, &timestamp]) {
             return true;
         }
 
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut hash = DefaultHasher::new();
-        for part in parts
-            .into_iter()
-            .chain(settings["repairMode"].as_str())
-            .chain([job])
+        for part in [
+            source,
+            &self.source_language,
+            &self.target_language,
+            &self.model_id,
+            &self.quality_mode,
+        ]
+        .into_iter()
+        .chain(settings["repairMode"].as_str())
+        .chain([job])
         {
             part.hash(&mut hash);
         }
@@ -226,6 +230,25 @@ mod tests {
             "targetLanguage":"en", "modelId":"model", "engineId":"llama.cpp", "qualityMode":"balanced",
             "settings":"{}", "createdAtMs":1, "updatedAtMs":1,
         })).unwrap();
+        let request: super::super::types::TranslationStartRequest =
+            serde_json::from_value(serde_json::json!({
+                "documentUrl": draft.source_url,
+                "sourceLanguage": draft.source_language,
+                "targetLanguage": draft.target_language,
+                "modelId": draft.model_id,
+                "qualityMode": draft.quality_mode,
+            }))
+            .unwrap();
+        let written_id = request.settings_id("abcd");
+        assert_eq!(
+            written_id,
+            if usize::BITS == 32 {
+                "5372378031763984"
+            } else {
+                "f8e92353e937f4d4"
+            }
+        );
+        draft.validate(&written_id).unwrap();
         for id in ["5372378031763984", "f8e92353e937f4d4"] {
             draft.validate(id).unwrap();
         }
@@ -236,5 +259,28 @@ mod tests {
         ] {
             assert!(draft.validate(&id).is_err());
         }
+    }
+
+    #[test]
+    fn accepts_legacy_timestamp_and_assisted_draft_ids() {
+        let mut draft: DraftRecord = serde_json::from_value(serde_json::json!({
+            "sourceUrl":"/uploads/abcd.html", "title":"English", "sourceLanguage":"fr",
+            "targetLanguage":"en", "modelId":"model", "engineId":"llama.cpp", "qualityMode":"balanced",
+            "settings":r#"{"jobId":"job-1","sourceFormat":"html"}"#, "createdAtMs":1, "updatedAtMs":1,
+        })).unwrap();
+        for id in ["06aa7420429b1e0e", "ee5a6dca83d2695e"] {
+            draft.validate(id).unwrap();
+        }
+        draft.created_at_ms = 2;
+        assert!(draft.validate("ee5a6dca83d2695e").is_err());
+
+        draft.settings =
+            r#"{"repairMode":"experimental","formattingPolicy":"ctranslate2-sentences-review-v1"}"#
+                .into();
+        let assisted = "2c6b30c9d7628252";
+        draft
+            .validate(&format!("{assisted}{}", "a".repeat(32)))
+            .unwrap();
+        assert!(draft.validate(assisted).is_err());
     }
 }

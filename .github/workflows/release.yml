@@ -66,11 +66,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.linux_only && '["linux", "linux-cuda"]' || inputs.cuda_candidate && '["linux-cuda"]' || '["linux", "linux-cuda", "windows"]') }}
+        platform: ${{ fromJSON(inputs.cuda_candidate && !inputs.linux_only && '["linux-cuda"]' || '["linux", "linux-cuda"]') }}
 
-    runs-on: ${{ matrix.platform == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
 
-    steps:
+    steps: &desktop-release-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -266,9 +266,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The standard MSI and NSIS can be tested while the Linux bundles are building.
+  build-windows:
+    if: ${{ !inputs.cuda_candidate }}
+    needs: model-assets
+    strategy:
+      matrix:
+        platform: [windows]
+    runs-on: windows-2022
+    steps: *desktop-release-steps
+
   windows-install:
     if: ${{ !inputs.cuda_candidate }}
-    needs: build-desktop
+    needs: build-windows
     uses: ./.github/workflows/windows-install.yml
     with:
       source-ref: ${{ inputs.tag || github.ref }}

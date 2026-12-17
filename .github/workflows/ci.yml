@@ -256,9 +256,6 @@ jobs:
           - os: ubuntu-24.04
             platform: linux
             cache_suffix: ""
-          - os: windows-2022
-            platform: windows
-            cache_suffix: ""
           - os: macos-15-intel
             platform: macos
             arch: x64
@@ -270,7 +267,7 @@ jobs:
 
     runs-on: ${{ matrix.os }}
 
-    steps:
+    steps: &desktop-build-steps
       - &desktop-checkout
         uses: actions/checkout@v6
         with:
@@ -748,8 +745,22 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The installer tests consume only this job's Windows artifacts.
+  build-windows:
+    needs: [changes, checks]
+    if: needs.changes.outputs.desktop_packaging == 'true'
+    strategy:
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+            arch: x64
+            cache_suffix: ""
+    runs-on: ${{ matrix.os }}
+    steps: *desktop-build-steps
+
   windows-install:
-    needs: [changes, build]
+    needs: [changes, build-windows]
     if: needs.changes.outputs.desktop_packaging == 'true'
     uses: ./.github/workflows/windows-install.yml
     with:

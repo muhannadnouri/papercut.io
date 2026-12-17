@@ -188,18 +188,16 @@ impl TranslationStartRequest {
     /// The original Hy-MT3 variant key included the fixed repair setting. Keeping its bytes
     /// keeps retries and saved reader links tied to the same Library entry.
     pub(super) fn settings_id(&self, source: &str) -> String {
-        let mut hash = super::hash::StableHasher::new();
-        for part in [
+        super::hash::draft_identity_hasher(
             source,
             &self.source_language,
             &self.target_language,
             &self.model_id,
             &self.quality_mode,
             "off",
-        ] {
-            hash.write_str(part);
-        }
-        hash.finish_hex()
+            std::mem::size_of::<usize>(),
+        )
+        .finish_hex()
     }
 }
 

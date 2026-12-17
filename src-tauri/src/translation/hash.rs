@@ -7,10 +7,6 @@ impl StableHasher {
         Self(0xcbf2_9ce4_8422_2325)
     }
 
-    pub(crate) fn write_str(&mut self, value: &str) {
-        self.write_with_length(value, std::mem::size_of::<usize>());
-    }
-
     pub(super) fn write_with_length(&mut self, value: &str, width: usize) {
         let length = (value.len() as u64).to_le_bytes();
         for byte in length[..width].iter().copied().chain(value.bytes()) {
@@ -24,6 +20,31 @@ impl StableHasher {
     }
 }
 
+/// Build the common draft identity prefix. The writer uses its native word
+/// size, and transfer validation also accepts drafts written on the other size.
+pub(super) fn draft_identity_hasher(
+    source: &str,
+    source_language: &str,
+    target_language: &str,
+    model: &str,
+    quality: &str,
+    repair: &str,
+    width: usize,
+) -> StableHasher {
+    let mut hash = StableHasher::new();
+    for part in [
+        source,
+        source_language,
+        target_language,
+        model,
+        quality,
+        repair,
+    ] {
+        hash.write_with_length(part, width);
+    }
+    hash
+}
+
 #[cfg(test)]
 mod tests {
     use super::StableHasher;
@@ -31,11 +52,11 @@ mod tests {
     #[test]
     fn length_prefix_separates_part_boundaries() {
         let mut joined = StableHasher::new();
-        joined.write_str("ab");
-        joined.write_str("c");
+        joined.write_with_length("ab", 8);
+        joined.write_with_length("c", 8);
         let mut shifted = StableHasher::new();
-        shifted.write_str("a");
-        shifted.write_str("bc");
+        shifted.write_with_length("a", 8);
+        shifted.write_with_length("bc", 8);
 
         assert_ne!(joined.finish_hex(), shifted.finish_hex());
     }
