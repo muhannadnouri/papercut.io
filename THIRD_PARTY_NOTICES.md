@@ -246,3 +246,11 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## NVIDIA CUDA Toolkit
+
+Windows CUDA installers include the CUDA 12.8 runtime and cuBLAS with the [NVIDIA license](src-tauri/licensing-cuda/CUDA-12.8.txt).
+
+The Linux CUDA AppImage includes CUDA runtime and cuBLAS components. Its bundled notices include the [NVIDIA software license and CUDA supplement](src-tauri/licensing-cuda/CUDA-13.5.txt).
+
+Standard Windows x64 installers include the x64 Vulkan loader from the [LunarG Vulkan Runtime](https://vulkan.lunarg.com/sdk/home#windows). The matching notice is installed at `licensing-vulkan/VulkanRT-License.txt`.

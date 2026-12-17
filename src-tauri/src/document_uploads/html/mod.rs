@@ -5,12 +5,28 @@
 //! format-agnostic.
 
 mod decode;
+pub(super) mod emphasis;
+mod emphasis_policy;
+mod emphasis_sheets;
 mod parser;
+mod prepare;
 mod sanitize;
+#[cfg(test)]
+mod stylesheet_tests;
 mod util;
 pub(crate) use decode::decode_html_bytes;
+pub(super) use emphasis_policy::POLICY as SOURCE_EMPHASIS_POLICY;
 pub(crate) use parser::{
-    add_section_locators, has_complete_section_locators, parse_html_document, parsed_html_document,
+    add_section_locators, has_complete_section_locators, parse_html_document, parse_source_html,
+    parsed_html_document, reader_block_nodes,
 };
-pub(crate) use sanitize::{decode_entities, normalize_text, sanitize_html, strip_tags};
+pub(crate) use prepare::prepare_html_document;
+pub(super) use sanitize::sanitize_source_html;
+pub(crate) use sanitize::{
+    decode_entities, is_line_label_text, is_reader_href, line_label_class, normalize_text,
+    sanitize_html, strip_tags, valid_translate,
+};
 pub(crate) use util::extract_body_inner;
+
+#[cfg(test)]
+mod source_mode_tests;

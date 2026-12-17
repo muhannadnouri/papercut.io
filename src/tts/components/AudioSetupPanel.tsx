@@ -1,22 +1,22 @@
+import { ChevronIcon } from '../../components/ChevronIcon/ChevronIcon'
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import type {
-  NativeTtsModelInstallProgress,
-  NativeTtsModelStatus,
-} from '../api/nativeTts'
+import type { NativeTtsModelStatus } from '../api/nativeTts'
 import { previewNativeTtsVoice } from '../api/nativeTts'
 import {
   getRecommendedTtsModel,
-  TTS_MODEL_PRESENTATION,
   getTtsPreviewText,
 } from '../models'
+import { ModelSetupField } from '../../components/AppDialog/ModelSetupField'
+import { modelOptionLabel } from '../models/presentation'
 import { nativeTtsErrorMessage } from '../utils/errors'
 import {
   DEFAULT_SILMA_NFE_STEP,
@@ -86,22 +86,6 @@ function getLanguageOption(model: TtsModelInfo): { label: string;
   }
 }
 
-// Keep translated badges here; model identities and native capabilities stay unchanged.
-function modelOptionLabel(model: TtsModelInfo, recommendedId: string | undefined, t: TFunction): string {
-  const labels = [model.name]
-  const presentation = TTS_MODEL_PRESENTATION[model.id]
-  if (presentation?.small) {
-    labels.push(t('tts.setup.smallModel'))
-  }
-  if (presentation?.experimental) {
-    labels.push(t('settings.experimental'))
-  }
-  if (model.id === recommendedId) {
-    labels.push(t('tts.setup.recommended'))
-  }
-  return labels.join(' · ')
-}
-
 export interface AudioSetupPanelProps {
   appliedThreadCount: number | null
   debugEnabled?: boolean
@@ -109,10 +93,10 @@ export interface AudioSetupPanelProps {
   maxThreadCount: number
   modelId: string
   models: TtsModelInfo[]
-  modelInstallProgress: NativeTtsModelInstallProgress | null
   modelStatus: NativeTtsModelStatus | null
+  modelStatusError?: string
   onDiagnosticsChange?: (enabled: boolean) => void
-  onInstallModel: () => void
+  onOpenManageModels?: () => void
   onModelChange: (modelId: string) => void
   onProbeSilmaSidecar?: () => void
   onPreviewStart: () => void
@@ -136,10 +120,10 @@ export function AudioSetupPanel({
   maxThreadCount,
   modelId,
   models,
-  modelInstallProgress,
   modelStatus,
+  modelStatusError,
   onDiagnosticsChange,
-  onInstallModel,
+  onOpenManageModels,
   onModelChange,
   onProbeSilmaSidecar,
   onPreviewStart,
@@ -169,40 +153,14 @@ export function AudioSetupPanel({
   })
   const [previewError, setPreviewError] = useState<{ selection: string,
     message: string } | null>(null)
-  const modelInstalling = modelStatus?.installing || (
-    modelInstallProgress !== null &&
-    modelInstallProgress.status !== 'installed' &&
-    modelInstallProgress.status !== 'error'
-  )
-  const modelInstalled = Boolean(modelStatus?.installed || modelInstallProgress?.status === 'installed')
-  const modelPercent = modelInstallProgress?.percent ?? 0
-  const modelProgressMessage = formatModelInstallProgressMessage(modelInstallProgress, t)
-  const modelSize = formatModelSize(modelStatus?.archiveBytes ?? modelInstallProgress?.totalBytes ?? 0)
+  const modelStateId = useId()
+  const previewReasonId = useId()
   const threadOptions = Array.from({ length: maxThreadCount }, (_, index) => index + 1)
   const showHighThreadWarning = threadCount > HIGH_THREAD_COUNT_WARNING_THRESHOLD
   const hasTextProcessing = textPreprocessors.length > 1
   const selectedModel = models.find((model) => model.id === modelId) ?? models[0]
-  const modelInstallSupported = modelStatus?.installSupported ?? (selectedModel?.family !== 'silma-f5')
   const isSilmaModel = selectedModel?.family === 'silma-f5'
-  const silmaRuntimeMissing = isSilmaModel && modelStatus?.runtimeInstalled === false
-  const installButtonLabel = silmaRuntimeMissing
-    ? t('tts.setup.installSilma')
-    : isSilmaModel ? t('tts.setup.downloadSilma') : t('tts.setup.downloadModel')
-  const installingButtonLabel = silmaRuntimeMissing
-    ? t('tts.setup.installingSilma')
-    : isSilmaModel ? t('tts.setup.downloadingSilma') : t('tts.setup.downloadingModel')
-  const sourceAssetLabel = isSilmaModel ? t('tts.setup.sourceHuggingFace') : t('tts.setup.sourceGitHub')
-  const silmaInstallNote = isSilmaModel
-    ? [
-      silmaRuntimeMissing
-        ? t('tts.setup.installRuntimeNote')
-        : modelInstalled
-          ? t('tts.setup.silmaInstalledNote')
-          : t('tts.setup.silmaDownloadNote'),
-      modelSize ? t('tts.setup.downloadSize', { size: modelSize }) : '',
-      t('tts.setup.largeDownloadNote'),
-    ].filter(Boolean).join(' ')
-    : null
+  const availability = modelAvailability(modelStatus, isSilmaModel, modelStatusError, t)
   const selectedLanguage = selectedModel ? getLanguageOption(selectedModel).value : ''
   const languageOptions = models.reduce<SelectOption[]>((options, model) => {
     const languageOption = getLanguageOption(model)
@@ -220,7 +178,6 @@ export function AudioSetupPanel({
     ? models.filter((model) => getLanguageOption(model).value === selectedLanguage)
     : models
   const recommendedModel = getRecommendedTtsModel(modelsForLanguage, selectedLanguage)
-  const showModelInstallDetails = !modelInstalled || silmaRuntimeMissing || modelInstallProgress !== null || modelInstalling
   const recommendedVoice = voices.find((item) => item.id === selectedModel?.defaultVoice)
   const previewSelection = [modelId, voice, textPreprocessor, silmaNfeStep].join('\0')
   const previewStatus = previewState.selection === previewSelection ? previewState.status : 'idle'
@@ -316,9 +273,8 @@ export function AudioSetupPanel({
   }
 
   return (
-    <div className="audio-setup-panel">
-      <section className="audio-setup-group" aria-label={t('tts.setup.voiceSettings')}>
-        <h4 className="audio-setup-group-title">{t('tts.setup.voiceSection')}</h4>
+    <div className="model-setup-panel">
+      <section className="model-setup-group" aria-label={t('tts.setup.voiceSettings')}>
         <div className="audio-settings-grid audio-settings-grid-main">
           <SelectField
             className="audio-field-language"
@@ -335,108 +291,28 @@ export function AudioSetupPanel({
             }}
           />
 
-          <div className="audio-field audio-field-model">
-            <div className="audio-field-heading">
-              <span>
-                {'🤖 ' + t('tts.setup.model')}
-                {modelInstalled && (
-                  <span className="audio-model-state audio-model-state-installed">
-                    (<CheckIcon /><span>{t('tts.setup.installed')}</span>)
-                  </span>
-                )}
-              </span>
-            </div>
-            <select
-              className="tts-select"
-              value={modelId}
-              onChange={(event) => onModelChange(event.target.value)}
-              title={t('tts.setup.speechModel')}
-            >
-              {modelsForLanguage.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {modelOptionLabel(model, recommendedModel?.id, t)}
-                </option>
-              ))}
-            </select>
-            {debugEnabled && (
-              <div className="audio-model-source" title={modelStatus?.sourceUrl}>
-                <span>{modelStatus?.sourceLabel ?? t('tts.setup.sourceSherpa')}</span>
-                <span>{modelSize ? modelSize + ' ' + sourceAssetLabel : sourceAssetLabel}</span>
-              </div>
-            )}
-          </div>
+          <ModelSetupField
+            className="audio-field-model"
+            value={modelId}
+            label={t('tts.setup.model')}
+            title={t('tts.setup.speechModel')}
+            status={availability.label}
+            statusId={modelStateId}
+            installed={availability.ready}
+            onChange={onModelChange}
+            onManageModels={onOpenManageModels}
+          >
+            {modelsForLanguage.map((model) => (
+              <option key={model.id} value={model.id}>
+                {modelOptionLabel(model, recommendedModel?.id, t)}
+              </option>
+            ))}
+          </ModelSetupField>
 
-          {showModelInstallDetails && (
-            <div className="audio-model-install">
-              {!isSilmaModel && !modelInstalled && modelSize && (
-                <span className="audio-thread-meta" dir="auto">
-                  {t('tts.setup.downloadSize', { size: modelSize })}
-                </span>
-              )}
-              {(!modelInstalled || silmaRuntimeMissing) && modelInstallSupported && (
-                <button
-                  type="button"
-                  className="tts-btn tts-save-btn"
-                  onClick={onInstallModel}
-                  disabled={modelInstalling}
-                  title={silmaRuntimeMissing
-                    ? t('tts.setup.installRuntimeTitle')
-                    : isSilmaModel ? t('tts.setup.downloadSilmaTitle') : t('tts.setup.downloadModelTitle')}
-                >
-                  <DownloadIcon />
-                  <span>{modelInstalling ? installingButtonLabel : installButtonLabel}</span>
-                </button>
-              )}
-              {silmaInstallNote && <span className="audio-thread-meta" dir="auto">{silmaInstallNote}</span>}
-              {!modelInstalled && !modelInstallSupported && (
-                <div className="audiobook-status audiobook-status-error" aria-live="polite">
-                  <div className="audiobook-status-row">
-                    <span dir="auto">{modelStatus?.message ?? t('tts.setup.manualInstall')}</span>
-                  </div>
-                </div>
-              )}
-              {(modelInstallProgress || modelInstalling) && (
-                <div
-                  className={'audiobook-status audiobook-status-' + (modelInstallProgress?.status === 'error' ? 'error' : modelInstalled ? 'saved' : 'saving')}
-                  aria-live="polite"
-                >
-                  <div className="audiobook-status-row">
-                    <span dir="auto">{modelProgressMessage ?? modelStatus?.message ?? t('tts.setup.preparingDownload')}</span>
-                    {modelInstallProgress?.status !== 'error' && <span>{modelPercent}%</span>}
-                  </div>
-                  {!modelInstalled && modelInstallProgress?.status !== 'error' && (
-                    <div
-                      className="audio-progress-meter"
-                      role="progressbar"
-                      aria-label={installingButtonLabel}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={modelPercent}
-                    >
-                      <span style={{ width: modelPercent + '%' }} />
-                    </div>
-                  )}
-                </div>
-              )}
-              {silmaRuntimeMissing && (
-                <div className="audiobook-status audiobook-status-error" aria-live="polite">
-                  <div className="audiobook-status-row">
-                    <span dir="auto">{modelStatus?.runtimeMessage ?? t('tts.setup.runtimeMissing')}</span>
-                  </div>
-                  {modelStatus?.runtimeDir && (
-                    <div className="audiobook-status-row">
-                      <span dir="ltr">{modelStatus.runtimeDir}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="audio-field audio-field-voice">
+          <div className="model-setup-field audio-field-voice">
             <span>{'🔊 ' + t('tts.setup.voice')}</span>
             <select
-              className="tts-select"
+              className="model-setup-select"
               value={voice}
               onChange={(event) => onVoiceChange(event.target.value as TtsVoice)}
               title={t('tts.setup.voice')}
@@ -464,12 +340,12 @@ export function AudioSetupPanel({
             )}
             <button
               type="button"
-              className="tts-btn audio-preview-button"
+              className="model-setup-button audio-preview-button"
               onClick={() => void handlePreview()}
-              disabled={!modelInstalled || silmaRuntimeMissing || modelInstalling || previewStatus === 'loading'}
+              disabled={!availability.ready || previewStatus === 'loading'}
+              aria-describedby={availability.reason ? previewReasonId : availability.ready ? undefined : modelStateId}
               aria-busy={previewStatus === 'loading'}
               aria-pressed={previewStatus === 'playing'}
-              title={!modelInstalled || silmaRuntimeMissing ? t('tts.setup.previewModelRequired') : t('tts.setup.previewVoice')}
             >
               {previewStatus === 'loading'
                 ? <span className="spinner audio-preview-spinner" aria-hidden="true" />
@@ -482,15 +358,19 @@ export function AudioSetupPanel({
                     : t('tts.setup.previewVoice')}
               </span>
             </button>
+            {availability.reason && <span id={previewReasonId} className="audio-thread-meta" dir="auto">
+              {availability.reason}
+            </span>}
             {previewErrorMessage && <span className="audio-preview-error" role="alert" dir="auto">{previewErrorMessage}</span>}
           </div>
 
         </div>
       </section>
 
-      <details ref={advancedDetailsRef} className="audio-setup-group audio-setup-advanced">
-        <summary className="audio-setup-advanced-summary">
-          <span className="audio-setup-group-title">{t('tts.setup.advanced')}</span>
+      <details ref={advancedDetailsRef} className="model-setup-group model-setup-advanced">
+        <summary className="setup-advanced-summary">
+          <ChevronIcon direction="end" />
+          <span className="model-setup-group-title">{t('tts.setup.advanced')}</span>
           {advancedSummary && (
             <span className="audio-setup-advanced-state" dir="auto">{advancedSummary}</span>
           )}
@@ -546,7 +426,7 @@ export function AudioSetupPanel({
               </span>
             )}
           </SelectField>
-          <label className="audio-field audio-field-diagnostics" title={t('tts.setup.diagnosticsTitle')}>
+          <label className="model-setup-field audio-field-diagnostics" title={t('tts.setup.diagnosticsTitle')}>
             <span>{'🧪 ' + t('tts.setup.diagnostics')}</span>
             <span className="audio-diagnostics-control">
               <span className="audio-diagnostics-value">{debugEnabled ? t('tts.setup.on') : t('tts.setup.off')}</span>
@@ -577,7 +457,7 @@ export function AudioSetupPanel({
             </SelectField>
           )}
           {isSilmaModel && onProbeSilmaSidecar && (
-            <div className="audio-field audio-field-silma-probe">
+            <div className="model-setup-field audio-field-silma-probe">
               <span><span aria-hidden="true">🚗</span> {t('tts.setup.silmaSidecar')}</span>
               <button
                 type="button"
@@ -594,6 +474,44 @@ export function AudioSetupPanel({
       </details>
     </div>
   )
+}
+
+function modelAvailability(
+  status: NativeTtsModelStatus | null,
+  isSilma: boolean,
+  error: string | undefined,
+  t: TFunction,
+): { label: string;
+  ready?: boolean;
+  reason?: string } {
+  if (error) {
+    return {
+      label: t('library.documentInfo.unavailable'),
+      reason: error,
+    }
+  }
+  if (!status) {
+    return { label: t('settings.searchModel.loading') }
+  }
+  if (status.installing) {
+    return { label: t('tts.setup.installing') }
+  }
+  if (isSilma && !status.runtimeInstalled) {
+    return {
+      label: t('tts.audiobooks.runtimeMissing'),
+      reason: t('tts.setup.runtimeMissing'),
+    }
+  }
+  if (!status.installed) {
+    return {
+      label: t('tts.setup.notInstalled'),
+      reason: t('tts.setup.previewModelRequired'),
+    }
+  }
+  return {
+    label: t('tts.setup.installed'),
+    ready: true,
+  }
 }
 
 function silmaNfeStepLabel(step: number, t: TFunction): string {
@@ -648,28 +566,6 @@ function localizeTextPreprocessor(
   return item
 }
 
-function formatModelInstallProgressMessage(
-  progress: NativeTtsModelInstallProgress | null,
-  t: TFunction,
-): string | undefined {
-  if (!progress) {
-    return undefined
-  }
-  if (progress.status === 'error') {
-    return progress.message
-  }
-  if (progress.status === 'installed') {
-    return t('tts.setup.installed')
-  }
-  if (progress.status === 'extracting') {
-    return t('tts.audiobooks.extracting')
-  }
-  if (progress.status === 'downloading') {
-    return t('tts.audiobooks.downloadingPercent', { percent: progress.percent })
-  }
-  return t('tts.audiobooks.startingDownload')
-}
-
 function SelectField({
   children,
   className,
@@ -690,10 +586,10 @@ function SelectField({
   value: string | number
 }) {
   return (
-    <label className={'audio-field ' + className}>
+    <label className={'model-setup-field ' + className}>
       <span>{label}</span>
       <select
-        className={'tts-select' + (selectClassName ? ' ' + selectClassName : '')}
+        className={'model-setup-select' + (selectClassName ? ' ' + selectClassName : '')}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         title={title}
@@ -709,36 +605,10 @@ function SelectField({
   )
 }
 
-function DownloadIcon() {
-  return (
-    <svg className="audio-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 3v10m0 0 4-4m-4 4-4-4M5 17v3h14v-3" fill="none" stroke="currentcolor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function CheckIcon() {
-  return (
-    <svg className="audio-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="m4 12 5 5L20 6" fill="none" stroke="currentcolor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 function PreviewIcon({ playing }: { playing: boolean }) {
   return (
     <svg className="audio-preview-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d={playing ? 'M7 7h10v10H7z' : 'M8 5v14l11-7z'} />
     </svg>
   )
-}
-
-function formatModelSize(bytes: number): string | null {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return null
-  }
-  if (bytes >= 1024 * 1024 * 1024) {
-    return (bytes / 1024 / 1024 / 1024).toFixed(2) + ' GB'
-  }
-  return Math.round(bytes / 1024 / 1024) + ' MB'
 }

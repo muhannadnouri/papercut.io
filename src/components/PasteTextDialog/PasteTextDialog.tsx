@@ -12,6 +12,19 @@ interface PasteTextDialogProps {
   onSubmit: (title: string, text: string) => Promise<void>
 }
 
+export function PasteTextField({ value, disabled, onChange }: {
+  value: string
+  disabled: boolean
+  onChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  return <label className="paste-text-field">
+    <span>{t('library.pasteText.content')}</span>
+    <textarea autoFocus dir="auto" rows={10} value={value} disabled={disabled}
+      onChange={event => onChange(event.target.value)} />
+  </label>
+}
+
 /** Preserve pasted input until native storage succeeds so a validation or disk
  * error never forces the user to reconstruct text that may not exist elsewhere. */
 export function PasteTextDialog({ onCancel, onSubmit }: PasteTextDialogProps) {
@@ -73,17 +86,7 @@ export function PasteTextDialog({ onCancel, onSubmit }: PasteTextDialogProps) {
           onChange={(event) => setTitle(event.target.value)}
         />
       </label>
-      <label className="paste-text-field">
-        <span>{t('library.pasteText.content')}</span>
-        <textarea
-          autoFocus
-          dir="auto"
-          rows={10}
-          value={text}
-          disabled={busy}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <PasteTextField value={text} disabled={busy} onChange={setText} />
       {error && <p className="app-dialog-error" role="alert" dir="auto">{error}</p>}
     </AppDialog>
   )

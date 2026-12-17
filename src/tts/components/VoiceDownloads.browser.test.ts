@@ -32,29 +32,40 @@ beforeAll(async () => {
   writeFileSync(entry, `
     import React from ${JSON.stringify(resolve('node_modules/react/index.js'))};
     import {createRoot} from ${JSON.stringify(resolve('node_modules/react-dom/client.js'))};
-    import {AudioSetupDialog} from ${JSON.stringify(resolve('src/tts/components/AudioSetupDialog.tsx'))};
+    import {VoiceDownloads} from ${JSON.stringify(resolve('src/tts/components/VoiceDownloads.tsx'))};
+    import {AppDialog} from ${JSON.stringify(resolve('src/components/AppDialog/AppDialog.tsx'))};
+    import ${JSON.stringify(resolve('src/components/ManageModelsDialog.css'))};
     import {FALLBACK_TTS_MODELS} from ${JSON.stringify(resolve('src/tts/models.ts'))};
+    import ${JSON.stringify(resolve('src/translation/components/TranslationPanel.css'))};
     import i18n from ${JSON.stringify(resolve('src/i18n/index.ts'))};
     import ${JSON.stringify(resolve('src/index.css'))};
     import ${JSON.stringify(resolve('src/tts/components/AudiobooksPanel.css'))};
     import ${JSON.stringify(resolve('src/tts/components/AudioControls.css'))};
-    export async function mount(locale) {
+    export async function mount(locale, downloading=false) {
       await i18n.changeLanguage(locale);
       document.documentElement.dir=locale==='ar'?'rtl':'ltr';
       const model=FALLBACK_TTS_MODELS.find(item=>item.name==='Kokoro 7M'),noop=()=>{};
       const url='https://github.com/muhannadnouri/papercut.io/releases/download/tts-distill-7m-fp32-2026-11-15/kokoro-7m-distill-en-fp32.tar.bz2';
       const message='Failed to download offline voice model: '+url+': HTTP status client error (404 Not Found) for url ('+url+')';
-      createRoot(document.getElementById('fixture')).render(<AudioSetupDialog title="Audio Setup" onClose={noop} audioSetup={{
-        appliedThreadCount:null,defaultThreadCount:4,maxThreadCount:8,modelId:model.id,models:[model],modelStatus:null,
-        modelInstallProgress:{modelId:model.id,status:'error',message,downloadedBytes:0,totalBytes:35634041,percent:0},
-        onInstallModel:noop,onModelChange:noop,onPreviewStart:noop,onSilmaNfeStepChange:noop,onTextPreprocessorChange:noop,
-        onThreadCountChange:noop,onVoiceChange:noop,silmaNfeStep:8,textPreprocessor:model.defaultTextPreprocessor,
-        textPreprocessors:model.textPreprocessors,threadCount:4,voice:model.defaultVoice,voices:model.voices
-      }}/>);
+      createRoot(document.getElementById('fixture')).render(
+        <AppDialog title="Manage Models" className="manage-models-dialog" onCancel={noop}>
+          <VoiceDownloads packs={[[model]]} available={true} statuses={{}} errors={{}} refreshCatalog={noop}
+            modelProgress={{modelId:model.id,status:downloading?'downloading':'error',message,downloadedBytes:6414127,totalBytes:35634041,percent:downloading?18:0}}
+            busyId="" inUseModelIds={[]} changeFiles={noop}/>
+        </AppDialog>);
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         const dialog=document.querySelector('.app-dialog'),body=document.querySelector('.app-dialog-body');
+        if(downloading) {
+          const meter=document.querySelector('[role=progressbar]'), container=meter.parentElement;
+          parent.postMessage({type:'capture-result',result:{
+            widthDifference:Math.abs(container.clientWidth-meter.getBoundingClientRect().width),
+            percent:meter.getAttribute('aria-valuenow'),
+            successBox:!!container.querySelector('.audiobook-status')
+          }},'*');
+          return;
+        }
         const status=document.querySelector('.audiobook-status-error');
-        const bounds=status.getBoundingClientRect(),container=document.querySelector('.audio-model-install').getBoundingClientRect();
+        const bounds=status.getBoundingClientRect(),container=document.querySelector('.manage-models-progress').getBoundingClientRect();
         parent.postMessage({type:'capture-result',result:{
           dialogOverflow:dialog.scrollWidth-dialog.clientWidth,bodyOverflow:body.scrollWidth-body.clientWidth,
           statusOverflow:status.scrollWidth-status.clientWidth,
@@ -102,7 +113,7 @@ afterAll(() => {
 })
 
 // JSDOM cannot detect flex/grid intrinsic-size overflow from real download URLs.
-describe.skipIf(!browser)('Audio setup download errors in Chromium', () => {
+describe.skipIf(!browser)('Voice download errors in Chromium', () => {
   it.each([[390, 'en'], [900, 'en'], [390, 'ar'], [900, 'ar']] as const)(
     'wraps full diagnostics without horizontal scrolling at %ipx in %s', async (width, locale) => {
       const frame = join(directory, `error-${width}-${locale}.html`)
@@ -121,4 +132,15 @@ describe.skipIf(!browser)('Audio setup download errors in Chromium', () => {
       expect(result.statusOverflow).toBeLessThanOrEqual(1)
     }, 20_000,
   )
+})
+
+it.skipIf(!browser)('uses the full row for an active audio download', async () => {
+  const frame = join(directory, 'download.html')
+  writeFileSync(frame, `<!doctype html><html><meta charset="utf-8"><style>${css}</style>
+    <div id="fixture"></div><script>${bundle.replace(/<\/script/gi, '<\\/script')}</script>
+    <script>SetupErrors.mount('en',true);</script>`)
+  const result = await runBrowserFixture(directory, frame, 900, join(directory, 'download.png'))
+  expect(result.percent).toBe('18')
+  expect(result.successBox).toBe(false)
+  expect(result.widthDifference).toBeLessThanOrEqual(2)
 })

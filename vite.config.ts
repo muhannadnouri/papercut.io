@@ -30,7 +30,7 @@ export default defineConfig({
   },
   test: {
     // Source-build checkouts contain upstream tests that are not part of Papercut's suite.
-    exclude: [...configDefaults.exclude, '**/.cache/**'],
+    exclude: [...configDefaults.exclude, '**/.cache/**', '**/.worktrees/**'],
   },
   server: {
     watch: {

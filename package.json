@@ -21,6 +21,7 @@
     "lint:strict": "eslint --max-warnings=0",
     "test:lint-policy": "node --test scripts/checks/__tests__/check-lint-policy-selftest.mjs",
     "desktop": "node scripts/desktop/build-desktop.js",
+    "desktop:cuda": "node scripts/desktop/build-desktop.js --cuda",
     "desktop:static": "node scripts/desktop/build-desktop.js --static",
     "prepare:silma-sidecar": "node scripts/silma/prepare-silma-sidecar.js",
     "test:pdf-extraction": "node scripts/pdf/__tests__/check-pdf-extraction.mjs scripts/fixtures/pdf/extraction-inline-columns.pdf",
@@ -79,7 +80,7 @@
     "pagefind": "^1.4.0",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",
-    "vite": "^7.3.6",
+    "vite": "^7.3.8",
     "vitest": "^4.1.11",
     "webdriverio": "10.2.0"
   }

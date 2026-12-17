@@ -3,7 +3,7 @@
 use encoding_rs::Encoding;
 use pulldown_cmark::{html, Parser};
 
-use super::html::{parsed_html_document, sanitize_html};
+use super::html::{parsed_html_document, sanitize_source_html};
 use super::parsed::ParsedDocument;
 
 /// The user-facing source format retained in document metadata and transfers.
@@ -44,7 +44,7 @@ pub(crate) fn decode_text_bytes(bytes: &[u8]) -> Result<String, String> {
 
 /// Convert a decoded source into sanitized HTML plus the same searchable
 /// sections used by HTML and EPUB. Plain text is escaped before markup is added;
-/// Markdown output is sanitized because CommonMark permits embedded raw HTML.
+/// CommonMark permits raw HTML, so use the source policy to strip saved-draft markers.
 /// That existing boundary also drops remote and sibling-file images; add an
 /// explicit owned-asset contract before allowing Markdown to read local paths.
 pub(crate) fn parse_text_document(
@@ -64,7 +64,7 @@ pub(crate) fn parse_text_document(
         "<!doctype html><html><head><title>{}</title></head><body dir=\"auto\">{body}</body></html>",
         escape_html_text(&title),
     );
-    parsed_html_document(title, format.as_str(), sanitize_html(&source))
+    parsed_html_document(title, format.as_str(), sanitize_source_html(&source))
 }
 
 /// Preserve paragraph and explicit line-break structure while ensuring text

@@ -47,6 +47,17 @@ it.each([
   }
 })
 
+it('rejects an explicitly requested translation smoke without the local inputs', () => {
+  const runner = fileURLToPath(new URL('../smoke-desktop.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [runner, '--case', 'DS-016'], {
+    encoding: 'utf8',
+    env: { ...process.env, PAPERCUT_SMOKE_LIBRARY: '', PAPERCUT_TRANSLATION_SMOKE_MODEL: '' },
+  })
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain('DS-016 requires Linux and existing paths')
+  expect(result.stdout).toBe('')
+})
+
 it.each(['[]', '[null]', '{}'])('rejects invalid phases %s before starting a driver', phases => {
   const report = mkdtempSync(join(tmpdir(), 'papercut-phases-'))
   try {

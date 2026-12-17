@@ -124,6 +124,7 @@ pub(crate) struct NativeTtsCapabilities {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativeTtsModelInfo {
+    pub(crate) storage_key: String,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) family: String,
@@ -154,6 +155,7 @@ pub(crate) struct NativeTextPreprocessorInfo {
 #[serde(rename_all = "camelCase")]
 /// Voice-model install state and the pinned source metadata.
 pub(crate) struct NativeTtsModelStatus {
+    pub(crate) has_stored_files: bool,
     pub(crate) model_id: String,
     pub(crate) installed: bool,
     pub(crate) installing: bool,

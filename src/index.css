@@ -332,6 +332,52 @@ textarea {
   color: var(--text-heading);
 }
 
+:is(.translation-progress-meter, .audio-progress-meter) {
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--border);
+}
+
+:is(.translation-progress-meter, .audio-progress-meter) > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.translation-progress-meter, .audio-progress-meter) > span {
+    transition: width 0.2s linear;
+  }
+
+  [data-progress-sweeping] {
+    position: relative;
+    isolation: isolate;
+  }
+
+  [data-progress-sweeping]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    /* Overlay gives the accent fill a stronger highlight than the neutral track. */
+    mix-blend-mode: overlay;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent) no-repeat;
+    background-size: 28% 100%;
+    animation: progress-track-sweep 2.4s linear infinite;
+  }
+
+  html[dir="rtl"] [data-progress-sweeping]::after {
+    animation-direction: reverse;
+  }
+}
+
+@keyframes progress-track-sweep {
+  from { background-position: -45% 0; }
+  78%, to { background-position: 145% 0; }
+}
+
 /* Empty auto-direction inputs cannot infer direction from placeholder text. */
 html[dir="rtl"] input[dir="auto"]:placeholder-shown {
   direction: rtl;

@@ -8,7 +8,6 @@ import {
   dirname,
   join,
 } from "node:path"
-import { parseArgs } from "node:util"
 import { SHERPA_IOS_DEVICE_SLICE } from "../lib/ios/constants.js"
 import {
   ensureIosSherpaLibs,
@@ -21,9 +20,11 @@ import {
   SRC_TAURI_DIR,
 } from "../lib/paths.js"
 
-const { values } = parseArgs({ options: { features: { type: "string" } } })
-// Validate the shipping linked provider, retaining the packaged frontend protocol and extra CI features.
-const cargoFeatures = ["native-tts-ios", "experimental-search-embeddings-linked", "tauri/custom-protocol", values.features].filter(Boolean).join(",")
+// Match the shipping native features and retain the packaged frontend protocol.
+const cargoFeatures = [
+  "native-tts-ios", "experimental-search-embeddings-linked", "tauri/custom-protocol",
+  "native-translation-llama",
+].join(",")
 
 const iosConfigPath = join(SRC_TAURI_DIR, "tauri.ios.conf.json")
 const iosDeploymentTarget = readIosDeploymentTarget()

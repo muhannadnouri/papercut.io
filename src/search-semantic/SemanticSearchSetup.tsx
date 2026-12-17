@@ -1,3 +1,4 @@
+import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
 import {
   useId,
   type ReactNode,
@@ -9,11 +10,12 @@ import { semanticSearchStatus } from './semanticSearchStatus'
 import { isIndexingCancelled } from './indexingOutcome'
 
 /** Explicit opt-in shares the cache installer; no download or indexing starts from a search. */
-export function SemanticSearchSetup({ semantic, cachePresent, cacheBusy, children, indexMaintenance }: {
+export function SemanticSearchSetup({ semantic, cachePresent, cacheBusy, children, downloadAction, indexMaintenance }: {
   semantic: SemanticSearchController;
   cachePresent: boolean;
   cacheBusy: boolean;
   children?: ReactNode;
+  downloadAction?: ReactNode;
   indexMaintenance?: (actions: ReactNode) => ReactNode
 }) {
   const { t } = useTranslation()
@@ -75,11 +77,17 @@ export function SemanticSearchSetup({ semantic, cachePresent, cacheBusy, childre
           })
         }}>{t('settings.semantic.retryStatus')}</button>
       </div>}
-      {!cachePresent && !enabled && <p id={`${id}-prerequisite`} className="search-model-attention"><WarningIcon />{t('settings.semantic.downloadFirst')}</p>}
+      {!cachePresent && !enabled && (
+        <div className="search-model-actions">
+          <p id={`${id}-prerequisite`} className="search-model-attention"><WarningIcon />{t('settings.semantic.downloadFirst')}</p>
+          {downloadAction}
+        </div>
+      )}
     </section>
     {children}
     {showIndex && <details className="search-model-panel search-library-index" open={expandIndex}>
-      <summary>
+      <summary className="setup-advanced-summary">
+        <ChevronIcon direction="end" />
         {t('settings.semantic.libraryTitle')}
         {indexing && <span className="search-index-phase" role="status" aria-live="polite">
           <span className="spinner search-index-spinner" aria-hidden="true" />

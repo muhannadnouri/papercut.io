@@ -1,14 +1,211 @@
 {
   "app": {
-    "subtitle": "离线搜索、阅读和收听"
+    "subtitle": "离线搜索、阅读、翻译和收听"
   },
   "navigation": {
     "label": "应用分区",
     "search": "搜索",
     "library": "资料库",
+    "translation": "翻译",
     "audiobooks": "有声读物"
   },
+  "translation": {
+    "passageReview": {
+      "title": "审阅段落",
+      "original": "原文（{{language}}）",
+      "english": "英文译文",
+      "hint": "请对照两段文字，尤其是结尾。核对是谁做了什么，以及脚注是否仍对应同一句话。",
+      "use": "接受译文",
+      "keep": "保留原文",
+      "failed": "无法保存您的选择，请重试。"
+    },
+    "retry": "重试",
+    "status": {
+      "checking": "正在检查",
+      "unavailable": "此版本不可用",
+      "unavailableReason": "此版本不支持离线翻译。",
+      "translationComplete": "英文草稿已保存",
+      "retryInProgress": "正在重试原文段落",
+      "translationInProgress": "正在翻译",
+      "translationFailed": "翻译失败",
+      "savedWithOriginals": "保留原文的段落数：{{count, number}}。",
+      "partialTranslationSaved": "部分英文草稿已保存",
+      "translationCompleteMessage": "英文草稿已可供审阅。",
+      "saved": "已保存",
+      "dismissTranslation": "关闭翻译状态",
+      "modelInstalled": "模型已安装",
+      "modelInstall": "模型安装",
+      "modelInstallFailed": "模型安装失败",
+      "modelInstalledMessage": "翻译模型已安装。",
+      "dismissModelInstall": "关闭模型安装状态",
+      "modelRemoved": "模型已移除",
+      "modelRemove": "移除模型",
+      "modelRemoveFailed": "模型移除失败",
+      "modelRemovedMessage": "已移除 {{size}} 的已下载模型数据。",
+      "dismissModelRemove": "关闭模型移除状态",
+      "verifyingModel": "正在验证翻译模型…",
+      "preparingModel": "正在准备下载翻译模型...",
+      "downloadingModel": "正在下载翻译模型...",
+      "removingModel": "正在移除翻译模型...",
+      "preparingJob": "正在准备翻译任务...",
+      "cancellingJob": "正在取消翻译任务...",
+      "documentDeleted": "已删除翻译文档。"
+    },
+    "errors": {
+      "unavailable": "此版本不支持离线翻译。",
+      "modelNotInstalled": "请先安装所选翻译模型，再开始翻译。",
+      "unsupportedOption": "不支持所选翻译模型或选项。",
+      "operationInProgress": "此翻译操作已在进行中。",
+      "operationCancelled": "翻译已停止。",
+      "sourceNotFound": "找不到源文档。",
+      "draftExists": "这些设置已有英文草稿。请打开已保存的草稿查看。",
+      "noAcceptedPassages": "所有段落均未能译出。你仍可在文库中打开原文。",
+      "noTranslatableText": "此文档没有可翻译的文本。",
+      "qualityCheckFailed": "翻译文档未通过质量检查，因此未保存。",
+      "documentNotFound": "找不到翻译文档。",
+      "libraryRefresh": "翻译已更改，但无法刷新文档库：{{detail}}"
+    },
+    "recovery": {
+      "resumeRetry": "继续重试",
+      "resume": "继续翻译",
+      "discard": "丢弃",
+      "progress": "已保存进度 · 共 {{total, number}} 段，已完成 {{completed, number}} 段"
+    },
+    "request": {
+      "textTitle": "翻译文本",
+      "textDescription": "原文将保存在文库中，译文将另存为草稿。",
+      "textStart": "翻译成{{language}}",
+      "title": "翻译文档",
+      "description": "译文将另存为草稿，原文仍保留在文库中。",
+      "from": "源语言",
+      "to": "目标语言",
+      "chooseSource": "请选择源语言",
+      "start": "开始翻译",
+      "viewSavedDraft": "查看已保存的草稿",
+      "viewProgress": "查看进度"
+    },
+    "workbench": {
+      "translating": "正在翻译...",
+      "cancelling": "正在取消...",
+      "noDocument": "打开文档，在操作菜单中选择翻译。",
+      "document": "文档"
+    },
+    "hardware": {
+      "advanced": "高级",
+      "acceleration": "硬件加速",
+      "twoPassages": "同时翻译两段",
+      "memoryFallback": "内存充足时，一次翻译两段。",
+      "parallelRequiresGpu": "需要兼容的 GPU，并且必须启用硬件加速。",
+      "checking": "正在检测翻译硬件…",
+      "onePassageSummary": "设备：{{device}} · 每次 1 个段落",
+      "twoPassageSummary": "设备：{{device}} · 每次最多 2 个段落",
+      "noGpu": "未检测到兼容的 GPU。",
+      "probeFailed": "无法检测 GPU 是否可用。已选择 CPU。"
+    },
+    "models": {
+      "downloadRequired": "需下载模型",
+      "model": "模型",
+      "smallModelDescription": "在手机上或使用 CPU 翻译时，占用的内存更少。适合快速生成初稿，请对照原文核实重要细节。",
+      "setup": "翻译设置",
+      "ariaLabel": "翻译模型",
+      "title": "翻译模型",
+      "installed": "已安装",
+      "install": "安装",
+      "filesStored": "文件已存储 — 不完整或无效"
+    },
+    "documents": {
+      "englishDraft": "英文草稿",
+      "partialDraft": "部分英文草稿 · 保留的{{language}}段落数：{{count, number}}",
+      "originalPassageHint": "在所选段落或首个可见段落处打开原文",
+      "returnToDraft": "返回英文草稿",
+      "passageCoverage": "已翻译 {{translated, number}} 段，共 {{total, number}} 段",
+      "modelFact": "模型：{{model}}",
+      "quantizationFact": "量化格式：{{value}}",
+      "simplifiedFormatting": "已简化格式",
+      "formattingNeedsReview": "格式待检查",
+      "meaningNoticeLabel": "说明",
+      "meaningNotice": "机器翻译可能会弄错谁做了什么，也可能改变句子的意思。 段落计数显示文档有多少内容已生成译稿。即使译稿已完成，也可能仍有未翻译的词语。",
+      "comparePassage": "如果有些段落读起来不清楚，可以选择“{{action}}”与原文对照。",
+      "viewOriginal": "查看原文",
+      "retryOriginals": "重试（{{count, number}}）",
+      "retryOriginalsHint": "重新翻译仍为原文且可重试的段落",
+      "exportPair": "导出",
+      "exportPairDescription": "英文草稿和原文",
+      "exportLabel": "将《{{title}}》的英文草稿和完整原文导出为 ZIP 压缩包",
+      "exportSaved": "已将《{{title}}》的英文草稿和完整原文保存至 ZIP 压缩包。",
+      "exportFailed": "无法导出《{{title}}》。{{detail}}",
+      "retryUnavailable": "重试需要可验证的原文快照。此译本或其原文无法用于重试。",
+      "unchanged": "重试完成。没有新增译文。",
+      "ariaLabel": "翻译文档",
+      "title": "翻译文档",
+      "savedCount_other": "已保存 {{count, number}} 份",
+      "viewLabel": "查看 {{title}}",
+      "deleteLabel": "删除 {{title}}",
+      "empty": "还没有翻译文档。"
+    },
+    "confirmDelete": {
+      "title": "删除翻译文档？",
+      "description": "“{{title}}”将被移除。原始文档不会受到影响；再次运行翻译即可重新创建。"
+    },
+    "confirmModelRemove": {
+      "title": "移除翻译模型？",
+      "description": "将移除“{{name}}”及 {{size}} 的已下载模型数据。现有翻译文档将保留。"
+    },
+    "progress": {
+      "liveDraft": "查看实时草稿",
+      "jumpToLatest": "跳至最新段落",
+      "earlierPassages": "加载之前的段落",
+      "draftTitle": "实时草稿",
+      "cancelTranslation": "取消翻译",
+      "draftLoadFailed": "无法加载这些段落。",
+      "awaitingPassage": "正在等待第一段完成…",
+      "retryCoverage": "整篇草稿 · 已翻译段落：{{translated, number}} · 保留原文的段落：{{retained, number}}",
+      "extraFragments": "这些段落之外保留的其他原文片段：{{count, number}}",
+      "coverage": "已翻译段落：{{translated, number}} · 保留原文的段落：{{retained, number}}",
+      "retentionReasons": {
+        "unsupported-source": "翻译器无法处理这段原文。",
+        "protected-destination": "翻译此段可能会导致链接目标失效。",
+        "input-limit": "段落长度超出了模型的输入上限。",
+        "output-limit": "译文长度超出了模型的输出上限。",
+        "invalid-draft": "模型未能生成可用的译文。",
+        "reference-label": "译文更改了受保护的引用标签。",
+        "formatting": "译文未能保留所需的格式。",
+        "timed-out": "翻译超时。"
+      },
+      "retainedPassage": "此段落保留了原文 ({{language}})",
+      "job": "翻译任务已完成 {{percent, number}}%",
+      "downloadSize": "{{downloaded}} / {{total}}",
+      "modelDownload": "翻译模型已下载 {{percent, number}}%",
+      "counts": "已处理 {{completedSegments, number}} / {{totalSegments, number}} 个段落",
+      "device": "正在使用 {{device}}",
+      "status": {
+        "loadingModel": "正在加载模型",
+        "starting": "正在启动",
+        "recovering": "正在分段重试翻译此段落",
+        "translating": "正在翻译",
+        "validating": "正在验证",
+        "storing": "正在保存",
+        "completed": "已完成",
+        "cancelled": "已停止"
+      }
+    },
+    "languages": {
+      "autoDetect": "自动检测"
+    }
+  },
   "common": {
+    "removeModel": "移除",
+    "removeModelLabel": "移除 {{name}}",
+    "moreActions": "更多操作",
+    "exporting": "出口",
+    "savedSection": "已保存",
+    "manageModels": "管理模型",
+    "modelCategories": {
+      "label": "模型类别",
+      "search": "搜索",
+      "translation": "翻译",
+      "audio": "音频"
+    },
     "back": "后退",
     "cancel": "取消",
     "close": "关闭",
@@ -22,7 +219,9 @@
     "retry": "重试",
     "save": "保存",
     "selectAll": "选择全部",
-    "view": "查看"
+    "view": "查看",
+    "download": "下载",
+    "verify": "验证"
   },
   "externalLink": {
     "title": "打开外部链接？",
@@ -243,6 +442,9 @@
       "batchNoChanges": "未添加新文档。资料库中已有：{{already, number}}。",
       "alreadyInLibraryFiles": "资料库中已有：{{count, number}}",
       "failedFiles": "失败的文件：{{count, number}}",
+      "sourceFormattingWarnings": "原文格式可能不完整",
+      "sourceFormattingWarning": "文本已导入，但部分粗体或斜体格式无法验证或保留。",
+      "sourceFormattingMore": "其他受影响的文件：{{count, number}}",
       "dismissNotice": "关闭资料库通知",
       "imported": "进口<title>{{title}}</title>。",
       "cancelled": "导入已取消。",
@@ -379,7 +581,7 @@
       "removedDocuments": "导入的文档和文件夹,包括已识别的文字",
       "removedAudiobooks": "已保存的有声书",
       "removedPreferences": "书签和设置",
-      "removedModels": "已下载的语音和搜索模型,可以重新下载",
+      "removedModels": "已下载的语音、搜索和翻译模型，你可以重新下载这些模型",
       "loading": "正在计算将清除的数据量…",
       "documentCount": "文档",
       "audiobookCount": "有声书",
@@ -405,6 +607,7 @@
         "imports": "请先完成或取消当前的导入或文字识别。",
         "search": "请先等待语义搜索索引或其模型下载完成。",
         "audio": "请先等待有声书生成或语音下载完成。",
+        "translation": "请先等待翻译或翻译模型操作完成。",
         "transfer": "请先完成或取消资料库传输。"
       }
     },
@@ -419,6 +622,7 @@
     "versionUnavailable": "不可用",
     "webBuild": "网页构建",
     "searchModel": {
+      "selection": "模型",
       "title": "下载模型",
       "loading": "正在检查模型设置…",
       "unavailable": "此构建不提供模型设置。普通搜索仍然可用。",
@@ -428,6 +632,7 @@
       "resources": "搜索在此设备上运行，仅加载所选模型。内存使用量、索引速度和电池消耗取决于模型、硬件和文库大小。下载模型文件时会连接 Hugging Face。",
       "int8Warning": "INT8 使用量化模型。结果和性能可能与 FP32 不同。如果 INT8 无法加载，请尝试 FP32。",
       "largerWarning": "Base 和 Large 比 Small 使用更多内存和处理资源。Large 更适合可用内存充足的设备。",
+      "changeWhileOff": "请先关闭上方的语义搜索，然后更改模型或格式。",
       "switchHint": "更改模型或格式需要重建索引。",
       "present": "文件已存在；加载模型时会检查完整性。",
       "absent": "未保存模型文件。",
@@ -529,7 +734,8 @@
       "updateHelp": "更新索引以包含其余文档。",
       "retryStatus": "重试状态查询",
       "statusUnavailable": "索引状态不可用。"
-    }
+    },
+    "otherModels": "其他模型"
   },
   "libraryTransfer": {
     "chooseContent": "选择内容",
@@ -810,8 +1016,9 @@
       "invalidBundle": "所选文件不是有效或受支持的 Papercut 有声读物捆绑包。"
     },
     "setup": {
+      "confirmRemoveVoice": "要移除 {{name}} 的已下载文件吗？已保存的有声书仍可播放。",
+      "modelInUse": "此语音模型正在使用中。",
       "voiceSettings": "语音设置",
-      "voiceSection": "嗓音",
       "language": "语言",
       "speechLanguage": "语音语言",
       "model": "模型",
@@ -881,7 +1088,9 @@
       "runtimeMissing": "SILMA运行时包未安装",
       "threadCount_other": "{{count, number}} 螺纹",
       "smallModel": "小型",
-      "singleVoice": "单一音色"
+      "singleVoice": "单一音色",
+      "notInstalled": "未安装",
+      "installing": "正在安装…"
     },
     "controls": {
       "ariaLabel": "有声读物控件",
@@ -913,7 +1122,7 @@
       "save": "保存有声读物",
       "saveAgain": "重新保存 PDF 有声书",
       "saveCurrentSetup": "使用当前设置保存有声读物",
-      "modelRequired": "保存前请在音频设置中下载所选语音模型",
+      "modelRequired": "保存前请在“管理模型”中下载所选语音模型",
       "savedVersions": "已保存的有声读物（{{count, number}}）",
       "currentSetup": "当前设置",
       "savedVersionsMismatch": "没有已保存的有声读物与当前设置匹配。",
@@ -965,15 +1174,12 @@
       "savingAria": "保存有声读物",
       "queueSection": "队列",
       "queueAria": "有声读物队列",
-      "savedSection": "已保存",
       "savedAria": "已保存的有声读物",
       "pause": "暂停",
       "retry": "重试",
       "resume": "恢复",
       "remove": "消除",
       "export": "出口",
-      "moreActions": "更多操作",
-      "exporting": "出口",
       "deleting": "正在删除",
       "delete": "删除",
       "dismissNotice": "关闭有声读物通知",

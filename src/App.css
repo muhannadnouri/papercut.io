@@ -213,3 +213,68 @@
     --mobile-wave: url('./assets/compact-dot-wave.svg');
   }
 }
+
+.app-action-toast {
+  position: fixed;
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  z-index: 120;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: min(34rem, calc(100vw - 2rem));
+  padding-block: 0.6rem;
+  padding-inline: 0.8rem 0.6rem;
+  /* Tonal: the fill says what kind of message it is; the shadow lifts it off the page. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-surface);
+  background: var(--surface-success);
+  color: var(--success-strong);
+  box-shadow: 0 10px 28px var(--shadow-strong);
+  font-size: 0.84rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.app-action-toast-error {
+  background: var(--surface-danger);
+  color: var(--danger-strong);
+}
+
+.app-action-toast-cancelled {
+  background: var(--surface-strong);
+  color: var(--text-body);
+}
+
+.app-action-toast-dismiss {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.app-action-toast-dismiss:focus-visible {
+  color: var(--text-heading);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--shadow-focus);
+}
+
+html[dir="rtl"] .app-action-toast {
+  inset-inline-end: max(1rem, env(safe-area-inset-left));
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .app-action-toast-dismiss:hover {
+    background: var(--surface-accent);
+    color: var(--text-heading);
+  }
+}

@@ -6,6 +6,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use roxmltree::{Document, Node};
 use zip::ZipArchive;
 
+use super::super::html::emphasis::SourceKind;
 use super::assets::{
     image_format, inline_raster_parts, read_zip_bytes_limited, LoadedImageAssets, ManifestItem,
     MAX_IMAGE_BYTES,
@@ -16,25 +17,82 @@ use crate::document_uploads::parsed::ParsedDocumentAsset;
 
 const SVG_NS: &str = "http://www.w3.org/2000/svg";
 const XLINK_NS: &str = "http://www.w3.org/1999/xlink";
+const HTML_NS: &str = "http://www.w3.org/1999/xhtml";
+
+pub(super) struct Externalized {
+    pub(super) html: String,
+    /// Keep source-global CSS evidence before its SVG container becomes a standalone image.
+    pub(super) stylesheet_warning: Option<&'static str>,
+}
 
 /// Preserve complete SVG compositions, including their viewport and local raster
 /// images. Generated SVG is used only as an external img, like manifest SVGs.
 pub(super) fn externalize_inline_svgs<R: Read + Seek>(
-    document: &Document,
+    raw: &str,
+    document: Option<&Document>,
+    kind: SourceKind,
     chapter_path: &str,
     archive: &mut ZipArchive<R>,
     manifest: &[ManifestItem],
     assets: &mut LoadedImageAssets,
-) -> String {
-    let raw = document.input_text();
+) -> Externalized {
+    let Some(document) = document else {
+        return Externalized {
+            html: raw.to_string(),
+            stylesheet_warning: fallback_stylesheet_warning(raw),
+        };
+    };
     let mut replacements = Vec::new();
-    for node in document.descendants().filter(|node| {
-        node.has_tag_name((SVG_NS, "svg"))
-            && !node
-                .ancestors()
-                .skip(1)
-                .any(|parent| parent.has_tag_name((SVG_NS, "svg")))
-    }) {
+    let mut stylesheet_warning = None;
+    // Track only context changes by source range: stylesheet checks must not rescan deep ancestors.
+    let mut scopes: Vec<(usize, bool, bool)> = Vec::new();
+    for node in document.descendants() {
+        while scopes
+            .last()
+            .is_some_and(|(end, _, _)| *end <= node.range().start)
+        {
+            scopes.pop();
+        }
+        let (_, inside_svg, inert) = scopes.last().copied().unwrap_or((0, false, false));
+        let svg = node.has_tag_name((SVG_NS, "svg"));
+        let next_svg = inside_svg || svg;
+        let next_inert = inert
+            || (node.tag_name().namespace() == Some(HTML_NS)
+                && matches!(node.tag_name().name(), "template" | "noscript" | "script"));
+        if (next_svg, next_inert) != (inside_svg, inert) {
+            scopes.push((node.range().end, next_svg, next_inert));
+        }
+        // HTML folds names and re-enters HTML at foreignObject; XML namespaces cannot
+        // prove CSS inert there, so retain conservative evidence before extraction.
+        let stylesheet = match kind {
+            SourceKind::Html => {
+                node.tag_name().name().eq_ignore_ascii_case("style")
+                    || (node.tag_name().name().eq_ignore_ascii_case("link")
+                        && node.attributes().any(|attribute| {
+                            attribute.name().eq_ignore_ascii_case("rel")
+                                && attribute
+                                    .value()
+                                    .split_ascii_whitespace()
+                                    .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+                        }))
+            }
+            SourceKind::Xhtml => {
+                !next_inert
+                    && (node.tag_name().name() == "style"
+                        || (node.has_tag_name((HTML_NS, "link"))
+                            && node.attribute("rel").is_some_and(|rel| {
+                                rel.split_ascii_whitespace()
+                                    .any(|token| token.eq_ignore_ascii_case("stylesheet"))
+                            })))
+            }
+        };
+        // Do not lose global source CSS when extracting SVG, or XML-only stylesheet instructions.
+        if node.pi().is_some_and(|pi| pi.target == "xml-stylesheet") || (next_svg && stylesheet) {
+            stylesheet_warning = Some("unsupported-stylesheet");
+        }
+        if !svg || inside_svg {
+            continue;
+        }
         if node.range().len() as u64 > MAX_IMAGE_BYTES
             || node
                 .ancestors()
@@ -82,7 +140,25 @@ pub(super) fn externalize_inline_svgs<R: Read + Seek>(
     for (range, replacement) in replacements.into_iter().rev() {
         output.replace_range(range, &replacement);
     }
-    output
+    Externalized {
+        html: output,
+        stylesheet_warning,
+    }
+}
+
+/// Failed XML admission must not claim complete CSS coverage by erasing an instruction.
+fn fallback_stylesheet_warning(raw: &str) -> Option<&'static str> {
+    const TARGET: &str = "<?xml-stylesheet";
+    // shortcut: malformed/entity-bearing XML uses conservative literal evidence (even in a
+    // comment/CDATA); replace only if a bounded non-expanding XML tokenizer is needed.
+    raw.match_indices(TARGET)
+        .any(|(start, _)| {
+            matches!(
+                raw.as_bytes().get(start + TARGET.len()),
+                None | Some(b' ' | b'\t' | b'\r' | b'\n' | b'?' | b'>')
+            )
+        })
+        .then_some("unsupported-stylesheet")
 }
 
 /// Rebuild only the opening tag to carry inherited namespace declarations.
@@ -217,12 +293,15 @@ mod tests {
         }];
         let mut assets = LoadedImageAssets::default();
         let converted = externalize_inline_svgs(
-            &super::super::parse_chapter_xml(raw).unwrap(),
+            raw,
+            super::super::parse_chapter_xml(raw).as_ref(),
+            SourceKind::Xhtml,
             "OPS/text/chapter.xhtml",
             &mut archive(),
             &manifest,
             &mut assets,
-        );
+        )
+        .html;
         assert_eq!(assets.files.len(), 2); // Nested SVG stays inside its composition.
         assert!(converted.contains("alt=\"A &quot;cover&quot;\""));
         assert!(converted.contains("id=\"cover\""));
@@ -240,7 +319,7 @@ mod tests {
         assert_eq!(svg.matches("data:image/jpeg;base64,").count(), 3);
         assert!(!svg.contains("../cover.jpg"));
         assert!(!svg.contains("missing.jpg"));
-        let sanitized = super::super::sanitize_epub_fragment(&converted);
+        let sanitized = super::super::sanitize_epub_fragment(&converted, SourceKind::Xhtml);
         let paths =
             super::super::rewrite::collect_image_paths(&sanitized, "OPS/text/chapter.xhtml");
         assert!(assets.paths.keys().all(|path| paths.contains(path)));
@@ -259,19 +338,22 @@ mod tests {
         }];
         let mut assets = LoadedImageAssets::default();
         let converted = externalize_inline_svgs(
-            &super::super::parse_chapter_xml(raw).unwrap(),
+            raw,
+            super::super::parse_chapter_xml(raw).as_ref(),
+            SourceKind::Xhtml,
             "OPS/chapter.xhtml",
             &mut archive(),
             &manifest,
             &mut assets,
-        );
+        )
+        .html;
 
         assert_eq!(assets.files.len(), 1);
         let svg = std::str::from_utf8(&assets.files[0].bytes).unwrap();
         assert!(svg.contains(r#"<rect width="100" height="100"/>"#));
         assert!(svg.contains("data:image/jpeg;base64,"));
         assert!(!svg.contains("cover.jpg"));
-        let sanitized = super::super::sanitize_epub_fragment(&converted);
+        let sanitized = super::super::sanitize_epub_fragment(&converted, SourceKind::Xhtml);
         let paths = super::super::rewrite::collect_image_paths(&sanitized, "OPS/chapter.xhtml");
         assert_eq!(paths.len(), 1);
         assert!(assets.paths.keys().all(|path| paths.contains(path)));
@@ -298,12 +380,15 @@ mod tests {
         let mut assets = LoadedImageAssets::default();
         assert_eq!(
             externalize_inline_svgs(
-                &super::super::parse_chapter_xml(&raw).unwrap(),
+                &raw,
+                super::super::parse_chapter_xml(&raw).as_ref(),
+                SourceKind::Xhtml,
                 "OPS/ch.xhtml",
                 &mut archive(),
                 &[],
                 &mut assets
-            ),
+            )
+            .html,
             raw
         );
         assert!(assets.files.is_empty());
@@ -311,7 +396,40 @@ mod tests {
             "<broken",
             "<!DOCTYPE html [<!ENTITY x 'expanded'>]><html>&x;</html>",
         ] {
-            assert!(super::super::parse_chapter_xml(raw).is_none());
+            assert_eq!(
+                externalize_inline_svgs(
+                    raw,
+                    super::super::parse_chapter_xml(raw).as_ref(),
+                    SourceKind::Xhtml,
+                    "OPS/ch.xhtml",
+                    &mut archive(),
+                    &[],
+                    &mut assets
+                )
+                .html,
+                raw
+            );
+            assert!(assets.files.is_empty());
+        }
+    }
+
+    #[test]
+    fn failed_xml_keeps_raw_source_and_conservative_stylesheet_instruction_evidence() {
+        for (raw, warning) in [
+            ("<?xml-stylesheet\thref='unread.css'?><broken", Some("unsupported-stylesheet")),
+            ("<?xml-stylesheet?><broken", Some("unsupported-stylesheet")),
+            ("<?xml-stylesheet", Some("unsupported-stylesheet")),
+            ("<!DOCTYPE html [<!ENTITY unused 'x'>]><!--<?xml-stylesheet href='unread.css'?>--><html/>", Some("unsupported-stylesheet")),
+            ("<?xml-stylesheet-other href='unread.css'?><broken", None),
+            ("<!DOCTYPE html [<!ENTITY unused 'x'>]><html/>", None),
+            ("<broken", None),
+            ("<!--<?xml-stylesheet href='unread.css'?>--><html/>", None),
+        ] {
+            let mut assets = LoadedImageAssets::default();
+            let converted = externalize_inline_svgs(raw, super::super::parse_chapter_xml(raw).as_ref(), SourceKind::Xhtml, "OPS/ch.xhtml", &mut archive(), &[], &mut assets);
+            assert_eq!(converted.html, raw);
+            assert_eq!(converted.stylesheet_warning, warning, "{raw}");
+            assert!(assets.files.is_empty());
         }
     }
 }
