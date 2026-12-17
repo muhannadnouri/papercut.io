@@ -493,6 +493,8 @@ are selected and exact import bytes are available, the package also includes
 `documents/<source-id>/original`. The receiver checks the bytes against the
 source document’s SHA-256 before storing them. This enables **Export**
 on the receiving device. The sender must have the original for this to work.
+Export uses the committed reader generation even after an interrupted save.
+An interrupted first import can be retried from the same package.
 Receivers that only understand versions 1–5 reject version 6. Transfers without
 drafts continue to use the earlier format appropriate to their contents.
 

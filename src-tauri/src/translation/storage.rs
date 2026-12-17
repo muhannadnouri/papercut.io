@@ -6,7 +6,8 @@ use super::{
     types::{TranslatedDocumentInfo, TranslationDeleteResponse, TranslationStartRequest},
 };
 use crate::document_uploads::{
-    delete_derived_document, open_document_uploads_db, persist_derived_document, validate_upload_id,
+    delete_derived_document, get_source_locked, open_document_uploads_db, persist_derived_document,
+    validate_upload_id, with_document_reference_lock, UploadedDocumentSourceRequest,
 };
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -142,13 +143,64 @@ pub(crate) struct RetrySnapshot {
     source_imported_at: i64,
 }
 
-// Old releases recorded zero after automatic recovery. Re-evaluate those drafts
-// once when the planner gains new capabilities, without reading model weights.
+/// A detached draft can regain Retry after its canonical source returns. Verify
+/// the current reader under the reference lock before restoring the foreign key.
+fn reconnect_retry_sources<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    db: &rusqlite::Connection,
+    draft_id: Option<&str>,
+) -> Result<(), String> {
+    let mut stmt = db.prepare(
+        "SELECT DISTINCT u.id, u.url, u.format
+         FROM uploaded_documents u JOIN translated_documents t ON t.source_document_url=u.url
+         WHERE t.source_document_id IS NULL AND (?1 IS NULL OR t.id=?1)
+           AND t.status='ready' AND t.engine_id='llama.cpp'
+           AND u.url=('/uploads/' || u.id || '.html')
+           AND json_type(CASE WHEN json_valid(t.settings_json) THEN t.settings_json END, '$.sourceReaderSha256')='text'
+           AND NOT EXISTS(SELECT 1 FROM translated_documents WHERE id=u.id)",
+    ).map_err(db_err)?;
+    let sources = stmt
+        .query_map([draft_id], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+        })
+        .map_err(db_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db_err)?;
+    for (id, url, format) in sources {
+        if !super::source::supports_translation(&format) {
+            continue;
+        }
+        with_document_reference_lock(|| {
+            let Ok(reader) = get_source_locked(
+                app,
+                UploadedDocumentSourceRequest { document_url: url.clone() },
+                false,
+            ) else {
+                return Ok(());
+            };
+            let fingerprint = format!("{:x}", Sha256::digest(reader.html.as_bytes()));
+            db.execute(
+                "UPDATE translated_documents SET source_document_id=?1
+                 WHERE source_document_id IS NULL AND source_document_url=?2
+                   AND (?4 IS NULL OR id=?4) AND status='ready' AND engine_id='llama.cpp'
+                   AND json_extract(CASE WHEN json_valid(settings_json) THEN settings_json END, '$.sourceReaderSha256')=?3
+                   AND EXISTS(SELECT 1 FROM uploaded_documents WHERE id=?1 AND url=?2)
+                   AND NOT EXISTS(SELECT 1 FROM translated_documents WHERE id=?1)",
+                params![id, url, fingerprint, draft_id],
+            ).map_err(db_err)?;
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+/// Re-evaluate old drafts when the recovery planner gains a capability.
 fn refresh_recovery_counts<R: Runtime>(
     app: &tauri::AppHandle<R>,
     db: &rusqlite::Connection,
     draft_id: Option<&str>,
 ) -> Result<(), String> {
+    reconnect_retry_sources(app, db, draft_id)?;
     let mut stmt = db
         .prepare(
             "SELECT id, source_path, settings_json, updated_at_ms, model_id, source_language, source_document_url FROM translated_documents
@@ -577,6 +629,10 @@ fn now_ms() -> Result<u128, String> {
 fn db_err(err: rusqlite::Error) -> String {
     format!("Translation database error: {err}")
 }
+
+#[cfg(test)]
+#[path = "tests/transfer_recovery.rs"]
+mod transfer_recovery_tests;
 
 #[cfg(test)]
 mod tests {

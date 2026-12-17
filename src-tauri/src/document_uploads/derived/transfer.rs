@@ -38,10 +38,22 @@ pub(crate) fn restore_derived_document<R: Runtime>(
             return Ok(false);
         }
         let Some(local) = find_upload_by_id(&tx, id)? else {
-            if fs::symlink_metadata(&dir).is_ok()
-                || dir.with_file_name(format!(".{id}.staging")).exists()
-            {
-                return Err("Transferred draft conflicts with unowned document storage".into());
+            let staging = dir.with_file_name(format!(".{id}.staging"));
+            // A first save has no backup. Its marker is written before the live rename,
+            // so an owned directory without a committed row can be rebuilt from the package.
+            let interrupted = [
+                (&dir, is_interrupted_import(&dir, false)?),
+                (&staging, is_interrupted_import(&staging, true)?),
+            ];
+            for (path, exists) in interrupted {
+                if exists {
+                    // Free the retry path in one rename so interrupted cleanup
+                    // cannot leave a half-deleted generation in the way.
+                    let abandoned = tempfile::tempdir_in(path.parent().expect("upload parent"))
+                        .map_err(io_error)?;
+                    fs::rename(path, abandoned.path().join("draft")).map_err(io_error)?;
+                    abandoned.close().map_err(io_error)?;
+                }
             }
             publish_derived_document(
                 &dir,
@@ -94,6 +106,53 @@ pub(crate) fn restore_derived_document<R: Runtime>(
         // Only newly created uploads receive organization from the package.
         Ok(false)
     })
+}
+
+/// Refuse paths outside the derived writer's ownership, including symbolic links.
+fn is_interrupted_import(path: &Path, staging: bool) -> Result<bool, String> {
+    const CONFLICT: &str = "Transferred draft conflicts with unowned document storage";
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => return Err(CONFLICT.into()),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(io_error(error)),
+    }
+
+    let marker = path.join(DERIVED_GENERATION_FILE);
+    match fs::symlink_metadata(&marker) {
+        Ok(meta) if meta.is_file() && meta.len() <= 41 => {
+            let value = fs::read_to_string(&marker).map_err(io_error)?;
+            if value.split_once(':').is_some_and(|(timestamp, bytes)| {
+                timestamp.parse::<u64>().is_ok() && bytes.parse::<u64>().is_ok()
+            }) {
+                for entry in fs::read_dir(path).map_err(io_error)? {
+                    let entry = entry.map_err(io_error)?;
+                    let kind = entry.file_type().map_err(io_error)?;
+                    let name = entry.file_name();
+                    if !((kind.is_file()
+                        && (name == DERIVED_GENERATION_FILE || name == "source.html"))
+                        || (kind.is_dir() && name == READER_ASSET_DIR_NAME))
+                    {
+                        return Err(CONFLICT.into());
+                    }
+                }
+                return Ok(true);
+            }
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        _ => return Err(CONFLICT.into()),
+    }
+    // An interruption during the first marker write can only leave the reserved
+    // staging directory empty or containing the incomplete marker alone.
+    if staging {
+        for entry in fs::read_dir(path).map_err(io_error)? {
+            if entry.map_err(io_error)?.file_name() != DERIVED_GENERATION_FILE {
+                return Err(CONFLICT.into());
+            }
+        }
+        return Ok(true);
+    }
+    Err(CONFLICT.into())
 }
 
 // Older reader snapshots may lack generated section locators or serialize their HTML

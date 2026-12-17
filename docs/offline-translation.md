@@ -50,6 +50,6 @@ Select a saved draft to open it. Its **More Actions** menu contains **Export**, 
 
 Export the translation and original together to get a ZIP with the English HTML, its local images, and the exact imported HTML or EPUB. For Markdown imports, the ZIP includes an HTML reading copy of the source that preserves the structure shown in Papercut. For pasted text and TXT imports, it includes a plain-text reading copy. It preserves readable paragraphs and line breaks, while the file encoding and spacing between paragraphs may differ. You can open the HTML outside Papercut. Older HTML or EPUB imports may require you to reimport the identical source file to recover its original bytes.
 
-In a Library transfer, select both the source and its draft to take the original with you. Selecting just the draft carries its text, images and translation record. A receiving Library that has only the draft cannot supply the original for comparison or paired export. [Library transfer](library-transfer.md)
+In a Library transfer, select both the source and its draft to take the original with you. Selecting just the draft carries its text, images and translation record. A receiving Library that has only the draft cannot supply the original for comparison or paired export. If you add the original later, eligible passages become available for Retry once the reader matches the one used to create the draft. [Library transfer](library-transfer.md)
 
 For implementation, release checks, and known quality limits, see the [translation maintainer guide](offline-translation-maintenance.md).

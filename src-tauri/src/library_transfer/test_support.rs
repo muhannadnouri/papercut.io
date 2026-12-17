@@ -21,9 +21,13 @@ pub(crate) fn transfer_documents<R: Runtime>(
     ids: &[&str],
 ) {
     let (mut archive, manifest) = selected_package(sender, ids);
-    assert!(list_uploads(recipient).unwrap().is_empty());
+    let existing = list_uploads(recipient)
+        .unwrap()
+        .into_iter()
+        .map(|upload| upload.id)
+        .collect();
     for document in manifest.documents {
-        assert!(restore_document(recipient, &mut archive, &document, &HashSet::new()).unwrap());
+        assert!(restore_document(recipient, &mut archive, &document, &existing).unwrap());
     }
 }
 
@@ -85,6 +89,16 @@ pub(crate) fn verify_draft_conflicts<R: Runtime>(
     draft.id = draft_id.to_string();
     draft.assets = assets;
     draft.translation = provenance;
+    let unowned_root = tempfile::tempdir().unwrap();
+    let unowned = library(unowned_root.path());
+    let unowned_dir = upload_dir(unowned.handle(), draft_id).unwrap();
+    fs::create_dir_all(&unowned_dir).unwrap();
+    let sentinel = unowned_dir.join("local-file.txt");
+    fs::write(&sentinel, b"local file").unwrap();
+    assert!(restore_document(unowned.handle(), &mut archive, &draft, &empty)
+        .unwrap_err()
+        .contains("unowned"));
+    assert_eq!(fs::read(&sentinel).unwrap(), b"local file");
     let alias_reader = upload_dir(alias.handle(), &uppercase)
         .unwrap()
         .join("source.html");

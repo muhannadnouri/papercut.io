@@ -82,7 +82,7 @@ where
 }
 
 /// Recover the shared writer's interrupted replacement; caller owns the reference lock.
-pub(super) fn recover_derived_document_locked<R: Runtime>(
+pub(crate) fn recover_derived_document_locked<R: Runtime>(
     app: &tauri::AppHandle<R>,
     db: &Connection,
     id: &str,

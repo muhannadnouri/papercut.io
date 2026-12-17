@@ -50,7 +50,7 @@ mod types;
 pub(crate) use batch::import_scanner_source;
 pub(crate) use derived::{
     delete_derived_document, open_document_uploads_db, persist_derived_document,
-    read_uploaded_document_source, restore_derived_document,
+    read_uploaded_document_source, recover_derived_document_locked, restore_derived_document,
 };
 pub(crate) use epub::{
     read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
@@ -77,7 +77,7 @@ pub(crate) use storage::{
     now_ms, upload_dir, upload_id_from_url, upload_source_path, validate_upload_id,
     StoredSourceKind, MAX_EPUB_UPLOAD_BYTES, MAX_PDF_UPLOAD_BYTES, MAX_UPLOAD_BYTES,
 };
-pub(crate) use store::list_uploads;
+pub(crate) use store::{find_upload_by_id, list_uploads};
 #[cfg(test)]
 pub(crate) use types::UploadedDocumentLocation;
 pub(crate) use types::{

@@ -28,11 +28,11 @@ use tauri_plugin_fs::{FsExt, OpenOptions};
 use zip::ZipArchive;
 
 use crate::document_uploads::{
-    create_folder, list_organization, list_uploads, move_items, now_ms,
-    restore_transferred_document, restore_transferred_pdf, stored_reader_asset_paths, upload_dir,
-    upload_id_from_url, upload_source_path, ParsedDocumentAsset, StoredSourceKind,
-    UploadedDocument, UploadedLibraryCreateFolderRequest, UploadedLibraryFolder,
-    UploadedLibraryMoveItemsRequest,
+    create_folder, find_upload_by_id, list_organization, list_uploads, move_items, now_ms,
+    open_document_uploads_db, recover_derived_document_locked, restore_transferred_document,
+    restore_transferred_pdf, stored_reader_asset_paths, upload_dir, upload_id_from_url,
+    upload_source_path, ParsedDocumentAsset, StoredSourceKind, UploadedDocument,
+    UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveItemsRequest,
 };
 use crate::native_tts::lock_audiobook_directory;
 use package::{
@@ -472,11 +472,8 @@ fn prepare_manifest(
         resolve_document_selection(documents, document_ids, &required_document_ids)?;
 
     let mut payloads = HashMap::new();
-    // A retry can replace both metadata and reader files. Capture their hashes
-    // under the writer lock; write_package checks them again as it streams.
-    let transfer_documents = crate::document_uploads::with_document_reference_lock(|| {
-        prepare_documents(app, documents, &selected_document_ids, &mut payloads)
-    })?;
+    let transfer_documents =
+        prepare_documents(app, documents, &selected_document_ids, &mut payloads)?;
 
     let mut transfer_audiobooks = Vec::with_capacity(selected_audiobooks.len());
     if !selected_audiobooks.is_empty() {
@@ -520,29 +517,42 @@ fn prepare_manifest(
 
 /// Include the exact import only when the sender selected both it and a derived
 /// draft. A draft-only transfer never silently sends the source document.
+/// Reconcile interrupted saves before hashing draft files alongside their committed rows.
 fn prepare_documents<R: Runtime>(
     app: &tauri::AppHandle<R>,
     documents: &[UploadedDocument],
     selected: &HashSet<String>,
     payloads: &mut HashMap<String, PathBuf>,
 ) -> Result<Vec<TransferDocument>, String> {
-    let mut drafts = crate::translation::library_transfer::selected_drafts(app, selected)?;
-    let sources = drafts
-        .values()
-        .map(|d| d.source_id())
-        .collect::<Result<HashSet<_>, _>>()?;
-    let mut result = Vec::new();
-    for document in documents.iter().filter(|d| selected.contains(&d.id)) {
-        result.push(prepare_document(
-            app,
-            document,
-            payloads,
-            drafts.remove(&document.id),
-            sources.contains(&document.id),
-        )?);
-    }
-    result.sort_by_key(|d| d.translation.is_some());
-    Ok(result)
+    crate::document_uploads::with_document_reference_lock(|| {
+        let mut drafts = crate::translation::library_transfer::selected_drafts(app, selected)?;
+        let sources = drafts
+            .values()
+            .map(|d| d.source_id())
+            .collect::<Result<HashSet<_>, _>>()?;
+        let db = (!drafts.is_empty())
+            .then(|| open_document_uploads_db(app))
+            .transpose()?;
+        let mut result = Vec::new();
+        for document in documents.iter().filter(|d| selected.contains(&d.id)) {
+            let draft = drafts.remove(&document.id);
+            let committed = if let Some(db) = db.as_ref().filter(|_| draft.is_some()) {
+                recover_derived_document_locked(app, db, &document.id)?;
+                Some(find_upload_by_id(db, &document.id)?.ok_or("Saved draft metadata is missing")?)
+            } else {
+                None
+            };
+            result.push(prepare_document(
+                app,
+                committed.as_ref().unwrap_or(document),
+                payloads,
+                draft,
+                sources.contains(&document.id),
+            )?);
+        }
+        result.sort_by_key(|d| d.translation.is_some());
+        Ok(result)
+    })
 }
 
 /// Select the oldest format that represents every selected payload.
