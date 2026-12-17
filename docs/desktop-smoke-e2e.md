@@ -263,7 +263,19 @@ Use `npm run smoke:desktop -- --case DS-007` for one case, substituting its ID a
 
 ## 14. Fast group on pull requests, and the cast menu
 
-A PR to `main` that changes app code (`src/`, `src-tauri/src/`, plugins, lockfiles, Tauri config, `scripts/desktop/`) runs the smoke matrix on Linux and Windows with a fast group: `--case DS-001 --case DS-006 --case DS-007 --case DS-010 --case DS-015`. Reading, play from selection, pause and resume, stop and replay, and the cast menu. Docs, site and metadata changes skip it. Manual dispatch with `validation_scope=desktop-smoke` still runs every case. Cost per PR run, from the stage 4 timings: about 7 minutes on Linux and 13 minutes on Windows, mostly the build.
+A PR to `main` that changes app code or desktop build helpers runs the Linux and Windows smoke matrix with `--case DS-001 --case DS-006 --case DS-007 --case DS-010 --case DS-015`. These cases cover reading, play from selection, pause and resume, stop and replay, and the cast menu. Docs, site and metadata changes skip it. Manual dispatch with `validation_scope=desktop-smoke` still runs every case. The [CI router](../scripts/checks/route-ci.sh) tracks the exact paths and has [routing regression tests](../scripts/checks/__tests__/route-ci-selftest.mjs).
+
+### Should PR smoke wait for packaging?
+
+Keep PR smoke running in parallel with checks and packaging. The timings below start at the code-checks job start, which was also the smoke job start in these runs. Packaging waits for checks to pass. The warm Linux package finished building at the time shown, before upload. Both packaging builds in the other run were still building when cancelled.
+
+| PR run | OS | Smoke finished | Packaging still unavailable at | Minimum added wait for smoke feedback |
+| --- | --- | ---: | ---: | ---: |
+| [49988818642](https://github.com/muhannadnouri/papercut.io/actions/runs/49988818642) | Linux | 13m 53s | 26m 35s | 12m 42s |
+| [49988818642](https://github.com/muhannadnouri/papercut.io/actions/runs/49988818642) | Windows, earlier CPU build | 20m 09s | 26m 23s | 6m 14s |
+| [49992639713](https://github.com/muhannadnouri/papercut.io/actions/runs/49992639713) | Linux, warm cache | 6m 40s | 14m 50s | 8m 10s |
+
+Smoke spent 3m 52s to 11m 39s on Linux build and preflight, and 17m 14s on the earlier Windows CPU build. Reuse could save part of that runner time if packaging runs anyway. The table estimates the delay from existing timestamps. It excludes artifact transfer and the time to run smoke after the download. Use the existing `--artifact` option to pass a released or candidate AppImage or the installed Windows executable.
 
 **DS-015** needs no TV: CI runners have none, and their network decides whether the search reports devices, none, or unavailable, so any of those answers passes. Phase one pastes text and expects the save-first hint, then checks Escape returns focus to the cast button. Phase two imports Harbor Signals, expects a search state instead of the hint, turns **Show Background** off and checks **Animate Background** turns off and disables and the choice is saved. Phase three restarts, reopens the pasted text from Library and checks the choice held. Casting to a device stays in the owner's Stage 6 QA (`docs/chromecast-casting.md`).
 

@@ -186,10 +186,6 @@ it("keeps the explicit static desktop alternative separate", async () => {
   await build("desktop/build-desktop.js", "linux", ["--static"])
   expect(calls.runSync.mock.calls[0][1].slice(0, 3)).toEqual(["build", "--features", "native-tts-static,native-translation-vulkan"])
 })
-it("builds the opt-in Android Vulkan trial for arm64", async () => {
-  await build("android/build-android.js", "linux", ["--translation-trial"])
-  expect(calls.android).toHaveBeenCalledWith(["android", "build", "--apk", "--debug", "--target", "aarch64", "--features", "native-translation-vulkan"])
-})
 it("includes translation in a standard iOS IPA without enabling native TTS", async () => {
   await build("ios/build-ios.js", "darwin")
   expect(calls.runSync.mock.calls[0][1]).toContain("native-translation-llama")

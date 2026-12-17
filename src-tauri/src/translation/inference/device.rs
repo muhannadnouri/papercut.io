@@ -24,9 +24,10 @@ pub(super) const GPU_BACKEND: &str = if cfg!(feature = "native-translation-cuda"
 
 /// Prefer the physical GPU with the most reported memory. Software Vulkan
 /// implementations can enumerate successfully while executing entirely on the CPU.
+/// Android stays on CPU because the tested Vulkan configuration was slower.
 #[cfg(feature = "native-translation-llama")]
 fn preferred_gpu(backend: &LlamaBackend) -> Option<LlamaBackendDevice> {
-    if !backend.supports_gpu_offload() {
+    if cfg!(target_os = "android") || !backend.supports_gpu_offload() {
         return None;
     }
     // ggml registers the Apple backend as MTL, while the job label uses its public name.
@@ -69,22 +70,6 @@ impl Runtime {
                     backend.void_logs();
                 }
                 let gpu = preferred_gpu(&backend);
-                #[cfg(all(target_os = "android", feature = "native-translation-vulkan"))]
-                let gpu = gpu.filter(|device| {
-                    unsafe extern "C" {
-                        fn papercut_gpu_correct(index: usize) -> bool;
-                    }
-                    // The index belongs to this initialized backend. Check once before
-                    // reporting the GPU in Setup or placing model layers on it.
-                    let passed = unsafe { papercut_gpu_correct(device.index) };
-                    if !passed {
-                        log::warn!(
-                            "GPU arithmetic check failed on {}; using CPU",
-                            gpu_name(device)
-                        );
-                    }
-                    passed
-                });
                 Ok(Runtime { backend, gpu })
             });
         RUNTIME.as_ref().map_err(Clone::clone)
