@@ -368,6 +368,15 @@ jobs:
           path: src-tauri/target/release/bundle/deb/*.deb
           retention-days: 7
 
+      - name: Upload .rpm artifact (Linux)
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: papercut-linux-rpm
+          path: src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload Windows installers
         if: matrix.platform == 'windows'
         uses: actions/upload-artifact@v7
