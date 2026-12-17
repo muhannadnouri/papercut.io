@@ -350,6 +350,7 @@ function App() {
     readerUrl: selectedDoc,
     onDocumentLibraryChanged: handleTranslationDocumentLibraryChanged,
   })
+  const { refresh: refreshTranslations } = translation
 
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
@@ -545,8 +546,9 @@ function App() {
   const handleLibraryTransferImported = useCallback(async () => {
     await refreshUploadedLibrary()
     handleUserUploadsChanged()
-    await refreshSavedAudiobooks()
-  }, [handleUserUploadsChanged, refreshSavedAudiobooks, refreshUploadedLibrary])
+    // The transfer can restore drafts while Translate is already open.
+    await Promise.all([refreshSavedAudiobooks(), refreshTranslations()])
+  }, [handleUserUploadsChanged, refreshSavedAudiobooks, refreshTranslations, refreshUploadedLibrary])
 
   const handleToggleLibraryDocuments = useCallback(() => {
     setShowDocuments((value) => !value)

@@ -123,6 +123,35 @@ describe('Hy-MT3 desktop workbench', () => {
     expect(container.textContent).not.toContain('translation.workbench.noDocument')
   })
 
+  it('isolates mixed-direction titles in active jobs and saved checkpoints', async () => {
+    const title = 'تقرير (Chapter 12) — 2026'
+    await render({
+      startState: {
+        ...props.startState,
+        checking: true,
+        documentTitle: title,
+      },
+    })
+    expect(container.querySelector('.translation-job-title > bdi')?.textContent).toBe(title)
+    await render({
+      startState: { ...props.startState, checking: false },
+      checkpoints: [{
+        title,
+        completed: 2,
+        total: 5,
+        request: {
+          documentUrl: readerDocument.url,
+          modelId: hy.id,
+          sourceLanguage: 'fr',
+          targetLanguage: 'en',
+          qualityMode: 'balanced',
+        },
+      }],
+    })
+    expect(container.querySelector('.translation-checkpoint strong > bdi')?.textContent).toBe(title)
+    expect(container.querySelector('.translation-checkpoint .translation-saved-info > span')?.closest('bdi')).toBeNull()
+  })
+
   it('uses the sole installed size and dispatches the chosen model when both are installed', async () => {
     const small = { ...hy, id: 'hy-mt3-1.8b-q4-k-m', name: 'Hy-MT3 1.8B', tier: 'compact' }
     const statuses = { [small.id]: { ...installed, modelId: small.id } }

@@ -184,7 +184,7 @@ export function TranslationPanel({
                     : jobCancelled ? t('translation.progress.status.cancelled')
                       : jobFailed ? t('translation.status.translationFailed') : t(startState.retryingOriginals ? 'translation.status.retryInProgress' : 'translation.status.translationInProgress')}
                 </strong>
-                {startState.checking && <strong className="translation-job-title">{startState.documentTitle}</strong>}
+                {startState.checking && <strong className="translation-job-title"><bdi>{startState.documentTitle}</bdi></strong>}
                 {startState.result && (
                   <button
                     type="button"
@@ -240,7 +240,7 @@ export function TranslationPanel({
       {!startState.checking && checkpoints.map(({ request, title, completed, total }) => (
         <div className="translation-checkpoint translation-saved-row" key={JSON.stringify([request.documentUrl, request.modelId, request.sourceLanguage, request.targetLanguage, request.qualityMode, request.retryVariantId])}>
           <div className="translation-saved-info">
-            <strong>{title}</strong>
+            <strong><bdi>{title}</bdi></strong>
             <span>{formatLanguageLabel(request.sourceLanguage, locale, t)} → {formatLanguageLabel(request.targetLanguage, locale, t)} · {modelNameById.get(request.modelId) ?? request.modelId}</span>
             <span>{t('translation.recovery.progress', { completed, total })}</span>
           </div>

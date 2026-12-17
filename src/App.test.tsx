@@ -16,6 +16,7 @@ import {
 import i18n from './i18n'
 import App from './App'
 import type { SearchOpenTarget } from './types/search'
+import type { AppSettings } from './components/AppSettings/AppSettings'
 import type { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
 import { HtmlViewer } from './viewers/HtmlViewer'
 import * as translationWorkbench from './translation/components/TranslationPanel'
@@ -31,6 +32,8 @@ const scene = vi.hoisted(() => ({
   clearDocument: vi.fn(),
   openDocument: vi.fn(),
   importBundle: vi.fn(),
+  refreshSavedAudiobooks: vi.fn(),
+  libraryImported: async () => {},
   move: vi.fn(),
   createFolder: vi.fn(),
   updateTitle: vi.fn(),
@@ -73,6 +76,7 @@ vi.mock('./tts/hooks/useAudiobookManager', () => ({
   useAudiobookManager: () => ({
     closeDocumentAudio: scene.closeAudio,
     importAudiobook: scene.importBundle,
+    refreshSavedAudiobooks: scene.refreshSavedAudiobooks,
     audioControlsProps: { ttsState: { currentChunkIndex: null } },
     audiobooksPanelProps: { isSaving: false },
     audiobookNotice: scene.showAudioNotice ? {
@@ -83,8 +87,15 @@ vi.mock('./tts/hooks/useAudiobookManager', () => ({
     savedAudiobookDocumentUrls: new Set(),
   }),
 }))
-vi.mock('./components/AppHeader/AppHeader', () => ({ AppHeader: () => null }))
-vi.mock('./components/AppSettings/AppSettings', () => ({ AppSettings: () => null }))
+vi.mock('./components/AppHeader/AppHeader', () => ({
+  AppHeader: ({ actions }: { actions: React.ReactNode }) => actions,
+}))
+vi.mock('./components/AppSettings/AppSettings', () => ({
+  AppSettings: ({ onLibraryImported }: ComponentProps<typeof AppSettings>) => {
+    scene.libraryImported = async () => { await onLibraryImported() }
+    return null
+  },
+}))
 vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
   const { LibraryTab } = await load<typeof import('./components/LibraryTab/LibraryTab')>()
   return {
@@ -136,6 +147,53 @@ it.each(['library', 'search', 'audiobooks', 'reader'])('shows one dismissible im
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('Invalid audiobook bundle')
     await act(async () => host.querySelector<HTMLButtonElement>('.app-action-toast-dismiss')!.click())
     expect(scene.dismiss).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it('refreshes the saved translations in place after a Library transfer import', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  scene.selectedDoc = null
+  const listDrafts = vi.spyOn(translationApi, 'listTranslatedDocuments').mockResolvedValue([])
+  vi.spyOn(translationApi, 'listTranslationCheckpoints').mockResolvedValue([])
+  vi.spyOn(translationApi, 'getTranslationCapabilities').mockResolvedValue({
+    available: true,
+    platform: 'linux',
+    backend: 'test',
+    reason: '',
+    defaultQualityMode: 'balanced',
+    models: [],
+  })
+  vi.spyOn(translationApi, 'listenTranslationProgress').mockResolvedValue(() => {})
+  vi.spyOn(translationApi, 'listenTranslationModelInstallProgress').mockResolvedValue(() => {})
+
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<App />))
+    const translate = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find(button => button.textContent?.includes(i18n.t('navigation.translation')))!
+    await act(async () => translate.click())
+    expect(host.querySelector('.translation-document-item')).toBeNull()
+
+    listDrafts.mockResolvedValue([{
+      id: 'transferred-draft',
+      title: 'Imported English Draft',
+      documentUrl: '/uploads/draft.html',
+      sourceDocumentUrl: '/uploads/original.html',
+      sourceLanguage: 'es',
+      targetLanguage: 'en',
+      modelId: 'hy-mt3-7b-q4-k-m',
+      status: 'stored',
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    }])
+    await act(async () => scene.libraryImported())
+    expect(translate.getAttribute('aria-selected')).toBe('true')
+    expect(host.querySelector('.translation-document-item .media-item-title')?.textContent)
+      .toBe('Imported English Draft')
+    expect(scene.refreshSavedAudiobooks).toHaveBeenCalledOnce()
   } finally {
     await act(async () => root.unmount())
   }
