@@ -126,4 +126,4 @@ jobs:
         with:
           name: papercut-windows-cuda-${{ matrix.kind }}
           path: bundles
-      - run: ./scripts/desktop/test-windows-cuda-install.ps1 ${{ matrix.kind }}
+      - run: ./scripts/desktop/test-windows-install.ps1 ${{ matrix.kind }} cuda

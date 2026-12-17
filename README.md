@@ -203,7 +203,7 @@ npm run tauri:dev
 
 This starts the Vite dev server and launches the Tauri desktop window with hot reload. On Linux and macOS it automatically prepares the native TTS resource directory and reuses the native TTS ONNX Runtime, so no separate ONNX Runtime setup is required. Bundled-document search requires a built Pagefind index, so bundled search is only available after `npm run build`. Runtime uploaded-document search works inside the Tauri app after documents are imported.
 
-Desktop development enables native translation by default, using the same backend as the standard package for each platform. On Linux this requires the Vulkan build dependencies listed above. Download a model through Translation Setup before starting a translation.
+Desktop development enables native translation by default, using the same backend as the standard package for each platform. On Linux, install the Vulkan dependencies listed above. On Windows x64, run `./scripts/desktop/setup-windows-vulkan.ps1` from a Visual Studio Developer PowerShell before building or starting development in that session. Use a short checkout or Cargo target path for native shaders. Download a model through Translation Setup before starting a translation.
 
 Run the focused frontend unit tests with:
 
@@ -267,7 +267,7 @@ contains `onnxruntime.dll` and `sherpa-onnx-c-api.dll` beside the executable and
 can play a voice preview, including Arabic text preprocessing, on a clean
 Windows machine. A successful compile alone does not verify installer contents.
 
-`npm run desktop` uses shared native TTS and includes Hy-MT3 7B for Spanish and French document translation. On Linux, Papercut automatically selects a compatible Vulkan GPU and shows the device used for each job. Local Linux builders therefore also need the Vulkan headers, loader, and `glslc` packages listed above. The build copies the sherpa-onnx shared libraries into the Tauri resource directory and adds an rpath to `/usr/lib/Papercut/native` so installed `.deb` and `.rpm` builds can find those libraries at launch. For AppImage builds, linuxdeploy collects the shared libraries in `usr/lib` and updates the executable’s search path. The AppImage also bundles the GStreamer media framework used by WebKitGTK for audiobook playback. Native translation builds require CMake, Clang, and libclang. Use `npm run desktop:no-translation` to isolate translation-related build failures. If you specifically need a fully static native TTS build, use `npm run desktop:static`; that path can require substantially more RAM and may be killed by the OS on memory-constrained machines.
+`npm run desktop` uses shared native TTS and includes Hy-MT3 7B for Spanish and French document translation. The standard Linux and Windows x64 builds can use Vulkan and fall back to CPU when no supported GPU is available. Windows packages include the Vulkan loader. `npm run desktop:cuda` builds the separate CUDA package on Linux or Windows x64. The build copies the sherpa-onnx shared libraries into the Tauri resource directory and adds an rpath to `/usr/lib/Papercut/native` so installed `.deb` and `.rpm` builds can find those libraries at launch. For AppImage builds, linuxdeploy collects the shared libraries in `usr/lib` and updates the executable’s search path. The AppImage also bundles the GStreamer media framework used by WebKitGTK for audiobook playback. Native translation builds require CMake, Clang, and libclang. If you specifically need a fully static native TTS build, use `npm run desktop:static`; that path can require substantially more RAM and may be killed by the OS on memory-constrained machines.
 
 Keep `icons/icon.png` (512px) first in `bundle.icon` in `src-tauri/tauri.conf.json`:
 Tauri selects the first PNG as the default Linux window icon. Smaller sizes
@@ -396,7 +396,7 @@ npm ci
 npm run ios:init
 ```
 
-PR CI runs Tauri's unsigned iOS simulator build on `macos-26` to catch project and compile regressions without Apple secrets. After `src-tauri/gen/apple` is committed and Apple signing/provisioning secrets exist in the protected `apple-release` GitHub Environment, the release workflow builds, verifies, uploads the iOS IPA artifact for CI inspection, and submits it to App Store Connect/TestFlight. To build the IPA manually on macOS:
+PR CI runs unsigned iOS simulator and device builds on `macos-26` to check compilation and linking without Apple secrets. Both checks and the signed release build include offline translation. After `src-tauri/gen/apple` is committed and Apple signing/provisioning secrets exist in the protected `apple-release` GitHub Environment, the release workflow builds, verifies, uploads the iOS IPA artifact for CI inspection, and submits it to App Store Connect/TestFlight. To build the IPA manually on macOS:
 
 ```bash
 npm run ios:ipa

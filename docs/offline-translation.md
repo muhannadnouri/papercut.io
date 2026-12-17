@@ -1,6 +1,6 @@
 # Offline translation
 
-Papercut can save an English reading copy of a Spanish or French document from Paste Text, a TXT or Markdown file, an HTML article, or an EPUB on desktop and arm64 Android. On Android, keep Papercut open while it translates on the CPU. The original stays in your Library. Translation runs on your machine after you download the model.
+Papercut can save an English reading copy of a Spanish or French document from Paste Text, a TXT or Markdown file, an HTML article, or an EPUB on desktop, arm64 Android, and iOS/iPadOS. Keep Papercut open during mobile translation. Android uses CPU translation. On iOS and iPadOS, Papercut can use Metal on a compatible device and otherwise uses CPU. The original stays in your Library. Translation runs on your machine after you download the model.
 
 ## Choose a Linux download
 
@@ -10,7 +10,7 @@ Both builds use the same Library and downloaded Hy-MT3 model. Install one packag
 
 ## Choose a Windows download
 
-Choose **Papercut** for CPU translation, or **Papercut-CUDA** for translation on a compatible NVIDIA GPU. Each comes as a setup `.exe` and an `.msi`. The CUDA installer includes its runtime libraries and uses the NVIDIA driver installed on your PC. The installers are alternatives for the same Papercut installation and Library.
+Choose **Papercut** for Vulkan on a compatible GPU, with CPU translation available on other machines. Choose **Papercut-CUDA** as an alternative for a compatible NVIDIA GPU. Both come as a setup `.exe` and an `.msi`. The standard installer includes the Vulkan loader. The CUDA installer includes the CUDA runtime libraries. Your GPU driver supplies hardware support. The installers are alternatives for the same Papercut installation and Library.
 
 ## Translate pasted text
 

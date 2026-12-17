@@ -121,6 +121,13 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
 
+      - name: Prepare standard Windows Vulkan build tools and runtime
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          ./scripts/desktop/setup-windows-msvc.ps1
+          ./scripts/desktop/setup-windows-vulkan.ps1
+
       - name: Install dependencies
         run: npm ci
 
@@ -133,9 +140,10 @@ jobs:
         id: rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: src-tauri -> ${{ matrix.platform == 'linux-cuda' && 'target/cuda' || 'target' }}
+          workspaces: src-tauri -> ${{ matrix.platform == 'linux-cuda' && 'target/cuda' || env.PAPERCUT_DESKTOP_CACHE_TARGET || 'target' }}
           shared-key: ${{ matrix.platform == 'linux-cuda' && 'desktop-cuda' || 'desktop' }}
           key: ${{ env.PAPERCUT_CUDA_CACHE_KEY }}
+          env-vars: PAPERCUT_WINDOWS_VULKAN_SDK_VERSION VCToolsInstallDir WindowsSDKVersion
           lookup-only: ${{ matrix.platform == 'linux-cuda' && inputs.cuda_candidate && inputs.cold_cuda_cache || false }}
 
       - name: Build CUDA Linux bundles
@@ -242,10 +250,17 @@ jobs:
         with:
           name: papercut-windows-bundles
           path: |
-            src-tauri/target/release/bundle/msi/*.msi
-            src-tauri/target/release/bundle/nsis/*.exe
+            ${{ env.CARGO_TARGET_DIR }}/release/bundle/msi/*.msi
+            ${{ env.CARGO_TARGET_DIR }}/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
+
+  windows-install:
+    if: ${{ !inputs.cuda_candidate }}
+    needs: build-desktop
+    uses: ./.github/workflows/windows-install.yml
+    with:
+      source-ref: ${{ inputs.tag || github.ref }}
 
   build-windows-cuda:
     needs: model-assets
@@ -773,6 +788,7 @@ jobs:
     needs:
       - build-desktop
       - build-windows-cuda
+      - windows-install
       - build-macos
       - sign-android
       - build-ios

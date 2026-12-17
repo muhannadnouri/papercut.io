@@ -15,15 +15,10 @@ on:
         options:
           - full
           - desktop
-          - windows-cuda
           - desktop-smoke
           - mobile
           - silma-runtime
           - cheap
-      translation_trials:
-        description: "Include foreground arm64 translation trials and Windows GPU installers"
-        type: boolean
-        default: false
       provider_inference:
         description: "Run provider inference checks (downloads pinned test models)"
         type: boolean
@@ -104,7 +99,7 @@ jobs:
               silma-runtime)
                 silma_runtime=true
                 ;;
-              cheap|windows-cuda)
+              cheap)
                 ;;
               *)
                 echo "Unsupported validation_scope: $VALIDATION_SCOPE" >&2
@@ -181,7 +176,6 @@ jobs:
                 desktop_smoke=true
                 ;;
             esac
-            # Preserve the old verify-* glob's desktop coverage of the APK verifier during this path-only move.
             case "$path" in
               src-tauri/tauri.linux.conf.json | \
               src-tauri/tauri.macos.conf.json | \
@@ -190,7 +184,9 @@ jobs:
               scripts/desktop/build-desktop.js | \
               scripts/desktop/copy-* | \
               scripts/desktop/verify-* | \
-              scripts/android/verify-android-apk.js | \
+              scripts/desktop/setup-windows-*.ps1 | \
+              scripts/desktop/test-windows-install.ps1 | \
+              .github/workflows/windows-install.yml | \
               scripts/lib/desktop/* | \
               scripts/lib/linux/* | \
               scripts/lib/macos/*)
@@ -199,6 +195,8 @@ jobs:
             esac
             case "$path" in
               scripts/android/build-android.js | \
+              scripts/android/assemble-source-archive.js | \
+              scripts/android/prepare-license-notices.js | \
               scripts/android/verify-android-apk.js | \
               scripts/fdroid/* | \
               scripts/pdf/prepare-pdf-assets.js | \
@@ -477,51 +475,27 @@ jobs:
         name: Setup Rust
         uses: dtolnay/rust-toolchain@1.98.1
 
+      - &desktop-windows-vulkan
+        name: Prepare standard Windows Vulkan build tools and runtime
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          ./scripts/desktop/setup-windows-msvc.ps1
+          ./scripts/desktop/setup-windows-vulkan.ps1
+
       - &desktop-cache
         name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: src-tauri -> ${{ env.PAPERCUT_DESKTOP_CACHE_TARGET || 'target' }}
           shared-key: desktop
+          env-vars: PAPERCUT_WINDOWS_VULKAN_SDK_VERSION VCToolsInstallDir WindowsSDKVersion
 
       - &desktop-npm
         name: Install dependencies
         run: npm ci
 
-      - name: Prepare the MSVC environment for native Ninja builds
-        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
-        shell: pwsh
-        run: ./scripts/desktop/setup-windows-msvc.ps1
-
-      - name: Prepare Vulkan SDK for the Windows installer trial
-        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
-        shell: pwsh
-        run: |
-          $version = '1.4.363.1'
-          $installer = "$env:RUNNER_TEMP/vulkan-sdk.exe"
-          $sdk = "$env:RUNNER_TEMP/VulkanSDK"
-          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkan_sdk.exe" -OutFile $installer
-          if ((Get-FileHash $installer).Hash -ne 'c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a') { throw 'Unexpected Vulkan SDK checksum' }
-          $install = Start-Process $installer -ArgumentList "--root `"$sdk`" --accept-licenses --default-answer --confirm-command install copy_only=1" -Wait -PassThru
-          if ($install.ExitCode -ne 0 -or !(Test-Path "$sdk/Bin/glslc.exe")) { throw 'Vulkan SDK setup failed' }
-          "VULKAN_SDK=$sdk" >> $env:GITHUB_ENV
-          "$sdk/Bin" >> $env:GITHUB_PATH
-
-      - name: Build Windows Vulkan trial installers
-        if: matrix.platform == 'windows' && github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'desktop' || inputs.translation_trials)
-        # Nested Vulkan shader builds exceed MSVC's path limit under the normal checkout.
-        env:
-          CARGO_TARGET_DIR: D:\t
-        shell: pwsh
-        run: |
-          npm run desktop -- --vulkan
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $bundle = 'src-tauri/target/release/bundle'
-          New-Item -ItemType Directory -Force $bundle | Out-Null
-          Copy-Item -Recurse -Force D:\t\release\bundle\msi,D:\t\release\bundle\nsis $bundle
-
       - name: Build Tauri app
-        if: matrix.platform != 'windows' || github.event_name != 'workflow_dispatch' || (inputs.validation_scope != 'desktop' && !inputs.translation_trials)
         run: npm run desktop
 
       - name: Test desktop translation without downloading weights
@@ -558,20 +532,15 @@ jobs:
           path: src-tauri/target/release/bundle/deb/*.deb
           retention-days: 7
 
-      - name: Upload .msi artifact (Windows)
+      - name: Upload Windows installers
         if: matrix.platform == 'windows'
         uses: actions/upload-artifact@v7
         with:
-          name: papercut-windows-msi
-          path: src-tauri/target/release/bundle/msi/*.msi
-          retention-days: 7
-
-      - name: Upload NSIS .exe artifact (Windows)
-        if: matrix.platform == 'windows'
-        uses: actions/upload-artifact@v7
-        with:
-          name: papercut-windows-nsis
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          name: papercut-windows-bundles
+          path: |
+            ${{ env.CARGO_TARGET_DIR }}/release/bundle/msi/*.msi
+            ${{ env.CARGO_TARGET_DIR }}/release/bundle/nsis/*.exe
+          if-no-files-found: error
           retention-days: 7
 
       - name: Upload .dmg artifact (macOS)
@@ -609,7 +578,7 @@ jobs:
           PAPERCUT_EMBEDDING_TEST_MODELS: ${{ runner.temp }}/search-provider-models
           PAPERCUT_EMBEDDING_TEST_DOWNLOAD: "1"
         run: |
-          $env:PATH = "$pwd/src-tauri/target/release;$env:PATH"
+          $env:PATH = "$env:CARGO_TARGET_DIR/release;$env:PATH"
           cargo test --manifest-path src-tauri/Cargo.toml --locked --release --lib `
             --features "native-tts-shared,experimental-search-embeddings" `
             search_embeddings::provider::tests::cached_provider_activation_switch_failure_and_unload `
@@ -622,7 +591,7 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
           $dumpbin = & $vswhere -latest -products '*' -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
           if (-not $dumpbin) { throw "Visual Studio dumpbin not found" }
-          $deps = "$pwd/src-tauri/target/release/deps"
+          $deps = "$env:CARGO_TARGET_DIR/release/deps"
           $tests = @(Get-ChildItem "$deps/app_lib-*.exe")
           $dlls = @(Get-ChildItem "$deps/*.dll")
           if (-not $tests -or -not $dlls) { throw "Provider test executables or runtime DLLs missing" }
@@ -657,6 +626,7 @@ jobs:
       - *desktop-linux-deps
       - *desktop-node
       - *desktop-rust
+      - *desktop-windows-vulkan
       - *desktop-cache
       - *desktop-npm
 
@@ -780,21 +750,6 @@ jobs:
         with:
           name: papercut-android-release-unsigned-apk
           path: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Build foreground Android translation trial
-        if: github.event_name == 'workflow_dispatch' && inputs.translation_trials
-        run: |
-          sudo apt-get install -y glslc libvulkan-dev spirv-headers
-          npm run android:apk:native-tts -- --translation-trial
-
-      - name: Upload Android translation trial
-        if: github.event_name == 'workflow_dispatch' && inputs.translation_trials
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: papercut-android-translation-trial
-          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -923,7 +878,7 @@ jobs:
         run: npm run ios:ci -- --native-tts
 
       - name: Build unsigned iOS device app with native TTS
-        run: npm run ios:ci:device -- ${{ inputs.translation_trials && '--features native-translation-llama' || '' }}
+        run: npm run ios:ci:device
 
       - name: Download verified mobile inference assets
         if: github.event_name == 'workflow_dispatch' && inputs.provider_inference
@@ -1031,8 +986,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  windows-cuda:
-    if: github.event_name == 'workflow_dispatch' && (inputs.validation_scope == 'windows-cuda' || (inputs.validation_scope == 'full' && inputs.translation_trials))
-    uses: ./.github/workflows/windows-cuda.yml
+  windows-install:
+    needs: [changes, build]
+    if: needs.changes.outputs.desktop_packaging == 'true'
+    uses: ./.github/workflows/windows-install.yml
     with:
       source-ref: ${{ github.sha }}

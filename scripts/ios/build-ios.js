@@ -27,8 +27,7 @@ const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
 const initProject = buildArgs.includes("--init")
 const nativeTts = buildArgs.includes("--native-tts")
 const ciCheck = buildArgs.includes("--ci-check")
-const translationTrial = buildArgs.includes("--translation-trial")
-const extraArgs = buildArgs.filter((arg) => arg !== "--translation-trial" && arg !== "--init" && arg !== "--native-tts" && arg !== "--ci-check")
+const extraArgs = buildArgs.filter((arg) => arg !== "--init" && arg !== "--native-tts" && arg !== "--ci-check")
 const requestedTarget = optionValue(extraArgs, "--target")
 const effectiveTarget = ciCheck ? "aarch64-sim" : requestedTarget
 const forwardedExtraArgs = [...(ciCheck ? withoutOption(extraArgs, "--target") : extraArgs), ...runnerArgs]
@@ -40,10 +39,6 @@ verifyIosBundleId()
 
 if (process.platform !== "darwin") {
   fail("iOS builds require macOS with full Xcode. Use a GitHub macos-26 runner or MacInCloud; Linux cannot run tauri ios build.")
-}
-
-if (translationTrial && (initProject || ciCheck || (requestedTarget && requestedTarget !== "aarch64"))) {
-  fail("--translation-trial requires an arm64 iOS device build.")
 }
 
 if (ciCheck && initProject) {
@@ -76,8 +71,8 @@ if (initProject) {
     features.push("native-tts-ios", "experimental-search-embeddings-linked")
     console.log("[ios-build] native TTS enabled with SHERPA_ONNX_LIB_DIR=" + env.SHERPA_ONNX_LIB_DIR)
   }
-  if (translationTrial) features.push("native-translation-llama")
-  const featureArgs = features.length ? ["--features", features.join(",")] : []
+  features.push("native-translation-llama")
+  const featureArgs = ["--features", features.join(",")]
 
   // CI needs compilation/linking, not an export that collides on repeated simulator builds.
   const args = ciCheck

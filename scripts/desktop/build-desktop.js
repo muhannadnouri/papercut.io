@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync } from "node:fs"
 import { resolve } from "node:path"
 import { ROOT, SRC_TAURI_DIR } from "../lib/paths.js"
 import {
@@ -15,17 +15,17 @@ import { tauriCommand } from "../lib/tauri.js"
 import { productionBuildRevision } from "../lib/build-revision.js"
 
 const isStatic = process.argv.includes("--static")
-const translationEnabled = !process.argv.includes("--no-translation")
 const platform = currentDesktopPlatform()
 const cuda = process.argv.includes("--cuda")
-// The Windows Vulkan loader must be qualified on clean PCs before changing the default installer.
-const windowsVulkan = process.argv.includes("--vulkan")
-if (windowsVulkan && (platform !== "windows" || process.arch !== "x64" || !translationEnabled || cuda)) {
-  throw new Error("--vulkan requires Windows x64 with translation enabled")
-}
+const windowsVulkan = platform === "windows" && process.arch === "x64" && !cuda
+const vulkanRuntime = resolve(SRC_TAURI_DIR, "target/windows-vulkan-runtime")
 const bundles = desktopBundles()
-if (cuda && (!["linux", "windows"].includes(platform) || process.arch !== "x64" || !translationEnabled)) {
-  throw new Error("--cuda requires Linux or Windows x64 with translation enabled")
+if (cuda && (!["linux", "windows"].includes(platform) || process.arch !== "x64")) {
+  throw new Error("--cuda requires Linux or Windows x64")
+}
+if (windowsVulkan && (!process.env.VULKAN_SDK ||
+  !["vulkan-1.dll", "VulkanRT-License.txt"].every(name => existsSync(resolve(vulkanRuntime, name))))) {
+  throw new Error("Run scripts/desktop/setup-windows-vulkan.ps1 before building the Windows desktop installer")
 }
 const translationFeature = cuda ? "native-translation-cuda"
   : platform === "linux" || windowsVulkan ? "native-translation-vulkan" : "native-translation-llama"
@@ -34,7 +34,7 @@ const ttsFeature = isStatic ? "native-tts-static" : "native-tts-shared"
 const feature = [
   ttsFeature,
   ...(!isStatic ? ["experimental-search-embeddings"] : []),
-  ...(translationEnabled ? [translationFeature] : []),
+  translationFeature,
 ].join(",")
 
 prepareDesktopBuild(platform, { isStatic })
@@ -62,13 +62,18 @@ function runTauriBuild(env, bundles) {
   if (bundles) {
     tauriArgs.push("--bundles", bundles)
   }
-  if (platform === "windows" && (!isStatic || cuda)) {
+  if (platform === "windows" && (!isStatic || cuda || windowsVulkan)) {
     // Rust stages these verified DLLs before Tauri reads its resources. WiX also
     // scans siblings of app.exe, while NSIS needs each dependency declared.
     const dllDir = resolve(env.CARGO_TARGET_DIR || resolve(SRC_TAURI_DIR, "target"), "release", "deps")
     const names = isStatic ? [] : ["onnxruntime.dll", "onnxruntime_providers_shared.dll", "piper_phonemize_core.dll",
       "sherpa-onnx-c-api.dll", "sherpa-onnx-cxx-api.dll"]
     const resources = Object.fromEntries(names.map(name => [resolve(dllDir, name), name]))
+    if (windowsVulkan) {
+      // The app-local loader lets Windows start on a CPU-only machine without a system Vulkan runtime.
+      resources[resolve(vulkanRuntime, "vulkan-1.dll")] = "vulkan-1.dll"
+      resources[resolve(vulkanRuntime, "VulkanRT-License.txt")] = "licensing-vulkan/VulkanRT-License.txt"
+    }
     if (cuda) {
       if (!env.CUDA_PATH) throw new Error("Set CUDA_PATH to the Windows CUDA 12.8 toolkit")
       // Tauri normalizes resource paths against its working drive. The toolkit

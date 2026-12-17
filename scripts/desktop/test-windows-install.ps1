@@ -1,8 +1,13 @@
-param([ValidateSet('msi','nsis')] [string] $kind)
+param(
+    [ValidateSet('msi','nsis')] [string] $kind,
+    [ValidateSet('cuda','vulkan')] [string] $backend
+)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force evidence | Out-Null
 $ext = if ($kind -eq 'msi') {'msi'} else {'exe'}
-$installer = (Get-ChildItem bundles -Recurse -Filter "*.$ext" -ErrorAction Stop | Select-Object -First 1).FullName
+$installers = @(Get-ChildItem bundles -Recurse -File -Filter "*.$ext" -ErrorAction Stop)
+if ($installers.Count -ne 1) { throw "Expected one $kind installer, found $($installers.Count)" }
+$installer = $installers[0].FullName
 $folder = "D:\pc-$kind"
 if ($kind -eq 'msi') {
     $p = Start-Process msiexec -Wait -PassThru -ArgumentList "/i `"$installer`" /qn /norestart INSTALLDIR=$folder /l*v evidence\install-msi.log"
@@ -12,7 +17,12 @@ if ($kind -eq 'msi') {
 if ($p.ExitCode -ne 0) { throw "Installing $kind failed with $($p.ExitCode)" }
 $exe = Get-ChildItem $folder -Filter '*.exe' | Where-Object { $_.Name -in @('app.exe','Papercut.exe') } | Select-Object -First 1
 if (!$exe) { throw "Installer did not create the executable in $folder" }
-foreach ($dll in 'cudart64_12.dll','cublas64_12.dll','cublasLt64_12.dll') {
+$required = if ($backend -eq 'cuda') {
+    'cudart64_12.dll','cublas64_12.dll','cublasLt64_12.dll'
+} else {
+    'vulkan-1.dll','licensing-vulkan/VulkanRT-License.txt'
+}
+foreach ($dll in $required) {
     if (!(Test-Path (Join-Path $folder $dll))) { throw "Installer omitted $dll" }
 }
 Add-Type -Name Errors -Namespace Win32 -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint mode);'
@@ -36,6 +46,13 @@ try {
     if ($app.HasExited -or (!$seen -and $app.MainWindowTitle -ne 'Papercut')) {
         Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | Select-Object -First 25 TimeCreated,ProviderName,Message | Out-File evidence/events.txt
         throw "$kind did not open its main window or WebView2 page"
+    }
+    if ($backend -eq 'vulkan') {
+        # Verify the installed process uses the packaged loader rather than a runner-provided copy.
+        $loader = Get-Process -Id $app.Id -Module | Where-Object ModuleName -eq 'vulkan-1.dll' | Select-Object -First 1
+        if (!$loader -or $loader.FileName -ne (Join-Path $folder 'vulkan-1.dll')) {
+            throw 'Papercut did not load its app-local Vulkan runtime'
+        }
     }
     "$kind opened $($app.MainWindowTitle) webview=$seen" | Tee-Object "evidence/launch-$kind.txt"
 } finally {
