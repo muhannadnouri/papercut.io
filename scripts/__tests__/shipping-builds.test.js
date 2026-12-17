@@ -95,6 +95,8 @@ const platform = Object.getOwnPropertyDescriptor(process, "platform")
 const arch = Object.getOwnPropertyDescriptor(process, "arch")
 const argv = process.argv
 beforeEach(() => {
+  vi.stubEnv("ANDROID_PLATFORM", undefined)
+  vi.stubEnv("BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android", undefined)
   vi.stubEnv("SHERPA_ONNX_LIB_DIR", undefined)
   vi.stubEnv("SHERPA_REQUIRE_SOURCE", undefined)
   vi.resetModules()
@@ -256,6 +258,7 @@ it("rejects a stale Pagefind source pin or a mismatched binary", async () => {
 it.each([
   ["--production"],
   ["--native-tts", "--production", "android", "build", "--debug"],
+  ["--native-tts", "--production", "--", "--features", "other-feature"],
 ])("rejects production arguments that could drop shipping features: %j", async (...args) => {
   await expect(build("android/build-android.js", "linux", args)).rejects.toThrow("fixed arm64 shipping features")
   expect(calls.android).not.toHaveBeenCalled()
@@ -287,8 +290,26 @@ it("Android preserves runner arguments after the wrapper delimiter", async () =>
   await build("android/build-android.js", "linux", args)
   expect(calls.android.mock.calls[0][0]).toEqual(args)
 })
+it("Android keeps the default native build when given only runner arguments", async () => {
+  const runner = ["--", "--target", "runner-only-target", "--native-tts"]
+  await build("android/build-android.js", "linux", runner)
+  expect(calls.android.mock.calls[0][0]).toEqual([
+    "android", "build", "--apk", "--debug", "--target", "aarch64",
+    "--features", "native-translation-llama", ...runner,
+  ])
+  expect(process.env.ANDROID_PLATFORM).toBe("android-26")
+  expect(calls.androidLibs).not.toHaveBeenCalled()
+})
 it("iOS preserves runner targets after the wrapper delimiter", async () => {
   const runner = ["--", "--target", "xcode-only-target"]
   await build("ios/build-ios.js", "darwin", ["--ci-check", ...runner])
   expect(calls.runSync.mock.calls[0][1]).toEqual(["ios", "build", "--target", "aarch64-sim", "--archive-only", "--features", "native-translation-llama", ...runner])
+})
+it("iOS keeps the default export method when given only runner arguments", async () => {
+  const runner = ["--", "--target", "runner-only-target"]
+  await build("ios/build-ios.js", "darwin", runner)
+  expect(calls.runSync.mock.calls[0][1]).toEqual([
+    "ios", "build", "--export-method", "app-store-connect",
+    "--features", "native-translation-llama", ...runner,
+  ])
 })

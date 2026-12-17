@@ -23,7 +23,7 @@ import {
   ensureAndroidSherpaLibs,
 } from "../lib/android/sherpa.js"
 
-// Wrapper flags stop at '--'; SDK runner arguments must remain untouched.
+// Keep the separator with the runner arguments so Tauri does not parse them as build options.
 const rawArgs = process.argv.slice(2)
 const runnerIndex = rawArgs.indexOf("--")
 const buildArgs = runnerIndex < 0 ? rawArgs : rawArgs.slice(0, runnerIndex)
@@ -31,20 +31,21 @@ const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
 const nativeTts = buildArgs.includes("--native-tts")
 const production = buildArgs.includes("--production")
 const translationTrial = buildArgs.includes("--translation-trial")
-const extraArgs = [...buildArgs.filter((arg) => arg !== "--translation-trial" && arg !== "--native-tts" && arg !== "--production"), ...runnerArgs]
-if (translationTrial && (production || extraArgs.length)) throw new Error("--translation-trial uses the fixed arm64 debug APK")
-if (production && (!nativeTts || extraArgs.length > 0)) {
+const extraArgs = buildArgs.filter((arg) => arg !== "--translation-trial" && arg !== "--native-tts" && arg !== "--production")
+if (translationTrial && (production || extraArgs.length || runnerArgs.length)) throw new Error("--translation-trial uses the fixed arm64 debug APK")
+if (production && (!nativeTts || extraArgs.length || runnerArgs.length)) {
   throw new Error("--production requires --native-tts and uses the fixed arm64 shipping features; use custom arguments without --production")
 }
 
 const features = nativeTts ? ["native-tts-shared", "experimental-search-embeddings"] : []
 // CPU is the qualified mobile backend. Keep Vulkan in the separately selectable device trial.
 features.push(translationTrial ? "native-translation-vulkan" : "native-translation-llama")
-const args = extraArgs.length ? extraArgs : [
+const defaultArgs = [
   "android", "build", "--apk",
   ...(production ? [] : ["--debug"]),
-  ...(features.length ? ["--target", SHERPA_DEFAULT_ANDROID_TAURI_TARGET, "--features", features.join(",")] : []),
+  "--target", SHERPA_DEFAULT_ANDROID_TAURI_TARGET, "--features", features.join(","),
 ]
+const args = [...(extraArgs.length ? extraArgs : defaultArgs), ...runnerArgs]
 
 // NDK r30 headers require an API-versioned clang target, including during bindgen.
 if (!extraArgs.length) {

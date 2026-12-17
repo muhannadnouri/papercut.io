@@ -650,15 +650,30 @@ jobs:
       - name: Install official Tauri driver
         run: cargo install tauri-driver --locked --version 2.1.0
 
-      - name: Build and run the desktop smoke suite
+      - name: Build and run the Linux desktop smoke suite
+        if: matrix.platform == 'linux'
         shell: bash
-        env:
+        env: &desktop-smoke-env
           TMPDIR: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
           # Reading, play from selection, pause/resume, stop/replay, cast menu.
           SMOKE_CASES: ${{ github.event_name == 'pull_request' && '--case DS-001 --case DS-006 --case DS-007 --case DS-010 --case DS-015' || '' }}
         run: npm run smoke:desktop -- $SMOKE_CASES 2>&1 | tee "$RUNNER_TEMP/desktop-smoke.log"
+
+      - name: Build and run the Windows desktop smoke suite
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env: *desktop-smoke-env
+        run: |
+          # Git Bash can put its Unix link.exe ahead of the Visual Studio linker.
+          if (!$env:VCToolsInstallDir) { throw 'MSVC compiler environment was not exported' }
+          $linker = Join-Path $env:VCToolsInstallDir 'bin/Hostx64/x64/link.exe'
+          if (!(Test-Path -LiteralPath $linker -PathType Leaf)) { throw "MSVC linker missing: $linker" }
+          $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $linker
+          $smokeArgs = @($env:SMOKE_CASES -split '\s+' | Where-Object { $_ })
+          npm run smoke:desktop -- @smokeArgs 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/desktop-smoke.log"
+          exit $LASTEXITCODE
 
       - name: Upload desktop smoke evidence
         if: ${{ !cancelled() }}

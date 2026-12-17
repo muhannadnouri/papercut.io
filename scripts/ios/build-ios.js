@@ -19,7 +19,7 @@ import { SRC_TAURI_DIR } from "../lib/paths.js"
 import { tauriCommand } from "../lib/tauri.js"
 import { productionBuildRevision } from "../lib/build-revision.js"
 
-// Parse only wrapper/build options; Xcode runner arguments after '--' are opaque.
+// Keep the separator with runner arguments so Tauri leaves their flags to the runner.
 const rawArgs = process.argv.slice(2)
 const runnerIndex = rawArgs.indexOf("--")
 const buildArgs = runnerIndex < 0 ? rawArgs : rawArgs.slice(0, runnerIndex)
@@ -77,9 +77,9 @@ if (initProject) {
   // CI needs compilation/linking, not an export that collides on repeated simulator builds.
   const args = ciCheck
     ? ["ios", "build", "--target", "aarch64-sim", "--archive-only", ...featureArgs, ...forwardedExtraArgs]
-    : forwardedExtraArgs.length > 0
+    : extraArgs.length > 0
       ? ["ios", "build", ...featureArgs, ...forwardedExtraArgs]
-      : ["ios", "build", "--export-method", "app-store-connect", ...featureArgs]
+      : ["ios", "build", "--export-method", "app-store-connect", ...featureArgs, ...runnerArgs]
 
   runTauriIos(args, "[ios-build] Failed to build iOS IPA: ", env)
 }
