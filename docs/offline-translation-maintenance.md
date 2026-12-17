@@ -514,7 +514,7 @@ The Pixel 10 Pro ran one foreground CPU job per model and document with Q4_K_M w
 
 Bilingual AI review found no missing paragraph. The Spanish source opens at 10:30; 1.8B wrote 11:30 and 7B wrote 9:30. Both retained the 11:00 reservation deadline. In French, 7B correctly described the ferry as out of service and called the message a note in the dialogue; 1.8B turned the ferry into a river in one sentence and a bus stop in another. Both called the note a ticket in the title and assigned a brother to an inanimate object. 7B also kept the French word “bac” in an otherwise English sentence. Neither draft warned about these meaning changes.
 
-On these two documents, 7B is the better French reading draft, while 1.8B is the faster option. Neither earns a mobile-wide Recommended badge. Reproduce the fixture pair on the isolated Android trial branch with an empty app-private `pixel-save-request` for 1.8B or the string `7b` for 7B before launch. Compare persisted reader HTML; success counts alone miss the factual errors.
+On these two documents, 7B is the better French reading draft, while 1.8B is the faster option. Neither earns a mobile-wide Recommended badge. To reproduce the fixture pair, check out the archived Android trial at commit `63e15a1a4b45e74cc89ec48d0a73ed51ac54eeb2` from the repository backup. Before launch, use an empty app-private `pixel-save-request` for 1.8B or write `7b` for 7B. Compare the persisted reader HTML to catch factual errors that success counts miss.
 
 #### Regular Android release APK
 
