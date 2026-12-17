@@ -35,6 +35,7 @@ use crate::document_uploads::{
     UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveItemsRequest,
 };
 use crate::native_tts::lock_audiobook_directory;
+use crate::translation::library_transfer::{ready_draft, selected_drafts, DraftRecord};
 use package::{
     audiobook_file_path, copy_audiobook_file, document_asset_path, document_outline_path,
     document_source_path, open_archive, read_document_asset, read_document_source, read_manifest,
@@ -517,41 +518,64 @@ fn prepare_manifest(
 
 /// Include the exact import only when the sender selected both it and a derived
 /// draft. A draft-only transfer never silently sends the source document.
-/// Reconcile interrupted saves before hashing draft files alongside their committed rows.
 fn prepare_documents<R: Runtime>(
     app: &tauri::AppHandle<R>,
     documents: &[UploadedDocument],
     selected: &HashSet<String>,
     payloads: &mut HashMap<String, PathBuf>,
 ) -> Result<Vec<TransferDocument>, String> {
+    let mut drafts = selected_drafts(app, selected)?;
+    let sources = drafts
+        .values()
+        .map(|draft| draft.source_id())
+        .collect::<Result<HashSet<_>, _>>()?;
+    let db = open_document_uploads_db(app)?;
+    let mut result = Vec::new();
+    for document in documents.iter().filter(|d| selected.contains(&d.id)) {
+        let include_original = sources.contains(&document.id);
+        let (committed, draft, reader) = capture_transfer_document(
+            app,
+            &db,
+            &document.id,
+            drafts.remove(&document.id).as_ref(),
+            include_original,
+        )?;
+        result.push(prepare_document(
+            &committed,
+            payloads,
+            draft,
+            include_original,
+            reader,
+        )?);
+    }
+    result.sort_by_key(|d| d.translation.is_some());
+    Ok(result)
+}
+
+/// Capture the owned source and current provenance before hashing outside the
+/// reference lock. Reject changes to draft ownership or its source selection so
+/// a stale Library list cannot export an interrupted or newly published draft.
+fn capture_transfer_document<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    db: &rusqlite::Connection,
+    id: &str,
+    initial: Option<&DraftRecord>,
+    include_original: bool,
+) -> Result<(UploadedDocument, Option<DraftRecord>, TransferReader), String> {
     crate::document_uploads::with_document_reference_lock(|| {
-        let mut drafts = crate::translation::library_transfer::selected_drafts(app, selected)?;
-        let sources = drafts
-            .values()
-            .map(|d| d.source_id())
-            .collect::<Result<HashSet<_>, _>>()?;
-        let db = (!drafts.is_empty())
-            .then(|| open_document_uploads_db(app))
-            .transpose()?;
-        let mut result = Vec::new();
-        for document in documents.iter().filter(|d| selected.contains(&d.id)) {
-            let draft = drafts.remove(&document.id);
-            let committed = if let Some(db) = db.as_ref().filter(|_| draft.is_some()) {
-                recover_derived_document_locked(app, db, &document.id)?;
-                Some(find_upload_by_id(db, &document.id)?.ok_or("Saved draft metadata is missing")?)
-            } else {
-                None
-            };
-            result.push(prepare_document(
-                app,
-                committed.as_ref().unwrap_or(document),
-                payloads,
-                draft,
-                sources.contains(&document.id),
-            )?);
+        let draft = ready_draft(db, id)?;
+        if initial.map(|record| &record.source_url)
+            != draft.as_ref().map(|record| &record.source_url)
+        {
+            return Err("Saved draft source changed during export".into());
         }
-        result.sort_by_key(|d| d.translation.is_some());
-        Ok(result)
+        if draft.is_some() {
+            recover_derived_document_locked(app, db, id)?;
+        }
+        let committed =
+            find_upload_by_id(db, id)?.ok_or("Exported document metadata is missing")?;
+        let reader = open_transfer_reader(app, &committed, include_original, draft.is_some())?;
+        Ok((committed, draft, reader))
     })
 }
 
@@ -575,14 +599,22 @@ fn export_version(documents: &[TransferDocument], no_audiobooks: bool) -> u32 {
     }
 }
 
-/// Hash the selected document's canonical files for both portable and nearby exports.
-fn prepare_document<R: Runtime>(
+struct TransferReader {
+    dir: PathBuf,
+    source_kind: StoredSourceKind,
+    path: PathBuf,
+    source: File,
+    assets: Vec<(String, String)>,
+}
+
+/// Pin the committed draft HTML and inventory its content-addressed assets under
+/// the reference lock. Hashing and ZIP writing can then run while Library writes proceed.
+fn open_transfer_reader<R: Runtime>(
     app: &tauri::AppHandle<R>,
     document: &UploadedDocument,
-    payloads: &mut HashMap<String, PathBuf>,
-    translation: Option<crate::translation::library_transfer::DraftRecord>,
     include_original: bool,
-) -> Result<TransferDocument, String> {
+    is_draft: bool,
+) -> Result<TransferReader, String> {
     let source_kind = StoredSourceKind::from_str(&document.source_kind)?;
     let dir = upload_dir(app, &document.id)?;
     // Readers upgraded in place can have a newer snapshot than source.html.
@@ -592,10 +624,40 @@ fn prepare_document<R: Runtime>(
     } else {
         upload_source_path(app, &document.id, source_kind)?
     };
-    let mut reader =
-        BufReader::new(File::open(&path).map_err(|err| {
-            format!("Failed to open uploaded document {}: {err}", path.display())
-        })?);
+    let source = File::open(&path)
+        .map_err(|err| format!("Failed to open uploaded document {}: {err}", path.display()))?;
+    let mut assets = Vec::new();
+    if is_draft || document.format == "epub" {
+        assets.extend(stored_reader_asset_paths(&dir)?);
+        assets.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    }
+    Ok(TransferReader {
+        dir,
+        source_kind,
+        path,
+        source,
+        assets,
+    })
+}
+
+/// Hash the captured source and verify that each reopened draft image still
+/// matches its content-addressed name. ZIP writing independently checks the
+/// resulting digests if a file is replaced after this pass.
+fn prepare_document(
+    document: &UploadedDocument,
+    payloads: &mut HashMap<String, PathBuf>,
+    translation: Option<DraftRecord>,
+    include_original: bool,
+    captured: TransferReader,
+) -> Result<TransferDocument, String> {
+    let TransferReader {
+        dir,
+        source_kind,
+        path,
+        source,
+        assets: captured_assets,
+    } = captured;
+    let mut reader = BufReader::new(source);
     let (source_sha256, source_bytes) = sha256_reader(&mut reader)?;
     let source_path = document_source_path(&document.id, source_kind.as_str());
     let mut assets = Vec::new();
@@ -636,27 +698,31 @@ fn prepare_document<R: Runtime>(
             );
         }
     }
-    if document.format == "epub" || translation.is_some() {
-        let mut stored_assets: Vec<_> = stored_reader_asset_paths(&dir)?.into_iter().collect();
-        stored_assets.sort_unstable_by(|left, right| left.0.cmp(&right.0));
-        for (file_name, stored_path) in stored_assets {
-            let stored_path = PathBuf::from(stored_path);
-            let mut reader = BufReader::new(File::open(&stored_path).map_err(|err| {
-                format!(
-                    "Failed to open uploaded document reader image {}: {err}",
-                    stored_path.display()
-                )
-            })?);
-            let (sha256, bytes) = sha256_reader(&mut reader)?;
-            let path = document_asset_path(&document.id, &file_name);
-            payloads.insert(path.clone(), stored_path);
-            assets.push(TransferDocumentAsset {
-                file_name,
-                path,
-                bytes,
-                sha256,
-            });
+    for (file_name, stored_path) in captured_assets {
+        let stored_path = PathBuf::from(stored_path);
+        let mut reader = BufReader::new(File::open(&stored_path).map_err(|err| {
+            format!(
+                "Failed to open uploaded document reader image {}: {err}",
+                stored_path.display()
+            )
+        })?);
+        let (sha256, bytes) = sha256_reader(&mut reader)?;
+        if translation.is_some()
+            && !file_name
+                .strip_prefix("image-")
+                .and_then(|name| name.split_once('.'))
+                .is_some_and(|(digest, _)| digest == sha256)
+        {
+            return Err("Saved draft image changed during export".into());
         }
+        let path = document_asset_path(&document.id, &file_name);
+        payloads.insert(path.clone(), stored_path);
+        assets.push(TransferDocumentAsset {
+            file_name,
+            path,
+            bytes,
+            sha256,
+        });
     }
     let mut original_size = None;
     if include_original {

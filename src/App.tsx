@@ -630,7 +630,7 @@ function App() {
     const draft = translation.readerDraft
     const modelName = draft?.modelId && (translation.capabilities?.models.find(model => model.id === draft.modelId)?.name ?? translationModelName(draft.modelId))
     const quantization = modelName?.match(/ (Q4_K_M|Q8_0)$/)?.[1]
-    const returnDraftUrl = searchOpenTarget?.returnDraftUrl
+    const returnDraft = searchOpenTarget?.returnDraft
     const original = draft && libraryDocuments.find(doc => doc.url === draft.sourceDocumentUrl)
     const recognitionIssueCount = documentImport.documentUrl === selectedDoc &&
       documentImport.status === 'recognized'
@@ -668,10 +668,18 @@ function App() {
               </div>
             )}
             onViewOriginal={original && !documentOpening ? path => {
-              void handleViewDocument(original.url, { readerPassagePath: path, returnDraftUrl: selectedDoc })
+              // The corresponding passage in the source can be in a different spot.
+              // Capture the draft's own viewport even when the user is between passages.
+              void handleViewDocument(original.url, {
+                readerPassagePath: path,
+                returnDraft: {
+                  url: selectedDoc,
+                  scrollY: window.scrollY,
+                },
+              })
             } : undefined}
-            onReturnToDraft={returnDraftUrl && !documentOpening ? () => {
-              void handleViewDocument(returnDraftUrl, { readerPassagePath: searchOpenTarget?.readerPassagePath })
+            onReturnToDraft={returnDraft && !documentOpening ? () => {
+              void handleViewDocument(returnDraft.url, { readerScrollY: returnDraft.scrollY })
             } : undefined}
             content={docContent}
             outline={docOutline}

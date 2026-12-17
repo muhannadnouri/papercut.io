@@ -175,16 +175,27 @@ pub(crate) fn selected_drafts<R: Runtime>(
     ids: &HashSet<String>,
 ) -> Result<HashMap<String, DraftRecord>, String> {
     let db = open_translation_db(app)?;
-    let mut query = db
-        .prepare(
-            "SELECT source_document_url,title,source_language,target_language,model_id,engine_id,
-                    quality_mode,settings_json,glossary_hash,created_at_ms,updated_at_ms
-             FROM translated_documents WHERE id=? AND status='ready'",
-        )
-        .map_err(|e| e.to_string())?;
     let mut drafts = HashMap::new();
     for id in ids {
-        if let Some(record) = query
+        if let Some(record) = ready_draft(&db, id)? {
+            drafts.insert(id.clone(), record);
+        }
+    }
+    Ok(drafts)
+}
+
+/// Read provenance on the same upload connection used to capture the committed reader.
+pub(crate) fn ready_draft(
+    db: &rusqlite::Connection,
+    id: &str,
+) -> Result<Option<DraftRecord>, String> {
+    db.prepare_cached(
+        "SELECT source_document_url,title,source_language,target_language,model_id,engine_id,
+                quality_mode,settings_json,glossary_hash,created_at_ms,updated_at_ms
+         FROM translated_documents WHERE id=? AND status='ready'",
+    )
+    .and_then(|mut query| {
+        query
             .query_row([id], |r| {
                 Ok(DraftRecord {
                     source_url: r.get(0)?,
@@ -201,12 +212,8 @@ pub(crate) fn selected_drafts<R: Runtime>(
                 })
             })
             .optional()
-            .map_err(|e| e.to_string())?
-        {
-            drafts.insert(id.clone(), record);
-        }
-    }
-    Ok(drafts)
+    })
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

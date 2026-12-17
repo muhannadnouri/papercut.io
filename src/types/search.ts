@@ -50,7 +50,11 @@ export interface SearchResult {
 }
 
 export interface SearchOpenTarget {
-  returnDraftUrl?: string
+  returnDraft?: {
+    url: string
+    scrollY: number
+  }
+  readerScrollY?: number
   readerPassagePath?: string
   hash?: string
   text?: string

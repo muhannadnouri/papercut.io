@@ -652,6 +652,16 @@ mod tests {
     }
 
     #[test]
+    fn library_export_rejects_a_draft_replaced_after_capture() {
+        let (_sender_dir, sender, window) = fixture();
+        let (_, _, saved) = save_illustrated_draft(sender.handle(), &window);
+        crate::library_transfer::test_support::verify_draft_export_snapshot(
+            sender.handle(),
+            &saved.id,
+        );
+    }
+
+    #[test]
     fn draft_only_transfer_keeps_reader_images_and_provenance_without_source() {
         let (_sender_dir, sender, window) = fixture();
         let (_, source, mut saved) = save_illustrated_draft(sender.handle(), &window);

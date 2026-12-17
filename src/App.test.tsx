@@ -15,6 +15,7 @@ import {
 } from 'vitest'
 import i18n from './i18n'
 import App from './App'
+import type { SearchOpenTarget } from './types/search'
 import type { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
 import { HtmlViewer } from './viewers/HtmlViewer'
 import * as translationWorkbench from './translation/components/TranslationPanel'
@@ -25,6 +26,7 @@ const scene = vi.hoisted(() => ({
   realLibrary: false,
   showAudioNotice: true,
   docContent: '',
+  searchOpenTarget: null as SearchOpenTarget | null,
   closeAudio: vi.fn(),
   clearDocument: vi.fn(),
   openDocument: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock('./hooks/useDocumentViewerState', () => ({
   useDocumentViewerState: () => ({
     selectedDoc: scene.selectedDoc,
     docContent: scene.docContent,
+    searchOpenTarget: scene.searchOpenTarget,
     clearSelectedDocument: scene.clearDocument,
     openDocument: scene.openDocument,
     documentLoad: { status: 'idle' },
@@ -94,13 +97,17 @@ vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
 vi.mock('./components/DocumentViewer/DocumentViewer', () => ({
-  DocumentViewer: ({ readerNotice, appControls, headerControls, beforeDocument, content, url }: ComponentProps<typeof DocumentViewer>) =>
-    <div>Reader surface{readerNotice}{appControls}{headerControls}{beforeDocument}<HtmlViewer url={url} content={content} /></div>,
+  DocumentViewer: ({ readerNotice, appControls, headerControls, beforeDocument, content, url, onViewOriginal, onReturnToDraft }: ComponentProps<typeof DocumentViewer>) =>
+    <div>Reader surface{readerNotice}{appControls}{headerControls}{beforeDocument}<HtmlViewer url={url} content={content} />
+      {onViewOriginal && <button onClick={() => onViewOriginal(undefined)}>View Original</button>}
+      {onReturnToDraft && <button onClick={onReturnToDraft}>Return to Draft</button>}
+    </div>,
 }))
 vi.mock('./tts/components/AudioControls', () => ({ AudioControls: () => null }))
 
 afterEach(() => {
   scene.docContent = ''
+  scene.searchOpenTarget = null
   scene.realLibrary = false
   scene.showAudioNotice = true
   vi.restoreAllMocks()
@@ -375,6 +382,52 @@ it.each([
         expect(notice?.textContent).toContain('2')
       }
     }
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it('returns to the draft viewport even when View Original has no matching passage', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.stubGlobal('scrollY', 820)
+  scene.realLibrary = true
+  scene.drain.mockResolvedValue([])
+  const documentUrl = '/uploads/draft.html'
+  scene.selectedDoc = documentUrl
+  vi.spyOn(translationApi, 'getTranslatedDocumentInfo').mockImplementation(async url => url === documentUrl ? {
+    id: 'draft',
+    documentUrl,
+    sourceDocumentUrl: book.url,
+    title: 'Draft',
+    sourceLanguage: 'es',
+    targetLanguage: 'en',
+    modelId: 'hy-mt3-7b-q4-k-m',
+    status: 'complete',
+    createdAtMs: 1,
+    updatedAtMs: 1,
+  } : null)
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const click = (label: string) => act(async () => {
+    Array.from(host.querySelectorAll('button')).find(button => button.textContent === label)!.click()
+  })
+  try {
+    await act(async () => root.render(<App />))
+    await click('View Original')
+    expect(scene.openDocument.mock.calls[0]?.slice(0, 2)).toEqual([book.url, {
+      readerPassagePath: undefined,
+      returnDraft: {
+        url: documentUrl,
+        scrollY: 820,
+      },
+    }])
+    scene.selectedDoc = book.url
+    scene.searchOpenTarget = scene.openDocument.mock.calls[0][1]
+    vi.stubGlobal('scrollY', 310)
+    await act(async () => root.render(<App />))
+    await click('Return to Draft')
+    expect(scene.openDocument.mock.calls[1]?.slice(0, 2)).toEqual([documentUrl, { readerScrollY: 820 }])
   } finally {
     await act(async () => root.unmount())
   }

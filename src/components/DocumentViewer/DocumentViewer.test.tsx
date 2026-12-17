@@ -344,6 +344,35 @@ it('focuses the corresponding source paragraph when it finishes loading', async 
   }
 })
 
+it.each([0, 820])('restores draft scroll offset %i after the reader finishes loading', async offset => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const props = {
+    url: '/draft.html',
+    onClose: () => {},
+    searchTarget: { readerScrollY: offset },
+  }
+  const content = '<figure><img alt="Illustration" width="800" height="1000"></figure>'
+  try {
+    await act(async () => root.render(<DocumentViewer {...props} loading content="" />))
+    expect(scroll).not.toHaveBeenCalled()
+    await act(async () => root.render(<DocumentViewer {...props} content={content} />))
+    expect(host.querySelector('figure')).not.toBeNull()
+    expect(scroll).toHaveBeenCalledWith({
+      top: offset,
+      behavior: 'instant',
+    })
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
 it.each(['p', 'blockquote'])('groups formatting feedback with its %s and opens that exact original passage', async tag => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CSS', {})

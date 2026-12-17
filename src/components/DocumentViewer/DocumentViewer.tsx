@@ -495,6 +495,13 @@ export function DocumentViewer({
     }
 
     onReaderBrowse?.()
+    if (searchTarget.readerScrollY !== undefined) {
+      window.scrollTo({
+        top: searchTarget.readerScrollY,
+        behavior: 'instant',
+      })
+      return
+    }
     if (searchTarget.readerPassagePath) {
       const passage = readerRef.current?.querySelector('.document-html-content')?.querySelector<HTMLElement>(searchTarget.readerPassagePath)
       if (passage) {

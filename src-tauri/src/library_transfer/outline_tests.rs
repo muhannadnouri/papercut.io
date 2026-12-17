@@ -13,7 +13,14 @@ fn export_book(
     damaged_outline: Option<&str>,
 ) -> (ZipArchive<Cursor<Vec<u8>>>, TransferDocument) {
     let mut payloads = HashMap::new();
-    let mut document = prepare_document(sender, book, &mut payloads, None, false).unwrap();
+    let mut document = prepare_document(
+        book,
+        &mut payloads,
+        None,
+        false,
+        open_transfer_reader(sender, book, false, false).unwrap(),
+    )
+    .unwrap();
     assert!(document.assets.is_empty());
     // Model damaged incoming packages independently of the sender's preflight.
     if let Some(json) = damaged_outline {
@@ -104,8 +111,14 @@ fn image_free_epub_restores_publisher_targets_into_a_fresh_library() {
         ),
     ] {
         fs::write(&sender_outline, json).unwrap();
-        let export_error =
-            prepare_document(sender.handle(), book, &mut HashMap::new(), None, false).unwrap_err();
+        let export_error = prepare_document(
+            book,
+            &mut HashMap::new(),
+            None,
+            false,
+            open_transfer_reader(sender.handle(), book, false, false).unwrap(),
+        )
+        .unwrap_err();
         assert!(
             export_error.contains(&book.title) && export_error.contains(error),
             "{export_error}"

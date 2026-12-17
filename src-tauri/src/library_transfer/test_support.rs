@@ -68,6 +68,55 @@ pub(crate) fn encoded_package<R: Runtime>(
     zip
 }
 
+/// A replacement published after capture must not supply the bytes for the
+/// previous generation's manifest, even if its source happens to be the same size.
+pub(crate) fn verify_draft_export_snapshot<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) {
+    let db = open_document_uploads_db(app).unwrap();
+    let initial = ready_draft(&db, id).unwrap().unwrap();
+    let (document, draft, captured) =
+        capture_transfer_document(app, &db, id, Some(&initial), false).unwrap();
+
+    let expected = fs::read(&captured.path).unwrap();
+    let original_path = captured.path.clone();
+    let replacement = original_path.with_extension("new");
+    fs::write(&replacement, vec![b'x'; expected.len()]).unwrap();
+    crate::document_uploads::with_document_reference_lock(|| {
+        // Mirror draft publication's two renames. Windows may reject replacing
+        // an open destination even when it allows renaming the open file away.
+        fs::rename(&original_path, original_path.with_extension("previous"))
+            .and_then(|()| fs::rename(&replacement, &original_path))
+            .map_err(|e| e.to_string())
+    })
+    .unwrap();
+
+    let mut payloads = HashMap::new();
+    let transfer =
+        prepare_document(&document, &mut payloads, draft, false, captured).unwrap();
+    assert_eq!(
+        transfer.source_sha256,
+        sha256_reader(&mut expected.as_slice()).unwrap().0
+    );
+    let manifest = TransferManifest {
+        kind: PACKAGE_KIND.into(),
+        schema_version: package::DRAFT_PACKAGE_VERSION,
+        created_at_ms: 1,
+        documents: vec![transfer],
+        organization: TransferOrganization::default(),
+        audiobooks: vec![],
+    };
+    let error = write_package(Cursor::new(Vec::new()), &manifest, |path| {
+        Ok(Box::new(File::open(&payloads[path]).unwrap()))
+    })
+    .unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "Payload changed while exporting: {}",
+            manifest.documents[0].source_path
+        )
+    );
+}
+
 /// Exercise a reader-only v5 import, a subsequent image conflict and its v6 repair.
 pub(crate) fn verify_draft_conflicts<R: Runtime>(
     sender: &tauri::AppHandle<R>,
