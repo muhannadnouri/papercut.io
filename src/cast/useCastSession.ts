@@ -52,6 +52,7 @@ const listeners = new Set<() => void>()
 const changeListeners = new Set<(change: CastChange) => void>()
 let discoveryTimer: number | null = null
 let sessionTimer: number | null = null
+let connectionDeadline: number | null = null
 // Bumped by every discovery start and stop, so a reply from a closed picker's search is dropped.
 let discoveryRun = 0
 // Bumped by every connect/disconnect so a late poll from an older session is ignored.
@@ -232,12 +233,29 @@ function fail(error: CastError) {
   rejoining = false
 }
 
+function clearConnectionDeadline() {
+  if (connectionDeadline !== null) {
+    window.clearTimeout(connectionDeadline)
+    connectionDeadline = null
+  }
+}
+
+function endFailedSession(error: CastError) {
+  stopWatching()
+  void castApi.disconnect().catch(() => {})
+  fail(error)
+}
+
 /**
- * Watches the session: `connecting` becomes `connected` once the TV runs Papercut,
- * and a session error (or no app after 20 s) ends casting with an error.
+ * The deadline starts once native admits the connection. It runs separately
+ * from status polling so a rejected or stalled IPC can't hold Connecting open.
  */
 function watchSession(current: number) {
-  const startedAt = Date.now()
+  connectionDeadline = window.setTimeout(() => {
+    if (current === generation && state.phase === 'connecting') {
+      endFailedSession('connect')
+    }
+  }, CONNECT_TIMEOUT_MS)
   const poll = async () => {
     sessionTimer = null
     try {
@@ -253,18 +271,14 @@ function watchSession(current: number) {
       if (!session || session.error) {
         const failed = state.phase === 'connecting' ? 'connect' : 'lost'
         logTtsDiagnostic('[cast] session ended', { error: session?.error ?? 'no session' }, 'warn')
-        void castApi.disconnect().catch(() => {})
-        fail(failed)
+        endFailedSession(failed)
         return
       }
       if (session.connected && state.phase === 'connecting') {
+        clearConnectionDeadline()
         rejoined = rejoining
         rejoining = false
         setState({ phase: 'connected' })
-      } else if (!session.connected && state.phase === 'connecting' && Date.now() - startedAt > CONNECT_TIMEOUT_MS) {
-        void castApi.disconnect().catch(() => {})
-        fail('connect')
-        return
       }
       if (session.held !== state.held || session.sending !== state.sending) {
         if (session.held) {
@@ -276,7 +290,9 @@ function watchSession(current: number) {
         })
       }
     } catch (err) {
-      logTtsDiagnostic('[cast] session poll failed', { error: String(err) }, 'warn')
+      if (current === generation) {
+        logTtsDiagnostic('[cast] session poll failed', { error: String(err) }, 'warn')
+      }
     }
     if (current === generation) {
       sessionTimer = window.setTimeout(() => void poll(), POLL_MS)
@@ -287,6 +303,7 @@ function watchSession(current: number) {
 
 function stopWatching() {
   generation += 1
+  clearConnectionDeadline()
   if (sessionTimer !== null) {
     window.clearTimeout(sessionTimer)
     sessionTimer = null
