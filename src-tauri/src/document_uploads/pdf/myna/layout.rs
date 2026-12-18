@@ -10,6 +10,7 @@ use image::{DynamicImage, GenericImageView};
 
 pub(super) fn analyze<'a>(
     lines: &'a [Line],
+    deskewed: bool,
     raster: Option<(&DynamicImage, f32, f32)>,
 ) -> (Vec<&'a Line>, Vec<ReadingBlock>) {
     let mut sizes: Vec<_> = lines.iter().map(height).collect();
@@ -20,10 +21,15 @@ pub(super) fn analyze<'a>(
     let unit = unit.max(1.0);
     let rtl = right_to_left(lines);
     let mut ordered: Vec<_> = lines.iter().collect();
-    order_rows(&mut ordered, rtl);
+    // Short table cells may keep some vertical drift after deskew.
+    let overlap = if deskewed { 0.4 } else { 0.5 };
+    order_rows(&mut ordered, rtl, overlap);
     let mut rows: Vec<Vec<&Line>> = Vec::new();
     for line in ordered {
-        if let Some(row) = rows.last_mut().filter(|row| same_row(row[0], line)) {
+        if let Some(row) = rows
+            .last_mut()
+            .filter(|row| same_row(row[0], line, overlap))
+        {
             row.push(line);
         } else {
             rows.push(vec![line]);
@@ -223,7 +229,8 @@ fn text_blocks<'a>(
                 let a = old.layout_bounds;
                 let b = line.layout_bounds;
                 let overlap = a[2].min(b[2]) - a[0].max(b[0]);
-                !same_row(old, line) && (b[1] - a[3] > 0.95 * unit || overlap <= 0.0 || b[1] < a[1])
+                !same_row(old, line, 0.5)
+                    && (b[1] - a[3] > 0.95 * unit || overlap <= 0.0 || b[1] < a[1])
             }) {
                 flush_paragraph(&mut paragraph, blocks);
             }
@@ -375,7 +382,7 @@ fn order_columns<'a>(
         }
     }
     if best.0 == 0.0 {
-        order_rows(lines, rtl);
+        order_rows(lines, rtl, 0.5);
         out.extend_from_slice(lines);
     } else {
         let (_, axis, position) = best;
@@ -407,7 +414,7 @@ fn overlapping_columns(left: &[&Line], right: &[&Line], unit: f32) -> bool {
     bottom_left.min(bottom_right) - top_left.max(top_right) >= 2.0 * unit
 }
 
-fn order_rows(lines: &mut [&Line], rtl: bool) {
+fn order_rows(lines: &mut [&Line], rtl: bool, overlap: f32) {
     lines.sort_by(|a, b| midpoint(a).total_cmp(&midpoint(b)));
     let mut start = 0;
     while start < lines.len() {
@@ -415,7 +422,7 @@ fn order_rows(lines: &mut [&Line], rtl: bool) {
             + 1
             + lines[start + 1..]
                 .iter()
-                .take_while(|line| same_row(lines[start], line))
+                .take_while(|line| same_row(lines[start], line, overlap))
                 .count();
         sort_inline(&mut lines[start..end], rtl);
         start = end;
@@ -434,13 +441,13 @@ fn horizontal_overlap(a: &Line, b: &Line) -> f32 {
     a.layout_bounds[2].min(b.layout_bounds[2]) - a.layout_bounds[0].max(b.layout_bounds[0])
 }
 
-fn same_row(a: &Line, b: &Line) -> bool {
+fn same_row(a: &Line, b: &Line, overlap: f32) -> bool {
     if horizontal_overlap(a, b) > 0.0 {
         return false;
     }
     let a = a.layout_bounds;
     let b = b.layout_bounds;
-    a[3].min(b[3]) - a[1].max(b[1]) >= (a[3] - a[1]).min(b[3] - b[1]) * 0.5
+    a[3].min(b[3]) - a[1].max(b[1]) >= (a[3] - a[1]).min(b[3] - b[1]) * overlap
 }
 
 fn height(line: &Line) -> f32 {

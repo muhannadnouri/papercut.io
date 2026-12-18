@@ -264,10 +264,10 @@ fn recognize_full_corpus_pdfs() {
             "{} page {} lines {:?}",
             page.id,
             page.index + 1,
-            recognized.as_ref().map(|(lines, _)| lines.len())
+            recognized.as_ref().map(|(lines, _, _)| lines.len())
         );
         let (lines, structured, error) = match recognized {
-            Ok((lines, rotation)) => {
+            Ok((lines, rotation, deskewed)) => {
                 assert!(lines
                     .iter()
                     .filter(|line| line.source == "ocr")
@@ -282,6 +282,7 @@ fn recognize_full_corpus_pdfs() {
                     }));
                 let (ordered, structured) = layout::analyze(
                     &lines,
+                    deskewed,
                     (rotation == 0).then_some((&raster, native.width, native.height)),
                 );
                 (serde_json::to_value(ordered).unwrap(), structured, None)
@@ -318,7 +319,11 @@ fn recognize_full_corpus_pdfs() {
         .unwrap();
         if matches!(
             fixture.as_str(),
-            "academic-columns" | "east-pier" | "english-operations-scan" | "english-operations"
+            "academic-columns"
+                | "east-pier"
+                | "english-operations-scan"
+                | "english-operations"
+                | "english-phone-simulated"
         ) {
             let mut archive = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
             let mut html = String::new();
@@ -338,6 +343,17 @@ fn recognize_full_corpus_pdfs() {
                         .expect("results heading");
                     assert!(methods_end < results, "{html}");
                     assert!(html[results..].contains("departure interval"));
+                }
+                "english-phone-simulated" => {
+                    assert!(html.contains(r#"rowspan="2">Site</th>"#), "{html}");
+                    assert!(
+                        html.contains("<td>North Pier</td>\n<td>18</td>\n<td>24</td>"),
+                        "{html}"
+                    );
+                    assert!(
+                        html.contains("<td>East Steps</td>\n<td>11</td>\n<td>16</td>"),
+                        "{html}"
+                    );
                 }
                 "east-pier" => assert!(
                     html.contains(r#"<h4 dir="auto">East Pier at Dawn</h4>"#),

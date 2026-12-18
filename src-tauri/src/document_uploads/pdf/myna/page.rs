@@ -76,7 +76,7 @@ impl PageReader {
         gray: &GrayImage,
         native: &PageTextLayer,
         visibility: TextVisibility,
-    ) -> NativeResult<(Vec<Line>, u16)> {
+    ) -> NativeResult<(Vec<Line>, u16, bool)> {
         if gray.is_empty() || gray.len() > MAX_DETECTOR_PIXELS {
             return Err("invalid Myna page raster size".into());
         }
@@ -96,9 +96,16 @@ impl PageReader {
         let sy = native.height / gray.height() as f32;
         let original = (gray.width() as f32, gray.height() as f32);
         let gray = rotated.as_ref().unwrap_or(gray);
+        // Level photographed text for layout only. OCR crops and source boxes
+        // still use the original coordinates.
+        let slope = if recovered.is_empty() {
+            page_slope(&lines, gray.width() as f32 * scale)
+        } else {
+            0.0
+        };
         lines.sort_by(|a, b| {
-            let a = line_bounds(a);
-            let b = line_bounds(b);
+            let a = line_bounds(a, 0.0);
+            let b = line_bounds(b, 0.0);
             a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]))
         });
         let mut new = Vec::new();
@@ -108,12 +115,17 @@ impl PageReader {
                 point[0] /= scale;
                 point[1] /= scale;
             }
-            let upright = line_bounds(&line);
+            let upright = line_bounds(&line, 0.0);
+            let layout = if slope == 0.0 {
+                upright
+            } else {
+                line_bounds(&line, slope)
+            };
             let layout_bounds = [
-                upright[0] * sx,
-                upright[1] * sy,
-                upright[2] * sx,
-                upright[3] * sy,
+                layout[0] * sx,
+                layout[1] * sy,
+                layout[2] * sx,
+                layout[3] * sy,
             ];
             let mut bounds = restore_bounds(upright, rotation, original);
             bounds[0] = (bounds[0] * sx).clamp(0.0, native.width);
@@ -175,7 +187,7 @@ impl PageReader {
             output.push(line);
         }
         output.extend(new);
-        Ok((output, u16::from((4 - rotation) % 4) * 90))
+        Ok((output, u16::from((4 - rotation) % 4) * 90, slope != 0.0))
     }
 
     fn read_line(
@@ -451,7 +463,32 @@ fn restore_bounds(
     }
 }
 
-fn line_bounds(line: &detector::DetectedLine) -> [f32; 4] {
+fn page_slope(lines: &[detector::DetectedLine], width: f32) -> f32 {
+    let mut slopes: Vec<_> = lines
+        .iter()
+        .filter_map(|line| {
+            let [x0, y0] = *line.centre.first()?;
+            let [x1, y1] = *line.centre.last()?;
+            let span = x1 - x0;
+            (span >= width * 0.2).then(|| (y1 - y0) / span)
+        })
+        .collect();
+    if slopes.len() < 3 {
+        return 0.0;
+    }
+    slopes.sort_by(f32::total_cmp);
+    let median = slopes[slopes.len() / 2];
+    let agreeing = slopes
+        .iter()
+        .filter(|&&slope| (slope - median).abs() <= 0.02);
+    if (0.02..=0.25).contains(&median.abs()) && agreeing.count() * 3 >= slopes.len() * 2 {
+        median
+    } else {
+        0.0
+    }
+}
+
+fn line_bounds(line: &detector::DetectedLine, slope: f32) -> [f32; 4] {
     let mut result = [
         f32::INFINITY,
         f32::INFINITY,
@@ -459,6 +496,7 @@ fn line_bounds(line: &detector::DetectedLine) -> [f32; 4] {
         f32::NEG_INFINITY,
     ];
     for &[x, y] in &line.centre {
+        let y = y - x * slope;
         result[0] = result[0].min(x);
         result[1] = result[1].min(y - line.height * 0.5);
         result[2] = result[2].max(x);

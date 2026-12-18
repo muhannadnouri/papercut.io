@@ -108,7 +108,7 @@ PDF.js supplied the frozen native text layers for all pages.
 | --- | --- | --- | --- | --- |
 | Pages completed | 29 of 29 | 29 of 29 | 29 of 29 | 29 of 29 |
 | Exact normalized ordered-text matches with Python | 8 of 29 | 9 of 29 | 9 of 29 | Reference |
-| Pooled character error against frozen gold | 12.54% | 5.94% | 5.12% | 13.56% |
+| Pooled character error against frozen gold | 12.54% | 5.94% | 4.90% | 13.56% |
 | Arabic fixtures, including the historical Basmala | 440 edits / 877 chars | 233 / 877 | 233 / 877 | 241 / 877 |
 | Misleading invisible text fixture | 200 edits / 387 chars | 17 / 387 | 9 / 387 | 54 / 387 |
 
@@ -175,8 +175,8 @@ The harness writes examples under `"$myna_capture/structured"`.
 
 | Frozen layout checks | Current native | Pinned Python |
 | --- | --- | --- |
-| Exact table grids | 8 of 9 | 8 of 9 |
-| Tables with exact contents | 6 of 9 | 7 of 9 |
+| Exact table grids | 9 of 9 | 8 of 9 |
+| Tables with exact contents | 7 of 9 | 7 of 9 |
 | Spurious tables | 0 | 1 |
 | Exact lists | 4 of 5 | 5 of 5 |
 | Exact first-level headings | 13 of 20 | 13 of 20 |
@@ -188,9 +188,14 @@ The academic fixture reads both Methods paragraphs before the Results
 subheading and preserves the complete text of both columns. Figure crops
 link to the original page, and their adjacent captions remain selectable.
 Floating, uncaptioned and rotated figures fall back to the source PDF.
-The simulated skewed phone fixture remains difficult for table layout and
-its ordered text moved from 8 to 22 edits. See the
-[Stage 4 examples](myna-ocr-reading-copies.md) for the earlier prototype.
+The simulated phone scan’s slanted table pushed cells into the wrong rows.
+The native job now levels layout coordinates when long detected lines agree
+on a page-wide tilt. Recognition crops and source-page coordinates are
+preserved. The row check allows a little more vertical drift only on deskewed
+pages. The phone fixture returned from 22 to 8 character edits out of 387,
+matched all 10 table cells and their spans, and brought pooled character error
+down from 5.12% to 4.90%. See the [Stage 4 examples](myna-ocr-reading-copies.md)
+for the earlier prototype.
 
 ## Package checks
 
@@ -203,6 +208,11 @@ app started offline with a verified local model, showed Tesseract as the
 default, recognized both pages of the operations scan with Myna, and saved
 a structured ZIP through the native picker. The ZIP contained the same
 source PDF, the table, the figure and its caption, and links to both pages.
+
+A separate Linux packaged run began with an empty OCR model cache. The
+Manage Models download fetched all 17 pinned files from Hugging Face. Their
+checksums and total size matched the inventory. The same app recognized the
+operations scan and saved a structured ZIP with both source-page links.
 
 The offline command test stages the pinned model in a disposable app
 profile, runs Myna on the hybrid cargo fixture through the normal Tauri

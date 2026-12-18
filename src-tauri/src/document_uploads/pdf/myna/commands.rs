@@ -249,11 +249,12 @@ pub(super) fn recognize_layer(
     native: &PageTextLayer,
     visibility: TextVisibility,
 ) -> Result<Option<PageTextLayer>, String> {
-    let (lines, rotation) = reader
+    let (lines, rotation, deskewed) = reader
         .recognize(&raster.to_luma8(), native, visibility)
         .map_err(|error| error.to_string())?;
     let (ordered, reading_layout) = layout::analyze(
         &lines,
+        deskewed,
         (rotation == 0).then_some((raster, native.width, native.height)),
     );
     if ordered.is_empty() {
