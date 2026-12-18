@@ -750,3 +750,30 @@ it('keeps the newer saved audiobook generation when the startup read finishes la
     await harness.dispose()
   }
 })
+
+it('reports current refresh errors to transfer callers and ignores superseded failures', async () => {
+  const harness = await mount()
+  try {
+    const failure = new Error('Saved audio registry unavailable')
+    vi.mocked(api.listNativeSavedAudiobooks).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
+    await act(async () => {
+      await expect(harness.current.refreshSavedAudiobooks()).resolves.toBeUndefined()
+      await expect(harness.current.refreshSavedAudiobooks({ throwOnError: true })).rejects.toBe(failure)
+    })
+
+    let rejectOlder!: (reason: Error) => void
+    vi.mocked(api.listNativeSavedAudiobooks)
+      .mockReturnValueOnce(new Promise((_resolve, reject) => {
+        rejectOlder = reject
+      }))
+      .mockResolvedValueOnce([])
+    await act(async () => {
+      const older = harness.current.refreshSavedAudiobooks({ throwOnError: true })
+      await harness.current.refreshSavedAudiobooks({ throwOnError: true })
+      rejectOlder(failure)
+      await expect(older).resolves.toBeUndefined()
+    })
+  } finally {
+    await harness.dispose()
+  }
+})
