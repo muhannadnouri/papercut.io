@@ -14,6 +14,14 @@ pub(super) struct TransferControl {
     inner: Mutex<ControlState>,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum CancellationOutcome {
+    Cancelled,
+    RestoreInProgress,
+    TerminalOutcome,
+    StateUnavailable,
+}
+
 #[derive(Default)]
 struct ControlState {
     socket: Option<TcpStream>,
@@ -23,14 +31,13 @@ struct ControlState {
 }
 
 impl TransferControl {
-    pub fn cancel(&self, reason: &'static str) -> bool {
+    pub fn cancel(&self, reason: &'static str) -> CancellationOutcome {
         let Ok(mut inner) = self.inner.lock() else {
-            return false;
+            return CancellationOutcome::StateUnavailable;
         };
-        let mut terminal_fact = false;
-        if let Some(protocol) = &inner.protocol {
+        let has_terminal_outcome = inner.protocol.as_ref().is_some_and(|protocol| {
             let _ = protocol.cancel();
-            terminal_fact = protocol.phase().is_ok_and(|phase| {
+            protocol.phase().is_ok_and(|phase| {
                 matches!(
                     phase,
                     super::v4::Phase::Complete
@@ -38,18 +45,21 @@ impl TransferControl {
                         | super::v4::Phase::Expired
                         | super::v4::Phase::OutcomeUnknown
                 )
-            });
-        }
+            })
+        });
         if let Some(socket) = inner.socket.take() {
             let _ = socket.shutdown(Shutdown::Both);
         }
-        if inner.importing || terminal_fact {
-            return false;
+        if inner.importing {
+            return CancellationOutcome::RestoreInProgress;
+        }
+        if has_terminal_outcome {
+            return CancellationOutcome::TerminalOutcome;
         }
         if !self.cancelled.swap(true, Ordering::AcqRel) {
             inner.reason = Some(reason);
         }
-        true
+        CancellationOutcome::Cancelled
     }
 
     pub fn reason(&self) -> &'static str {
@@ -196,13 +206,16 @@ mod tests {
         });
         barrier.wait();
         let now = Instant::now();
-        assert!(control.cancel("cancelled"));
+        assert_eq!(control.cancel("cancelled"), CancellationOutcome::Cancelled);
         assert!(matches!(reader.join().unwrap(), Ok(0) | Err(_)));
         assert!(now.elapsed() < Duration::from_secs(2));
         assert!(control.begin_import().is_err());
         let restoring = TransferControl::default();
         restoring.begin_import().unwrap();
-        assert!(!restoring.cancel("backgrounded"));
+        assert_eq!(
+            restoring.cancel("backgrounded"),
+            CancellationOutcome::RestoreInProgress
+        );
         assert!(restoring.check().is_ok());
     }
 
