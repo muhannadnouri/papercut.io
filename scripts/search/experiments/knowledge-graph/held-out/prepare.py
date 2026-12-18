@@ -64,6 +64,8 @@ def prepare(snapshots):
             raise ValueError(f"Snapshot checksum mismatch for {identifier}")
         # The saved HTTP responses in this manifest are UTF-8.
         tree = html.fromstring(raw.decode("utf-8", errors="strict"))
+        for embedded in tree.xpath("//script|//style|//noscript|//template"):
+            embedded.drop_tree()
         title = text(tree.xpath("//title")[0]) if tree.xpath("//title") else identifier
         blocks = passage_blocks(tree, identifier)
         if not any(tag in {"p", "li"} for tag, _ in blocks):
