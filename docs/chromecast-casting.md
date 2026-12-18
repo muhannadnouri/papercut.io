@@ -764,8 +764,9 @@ Acceptance criteria:
       And Removal table.
 - [x] `castModeRef` branch in `useTtsPlayer`; reuse status polling and
       time-to-chunk mapping.
-- [x] Cast button and device picker in AudioControls; disabled state for
-      unsaved audiobooks; privacy note in the picker.
+- [x] Cast button and device picker in AudioControls; hidden on documents
+      without playable saved audio unless a Cast session is active; privacy note
+      in the picker.
 - [x] Stop casting returns control to local playback at the same chunk
       (paused stays paused; a lost device lands paused).
 - [x] App reset/erase stops casting first (in Rust, `app_reset.rs`).

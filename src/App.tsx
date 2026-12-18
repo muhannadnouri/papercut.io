@@ -37,9 +37,15 @@ import { ManageModelsDialog } from './components/ManageModelsDialog'
 import { AppSettings } from './components/AppSettings/AppSettings'
 import { TranslationPanel } from './translation/components/TranslationPanel'
 import { TranslateDocumentControl } from './translation/components/TranslateDocumentControl'
-import { TranslateDocumentDialog, type TranslationSeedDocument } from './translation/components/TranslateDocumentDialog'
+import {
+  TranslateDocumentDialog,
+  type TranslationSeedDocument,
+} from './translation/components/TranslateDocumentDialog'
 import { translationModelName } from './translation/api/nativeTranslation'
-import { savedDraftLabel, supportsTranslation } from './translation/utils/presentation'
+import {
+  savedDraftLabel,
+  supportsTranslation,
+} from './translation/utils/presentation'
 import { useTranslationManager } from './translation/hooks/useTranslationManager'
 import { useAppConfirmation } from './components/AppDialog/useAppConfirmation'
 import { useDocumentFilters } from './hooks/useDocumentFilters'
@@ -323,7 +329,8 @@ function App() {
     handleSearch,
     rerunSearch,
     submitSearch,
-    removeResultsForUrl,
+    searchableSourcesRevision,
+    removeResultsForUrls,
   } = useSearch(pagefindRef, {
     mode: searchMode,
     loadDocumentSource: loadHtmlDocument,
@@ -338,12 +345,13 @@ function App() {
   })
 
   const handleTranslationDocumentLibraryChanged = useCallback(async (changedDocumentUrl?: string) => {
+    if (changedDocumentUrl) {
+      clearPhraseFetchCache(changedDocumentUrl)
+      removeFilter(changedDocumentUrl)
+      removeResultsForUrls(new Set([changedDocumentUrl]))
+    }
     await refreshUploadedLibrary()
-    if (!changedDocumentUrl) return
-    removeResultsForUrl(changedDocumentUrl)
-    clearPhraseFetchCache(changedDocumentUrl)
-    removeFilter(changedDocumentUrl)
-  }, [refreshUploadedLibrary, removeFilter, removeResultsForUrl])
+  }, [refreshUploadedLibrary, removeFilter, removeResultsForUrls])
 
   const translation = useTranslationManager({
     enabled: activeTab === 'translation' || translationSeedDocument?.url === selectedDoc || modelsOrigin !== null,
@@ -352,36 +360,44 @@ function App() {
   })
   const { refresh: refreshTranslations } = translation
 
+  const modelsOpenedFromTranslationDialog = modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation'
+
+  function returnFromManageModels() {
+    switch (modelsOrigin) {
+      case 'search':
+        setSettingsOpen(true)
+        setSearchSettingsOpen(true)
+        break
+      case 'settings':
+        setSettingsOpen(true)
+        break
+      case 'audio':
+        if (selectedDoc) {
+          setReaderAudioSetupOpen(true)
+        } else {
+          setReopenAudioSetupRequest(value => value + 1)
+        }
+        break
+      case 'translation':
+        setReopenSetupRequest(value => value + 1)
+        break
+      case 'reader-translation':
+      case 'text-translation':
+        // Clearing the origin resumes the existing dialog and keeps its draft input.
+        break
+    }
+    setModelsOrigin(null)
+  }
+
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
       translation={translation}
       initialSection={modelsOrigin === 'settings' ? undefined
-        : modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation' ? 'translation' : modelsOrigin}
+        : modelsOpenedFromTranslationDialog ? 'translation' : modelsOrigin}
       searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
       voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
       onClose={() => setModelsOrigin(null)}
-      onBack={() => {
-        switch (modelsOrigin) {
-          case 'search':
-            setSettingsOpen(true)
-            setSearchSettingsOpen(true)
-            break
-          case 'settings':
-            setSettingsOpen(true)
-            break
-          case 'audio':
-            if (selectedDoc) {
-              setReaderAudioSetupOpen(true)
-            } else {
-              setReopenAudioSetupRequest(value => value + 1)
-            }
-            break
-          case 'translation':
-            setReopenSetupRequest(value => value + 1)
-            break
-        }
-        setModelsOrigin(null)
-      }}
+      onBack={returnFromManageModels}
     />
   )
 
@@ -399,7 +415,7 @@ function App() {
 
   useEffect(() => {
     rerunSearch()
-  }, [rerunSearch])
+  }, [rerunSearch, searchableSourcesRevision])
 
   const {
     showDocuments,
@@ -448,7 +464,9 @@ function App() {
     supportsTranslation(selectedFormat)
 
   const handleRequestDocumentTranslation = useCallback(() => {
-    if (!selectedDoc || !canTranslateSelectedDocument || translation.startState.checking) return
+    if (!selectedDoc || !canTranslateSelectedDocument || translation.startState.checking) {
+      return
+    }
     setTranslationSeedDocument({
       title: selectedTitle ?? selectedDoc,
       url: selectedDoc,
@@ -593,27 +611,27 @@ function App() {
     if (!deleted) {
       return
     }
-    removeResultsForUrl(doc.url)
     clearPhraseFetchCache(doc.url)
     removeFilter(doc.url)
+    removeResultsForUrls(new Set([doc.url]))
     if (selectedDoc === doc.url) {
       handleCloseDocument()
     }
-  }, [confirmDocumentAction, deleteUploadedLibraryDocument, handleCloseDocument, handleManageAudiobookSave, removeFilter, removeResultsForUrl, savedAudiobookDocumentUrls, selectedDoc, t])
+  }, [confirmDocumentAction, deleteUploadedLibraryDocument, handleCloseDocument, handleManageAudiobookSave, removeFilter, removeResultsForUrls, savedAudiobookDocumentUrls, selectedDoc, t])
 
   /** Remove every successfully deleted URL from transient search and scope
    * state whether deletion began from document selection or a folder subtree. */
   const applyDeletedDocumentResults = useCallback((result: UploadedDocumentDeleteBatchResult) => {
     const deletedUrls = new Set(result.deleted.map((document) => document.url))
     for (const url of deletedUrls) {
-      removeResultsForUrl(url)
       clearPhraseFetchCache(url)
       removeFilter(url)
     }
+    removeResultsForUrls(deletedUrls)
     if (selectedDoc && deletedUrls.has(selectedDoc)) {
       handleCloseDocument()
     }
-  }, [handleCloseDocument, removeFilter, removeResultsForUrl, selectedDoc])
+  }, [handleCloseDocument, removeFilter, removeResultsForUrls, selectedDoc])
 
   const handleDeleteUploadedDocuments = useCallback(async (docs: DocumentInfo[]) => {
     const result = await deleteUploadedLibraryDocuments(docs)

@@ -471,6 +471,7 @@ mod tests {
             &fixture.request.chunks,
             1,
             None,
+            None,
         )
         .unwrap();
         let original = snapshot(&fixture.dir);

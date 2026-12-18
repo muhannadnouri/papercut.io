@@ -265,3 +265,42 @@ it('forgets the TV once casting is stopped', async () => {
   await vi.advanceTimersByTimeAsync(2000)
   expect(castApi.discoverStart).not.toHaveBeenCalled()
 })
+
+it('finishes Connecting when status IPC keeps rejecting', async () => {
+  vi.mocked(castApi.getState).mockRejectedValue(new Error('Status unavailable'))
+  await connectCast(tv1)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(useCastSession()).toMatchObject({
+    phase: 'error',
+    error: 'connect',
+  })
+  expect(castApi.disconnect).toHaveBeenCalledOnce()
+  const polls = vi.mocked(castApi.getState).mock.calls.length
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(castApi.getState).toHaveBeenCalledTimes(polls)
+})
+
+it('recovers from a temporary status error and clears the connection deadline', async () => {
+  vi.mocked(castApi.getState).mockRejectedValueOnce(new Error('Status unavailable'))
+  await connectCast(tv1)
+  await vi.advanceTimersByTimeAsync(25_000)
+  expect(useCastSession().phase).toBe('connected')
+  expect(changes).toEqual(['started'])
+  expect(castApi.disconnect).not.toHaveBeenCalled()
+})
+
+it('times out a stalled status read and ignores success when it eventually arrives', async () => {
+  let finishPoll!: (value: CastState) => void
+  vi.mocked(castApi.getState).mockReturnValueOnce(new Promise(resolve => {
+    finishPoll = resolve
+  }))
+  await connectCast(tv1)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(useCastSession().phase).toBe('error')
+  expect(castApi.disconnect).toHaveBeenCalledOnce()
+  finishPoll(session(true))
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(useCastSession().phase).toBe('error')
+  expect(changes).toEqual([])
+  expect(castApi.getState).toHaveBeenCalledOnce()
+})

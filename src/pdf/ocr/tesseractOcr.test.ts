@@ -2,17 +2,51 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import type {
   Block,
   Page,
+  Worker,
 } from 'tesseract.js'
-import { ocrPageTextLayer } from './tesseractOcr'
+import {
+  ocrPageTextLayer,
+  recognizePdfPage,
+} from './tesseractOcr'
 import {
   isPdfOcrPageImprovement,
   pdfOcrPageQuality,
   pdfOcrRenderScale,
 } from './recognizePdf'
+
+describe('recognizePdfPage', () => {
+  it('releases the page wait when a terminated worker never settles its recognition job', async () => {
+    const controller = new AbortController()
+    const recognize = vi.fn(() => new Promise<never>(() => {}))
+    const worker = { recognize } as unknown as Worker
+    const canvas = {
+      width: 600,
+      height: 800,
+    } as HTMLCanvasElement
+    const result = recognizePdfPage(worker, canvas, 0, 300, 400, controller.signal)
+
+    controller.abort()
+
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(recognize).toHaveBeenCalledOnce()
+  })
+
+  it('does not start recognition after cancellation', async () => {
+    const controller = new AbortController()
+    const recognize = vi.fn()
+    const worker = { recognize } as unknown as Worker
+    controller.abort()
+
+    await expect(recognizePdfPage(worker, {} as HTMLCanvasElement, 0, 300, 400, controller.signal))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(recognize).not.toHaveBeenCalled()
+  })
+})
 
 describe('ocrPageTextLayer', () => {
   it('preserves reading order and scales word bounds into PDF coordinates', () => {

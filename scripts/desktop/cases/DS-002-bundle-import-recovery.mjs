@@ -6,7 +6,7 @@ const fixture = name => fileURLToPath(new URL('../../fixtures/desktop-smoke/' + 
 const library = '//button[@role="tab" and .//span[normalize-space(.)="Library"]]'
 const sourceText = 'A copper compass rests beside the map.'
 const sourceParagraph = '//*[contains(@class,"document-viewer-shown")]//p[normalize-space(.)="' + sourceText + '"]'
-const alert = '.audiobook-action-toast[role="alert"]'
+const alert = '.app-action-toast[role="alert"]'
 
 /** Deliver through the OS entry point so both attempts exercise the same native importer. */
 function deliver(application, name) {

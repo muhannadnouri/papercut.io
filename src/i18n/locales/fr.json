@@ -448,6 +448,7 @@
         "storingDocument": "Enregistrement dans votre bibliothèque...",
         "extractingPdfText": "Préparation du texte PDF consultable..."
       },
+      "refreshFailed": "Impossible d’actualiser la vue de la bibliothèque. Rouvrez Papercut pour la recharger.",
       "stoppingBatch": "Arrêt après le fichier en cours...",
       "stopping": "Arrêt...",
       "batchProgressLabel": "Progression de l’importation des documents",
@@ -943,7 +944,6 @@
     "devices": "Appareils Cast",
     "searching": "Recherche d'appareils…",
     "noDevices": "Aucun appareil Cast trouvé. Vérifiez que la TV et cet appareil sont sur le même réseau Wi-Fi.",
-    "saveFirst": "Enregistrez ce livre audio pour le caster. Le cast lit l'audio enregistré sur votre TV.",
     "unsupported": "Le cast n'est pas encore disponible sur cet appareil.",
     "denied": "Papercut a besoin d'une autorisation pour trouver les appareils de votre réseau local.",
     "discoveryFailed": "Impossible de rechercher des appareils Cast. Fermez ceci et réessayez.",
@@ -1276,6 +1276,7 @@
       "exportCancelled": "Exportation annulée.",
       "importCancelled": "Importation annulée.",
       "imported": "{{title}} importé",
+      "importedRefreshFailed": "Importation de {{title}} terminée, mais la vue de la bibliothèque n’a pas pu être actualisée. Rouvrez Papercut pour la recharger.",
       "deleted": "Audio enregistré supprimé.",
       "deletedWithStorage": "Audio enregistré supprimé et {{storage}} libéré.",
       "importingAction": "Importation d'un lot de livres audio",

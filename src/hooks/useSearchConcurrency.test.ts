@@ -220,3 +220,63 @@ it.each(['é'.repeat(4096), 'word '.repeat(128).trim()])('permits budget boundar
   expect(pagefind.search).toHaveBeenCalledOnce()
   expect(mocked.searchUploadedDocuments).toHaveBeenCalledOnce()
 })
+
+it.each([false, true])('ignores keyword hits from before deletion and recounts remaining matches (scoped: %s)', async scoped => {
+  const pending = deferredSearch()
+  const deletedUrl = '/uploads/deleted.html'
+  const keptUrl = '/uploads/kept.html'
+  const uploadHit = (url: string) => ({
+    id: url,
+    documentId: url,
+    url,
+    title: url,
+    excerpt: 'compass',
+    sectionIndex: 0,
+    matchingSections: 1,
+    passages: [],
+    matchLocations: [],
+    termMatches: [],
+  })
+  mocked.searchUploadedDocuments
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValue({
+      totalDocuments: 1,
+      totalMatchingSections: 1,
+      results: [uploadHit(keptUrl)],
+    })
+  const scopeUrls = new Set([deletedUrl, keptUrl])
+  const search = useSearch({ current: null }, {
+    scopeActive: scoped,
+    scopeUrls,
+  })
+  const setResults = mocked.setters[1]
+  const setPhase = mocked.setters[4]
+  const setLastSearchInfo = mocked.setters.at(-1)
+  search.handleSearch('compass')
+  search.submitSearch()
+  search.handleSearch('unsubmitted text')
+  search.removeResultsForUrls(new Set([deletedUrl]))
+  expect(setPhase).toHaveBeenLastCalledWith(null)
+
+  scopeUrls.delete(deletedUrl)
+  search.rerunSearch()
+  await vi.waitFor(() => expect(setLastSearchInfo).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      uploadedDocuments: 1,
+      uploadedMatchingSections: 1,
+    }),
+  ))
+  expect(mocked.searchUploadedDocuments).toHaveBeenLastCalledWith(
+    'compass', scoped ? 100 : 50, scoped ? [keptUrl] : undefined, undefined, expect.any(Function), 'all',
+  )
+
+  pending.resolve({
+    totalDocuments: 2,
+    totalMatchingSections: 2,
+    results: [uploadHit(deletedUrl), uploadHit(keptUrl)],
+  })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(setResults).toHaveBeenLastCalledWith([expect.objectContaining({ url: keptUrl })])
+  expect(setLastSearchInfo).toHaveBeenLastCalledWith(expect.objectContaining({ uploadedDocuments: 1 }))
+  expect(setPhase).toHaveBeenLastCalledWith(null)
+})

@@ -100,7 +100,7 @@ export async function recognizePdfDocument(
   let worker: Awaited<ReturnType<typeof createPdfOcrWorker>> | undefined
   let workerTermination: Promise<unknown> | undefined
   const cancel = () => {
-    void loadingTask.destroy()
+    void destroyLoadingTask(loadingTask)
     if (worker && !workerTermination) {
       workerTermination = worker.terminate()
     }
@@ -254,6 +254,7 @@ async function recognizePage(
       pageIndex,
       sourceViewport.width,
       sourceViewport.height,
+      signal,
     )
   } finally {
     canvas.width = 0

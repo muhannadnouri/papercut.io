@@ -7,6 +7,7 @@ import {
   click,
   openFromLibrary,
   pasteReadingFixture,
+  tab,
 } from '../smoke-reading-fixture.mjs'
 
 // No TV is needed: CI runners have none, so this checks the menu around the search,
@@ -38,14 +39,11 @@ async function closeWithEscape(browser) {
     { timeoutMsg: 'Expected focus back on the cast button after Escape' })
 }
 
-/** A pasted document has no saved audio: the menu says to save first instead of searching. */
+/** A pasted document has no saved audio, so the Cast control is absent. */
 async function unsavedDocument(browser, progress) {
   await pasteReadingFixture(browser, progress)
-  progress('open the cast menu on unsaved text')
-  const menu = await openCastMenu(browser)
-  await browser.waitUntil(async () => (await menu.getText()).includes('Save this audiobook to cast it.'),
-    { timeoutMsg: 'Expected the save-first hint for a document without saved audio' })
-  await closeWithEscape(browser)
+  progress('check Cast is hidden on unsaved text')
+  assert.equal(await browser.$(castButton).isExisting(), false)
 }
 
 /** A saved audiobook gets a device search, and the TV background switches work and save. */
@@ -58,7 +56,6 @@ async function savedAudiobook(browser, progress, { application }) {
     text = await menu.getText()
     return searchAnswers.some(answer => text.includes(answer)) || await browser.$('.cast-device').isExisting()
   }, { timeoutMsg: 'Expected a device search state in the cast menu' })
-  assert.ok(!text.includes('Save this audiobook to cast it.'), 'A saved audiobook must not ask to be saved')
   progress('search state: ' + text.split('\n').find(line => searchAnswers.some(answer => line.includes(answer))))
 
   progress('turn the TV background off')
@@ -75,6 +72,13 @@ async function savedAudiobook(browser, progress, { application }) {
 async function afterRestart(browser, progress) {
   progress('reopen the pasted document after restart')
   await openFromLibrary(browser)
+  assert.equal(await browser.$(castButton).isExisting(), false)
+  await click(browser, '.doc-header .back-button')
+  await click(browser, tab('Library'))
+  await click(browser, '//button[@aria-pressed and contains(., "Documents (")]')
+  await browser.$('.document-filter-input').setValue('Harbor Signals')
+  await click(browser, '//button[.//bdi[text()="Harbor Signals"]]')
+  progress('check the saved audiobook and persisted TV preference')
   await openCastMenu(browser)
   assert.equal(await browser.$(showRow + '//input').isSelected(), false, 'Expected Show Background to stay off')
   await closeWithEscape(browser)

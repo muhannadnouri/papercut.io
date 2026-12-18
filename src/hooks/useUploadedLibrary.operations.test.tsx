@@ -1,0 +1,326 @@
+// @vitest-environment jsdom
+import {
+  act,
+  useLayoutEffect,
+} from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import * as uploads from '../uploads/DocumentUploads'
+import { indexImportedPdfs } from '../pdf/pdfImport'
+import { PDF_OCR_INTERRUPTED } from '../pdf/ocr/pdfRecognitionJob'
+import { useUploadedLibrary } from './useUploadedLibrary'
+
+vi.mock('../uploads/DocumentUploads', async importOriginal => ({
+  ...await importOriginal<typeof import('../uploads/DocumentUploads')>(),
+  cancelDocumentBatch: vi.fn(),
+  deleteUploadedDocuments: vi.fn(),
+  getUploadedLibraryOrganization: vi.fn(),
+  importDocumentPaths: vi.fn(),
+  importPastedText: vi.fn(),
+  listUploadedDocuments: vi.fn(),
+  listenDocumentBatchProgress: vi.fn(),
+  listenDocumentDeleteProgress: vi.fn(),
+  updateUploadedDocumentTitle: vi.fn(),
+}))
+vi.mock('../pdf/pdfImport', () => ({ indexImportedPdfs: vi.fn() }))
+
+const document: uploads.UploadedDocument = {
+  id: 'book',
+  url: '/uploads/book.html',
+  title: 'Test book',
+  format: 'html',
+  sourceKind: 'html',
+  sections: 1,
+  importedAtMs: 1,
+  bytes: 100,
+  textStatus: 'ready',
+}
+
+const imported: uploads.UploadedDocumentBatchResult = {
+  selected: 2,
+  processed: 1,
+  imported: [document],
+  alreadyInLibrary: [],
+  failures: [],
+  cancelled: false,
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => {
+    resolve = done
+  })
+  return {
+    promise,
+    resolve,
+  }
+}
+
+async function mount() {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(window.document.createElement('div'))
+  let library!: ReturnType<typeof useUploadedLibrary>
+  function Test() {
+    const current = useUploadedLibrary()
+    useLayoutEffect(() => {
+      library = current
+    }, [current])
+    return null
+  }
+  await act(() => root.render(<Test />))
+  return {
+    get library() {
+      return library
+    },
+    async start() {
+      let operation!: ReturnType<typeof library.importDocumentPaths>
+      await act(async () => {
+        operation = library.importDocumentPaths(['/fixtures/book.txt'])
+      })
+      return { operation }
+    },
+    async dispose() {
+      await act(() => root.unmount())
+      vi.unstubAllGlobals()
+    },
+  }
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([])
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue({
+    folders: [],
+    documentLocations: [],
+  })
+  vi.mocked(uploads.listenDocumentBatchProgress).mockResolvedValue(() => {})
+  vi.mocked(indexImportedPdfs).mockImplementation(async result => result)
+})
+
+it('cancels the native import and indexes its already copied files', async () => {
+  const native = deferred<uploads.UploadedDocumentBatchResult>()
+  vi.mocked(uploads.importDocumentPaths).mockReturnValue(native.promise)
+  vi.mocked(uploads.cancelDocumentBatch).mockResolvedValue(true)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    await act(async () => view.library.cancelDocumentBatch())
+    expect(uploads.cancelDocumentBatch).toHaveBeenCalledOnce()
+    expect(view.library.documentImport.cancelRequested).toBe(true)
+    await act(async () => {
+      native.resolve({
+        ...imported,
+        cancelled: true,
+      })
+      expect(await operation).toMatchObject({
+        cancelled: true,
+        imported: [document],
+      })
+    })
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(false)
+    expect(view.library.documentImport.status).toBe('cancelled')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('aborts frontend indexing after native import has returned', async () => {
+  const frontend = deferred<uploads.UploadedDocumentBatchResult>()
+  vi.mocked(uploads.importDocumentPaths).mockResolvedValue(imported)
+  vi.mocked(indexImportedPdfs).mockReturnValue(frontend.promise)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    await act(async () => view.library.cancelDocumentBatch())
+    expect(uploads.cancelDocumentBatch).not.toHaveBeenCalled()
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(true)
+    await act(async () => {
+      frontend.resolve({
+        ...imported,
+        cancelled: true,
+      })
+      await operation
+    })
+    expect(view.library.documentImport.status).toBe('cancelled')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps completed imports when Cancel is late and leaves the next import alone', async () => {
+  const first = deferred<uploads.UploadedDocumentBatchResult>()
+  const next = deferred<uploads.UploadedDocumentBatchResult>()
+  const oldCancel = deferred<boolean>()
+  vi.mocked(uploads.importDocumentPaths).mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise)
+  vi.mocked(uploads.cancelDocumentBatch).mockRejectedValueOnce(new Error('Cancel unavailable')).mockReturnValueOnce(oldCancel.promise)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    await act(async () => view.library.cancelDocumentBatch())
+    expect(view.library.documentImport).toMatchObject({
+      cancelRequested: false,
+      cancelError: 'Cancel unavailable',
+    })
+    let cancelling!: Promise<void>
+    await act(async () => {
+      cancelling = view.library.cancelDocumentBatch()
+    })
+    await act(async () => {
+      first.resolve(imported)
+      await operation
+    })
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(false)
+    expect(view.library.documentImport.status).toBe('imported')
+    const second = await view.start()
+    await act(async () => {
+      oldCancel.resolve(true)
+      await cancelling
+    })
+    expect(view.library.documentImport).toEqual({
+      status: 'importing',
+      format: 'drop',
+    })
+    await act(async () => {
+      next.resolve(imported)
+      await second.operation
+    })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('returns a committed pasted document when the Library refresh fails', async () => {
+  const view = await mount()
+  vi.mocked(uploads.importPastedText).mockResolvedValue(document)
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockRejectedValue(new Error('Cannot read folders'))
+  try {
+    await act(async () => {
+      expect(await view.library.importPastedText('Test book', 'Example text')).toEqual(document)
+    })
+    expect(view.library.uploadedDocuments).toEqual([document])
+    expect(view.library.documentImport).toMatchObject({
+      status: 'imported',
+      libraryRefreshFailed: true,
+    })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps the result of a partial delete and removes confirmed rows when refresh fails', async () => {
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([document])
+  const view = await mount()
+  const deleteResult: uploads.UploadedDocumentDeleteBatchResult = {
+    selected: 2,
+    processed: 2,
+    deleted: [{
+      id: document.id,
+      url: document.url,
+      bytesFreed: 100,
+    }],
+    failures: [{
+      documentUrl: '/uploads/locked.html',
+      error: 'Locked',
+    }],
+    bytesFreed: 100,
+  }
+  vi.mocked(uploads.listenDocumentDeleteProgress).mockResolvedValue(() => {})
+  vi.mocked(uploads.deleteUploadedDocuments).mockResolvedValue(deleteResult)
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockRejectedValue(new Error('Cannot read folders'))
+  try {
+    await act(async () => {
+      expect(await view.library.deleteDocuments([{
+        title: document.title,
+        url: document.url,
+        source: 'upload',
+      }])).toEqual(deleteResult)
+    })
+    expect(view.library.uploadedDocuments).toEqual([])
+    expect(view.library.documentImport).toMatchObject({
+      status: 'error',
+      deleteResult,
+      libraryRefreshFailed: true,
+    })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps the accepted Library inventory when the startup read finishes last', async () => {
+  const startup = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(startup.promise).mockResolvedValue([document])
+  const view = await mount()
+  try {
+    await act(() => view.library.refreshUploadedLibrary())
+    await act(() => startup.resolve([]))
+    expect(view.library.uploadedDocuments).toEqual([document])
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('discards an inventory read started before a confirmed rename', async () => {
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([document])
+  const view = await mount()
+  const stale = deferred<uploads.UploadedDocument[]>()
+  const renamed = {
+    ...document,
+    title: 'Renamed book',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(stale.promise)
+  vi.mocked(uploads.updateUploadedDocumentTitle).mockResolvedValue(renamed)
+  try {
+    let refresh!: Promise<void>
+    await act(() => {
+      refresh = view.library.refreshUploadedLibrary()
+    })
+    await act(async () => {
+      await view.library.updateDocumentTitle(document.url, renamed.title)
+    })
+    await act(async () => {
+      stale.resolve([document])
+      await refresh
+    })
+    expect(view.library.uploadedDocuments).toEqual([renamed])
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('offers interrupted OCR recovery after a Library operation overtakes the startup read', async () => {
+  const pdf = {
+    ...document,
+    id: 'abcdef',
+    url: '/uploads/abcdef.pdf',
+    sourceKind: 'pdf',
+  } as const
+  const startup = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(startup.promise).mockResolvedValue([pdf, document])
+  vi.mocked(uploads.importPastedText).mockResolvedValue(document)
+  const marker = 'papercut.pdfRecognitionJob.v1'
+  localStorage.setItem(marker, JSON.stringify({
+    documentUrl: pdf.url,
+    language: 'eng',
+    sessionId: 'previous-session',
+  }))
+  const view = await mount()
+  try {
+    await act(() => view.library.importPastedText('Test book', 'Example text'))
+    await act(() => startup.resolve([]))
+    expect(view.library.documentImport.status).toBe('imported')
+    await act(() => view.library.dismissDocumentImportStatus())
+    expect(view.library.documentImport).toMatchObject({
+      format: 'pdf-ocr',
+      message: PDF_OCR_INTERRUPTED,
+      documentUrl: pdf.url,
+    })
+  } finally {
+    localStorage.removeItem(marker)
+    await view.dispose()
+  }
+})

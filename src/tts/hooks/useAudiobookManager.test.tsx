@@ -720,3 +720,60 @@ it('imports a bundle in the background without changing the current Reader setup
     await harness.dispose()
   }
 })
+
+it('keeps the newer saved audiobook generation when the startup read finishes last', async () => {
+  const url = '/uploads/ab.pdf'
+  const previous = {
+    ...DEFAULT_AUDIO_PREFERENCES,
+    id: createAudiobookId(url, DEFAULT_AUDIO_PREFERENCES),
+    documentUrl: url,
+    title: 'PDF',
+    savedAt: 1,
+    chunks: 1,
+  }
+  const current = {
+    ...previous,
+    savedAt: 2,
+  }
+  let finishStartup!: (records: (typeof previous)[]) => void
+  vi.mocked(api.listNativeSavedAudiobooks)
+    .mockReturnValueOnce(new Promise(resolve => {
+      finishStartup = resolve
+    }))
+    .mockResolvedValue([current])
+  const harness = await mount(url)
+  try {
+    await act(() => harness.current.refreshSavedAudiobooks())
+    await act(() => finishStartup([previous]))
+    expect(harness.current.audiobooksPanelProps.savedAudiobooks).toMatchObject([current])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+it('reports current refresh errors to transfer callers and ignores superseded failures', async () => {
+  const harness = await mount()
+  try {
+    const failure = new Error('Saved audio registry unavailable')
+    vi.mocked(api.listNativeSavedAudiobooks).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure)
+    await act(async () => {
+      await expect(harness.current.refreshSavedAudiobooks()).resolves.toBeUndefined()
+      await expect(harness.current.refreshSavedAudiobooks({ throwOnError: true })).rejects.toBe(failure)
+    })
+
+    let rejectOlder!: (reason: Error) => void
+    vi.mocked(api.listNativeSavedAudiobooks)
+      .mockReturnValueOnce(new Promise((_resolve, reject) => {
+        rejectOlder = reject
+      }))
+      .mockResolvedValueOnce([])
+    await act(async () => {
+      const older = harness.current.refreshSavedAudiobooks({ throwOnError: true })
+      await harness.current.refreshSavedAudiobooks({ throwOnError: true })
+      rejectOlder(failure)
+      await expect(older).resolves.toBeUndefined()
+    })
+  } finally {
+    await harness.dispose()
+  }
+})

@@ -383,6 +383,22 @@ describe('saved translation action notices', () => {
     await act(async () => manager.onDeleteTranslatedDocument(savedDocument.id))
     expect(manager.actionNotice).toEqual({ status: 'error', message: 'Storage is busy' })
     expect(manager.translatedDocuments).toEqual([savedDocument])
+    expect(mock.libraryChanged).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('invalidates search for a confirmed draft deletion', async () => {
+    mock.list.mockResolvedValue([savedDocument])
+    await workbench()
+    mock.deleteDocument.mockResolvedValueOnce({
+      id: savedDocument.id,
+      deleted: true,
+      bytesFreed: 12,
+      message: 'Deleted',
+    })
+    mock.list.mockResolvedValue([])
+    await act(async () => manager.onDeleteTranslatedDocument(savedDocument.id))
+    expect(manager.translatedDocuments).toEqual([])
+    expect(mock.libraryChanged).toHaveBeenCalledExactlyOnceWith(savedDocument.documentUrl)
   })
 
   it('reports export failure and clears the notice when a later export is cancelled', async () => {

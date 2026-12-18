@@ -448,6 +448,7 @@
         "storingDocument": "Guardando en tu biblioteca...",
         "extractingPdfText": "Preparando texto PDF para búsquedas..."
       },
+      "refreshFailed": "No se pudo actualizar la vista de la biblioteca. Vuelve a abrir Papercut para cargarla de nuevo.",
       "stoppingBatch": "Deteniendo después del archivo actual...",
       "stopping": "Deteniendo...",
       "batchProgressLabel": "Progreso de importación de documentos",
@@ -943,7 +944,6 @@
     "devices": "Dispositivos Cast",
     "searching": "Buscando dispositivos…",
     "noDevices": "No se encontraron dispositivos Cast. Asegúrate de que la TV y este dispositivo estén en la misma red Wi-Fi.",
-    "saveFirst": "Guarda este audiolibro para enviarlo. Al enviar se reproduce el audio guardado en tu TV.",
     "unsupported": "El envío aún no está disponible en este dispositivo.",
     "denied": "Papercut necesita permiso para encontrar dispositivos en tu red local.",
     "discoveryFailed": "No se pudieron buscar dispositivos Cast. Cierra esto y vuelve a intentarlo.",
@@ -1276,6 +1276,7 @@
       "exportCancelled": "Exportación cancelada.",
       "importCancelled": "Importación cancelada.",
       "imported": "Importado {{title}}",
+      "importedRefreshFailed": "Se importó {{title}}, pero no se pudo actualizar la vista de la biblioteca. Vuelve a abrir Papercut para recargarla.",
       "deleted": "Audio guardado eliminado.",
       "deletedWithStorage": "Se eliminó el audio guardado y se liberó {{storage}}.",
       "importingAction": "Importación de paquete de audiolibros",

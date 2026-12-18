@@ -170,7 +170,11 @@ export function useTtsPlayer(playbackRate = DEFAULT_PLAYBACK_RATE) {
   const mobileForegroundSyncRef = useRef<Promise<void> | null>(null)
   const nativeAudioInitializedRef = useRef(false)
   const playbackRateRef = useRef(playbackRate)
-  // Command epoch: replaced by every public command, so callers can observe supersession without wrappers.
+  // One book can span several commands, seeks and audio starts. The command
+  // signal settles a caller when its intent is superseded. The job ID fences
+  // book and chunk data, navigation intent fences seek work, and the playback
+  // attempt fences individual HTMLAudio starts. Remote polling has its own
+  // lifetime because visibility can pause it without ending the book.
   const commandRef = useRef(new AbortController())
   const startRef = useRef<{ signal: AbortSignal;
     settle: (start: PlaybackStart) => void } | null>(null)

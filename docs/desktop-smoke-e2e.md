@@ -146,7 +146,7 @@ Keep one independently runnable user journey per file in `scripts/desktop/cases/
 | `DS-010` | `DS-010-stop-and-play-from-beginning.mjs` | Stop playback in the final passage, then start from the beginning and verify the opening chunk. |
 | `DS-011` | `DS-011-forward-two-bundles.mjs` | Deliver two bundle paths in one launch and reopen both from the original process. |
 | `DS-014` | `DS-014-unavailable-playback-target.mjs` | Select an unnarrated passage, verify idle feedback, then explicitly play from the beginning. |
-| `DS-015` | `DS-015-cast-menu.mjs` | Cast menu without a TV: save-first hint on unsaved text, a device search state on a saved audiobook, TV background switches, Escape focus, choice kept after restart. |
+| `DS-015` | `DS-015-cast-menu.mjs` | Cast menu without a TV: Cast control hidden on unsaved text, a device search state on a saved audiobook, TV background switches, Escape focus, choice kept after restart. |
 
 Export `phases` as a nonempty array of functions. The worker validates this before starting the driver. Use the filename prefix as the case ID in the owner checklist, log lines and per-case report directories. Keep the ID when wording changes, never recycle it, and reject duplicate IDs. Keep fixture content, selectors and outcome assertions with their case. Keep artifact preparation, session lifecycle, process cleanup and failure capture in the shared runner. Add function comments where platform constraints or fixture intent need explanation.
 
@@ -277,7 +277,7 @@ Keep PR smoke running in parallel with checks and packaging. The timings below s
 
 Smoke spent 3m 52s to 11m 39s on Linux build and preflight, and 17m 14s on the earlier Windows CPU build. Reuse could save part of that runner time if packaging runs anyway. The table estimates the delay from existing timestamps. It excludes artifact transfer and the time to run smoke after the download. Use the existing `--artifact` option to pass a released or candidate AppImage or the installed Windows executable.
 
-**DS-015** needs no TV: CI runners have none, and their network decides whether the search reports devices, none, or unavailable, so any of those answers passes. Phase one pastes text and expects the save-first hint, then checks Escape returns focus to the cast button. Phase two imports Harbor Signals, expects a search state instead of the hint, turns **Show Background** off and checks **Animate Background** turns off and disables and the choice is saved. Phase three restarts, reopens the pasted text from Library and checks the choice held. Casting to a device stays in the owner's Stage 6 QA (`docs/chromecast-casting.md`).
+**DS-015** needs no TV: CI runners have none, and their network decides whether the search reports devices, none, or unavailable, so any of those answers passes. Phase one pastes text and checks that the Cast control is absent. Phase two imports Harbor Signals, expects a search state, turns **Show Background** off, checks **Animate Background** turns off and disables, and verifies Escape restores focus to Cast. Phase three restarts, reopens the pasted text to verify Cast stays hidden, then reopens Harbor Signals to confirm the choice persisted. Casting to a device stays in the owner's Stage 6 QA (`docs/chromecast-casting.md`).
 
 ## macOS feasibility
 

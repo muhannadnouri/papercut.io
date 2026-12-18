@@ -310,7 +310,7 @@ export function useTranslationManager({
         status: result.deleted ? 'success' : 'error',
         message: result.deleted ? i18n.t('translation.status.documentDeleted') : result.message,
       })
-      await refreshGeneratedDocuments(deletedDocumentUrl)
+      await refreshGeneratedDocuments(result.deleted ? deletedDocumentUrl : undefined)
     } catch (err) {
       showActionNotice({ status: 'error', message: translationErrorMessage(err) })
     }

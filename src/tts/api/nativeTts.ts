@@ -196,6 +196,8 @@ export interface NativeAudiobookImportResult {
   chunks: number
   audioDurationSec: number
   wavBytes: number
+  installedAudio?: { audiobookId: string;
+    rollbackToken: string }
 }
 
 export interface NativeAudiobookDeleteResult {
@@ -544,6 +546,7 @@ export async function deleteNativeAudiobook(input: {
   audiobookId: string
   documentUrl: string
   deleteUserUpload: boolean
+  onlyIfImportToken?: string
 }): Promise<NativeAudiobookDeleteResult> {
   await requireNativeTtsCapabilities()
   return invokeNative<NativeAudiobookDeleteResult>('tts_delete_audiobook_native', {

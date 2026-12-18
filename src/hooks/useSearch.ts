@@ -85,7 +85,8 @@ interface UseSearchReturn {
   handleSearch: (searchQuery: string) => void
   rerunSearch: () => void
   submitSearch: () => void
-  removeResultsForUrl: (url: string) => void
+  searchableSourcesRevision: number
+  removeResultsForUrls: (urls: ReadonlySet<string>) => void
 }
 
 export function useSearch(
@@ -99,6 +100,7 @@ export function useSearch(
   const [searchPhase, setSearchPhase] = useState<SearchPhase | null>(null)
   const [submittedQuery, setSubmittedQuery] = useState('')
   const [searchRequest, setSearchRequest] = useState<SearchRequest>({ revision: 0 })
+  const [searchableSourcesRevision, setSearchableSourcesRevision] = useState(0)
   const [lastSearchInfo, setLastSearchInfo] = useState<LastSearchInfo | null>(null)
 
   const queryRef = useRef(query)
@@ -203,6 +205,9 @@ export function useSearch(
 
       setSearchPhase('results')
       const pagefind = await pagefindResultsInScope(pagefindSearch.results, documentScope)
+      if (latestSearchRequestRef.current !== requestId) {
+        return
+      }
       let pagefindData = pagefind.results.map((result) => ({
         ...result,
         source: 'starter' as const,
@@ -295,8 +300,8 @@ export function useSearch(
         suggestedQuery: uploadedSearch.suggestedQuery,
       })
     } catch (err) {
-      console.error('Search failed:', err)
       if (latestSearchRequestRef.current === requestId) {
+        console.error('Search failed:', err)
         setResults([])
         const tooLong = err === 'searchQueryTooLong'
         setQueryError(tooLong ? 'tooLong' : null)
@@ -337,8 +342,17 @@ export function useSearch(
     }
   }, [performSearch])
 
-  const removeResultsForUrl = useCallback((url: string) => {
-    setResults((current) => current.filter((item) => item.url !== url))
+  /** Invalidate in-flight keyword results immediately. App reruns the last submission
+   * after its Library and scope changes render together, so totals are recomputed once. */
+  const removeResultsForUrls = useCallback((urls: ReadonlySet<string>) => {
+    if (urls.size === 0) {
+      return
+    }
+    latestSearchRequestRef.current += 1
+    activeSearchKeyRef.current = ''
+    setResults(current => current.filter(item => !urls.has(item.url)))
+    setSearchPhase(null)
+    setSearchableSourcesRevision(revision => revision + 1)
   }, [])
 
   // A filter can render before App reruns the last submission with its new scope.
@@ -367,7 +381,8 @@ export function useSearch(
     handleSearch,
     rerunSearch,
     submitSearch,
-    removeResultsForUrl,
+    searchableSourcesRevision,
+    removeResultsForUrls,
   }
 }
 
