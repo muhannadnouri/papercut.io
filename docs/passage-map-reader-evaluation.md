@@ -52,6 +52,8 @@ Copy one row for each attempt. Use titles or pseudonyms when sharing notes from 
 
 ## Decision after the sessions
 
+The [packaged pilot walkthrough](passage-map-pilot-results.md) records the routes and the parts that still need human observation.
+
 The smallest useful first run is one guided session or a solo walkthrough. It can identify difficulties worth fixing. Before drawing a product conclusion, repeat with readers unfamiliar with the draft and at least one new reading task per reader. Look for repeatable discovery of complementary evidence, ideally on different topics or in different libraries.
 
 If readers get that value and repeatedly look for a way to start from a particular result, prototype a single **Related passages** action using the existing map. If the map helps but readers instead ask for clearer choices among neighbors, use that observation to choose a smaller interface fix. If useful discovery remains exceptional and List keeps taking less effort, keep the draft experimental or retire it. Bring the scorecards and examples to the PR review before making that decision. See the [heuristic review and expert walkthrough](passage-map-ux-review.md).
