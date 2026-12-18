@@ -1,6 +1,6 @@
 //! Export ranked passages and their map links from a public HTML corpus.
 use super::*;
-use crate::document_uploads::html::parse_html_document;
+use crate::document_uploads::{html::parse_html_document, search::search_uploads_with_db};
 use crate::search_embeddings::{ModelSelection, SearchEmbeddingState};
 use serde::Deserialize;
 use std::{fs, fs::OpenOptions, time::Instant};
@@ -25,6 +25,9 @@ struct Query {
     id: String,
     query: String,
     scope: Option<String>,
+    document_ids: Option<Vec<String>>,
+    #[serde(default)]
+    exact_phrases: Vec<String>,
 }
 
 #[test]
@@ -73,22 +76,37 @@ fn evaluate_passage_map() {
         .unwrap();
     }
 
+    let export_search = std::env::var_os("PAPERCUT_EXPLORATION_EXPORT_SEARCH").is_some();
     let mut reports = Vec::new();
     for query in corpus.queries {
-        let urls = query.scope.as_ref().map(|scope| {
-            corpus
-                .documents
-                .iter()
-                .filter(|doc| &doc.domain == scope)
-                .map(|doc| format!("/uploads/{}.html", doc.id))
-                .collect::<Vec<_>>()
-        });
+        assert!(query.scope.is_none() || query.document_ids.is_none());
+        let urls = query
+            .document_ids
+            .as_ref()
+            .map(|ids| {
+                ids.iter()
+                    .map(|id| {
+                        assert!(corpus.documents.iter().any(|doc| &doc.id == id), "{id}");
+                        format!("/uploads/{id}.html")
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .or_else(|| {
+                query.scope.as_ref().map(|scope| {
+                    corpus
+                        .documents
+                        .iter()
+                        .filter(|doc| &doc.domain == scope)
+                        .map(|doc| format!("/uploads/{}.html", doc.id))
+                        .collect::<Vec<_>>()
+                })
+            });
         let start = Instant::now();
         let response = retrieve(
             &mut db,
             &identity,
             &request(json!({
-                "query": query.query, "documentUrls": urls, "limit": 50
+                "query": query.query, "documentUrls": urls, "exactPhrases": query.exact_phrases, "limit": 50
             })),
             |text| provider.index_encode(&encoder, text),
             || {
@@ -101,7 +119,21 @@ fn evaluate_passage_map() {
         .unwrap();
         let response = serde_json::to_value(response).unwrap();
         assert_eq!(response["availability"], "ready");
-        reports.push(json!({"id": query.id, "query": query.query, "response": response}));
+        let mut report = json!({"id": query.id, "query": query.query, "response": response});
+        if export_search {
+            report["conceptualMs"] = json!(start.elapsed().as_secs_f64() * 1000.0);
+            for mode in ["all", "broader"] {
+                let input = serde_json::from_value(json!({
+                    "query": query.query, "documentUrls": urls, "exactPhrases": query.exact_phrases,
+                    "mode": mode, "limit": 50,
+                }))
+                .unwrap();
+                let (result, measurements) =
+                    search_uploads_with_db(input, || Ok(library.db()), |_| {}).unwrap();
+                report[mode] = json!({"response": result, "measurements": measurements});
+            }
+        }
+        reports.push(report);
     }
     let sources: Vec<_> = corpus
         .documents
@@ -115,6 +147,29 @@ fn evaluate_passage_map() {
         })
         .collect();
     let mut report = json!({"sources":sources,"queries":reports});
+    if export_search {
+        report["sourceSections"] = json!(corpus
+            .documents
+            .iter()
+            .map(|doc| {
+                let snapshot = source(&mut db, &doc.id).unwrap().unwrap();
+                (
+                    doc.id.as_str(),
+                    snapshot
+                        .sections
+                        .iter()
+                        .map(|section| {
+                            json!({
+                                "sectionIndex": section.ordinal,
+                                "text": section.text, "bodyRanges": section.body_ranges.iter()
+                                    .map(|range| [range.start, range.end]).collect::<Vec<_>>(),
+                            })
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect::<std::collections::BTreeMap<_, _>>());
+    }
     if std::env::var_os("PAPERCUT_EXPLORATION_EXPORT_BODY").is_some() {
         report["bodyPassages"] = json!(export_body_passages(&mut db, &corpus.documents));
     }
