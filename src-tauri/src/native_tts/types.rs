@@ -446,7 +446,7 @@ pub(crate) struct NativeAudiobookImportResponse {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativeAudiobookInstallReceipt {
     pub(crate) audiobook_id: String,
-    pub(crate) saved_at: u64,
+    pub(crate) rollback_token: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -457,7 +457,7 @@ pub(crate) struct NativeAudiobookDeleteRequest {
     pub(crate) audiobook_id: String,
     pub(crate) document_url: String,
     pub(crate) delete_user_upload: bool,
-    pub(crate) only_if_saved_at: Option<u64>,
+    pub(crate) only_if_import_token: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

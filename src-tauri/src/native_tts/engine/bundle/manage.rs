@@ -143,9 +143,9 @@ pub(crate) fn delete_audiobook_native(
 ) -> Result<NativeAudiobookDeleteResponse, String> {
     let audio_dir = audiobook_dir(&app, &request.audiobook_id)?;
     let _book_lease = lock_audiobook_directory(&audio_dir)?;
-    if let Some(saved_at) = request.only_if_saved_at {
+    if let Some(token) = request.only_if_import_token.as_deref() {
         let owns_audio = read_manifest(&audio_dir)
-            .is_ok_and(|manifest| manifest.generated_at_ms == u128::from(saved_at));
+            .is_ok_and(|manifest| manifest.import_rollback_token.as_deref() == Some(token));
         if !owns_audio {
             return Ok(NativeAudiobookDeleteResponse {
                 deleted_audio: false,

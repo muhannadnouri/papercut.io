@@ -199,7 +199,7 @@ export function useSavedAudiobookActions({
           if (result.installedAudio) {
             await deleteNativeAudiobook({
               audiobookId: result.installedAudio.audiobookId,
-              onlyIfSavedAt: result.installedAudio.savedAt,
+              onlyIfImportToken: result.installedAudio.rollbackToken,
               documentUrl: result.documentUrl,
               deleteUserUpload: false,
             }).catch(() => undefined)

@@ -434,6 +434,7 @@ fn save_audiobook_native_blocking(
         &chunks,
         thread_count,
         synthesis_revision(&request.model_id),
+        None,
     )?;
     performance.total_indexing_ms = indexing_started.elapsed().as_millis();
     clear_cancelled(&cancelled_jobs, &request.job_id)?;

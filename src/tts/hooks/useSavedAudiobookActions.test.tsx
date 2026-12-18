@@ -41,7 +41,7 @@ const book = {
 } as const
 const installedAudio = {
   audiobookId: 'test-installed-id',
-  savedAt: 123,
+  rollbackToken: 'new-install',
 }
 
 it.each(['success', 'refresh', 'reused audio', 'new audio'] as const)('handles PDF audiobook import with %s', async scenario => {
@@ -113,7 +113,7 @@ it.each(['success', 'refresh', 'reused audio', 'new audio'] as const)('handles P
     if (scenario === 'new audio') {
       expect(deleteNativeAudiobook).toHaveBeenCalledWith({
         audiobookId: installedAudio.audiobookId,
-        onlyIfSavedAt: installedAudio.savedAt,
+        onlyIfImportToken: installedAudio.rollbackToken,
         documentUrl: book.documentUrl,
         deleteUserUpload: false,
       })

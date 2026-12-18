@@ -16,6 +16,7 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::Deserialize;
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_fs::{FsExt, OpenOptions};
@@ -368,7 +369,19 @@ fn import_audiobook_core<R: Read>(
         silma_nfe_step: manifest.silma_nfe_step,
         restart_generation_token: None,
     };
-    write_manifest(&staged_audiobook_dir, &save_request, &speakable, 0, None)?;
+    // Wall-clock timestamps can repeat after a replacement. Bind rollback to this install.
+    let mut token_bytes = [0u8; 16];
+    getrandom::fill(&mut token_bytes)
+        .map_err(|err| format!("Failed to identify audiobook import: {err}"))?;
+    let rollback_token = URL_SAFE_NO_PAD.encode(token_bytes);
+    write_manifest(
+        &staged_audiobook_dir,
+        &save_request,
+        &speakable,
+        0,
+        None,
+        Some(rollback_token.clone()),
+    )?;
     // write_manifest invalidates old derived playback files. Commit staged bundle
     // track afterward so first mobile Play can rebuild only its tiny sidecar.
     if imported_track {
@@ -379,8 +392,7 @@ fn import_audiobook_core<R: Read>(
             "imported playback track",
         )?;
     }
-    let staged_record =
-        validate_transferred_audiobook(&staged_audiobook_dir, &save_request.audiobook_id)?;
+    validate_transferred_audiobook(&staged_audiobook_dir, &save_request.audiobook_id)?;
 
     if let Some(source) = imported_pdf_source {
         restore_audiobook_pdf(&app, &document_url, manifest.title.clone(), source)?;
@@ -417,8 +429,8 @@ fn import_audiobook_core<R: Read>(
         audio_duration_sec: manifest.audio.duration_sec,
         wav_bytes: manifest.audio.bytes,
         installed_audio: installed.then_some(NativeAudiobookInstallReceipt {
-            audiobook_id: staged_record.id,
-            saved_at: staged_record.saved_at,
+            audiobook_id: save_request.audiobook_id,
+            rollback_token,
         }),
     })
 }
