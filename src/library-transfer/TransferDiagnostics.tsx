@@ -4,7 +4,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RetryIcon } from '../components/icons'
-import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
+import { TransferDisclosure } from './TransferDisclosure'
 import {
   formatTransferDiagnosticReport,
   getTransferDiagnostics,
@@ -13,7 +13,7 @@ import {
 
 export function TransferDiagnostics({ active, revision }: { active: boolean;
   revision: string }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [snapshot, setSnapshot] = useState<TransferDiagnosticSnapshot | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -76,8 +76,7 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
     }
   }
 
-  return <details className="library-transfer-alternate library-transfer-diagnostics">
-    <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('libraryTransfer.diagnostics.showDetails')}</summary>
+  return <TransferDisclosure className="library-transfer-alternate library-transfer-diagnostics" title={t('libraryTransfer.diagnostics.showDetails')}>
     <div className="library-transfer-alternate-content library-transfer-diagnostics-content">
       {/* Keep the copy action ahead of the event list. */}
       <button type="button" className="app-dialog-cancel library-transfer-copy-report" disabled={!snapshot || unavailable}
@@ -98,7 +97,7 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
           <p>{snapshot.dropped > 0 ? t('libraryTransfer.diagnostics.retained', {
             count: snapshot.events.length,
             dropped: snapshot.dropped,
-          }) : `${t('libraryTransfer.diagnostics.events')} (${snapshot.events.length.toLocaleString(i18n.resolvedLanguage ?? i18n.language)})`}</p>
+          }) : t('libraryTransfer.diagnostics.eventCount', { count: snapshot.events.length })}</p>
         </div>
         {/* Newest first so live activity shows at the top; reversed keeps each event's chronological number. */}
         {snapshot.events.length > 0 && <ol className="library-transfer-diagnostic-events" dir="ltr" tabIndex={0} aria-label={t('libraryTransfer.diagnostics.events')} reversed>
@@ -120,5 +119,5 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
       </>}
       {!snapshot && !unavailable && <p>{t('libraryTransfer.diagnostics.loading')}</p>}
     </div>
-  </details>
+  </TransferDisclosure>
 }

@@ -59,7 +59,17 @@ import {
   isUserUploadUrl,
   upsertUserUpload,
 } from '../tts/storage/UserUploads'
-import { formatDuration } from '../tts/utils/format'
+import {
+  formatDuration,
+  formatSpeedLabel,
+  formatTextPreprocessorLabel,
+} from '../tts/utils/format'
+import {
+  FALLBACK_TTS_MODELS,
+  getTtsModel,
+  getTtsVoiceName,
+} from '../tts/models'
+import { TEXT_PREPROCESSOR_NONE } from '../tts/types'
 import {
   listUploadedDocuments,
   type UploadedDocument,
@@ -70,6 +80,7 @@ import {
 } from './TransferPickerList'
 import './LibraryTransferDialog.css'
 import { TransferDiagnostics } from './TransferDiagnostics'
+import { TransferDisclosure } from './TransferDisclosure'
 import { NearbySessions } from './NearbySessions'
 
 interface LibraryTransferDialogProps {
@@ -143,17 +154,11 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const alive = useRef(true)
   const stepHeading = useRef<HTMLHeadingElement>(null)
   const categoryTabs = useRef<HTMLDivElement>(null)
-  const networkSettings = useRef<HTMLDetailsElement>(null)
   const manualAddressInput = useRef<HTMLInputElement>(null)
   const validPort = /^\d+$/.test(port) && Number(port) >= 1024 && Number(port) <= 65535
   const listening = (mode === 'receive') === (connectionMode === 'push')
-  // Keep recovery settings visible when the network or listener port needs attention.
-  useEffect(() => {
-    if ((!networkId && !networksLoading) || networkError || (listening && !validPort)
-      || (status.state === 'error' && status.portInUse)) {
-      networkSettings.current?.setAttribute('open', '')
-    }
-  })
+  const networkNeedsAttention = (!networkId && !networksLoading) || networkError || (listening && !validPort)
+    || (status.state === 'error' && status.portInUse)
   const portHelpId = useId()
   const [sourceAddress, setSourceAddress] = useState('')
   const [pairingCode, setPairingCode] = useState('')
@@ -894,8 +899,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
           {switchPairing}
           {switchToFile}
         </div>
-        <details ref={networkSettings} className="library-transfer-alternate">
-          <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('libraryTransfer.networkSettings')}</summary>
+        <TransferDisclosure className="library-transfer-alternate" title={t('libraryTransfer.networkSettings')} openForRecovery={Boolean(networkNeedsAttention)}>
           <div className="library-transfer-alternate-content">
             <span className="library-transfer-field-label">{t('libraryTransfer.network')}</span>
             <div className="library-transfer-network-row">
@@ -940,7 +944,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
               <small id={portHelpId}>{t('libraryTransfer.invalidPort')}</small>
             </label>}
           </div>
-        </details>
+        </TransferDisclosure>
       </section>}
       {statusUnavailable && busy && <p role="alert" className="app-dialog-error">{t('libraryTransfer.statusUnavailable')}</p>}
       {mode && <div className="library-transfer-actions">
@@ -1023,6 +1027,10 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                             {record.audioDurationSec && record.audioDurationSec > 0 ? <span dir="ltr">{formatDuration(record.audioDurationSec)}</span> : null}
                             {record.wavBytes && record.wavBytes > 0 ? <span>{formatBytes(record.wavBytes, locale)}</span> : null}
                             {documents.some(document => document.url === record.documentUrl) && <span>{t('libraryTransfer.includesSourceDocument')}</span>}
+                            <span dir="auto">{getTtsModel(FALLBACK_TTS_MODELS, record.modelId).name}</span>
+                            <span dir="auto">{getTtsVoiceName(FALLBACK_TTS_MODELS, record.modelId, record.voice)}</span>
+                            {record.speed !== 1 && <span dir="ltr">{formatSpeedLabel(record.speed)}</span>}
+                            {record.textPreprocessor && record.textPreprocessor !== TEXT_PREPROCESSOR_NONE && <span>{formatTextPreprocessorLabel(t, record.textPreprocessor)}</span>}
                           </>} />}
                       </TabPanel>
                     </Tabs>
@@ -1079,7 +1087,8 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
 
       {controlError && <p role="alert" className="app-dialog-error">{controlError}</p>}
       {progressUnavailable && <p role="alert">{t('libraryTransfer.diagnostics.progressUnavailable')}</p>}
-      {mode && (showConnection || status.state !== 'idle') && <TransferDiagnostics active={busy} revision={`${status.state}:${networkStatus?.state ?? ''}`} />}
+      {(ownershipState === 'failed' || (mode && (showConnection || status.state !== 'idle'))) &&
+        <TransferDiagnostics active={busy && ownershipState !== 'failed'} revision={`${status.state}:${networkStatus?.state ?? ''}`} />}
     </AppDialog>
   )
 }
@@ -1222,8 +1231,7 @@ export function LibraryTransferCompletion({ headingRef, ...props }: LibraryTrans
             })}</span>
           )}
           {props.result.failures.length > 0 && (
-            <details>
-              <summary>{t('libraryTransfer.failureDetails')}</summary>
+            <TransferDisclosure title={t('libraryTransfer.failureDetails')}>
               <ul>
                 {props.result.failures.map((failure, index) => (
                   <li key={`${failure.item}-${index}`}>
@@ -1231,7 +1239,7 @@ export function LibraryTransferCompletion({ headingRef, ...props }: LibraryTrans
                   </li>
                 ))}
               </ul>
-            </details>
+            </TransferDisclosure>
           )}
         </div>
       )}
@@ -1277,7 +1285,7 @@ function LibraryNetworkStatusMessage({ status, locale }: { status: LibraryTransf
       {status.discovery && status.discovery.state !== 'advertising' && <p role="status">{t(`libraryTransfer.nearby.${status.discovery.state}`)}</p>}
       <div className="library-transfer-code" role="status"><span>{t('libraryTransfer.pairingCode')}</span><code dir="ltr">{status.code}</code></div>
       <p>{t(status.role === 'receiver' ? 'libraryTransfer.receiverPairingStep' : 'libraryTransfer.senderPairingStep')}</p>
-      <details><summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('libraryTransfer.peerAddress')}</summary><p>{status.addresses.map(address => <code key={address} dir="ltr">{address}<br /></code>)}</p></details>
+      <TransferDisclosure title={t('libraryTransfer.peerAddress')}><p>{status.addresses.map(address => <code key={address} dir="ltr">{address}<br /></code>)}</p></TransferDisclosure>
     </>}
     {status.listenerReady && status.expiresAtMs && <small>{t('libraryTransfer.expiresAt', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(status.expiresAtMs) })}</small>}
     <p className="library-transfer-info-note" role="note"><InfoIcon /><span>{t(status.listenerReady ? 'libraryTransfer.keepOpen' : 'libraryTransfer.keepTransferOpen')}</span></p>

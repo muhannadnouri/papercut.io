@@ -313,18 +313,23 @@ it('starts with a task choice and keeps content selection ahead of connection se
 
 it('starts audiobooks unselected and includes their source only after an explicit selection', async () => {
   const fallback = ipc.invoke.getMockImplementation()!
+  const recording = {
+    id: 'audio1',
+    documentUrl: '/uploads/abc123.html',
+    title: 'Saved Harbor Guide',
+    modelId: DEFAULT_TTS_MODEL_ID,
+    voice: 'af_heart',
+    speed: 1,
+    textPreprocessor: 'none',
+    dtype: 'float32',
+    savedAt: 1,
+    chunks: 1,
+  }
   ipc.invoke.mockImplementation((command: string, args: unknown) => command === 'tts_list_saved_audiobooks'
-    ? Promise.resolve([{
-      id: 'audio1',
-      documentUrl: '/uploads/abc123.html',
-      title: 'Saved Harbor Guide',
-      modelId: DEFAULT_TTS_MODEL_ID,
-      voice: 'af_heart',
-      speed: 1,
-      textPreprocessor: 'none',
-      dtype: 'float32',
-      savedAt: 1,
-      chunks: 1,
+    ? Promise.resolve([recording, {
+      ...recording,
+      id: 'audio2',
+      voice: 'af_bella',
     }]) : fallback(command, args))
   await mount()
   await click('libraryTransfer.modeSend')
@@ -347,6 +352,10 @@ it('starts audiobooks unselected and includes their source only after an explici
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(true)
   await activate(1)
   expect(tab(1).getAttribute('aria-selected')).toBe('true')
+  const labels = [...container.querySelectorAll('.library-transfer-picker-list label')]
+  expect(labels).toHaveLength(2)
+  expect(labels[0].textContent).toContain('Heart')
+  expect(labels[1].textContent).toContain('Bella')
   expect(row().checked).toBe(false)
   await act(() => row().click())
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(false)
@@ -448,8 +457,7 @@ it('explains missing content when restoring a cancelled sender instead of leavin
 it('keeps manual and alternate setup secondary and discards credentials on method/network changes', async () => {
   await mount()
   await openSender()
-  const details = (key: string) => Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === key)!
-  expect(details('libraryTransfer.networkSettings').open).toBe(false)
+  expect(button('libraryTransfer.networkSettings').getAttribute('aria-expanded')).toBe('false')
   expect(button('libraryTransfer.manualAddress')).toBeDefined()
   expect(button('libraryTransfer.showCodeInstead')).toBeDefined()
   expect(button('libraryTransfer.enterCodeInstead')).toBeUndefined()
@@ -466,10 +474,10 @@ it('keeps manual and alternate setup secondary and discards credentials on metho
   expect(container.querySelector('[placeholder="192.168.1.20:53318"]')).toBeNull()
   expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
   await enterPeer()
-  details('libraryTransfer.networkSettings').open = true
+  await click('libraryTransfer.networkSettings')
   await click('libraryTransfer.refreshNetworks')
   // Refresh briefly clears the network; the disclosure the user opened must stay open.
-  expect(details('libraryTransfer.networkSettings').open).toBe(true)
+  expect(button('libraryTransfer.networkSettings').getAttribute('aria-expanded')).toBe('true')
   expect(container.querySelector<HTMLInputElement>('[placeholder="192.168.1.20:53318"]')?.value).toBe('')
   expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
   expect(ipc.invoke.mock.calls.some(([command]) => command === 'library_transfer_network_start')).toBe(false)
@@ -754,8 +762,7 @@ it('opens network settings after the listener port is refused and allows explici
   await click('libraryTransfer.showCodeInstead')
   await click('libraryTransfer.showPairingDetails')
   expect(container.textContent).toContain('libraryTransfer.portInUse')
-  const settings = Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === 'libraryTransfer.networkSettings')!
-  expect(settings.open).toBe(true)
+  expect(button('libraryTransfer.networkSettings').getAttribute('aria-expanded')).toBe('true')
   expect(button('libraryTransfer.enterCodeInstead').disabled).toBe(false)
   const input = container.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!
   await act(() => {
@@ -781,8 +788,7 @@ it('opens network settings when recovering from an asynchronously failed listene
   expect(container.textContent).toContain('libraryTransfer.portInUse')
   await click('libraryTransfer.tryPairingAgain')
   expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_dismiss', { id: 1 })
-  const settings = Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === 'libraryTransfer.networkSettings')!
-  expect(settings.open).toBe(true)
+  expect(button('libraryTransfer.networkSettings').getAttribute('aria-expanded')).toBe('true')
   expect(container.textContent).toContain('libraryTransfer.portInUse')
   expect(ipc.invoke.mock.calls.some(([command]) => command === 'library_transfer_network_start')).toBe(false)
 })
@@ -810,8 +816,7 @@ it('requires an explicit interface when several are eligible and still permits s
   expect(button('libraryTransfer.startSending')).toBeUndefined()
   expect(container.querySelector('[placeholder="192.168.1.20:53318"]')).toBeNull()
   expect(container.textContent).toContain('libraryTransfer.chooseNetwork')
-  const settings = Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === 'libraryTransfer.networkSettings')!
-  expect(settings.open).toBe(true)
+  expect(button('libraryTransfer.networkSettings').getAttribute('aria-expanded')).toBe('true')
 })
 
 it('resolves native ownership before allowing role changes, new operations or navigation', async () => {
@@ -867,6 +872,7 @@ it('keeps new work disabled after an ownership lookup fails, with visible Retry 
   expect(button('libraryTransfer.modeReceive').disabled).toBe(true)
   expect(button('libraryTransfer.startSending')).toBeUndefined()
   expect(button('libraryTransfer.export')).toBeUndefined()
+  expect(button('libraryTransfer.diagnostics.showDetails')).toBeDefined()
   expect(container.querySelector<HTMLButtonElement>('.app-dialog-close')!.disabled).toBe(false)
   failLookup = false
   snapshot = { ...waiting }

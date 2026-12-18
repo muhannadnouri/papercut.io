@@ -506,12 +506,20 @@
   border-top: 1px solid var(--border);
 }
 
-.library-transfer-alternate > summary {
+.library-transfer-disclosure-trigger {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: start;
   box-sizing: border-box;
   min-block-size: 2.75rem;
   color: var(--accent-text);
   font-size: 0.82rem;
   font-weight: 600;
+}
+
+.library-transfer-disclosure-trigger[aria-expanded="true"] > .chevron-icon[data-direction="end"] {
+  transform: rotate(90deg);
 }
 
 .library-transfer-alternate-content {
@@ -977,8 +985,8 @@ div.library-transfer-selection-summary {
   letter-spacing: 0.04em;
 }
 
-.library-transfer-session details summary,
-.library-transfer-result details summary {
+.library-transfer-session .library-transfer-disclosure-trigger,
+.library-transfer-result .library-transfer-disclosure-trigger {
   color: var(--accent-text);
   box-sizing: border-box;
   min-block-size: 2.75rem;

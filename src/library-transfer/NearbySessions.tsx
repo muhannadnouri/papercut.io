@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -27,11 +28,17 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
 }) {
   const { t } = useTranslation()
   const [snapshot, setSnapshot] = useState<TransferDiscoverySnapshot | null>(null)
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<'browse' | 'select' | null>(null)
   const [failed, setFailed] = useState(false)
   const session = useRef<number | null>(null)
   const alive = useRef(true)
   const generation = useRef(0)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (failed && !pending && !disabled && document.activeElement === document.body) {
+      searchButton.current?.focus()
+    }
+  }, [failed, pending, disabled])
   useEffect(() => {
     alive.current = true
     return () => {
@@ -80,7 +87,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
       return
     }
     generation.current += 1
-    setPending(true)
+    setPending('browse')
     setFailed(false)
     try {
       const next = await startTransferDiscovery(interfaceId, mode)
@@ -96,7 +103,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
       }
     } finally {
       if (alive.current) {
-        setPending(false)
+        setPending(null)
       }
     }
   }
@@ -104,7 +111,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
     if (!snapshot || disabled || pending) {
       return
     }
-    setPending(true)
+    setPending('select')
     setFailed(false)
     onSelectionPending?.(true)
     const name = snapshot.peers.find(candidate => candidate.id === peer)?.name ?? ''
@@ -119,13 +126,13 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
       }
     } finally {
       if (alive.current) {
-        setPending(false)
+        setPending(null)
         onSelectionPending?.(false)
       }
     }
   }
-  const state = failed ? 'unavailable' : snapshot?.state ?? (pending ? 'starting' : undefined)
-  const hasPeers = Boolean(snapshot?.peers.length && !failed)
+  const state = pending === 'browse' ? 'starting' : failed ? 'unavailable' : snapshot?.state
+  const hasPeers = Boolean(snapshot?.peers.length && !failed && pending !== 'browse')
   const empty = state === 'finished' && !hasPeers
   const searching = state === 'starting' || state === 'searching'
   return <section className="library-transfer-nearby" aria-label={t('libraryTransfer.nearby.title')}>
@@ -138,13 +145,13 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
       <h4>{t('libraryTransfer.nearby.title')}</h4>
       <p>{t('libraryTransfer.nearby.help')}</p>
       <ul>{snapshot.peers.map(peer => <li key={peer.id}>
-        <button type="button" className="app-dialog-cancel library-transfer-peer" disabled={disabled || pending} onClick={() => {
+        <button type="button" className="app-dialog-cancel library-transfer-peer" disabled={disabled || pending !== null} onClick={() => {
           void choose(peer.id)
         }}><bdi>{peer.name}</bdi><ChevronIcon direction="end" /></button>
       </li>)}</ul>
     </>}
-    <button type="button" className={hasPeers || searching ? 'app-dialog-cancel' : 'app-dialog-submit library-transfer-primary'}
-      disabled={disabled || pending || !interfaceId} aria-busy={pending || undefined} onClick={() => {
+    <button type="button" ref={searchButton} className={hasPeers || searching ? 'app-dialog-cancel' : 'app-dialog-submit library-transfer-primary'}
+      disabled={disabled || pending !== null || !interfaceId} aria-busy={pending !== null || undefined} onClick={() => {
         void browse()
       }}>
       {snapshot || failed ? <RetryIcon /> : <SearchIcon />}

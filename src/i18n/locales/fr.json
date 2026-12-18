@@ -802,6 +802,7 @@
       "unavailable": "Les détails sont indisponibles. Les données précédemment chargées peuvent être obsolètes.",
       "retained": "{{count, number}} événements affichés ; {{dropped, number}} événements antérieurs omis.",
       "events": "Événements du transfert",
+      "eventCount": "Événements du transfert ({{count, number}})",
       "privacy": "Activité récente uniquement. Clés, adresses, contenu des documents et chemins privés sont exclus. Les détails sont effacés à la fermeture de Papercut.",
       "progressUnavailable": "La progression en direct est indisponible. Le transfert continue ; consultez Afficher les détails pour voir l’activité native."
     },
@@ -816,7 +817,8 @@
     "loadingDocuments": "Chargement des livres et documents…",
     "documentsLoadFailed": "Impossible de charger les livres et documents. Réessayez.",
     "showSelectedDocuments": "Afficher uniquement la sélection",
-    "selectMatchingDocuments": "Sélectionner les résultats",
+    "selectMatchingDocuments": "Sélectionner les résultats ({{count, number}})",
+    "selectAllShown": "Tout sélectionner ({{count, number}})",
     "deselectShownDocuments": "Désélectionner les éléments affichés",
     "selectAtLeastOne": "Sélectionnez au moins un livre, document ou livre audio pour continuer. Si aucun n’est disponible, ajoutez d’abord du contenu à votre Bibliothèque.",
     "requiredByAudiobook": "Requis par un livre audio sélectionné",

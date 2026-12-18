@@ -765,7 +765,9 @@ Network Settings and Show Details remain available below the primary task and
 fallbacks. The interface picker has an adjacent Refresh control; the port
 field uses a numeric keyboard and inline validation. Papercut opens Network
 Settings when the network is unavailable, the listener port is invalid or
-already in use. Diagnostics group the copy report action, privacy notice,
+already in use. Transfer disclosures use buttons with explicit expanded states
+and controlled panels, including Device Address and import failure details.
+Diagnostics group the copy report action, privacy notice,
 environment and event count ahead of severity-labelled technical history.
 
 The listener displays the code before its role-specific handoff instructions
@@ -843,6 +845,49 @@ confirmation, form, settings, outline and nested live-draft dialogs. Native
 WebKit exposed a late step-focus race at enlarged text, fixed with layout-time
 focus and shared scrolling focus recovery. The assistive technology registry
 was unavailable in the isolated display.
+
+**December 18 real native acceptance and branch review.** Two independent
+Linux Tauri processes used the current production frontend, real native IPC,
+separate private application-data roots and D-Bus sessions under Xvfb.
+WebKitGTK 2.54.5 exercised the default push with Avahi discovery and peer
+selection, as well as the reversed pull with manual address and pairing code.
+Both transfers completed and the recipient reopened each synthetic document
+and displayed its exact expected text. An invalid code was blocked before
+connection. The real native file chooser also saved a transfer package and
+cancelled an import picker without losing the import action; choosing the file
+on the next attempt restored the third document and its exact text. The Linux
+save picker adds the selected extension to a typed filename stem. Entering an
+already suffixed path through its location field produced a repeated suffix,
+but saving the stem produced the expected filename.
+The repository's synthetic Harbor Signals audiobook was imported through the
+native OS entry point, selected in the audiobook tab, transferred over the LAN
+and restored with its 36-second duration, voice and 576,132 audio bytes. The
+three stored WAV chunks and accompanying source HTML matched the sender's
+files byte-for-byte by SHA-256.
+All 100 focused Rust library-transfer tests passed, including
+actual TLS/PAKE sockets, partial/full resume and the production package and
+restore adapter in both modes.
+
+AT-SPI was enabled by launching its bus and registry explicitly in each private
+session. Native WebKit exposed HTML summary controls without an actionable
+role or expanded state, and reported physical Shift+Tab as an unidentified
+key with physical code `Tab`. The transfer disclosure buttons now expose
+accessible names, button roles, press actions and expansion states; activation
+via AT-SPI expanded and collapsed Network Settings. The shared dialog also
+excludes controls inside collapsed native details from its tab order, reveals
+initial focus and responds to viewport changes. Native Tab and Shift+Tab
+wrapped at both dialog boundaries. At 390×600 with 24px root font size, after
+opening network and diagnostic panels, scrolling to the bottom and closing
+both, the scroll offset clamped from the expanded range (838px) to the smaller
+range (173px), and the heading was reachable again at offset zero.
+
+The adversarial branch comparison against `main` also restored saved-audiobook
+model/voice metadata, fixed stale discovery feedback on Search Again, restored
+keyboard focus after peer-selection failure, made diagnostics available after
+an ownership lookup failure, and localized the complete count labels. The
+frontend suite passed 1,213 tests (one skipped), with the production build,
+scoped ESLint and translation validation passing. No physical Android device
+was connected.
 
 Remaining validation priorities:
 

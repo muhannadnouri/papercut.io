@@ -794,6 +794,7 @@
       "unavailable": "Transfer details are unavailable. Previously loaded details may be out of date.",
       "retained": "Showing {{count, number}} events; {{dropped, number}} older events omitted.",
       "events": "Transfer events",
+      "eventCount": "Transfer events ({{count, number}})",
       "privacy": "Recent activity only. Keys, addresses, document contents and private paths are excluded. Details reset when Papercut exits.",
       "progressUnavailable": "Live progress is unavailable. Transfer work continues; check Show Details for native activity."
     },
@@ -808,7 +809,8 @@
     "loadingDocuments": "Loading books and documents…",
     "documentsLoadFailed": "Could not load books and documents. Try again.",
     "showSelectedDocuments": "Show Selected Only",
-    "selectMatchingDocuments": "Select Matches",
+    "selectMatchingDocuments": "Select Matches ({{count, number}})",
+    "selectAllShown": "Select All ({{count, number}})",
     "deselectShownDocuments": "Deselect Shown",
     "selectAtLeastOne": "Select at least one book, document, or audiobook to continue. If none are available, add content to your Library first.",
     "requiredByAudiobook": "Required by a selected audiobook",

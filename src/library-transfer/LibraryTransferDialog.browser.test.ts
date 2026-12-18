@@ -82,22 +82,22 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         destinations[1].focus();
         window.keyboardReady = true;
         await until(() => q('.library-transfer-network-row'), 'receive setup');
-        await click(q('.library-transfer-network details summary'));
+        await click(q('.library-transfer-network .library-transfer-disclosure-trigger'));
         const networkButton = q('.library-transfer-network-row .app-select-button');
         const refreshButton = q('.library-transfer-network-row > button');
         const port = q('.library-transfer-port input');
         const networkSettings = noOverflow() && Math.abs(networkButton.getBoundingClientRect().height - refreshButton.getBoundingClientRect().height) < 1 &&
           port.inputMode === 'numeric' && await reachable(port);
         await until(() => q('.library-transfer-copy-report:not(:disabled)'), 'receive diagnostics');
-        await click(q('.library-transfer-diagnostics summary'));
+        await click(q('.library-transfer-diagnostics .library-transfer-disclosure-trigger'));
         const receiveDetails = noOverflow() && await reachable(q('.library-transfer-copy-report')) &&
           q('.library-transfer-diagnostic-event-header [data-level="warning"]')?.textContent === 'WARNING';
         const receiveBody = q('.app-dialog-body');
         receiveBody.scrollTop = receiveBody.scrollHeight;
         await frame();
         const receiveScrolled = receiveBody.scrollTop > 0;
-        await click(q('.library-transfer-diagnostics summary'));
-        await click(q('.library-transfer-network details summary'));
+        await click(q('.library-transfer-diagnostics .library-transfer-disclosure-trigger'));
+        await click(q('.library-transfer-network .library-transfer-disclosure-trigger'));
         await frame();
         const receiveClamped = receiveBody.scrollTop <= Math.max(0,receiveBody.scrollHeight - receiveBody.clientHeight) + 1;
         receiveBody.scrollTop = 0;
@@ -209,16 +209,16 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const waiting = noOverflow() && q('.library-transfer-code code').textContent === '2345-ABCD-GHJK'
           && q('.library-transfer-code').getAttribute('role') === 'status' && Boolean(q('.library-transfer-info-note[role="note"] svg[aria-hidden="true"]'));
         await until(() => q('.library-transfer-copy-report:not(:disabled)'), 'diagnostics');
-        await click(q('.library-transfer-diagnostics summary'));
-        const summary=q('.library-transfer-diagnostics summary').getBoundingClientRect();
+        await click(q('.library-transfer-diagnostics .library-transfer-disclosure-trigger'));
+        const summary=q('.library-transfer-diagnostics .library-transfer-disclosure-trigger').getBoundingClientRect();
         const copy=q('.library-transfer-copy-report').getBoundingClientRect();
         const diagnostics = noOverflow() && copy.top >= summary.bottom - 1 && await reachable(q('.library-transfer-copy-report'));
-        await click(q('.library-transfer-session details summary'));
+        await click(q('.library-transfer-session .library-transfer-disclosure-trigger'));
         body.scrollTop = body.scrollHeight;
         await frame();
         const waitingScrolled = body.scrollTop > 0;
-        await click(q('.library-transfer-diagnostics summary'));
-        await click(q('.library-transfer-session details summary'));
+        await click(q('.library-transfer-diagnostics .library-transfer-disclosure-trigger'));
+        await click(q('.library-transfer-session .library-transfer-disclosure-trigger'));
         await frame();
         const waitingClamped = body.scrollTop <= Math.max(0,body.scrollHeight - body.clientHeight) + 1;
         body.scrollTop = 0;

@@ -100,7 +100,7 @@ export function TransferPickerList<T extends PickerItem>({
             const checked = event.target.checked
             onSelectionChange(current => updateScopedSelection(current, mutableIds, checked))
           }} />
-        <span>{t(searching ? 'libraryTransfer.selectMatchingDocuments' : 'common.selectAll')} ({mutableIds.length.toLocaleString(locale)})</span>
+        <span>{t(searching ? 'libraryTransfer.selectMatchingDocuments' : 'libraryTransfer.selectAllShown', { count: mutableIds.length })}</span>
       </label>}
       <label>
         <input type="checkbox" ref={selectedOnly} checked={filter.selectedOnly} disabled={disabled}

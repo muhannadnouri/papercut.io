@@ -123,9 +123,11 @@ it('removes lost peers and surfaces a rejected stale selection without using cac
   const fallback = ipc.invoke.getMockImplementation()!
   ipc.invoke.mockImplementation((command: string, args: unknown) => command === 'library_transfer_discovery_select'
     ? Promise.reject(new Error('private endpoint detail')) : fallback(command, args))
+  container.querySelector<HTMLButtonElement>('.library-transfer-peer')!.focus()
   await click(peer.name)
   expect(selected).not.toHaveBeenCalled()
   expect(container.querySelector('[role="alert"]')?.textContent).toBe('libraryTransfer.nearby.unavailable')
+  expect(document.activeElement?.textContent).toBe('libraryTransfer.nearby.refresh')
   expect(container.textContent).not.toContain('private endpoint detail')
   snapshot = {
     ...snapshot,
@@ -167,6 +169,31 @@ it('cannot revive an old peer list with a poll that completes after Refresh', as
     id: 2,
     peer: 'new',
   })
+})
+
+it('shows a fresh searching status while restarting an empty search', async () => {
+  snapshot = {
+    ...snapshot,
+    state: 'finished',
+  }
+  await mount()
+  await click('libraryTransfer.nearby.find')
+  expect(container.textContent).toContain('libraryTransfer.nearby.empty')
+  let release!: (value: unknown) => void
+  const fallback = ipc.invoke.getMockImplementation()!
+  ipc.invoke.mockImplementation((command: string, args: unknown) => command === 'library_transfer_discovery_start'
+    ? new Promise(resolve => {
+      release = resolve
+    }) : fallback(command, args))
+  await click('libraryTransfer.nearby.refresh')
+  expect(container.querySelector('[role="status"] .spinner')).not.toBeNull()
+  expect(container.textContent).not.toContain('libraryTransfer.nearby.empty')
+  await act(() => release({
+    ...snapshot,
+    id: 2,
+    state: 'searching',
+  }))
+  expect(container.textContent).toContain('libraryTransfer.nearby.searching')
 })
 
 it('disposes a native browser even when its start response arrives after the dialog closes', async () => {

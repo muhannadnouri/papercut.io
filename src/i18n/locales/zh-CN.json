@@ -786,6 +786,7 @@
       "unavailable": "传输详情不可用。之前加载的详情可能已过时。",
       "retained": "显示 {{count, number}} 条事件；已省略 {{dropped, number}} 条较早事件。",
       "events": "传输事件",
+      "eventCount": "传输事件 ({{count, number}})",
       "privacy": "仅记录近期活动，不包含密钥、地址、文档内容或私人路径。退出 Papercut 后详情将清除。",
       "progressUnavailable": "实时进度不可用。传输仍在继续；请查看“显示详情”中的原生活动。"
     },
@@ -800,7 +801,8 @@
     "loadingDocuments": "正在加载书籍和文档…",
     "documentsLoadFailed": "无法加载书籍和文档。请重试。",
     "showSelectedDocuments": "仅显示已选择项",
-    "selectMatchingDocuments": "选择匹配项",
+    "selectMatchingDocuments": "选择匹配项 ({{count, number}})",
+    "selectAllShown": "全选 ({{count, number}})",
     "deselectShownDocuments": "取消选择显示项",
     "selectAtLeastOne": "请至少选择一本图书、一个文档或一本有声书以继续。如果没有可选内容，请先向资料库添加内容。",
     "requiredByAudiobook": "所选有声书需要此文档",

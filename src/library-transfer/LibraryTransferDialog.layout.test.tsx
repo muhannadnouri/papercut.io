@@ -78,7 +78,7 @@ function fixture(connector: boolean) {
         <NearbySessions interfaceId="test-network" mode="push" disabled={false} onSelect={() => {}} />
         <label className="library-transfer-pairing-fields">Device Address<input placeholder="192.168.1.20:53318" /></label>
         <label className="library-transfer-pairing-fields">Pairing Code<input placeholder="ABCD-EFGH-JKLM" /></label>
-      </> : <details className="library-transfer-alternate"><summary>TCP Port (Advanced)</summary><input /></details>}
+      </> : <div className="library-transfer-alternate"><button className="setup-advanced-summary library-transfer-disclosure-trigger" aria-expanded={false}>TCP Port (Advanced)</button><div hidden><input /></div></div>}
     </section>
     <section className="library-transfer-primary-section">
       <p>Keep both devices on the same local network.</p><button className="app-dialog-submit">Continue</button>

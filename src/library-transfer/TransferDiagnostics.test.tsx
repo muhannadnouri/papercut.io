@@ -102,12 +102,17 @@ it('copies only bounded diagnostic facts, never extra request, credential, path,
 
 it('recovers native history on open, polls only while active, reports clipboard errors and stops on unmount', async () => {
   await act(() => root.render(<TransferDiagnostics active revision="receiving" />))
-  expect(container.querySelector('details')?.open).toBe(false)
-  await act(() => container.querySelector('summary')!.click())
+  const disclosure = container.querySelector<HTMLButtonElement>('.library-transfer-disclosure-trigger')!
+  const panel = document.getElementById(disclosure.getAttribute('aria-controls')!)!
+  expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+  expect(panel.hidden).toBe(true)
+  await act(() => disclosure.click())
+  expect(disclosure.getAttribute('aria-expanded')).toBe('true')
+  expect(panel.hidden).toBe(false)
   expect(container.textContent).toContain('tcp-connect')
   expect(container.textContent).toContain('ConnectionRefused')
   expect(container.querySelector('ol')?.getAttribute('tabindex')).toBe('0')
-  const button = container.querySelector<HTMLButtonElement>('button')!
+  const button = container.querySelector<HTMLButtonElement>('.library-transfer-copy-report')!
   expect(button.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
   await act(() => button.click())
   expect(JSON.parse(writeText.mock.calls[0][0]).redacted).toBe(true)
