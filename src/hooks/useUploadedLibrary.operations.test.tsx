@@ -17,10 +17,13 @@ import { useUploadedLibrary } from './useUploadedLibrary'
 vi.mock('../uploads/DocumentUploads', async importOriginal => ({
   ...await importOriginal<typeof import('../uploads/DocumentUploads')>(),
   cancelDocumentBatch: vi.fn(),
+  deleteUploadedDocuments: vi.fn(),
   getUploadedLibraryOrganization: vi.fn(),
   importDocumentPaths: vi.fn(),
+  importPastedText: vi.fn(),
   listUploadedDocuments: vi.fn(),
   listenDocumentBatchProgress: vi.fn(),
+  listenDocumentDeleteProgress: vi.fn(),
 }))
 vi.mock('../pdf/pdfImport', () => ({ indexImportedPdfs: vi.fn() }))
 
@@ -181,6 +184,63 @@ it('releases Cancel after an IPC error and ignores an old reply during the next 
     await act(async () => {
       next.resolve(imported)
       await second.operation
+    })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('returns a committed pasted document when the Library refresh fails', async () => {
+  const view = await mount()
+  vi.mocked(uploads.importPastedText).mockResolvedValue(document)
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockRejectedValue(new Error('Cannot read folders'))
+  try {
+    await act(async () => {
+      expect(await view.library.importPastedText('Test book', 'Example text')).toEqual(document)
+    })
+    expect(view.library.uploadedDocuments).toEqual([document])
+    expect(view.library.documentImport).toMatchObject({
+      status: 'imported',
+      libraryRefreshFailed: true,
+    })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps the result of a partial delete and removes confirmed rows when refresh fails', async () => {
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([document])
+  const view = await mount()
+  const deleteResult: uploads.UploadedDocumentDeleteBatchResult = {
+    selected: 2,
+    processed: 2,
+    deleted: [{
+      id: document.id,
+      url: document.url,
+      bytesFreed: 100,
+    }],
+    failures: [{
+      documentUrl: '/uploads/locked.html',
+      error: 'Locked',
+    }],
+    bytesFreed: 100,
+  }
+  vi.mocked(uploads.listenDocumentDeleteProgress).mockResolvedValue(() => {})
+  vi.mocked(uploads.deleteUploadedDocuments).mockResolvedValue(deleteResult)
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockRejectedValue(new Error('Cannot read folders'))
+  try {
+    await act(async () => {
+      expect(await view.library.deleteDocuments([{
+        title: document.title,
+        url: document.url,
+        source: 'upload',
+      }])).toEqual(deleteResult)
+    })
+    expect(view.library.uploadedDocuments).toEqual([])
+    expect(view.library.documentImport).toMatchObject({
+      status: 'error',
+      deleteResult,
+      libraryRefreshFailed: true,
     })
   } finally {
     await view.dispose()

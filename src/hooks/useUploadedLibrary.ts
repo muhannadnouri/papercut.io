@@ -91,6 +91,7 @@ export type DocumentImportStatus = {
   documentUrl?: string
   cancelRequested?: boolean
   cancelError?: string
+  libraryRefreshFailed?: boolean
 }
 
 interface DocumentCollectionImportOptions {
@@ -101,6 +102,9 @@ interface DocumentCollectionImportOptions {
 
 /** Keep import limitations visible until dismissed, even when readable text was imported. */
 export function shouldAutoDismissDocumentImport(status: DocumentImportStatus): boolean {
+  if (status.libraryRefreshFailed) {
+    return false
+  }
   if (status.status === 'recognized') {
     return (status.recognitionIssues?.failedPages.length ?? 0) === 0 &&
       (status.recognitionIssues?.unrecognizedPages.length ?? 0) === 0 &&
@@ -192,6 +196,33 @@ export function useUploadedLibrary() {
   const refreshUploadedLibrary = useCallback(async () => {
     applyUploadedLibrary(await loadUploadedLibrary())
   }, [applyUploadedLibrary])
+
+  // A read failure after a committed write must not replace the write's outcome.
+  const refreshLibraryAfterMutation = useCallback(async () => {
+    try {
+      await refreshUploadedLibrary()
+      return true
+    } catch (err) {
+      console.warn('Unable to refresh the Library after a change:', err)
+      return false
+    }
+  }, [refreshUploadedLibrary])
+
+  const applyConfirmedImports = useCallback((imported: UploadedDocument[]) => {
+    const importedIds = new Set(imported.map(document => document.id))
+    setUploadedDocuments(current => [
+      ...imported,
+      ...current.filter(document => !importedIds.has(document.id)),
+    ])
+  }, [])
+
+  const removeConfirmedDeletes = useCallback((deletedIds: ReadonlySet<string>) => {
+    setUploadedDocuments(current => current.filter(document => !deletedIds.has(document.id)))
+    setUploadedLibraryOrganization(current => ({
+      ...current,
+      documentLocations: current.documentLocations.filter(location => !deletedIds.has(location.documentId)),
+    }))
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -382,7 +413,7 @@ export function useUploadedLibrary() {
           recognitionLanguage,
           abort.signal,
         )
-        await refreshUploadedLibrary()
+        const libraryRefreshFailed = !await refreshLibraryAfterMutation()
         if (recognition) {
           const recognized = recognition.document
           batchResult = {
@@ -392,17 +423,27 @@ export function useUploadedLibrary() {
             )),
           }
         }
+        if (libraryRefreshFailed) {
+          applyConfirmedImports(batchResult.imported)
+        }
         if (batchResult.failures.length > 0) {
           setDocumentImport({
             status: 'error',
             format,
             batchResult,
+            libraryRefreshFailed,
           })
+        } else if (libraryRefreshFailed) {
+          setDocumentImport(current => ({
+            ...current,
+            libraryRefreshFailed,
+          }))
         }
         return batchResult
       }
-      if (batchResult.imported.length > 0) {
-        await refreshUploadedLibrary()
+      const libraryRefreshFailed = batchResult.imported.length > 0 && !await refreshLibraryAfterMutation()
+      if (libraryRefreshFailed) {
+        applyConfirmedImports(batchResult.imported)
       }
       setDocumentImport({
         status: batchResult.failures.length > 0
@@ -410,6 +451,7 @@ export function useUploadedLibrary() {
           : batchResult.cancelled ? 'cancelled' : 'imported',
         format,
         batchResult,
+        libraryRefreshFailed,
       })
       return batchResult
     } catch (err) {
@@ -426,7 +468,7 @@ export function useUploadedLibrary() {
       endOperation()
       unlisten?.()
     }
-  }, [beginOperation, endOperation, refreshUploadedLibrary, runPdfRecognition])
+  }, [applyConfirmedImports, beginOperation, endOperation, refreshLibraryAfterMutation, runPdfRecognition])
 
   const importDocumentBatch = useCallback(
     () => importDocumentCollection('batch', importDocumentBatchSource),
@@ -458,11 +500,15 @@ export function useUploadedLibrary() {
     })
     try {
       const document = await importPastedTextSource(title, text)
-      await refreshUploadedLibrary()
+      const libraryRefreshFailed = !await refreshLibraryAfterMutation()
+      if (libraryRefreshFailed) {
+        applyConfirmedImports([document])
+      }
       setDocumentImport({
         status: 'imported',
         format: 'paste',
         title: document.title,
+        libraryRefreshFailed,
       })
       return document
     } catch (err) {
@@ -477,7 +523,7 @@ export function useUploadedLibrary() {
     } finally {
       endOperation()
     }
-  }, [beginOperation, endOperation, refreshUploadedLibrary])
+  }, [applyConfirmedImports, beginOperation, endOperation, refreshLibraryAfterMutation])
 
   const scanDocument = useCallback(
     (setup: DocumentScanSetup) => importDocumentCollection(
@@ -631,11 +677,15 @@ export function useUploadedLibrary() {
     })
     try {
       const result = await deleteUploadedDocument(doc.url)
-      await refreshUploadedLibrary()
+      const libraryRefreshFailed = !await refreshLibraryAfterMutation()
+      if (libraryRefreshFailed) {
+        removeConfirmedDeletes(new Set([result.id]))
+      }
       setDocumentImport({
         status: 'deleted',
         title: doc.title,
         bytesFreed: result.bytesFreed,
+        libraryRefreshFailed,
       })
       return true
     } catch (err) {
@@ -647,7 +697,7 @@ export function useUploadedLibrary() {
     } finally {
       endOperation()
     }
-  }, [beginOperation, endOperation, refreshUploadedLibrary])
+  }, [beginOperation, endOperation, refreshLibraryAfterMutation, removeConfirmedDeletes])
 
   const updateDocumentTitle = useCallback(async (
     documentUrl: string,
@@ -690,24 +740,30 @@ export function useUploadedLibrary() {
           : current)
       })
       const deleteResult = await operation()
-      await refreshUploadedLibrary()
+      const libraryRefreshFailed = !await refreshLibraryAfterMutation()
+      if (libraryRefreshFailed && deleteResult.deleted.length > 0) {
+        removeConfirmedDeletes(new Set(deleteResult.deleted.map(document => document.id)))
+      }
       setDocumentImport(deleteResult.selected === 0
-        ? { status: 'idle' }
+        ? {
+          status: 'idle',
+          libraryRefreshFailed,
+        }
         : {
           status: deleteResult.failures.length > 0 ? 'error' : 'deleted',
           format: 'delete-batch',
           deleteResult,
+          libraryRefreshFailed,
         })
       return deleteResult
     } catch (err) {
-      try {
-        await refreshUploadedLibrary()
-      } catch {
-        // Preserve the original destructive-operation error for the user.
-      }
+      // A command-level error may follow a partial delete. Keep that error
+      // visible while reconciling anything the Library can still read.
+      const libraryRefreshFailed = !await refreshLibraryAfterMutation()
       setDocumentImport({
         status: 'error',
         format: 'delete-batch',
+        libraryRefreshFailed,
         message: err instanceof Error ? err.message : String(err),
       })
       return null
@@ -715,7 +771,7 @@ export function useUploadedLibrary() {
       endOperation()
       unlisten?.()
     }
-  }, [beginOperation, endOperation, refreshUploadedLibrary])
+  }, [beginOperation, endOperation, refreshLibraryAfterMutation, removeConfirmedDeletes])
 
   /** Run one bounded native delete batch and retain partial failures so the
    * selection UI can offer a retry. */
@@ -744,17 +800,28 @@ export function useUploadedLibrary() {
     }
   }, [beginOperation, endOperation])
 
+  const refreshAfterFolderChange = useCallback(async () => {
+    const refreshed = await refreshLibraryAfterMutation()
+    setDocumentImport(current => {
+      const libraryRefreshFailed = !refreshed
+      return Boolean(current.libraryRefreshFailed) === libraryRefreshFailed ? current : {
+        ...current,
+        libraryRefreshFailed,
+      }
+    })
+  }, [refreshLibraryAfterMutation])
+
   const createLibraryFolder = useCallback((parentId: string | null, name: string) => runOrganizationMutation(async () => {
     await createUploadedLibraryFolder(parentId, name)
-    setUploadedLibraryOrganization(await getUploadedLibraryOrganization())
-  }), [runOrganizationMutation])
+    await refreshAfterFolderChange()
+  }), [refreshAfterFolderChange, runOrganizationMutation])
 
   const renameLibraryFolder = useCallback(async (folderId: string, name: string) => {
     await runOrganizationMutation(async () => {
       await renameUploadedLibraryFolder(folderId, name)
-      setUploadedLibraryOrganization(await getUploadedLibraryOrganization())
+      await refreshAfterFolderChange()
     })
-  }, [runOrganizationMutation])
+  }, [refreshAfterFolderChange, runOrganizationMutation])
 
   const deleteLibraryFolder = useCallback((folderId: string) => (
     runDeleteOperation(() => deleteUploadedLibraryFolder(folderId))

@@ -448,6 +448,7 @@
         "storingDocument": "Salvando na sua biblioteca...",
         "extractingPdfText": "Preparando texto pesquisável do PDF..."
       },
+      "refreshFailed": "Não foi possível atualizar a visualização da biblioteca. Reabra o Papercut para recarregá-la.",
       "stoppingBatch": "Parando após o arquivo atual...",
       "stopping": "Parando...",
       "batchProgressLabel": "Progresso da importação de documentos",

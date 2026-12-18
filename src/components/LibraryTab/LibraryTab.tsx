@@ -135,7 +135,7 @@ export function LibraryTab({
   const [infoDocument, setInfoDocument] = useState<DocumentInfo | null>(null)
   const [pasteTextOpen, setPasteTextOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
-  const statusMessage = documentImportStatusMessage(
+  const operationMessage = documentImportStatusMessage(
     documentImport,
     t,
     onCancelDocumentBatch,
@@ -143,6 +143,9 @@ export function LibraryTab({
     onAcceptRecognizedDocument,
     allDocuments,
   )
+  const statusMessage = documentImport.libraryRefreshFailed
+    ? <>{operationMessage}<p>{t('library.status.refreshFailed')}</p></>
+    : operationMessage
   const folderImportSupported = !isMobileUserAgent()
 
   /** Tauri owns filesystem authorization for native drops; React only provides
@@ -241,7 +244,7 @@ export function LibraryTab({
           // { id: 'pdf', label: 'PDF', detail: 'Import PDFs when text extraction support lands', future: true },
         ]}
         importStatuses={statusMessage ? [{
-          status: documentImport.status,
+          status: documentImport.status === 'idle' ? 'error' : documentImport.status,
           message: statusMessage,
           manageContext: documentImport.format === 'delete-batch',
           onDismiss: operationBusy ? undefined : onDismissDocumentImportStatus,

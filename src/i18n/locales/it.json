@@ -448,6 +448,7 @@
         "storingDocument": "Salvataggio nella libreria...",
         "extractingPdfText": "Preparazione del testo PDF ricercabile..."
       },
+      "refreshFailed": "Impossibile aggiornare la vista della libreria. Riapri Papercut per ricaricarla.",
       "stoppingBatch": "Arresto dopo il file corrente...",
       "stopping": "Arresto...",
       "batchProgressLabel": "Avanzamento dell’importazione dei documenti",

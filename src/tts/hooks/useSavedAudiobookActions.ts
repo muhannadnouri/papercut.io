@@ -132,20 +132,26 @@ export function useSavedAudiobookActions({
         documentUrl: record.documentUrl,
         deleteUserUpload,
       })
-      if (deleteUserUpload) {
-        removeUserUpload(record.documentUrl)
-      }
-      await refreshSavedAudiobooks()
-      onUserUploadsChanged()
-      await onDeleted(deleteUserUpload)
-
+      // Player and reader cleanup must still run if the registry read fails.
+      const followUp = await Promise.allSettled([
+        Promise.resolve().then(() => {
+          if (deleteUserUpload) {
+            removeUserUpload(record.documentUrl)
+          }
+          onUserUploadsChanged()
+        }),
+        Promise.resolve().then(() => onDeleted(deleteUserUpload)),
+        Promise.resolve().then(refreshSavedAudiobooks),
+      ])
+      const refreshFailed = followUp.some(update => update.status === 'rejected')
       const storage = formatStorageSize(result.bytesFreed)
+      const deletedMessage = storage
+        ? i18n.t('tts.audiobooks.deletedWithStorage', { storage })
+        : i18n.t('tts.audiobooks.deleted')
       setDeleteState(null)
       showNotice({
         status: 'success',
-        message: storage
-          ? i18n.t('tts.audiobooks.deletedWithStorage', { storage })
-          : i18n.t('tts.audiobooks.deleted'),
+        message: refreshFailed ? `${deletedMessage} ${i18n.t('library.status.refreshFailed')}` : deletedMessage,
       })
     } catch (error) {
       setDeleteState(null)

@@ -469,6 +469,7 @@
         "storingDocument": "جارٍ الحفظ في مكتبتك...",
         "extractingPdfText": "جارٍ تحضير نص PDF القابل للبحث..."
       },
+      "refreshFailed": "تعذّر تحديث عرض المكتبة. أعد فتح Papercut لتحميلها من جديد.",
       "stoppingBatch": "جارٍ الإيقاف بعد الملف الحالي...",
       "stopping": "جارٍ الإيقاف...",
       "batchProgressLabel": "تقدم استيراد المستندات",

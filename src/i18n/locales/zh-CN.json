@@ -434,6 +434,7 @@
         "storingDocument": "正在保存到资料库...",
         "extractingPdfText": "正在准备可搜索的 PDF 文本..."
       },
+      "refreshFailed": "无法刷新资料库视图。请重新打开 Papercut 以重新加载。",
       "stoppingBatch": "将在当前文件完成后停止...",
       "stopping": "正在停止...",
       "batchProgressLabel": "文档导入进度",

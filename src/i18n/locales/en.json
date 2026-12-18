@@ -441,6 +441,7 @@
         "storingDocument": "Saving to Library...",
         "extractingPdfText": "Preparing Searchable PDF Text..."
       },
+      "refreshFailed": "The Library view couldn’t refresh. Reopen Papercut to reload it.",
       "stoppingBatch": "Stopping after the current file...",
       "stopping": "Stopping...",
       "batchProgressLabel": "Document import progress",

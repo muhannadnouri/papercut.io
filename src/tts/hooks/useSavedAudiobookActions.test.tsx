@@ -117,3 +117,45 @@ it.each(['refresh', 'reused audio', 'new audio'] as const)('handles PDF audioboo
     vi.unstubAllGlobals()
   }
 })
+
+it('cleans up the player after a committed audiobook deletion even when refresh fails', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.mocked(deleteNativeAudiobook).mockResolvedValue({
+    deletedAudio: true,
+    deletedUserUpload: false,
+    bytesFreed: 1024,
+  })
+  const root = createRoot(document.createElement('div'))
+  const onDeleted = vi.fn()
+  const onUserUploadsChanged = vi.fn()
+  const refreshSavedAudiobooks = vi.fn().mockRejectedValue(new Error('Read failed'))
+  let actions!: ReturnType<typeof useSavedAudiobookActions>
+  function Test() {
+    const current = useSavedAudiobookActions({
+      refreshSavedAudiobooks,
+      onUserUploadsChanged,
+      onUploadedDocumentsChanged: vi.fn(),
+    })
+    useLayoutEffect(() => {
+      actions = current
+    }, [current])
+    return null
+  }
+  try {
+    await act(() => root.render(<Test />))
+    await act(async () => actions.deleteSaved({
+      ...book,
+      id: 'saved-book',
+      savedAt: 123,
+    }, onDeleted))
+    expect(onDeleted).toHaveBeenCalledWith(false)
+    expect(onUserUploadsChanged).toHaveBeenCalledOnce()
+    expect(actions.noticeState).toMatchObject({
+      status: 'success',
+      message: expect.stringContaining('Library view couldn’t refresh'),
+    })
+  } finally {
+    await act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
