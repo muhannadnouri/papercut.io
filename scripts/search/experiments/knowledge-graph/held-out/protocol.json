@@ -1,0 +1,27 @@
+{
+  "tasks": [
+    {"id": "en-dns", "query": "How long can cached DNS answers persist after I change a record, and how is the lifetime of a negative answer determined?", "start": "dns-ttl", "premise": "TTL controls how long DNS records can remain cached.", "useful": "Explain how a negative DNS answer gets a cache duration, such as the SOA TTL and MINIMUM rule. HTTP cache expiration and positive TTL repetition do not qualify."},
+    {"id": "es-etag", "query": "¿Cuándo puede una caché HTTP reutilizar una respuesta tras un 304 y qué comparación de ETag usa If-None-Match?", "start": "cache-304-es", "premise": "A 304 lets a client reuse a cached response.", "useful": "A second passage explaining weak ETag comparison, or an operational ETag revalidation rule beyond the reuse already stated. An equivalent translation of the same 304 description does not qualify."},
+    {"id": "ar-seismic", "query": "كيف أميز بين الموجة الزلزالية الأولية والثانوية من سرعة الوصول والمواد التي تستطيع كل موجة عبورها؟", "start": "primary-ar", "premise": "The primary wave is a body wave and can arrive earlier or travel through various media.", "useful": "A source explaining slower S-wave arrival and/or why shear waves cannot propagate in a fluid. General earthquake descriptions or tsunami waves do not qualify."},
+    {"id": "mix-eclipse", "query": "لماذا لا يحدث خسوف عند كل بدر؟ What role does orbital inclination play, and what changes when the Moon enters Earth's penumbra?", "start": "lunar-en", "premise": "The Moon's tilted orbit or difference between solar and lunar geometry limits eclipses.", "useful": "Give a new mechanism beyond the winning starting passage: either the alignment near orbital nodes, or an explanation that a penumbral eclipse only weakly darkens the Moon because it avoids the central shadow. A translation repeating the same starting fact does not qualify."},
+    {"id": "mix-bidi", "query": "كيف أمنع اسمًا عربيًا مجهول الاتجاه من تغيير علامات الترقيم المجاورة in a mixed-direction HTML sentence?", "start": "dir-es", "premise": "HTML direction has an automatic or explicitly prescribed base-direction mode.", "useful": "Explain isolating a dynamic text run via bdi or dir=auto, including how surrounding punctuation or ordering is protected. General whole-page RTL direction does not qualify."},
+    {"id": "en-liberty", "query": "When can society or law limit individual liberty? Compare the harm principle with an account of why law preserves freedom.", "start": "liberty-mill", "premise": "An attributed passage on when liberty may be limited or harm prevented.", "useful": "A second author's substantive explanation of law preserving freedom, such as Locke's account of protection against others' restraint or violence. Preserve attribution. Generic freedom vocabulary or a duplicate formulation does not qualify."},
+    {"id": "control-es", "query": "¿Cómo se afinan las cuerdas de un violín con un afinador cromático?", "control": true},
+    {"id": "control-ar", "query": "كيف أزين كعكة عيد ميلاد على شكل خسوف القمر باستخدام الكريمة؟", "control": true},
+    {"id": "control-en", "query": "Which milkweed leaves do monarch butterflies lay eggs on?", "control": true}
+  ],
+  "reference": [
+    ["dns-ttl", "TTL", "controls", "how long a DNS record can stay cached"],
+    ["dns-negative", "negative cache TTL", "is the minimum of", "SOA MINIMUM and SOA record TTL"],
+    ["cache-304-es", "304 Not Modified", "allows", "reuse of a cached representation"],
+    ["cache-etag-es", "ETag", "identifies", "a particular representation version"],
+    ["primary-ar", "الموجة الأولية", "تصل", "قبل الموجات الأخرى"],
+    ["secondary-ar", "الموجة الثانوية", "لا تنتشر عبر", "السوائل"],
+    ["lunar-es", "خسوف القمر القمري / eclipse lunar", "occurs at", "full moon"],
+    ["eclipse-geometry-en", "lunar orbit inclination", "limits", "eclipse opportunities"],
+    ["bdi-es", "bdi", "isolates", "a text run from surrounding bidirectional text"],
+    ["bidi-string-en", "isolation", "prevents", "adjacent characters from influencing a run"],
+    ["liberty-mill", "John Stuart Mill", "argues coercion is justified to prevent", "harm to others"],
+    ["liberty-locke", "John Locke", "argues that law preserves and enlarges", "freedom"]
+  ]
+}
