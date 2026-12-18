@@ -1,0 +1,15 @@
+[package]
+name = "papercut-pdf-projection-benchmark"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "papercut-pdf-projection-benchmark"
+path = "main.rs"
+
+[dependencies]
+icu_normalizer = { version = "=2.1.1", default-features = false, features = ["compiled_data"] }
+regex = "=1.12.3"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"

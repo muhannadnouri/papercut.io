@@ -20,6 +20,7 @@ import {
 } from './pdfRecognitionPromptState'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { PDF_OCR_INTERRUPTED } from './pdfRecognitionJob'
+import { PDF_OCR_NO_TEXT } from './recognizePdf'
 import './PdfRecognitionPrompt.css'
 
 /** Offer OCR where its benefit is visible, while reusing the shared job state. */
@@ -45,7 +46,7 @@ export function PdfRecognitionPrompt({
   const { t } = useTranslation()
   const titleId = useId()
   const languageLabelId = useId()
-  const [language, setLanguage] = useState<PdfOcrLanguage>('eng')
+  const [language, setLanguage] = useState<PdfOcrLanguage>()
   const recognitionRequired = textStatus === 'recognition-required'
   const recognitionAvailable = textStatus === 'recognition-available'
   const ownsStatus = isPdfRecognitionStatusForDocument(status, documentUrl)
@@ -55,7 +56,9 @@ export function PdfRecognitionPrompt({
     : null
   const operationBusy = status.status === 'importing' || status.status === 'recognizing' ||
     status.status === 'deleting'
-  const activeLanguage = ownsStatus ? status.recognitionLanguage ?? language : language
+  const noText = ownsStatus && status.message === PDF_OCR_NO_TEXT
+  const savedLanguage = ownsStatus ? status.recognitionLanguage : undefined
+  const activeLanguage = (noText ? language ?? savedLanguage : savedLanguage ?? language) ?? 'eng'
   const indicator = pdfRecognitionIndicatorState(status, documentUrl, textStatus)
   const interrupted = ownsStatus && status.message === PDF_OCR_INTERRUPTED
 
@@ -69,7 +72,7 @@ export function PdfRecognitionPrompt({
   const label = indicator === 'running'
     ? t('library.status.recognitionProgressLabel')
     : indicator === 'error'
-      ? `${t('reader.pdf.textRecognition')}: ${status.message}`
+      ? `${t('reader.pdf.textRecognition')}: ${noText ? t('library.status.recognitionNoText') : status.message}`
       : indicator === 'attention'
         ? issueCount > 0
           ? `${t('reader.pdf.textRecognition')}: ${t('library.status.recognitionIssues', { count: issueCount })}`
@@ -128,7 +131,7 @@ export function PdfRecognitionPrompt({
                   <AppSelect
                     value={activeLanguage}
                     ariaLabelledBy={languageLabelId}
-                    disabled={ownsStatus}
+                    disabled={ownsStatus && !noText}
                     options={[
                       {
                         value: 'eng',
@@ -149,11 +152,12 @@ export function PdfRecognitionPrompt({
                     disabled={operationBusy}
                     onClick={() => void onRecognize(documentUrl, activeLanguage)}
                   >
-                    {t(interrupted
+                    <TextRecognitionIcon />
+                    <span>{t(interrupted
                       ? 'library.status.resumeRecognition'
                       : recognitionAvailable
                         ? 'reader.pdf.improveSearchable'
-                        : 'reader.pdf.makeSearchable')}
+                        : 'reader.pdf.makeSearchable')}</span>
                   </button>
                 </div>
               </div>

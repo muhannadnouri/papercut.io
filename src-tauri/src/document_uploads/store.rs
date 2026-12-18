@@ -1317,6 +1317,7 @@ mod tests {
             page_index: 0,
             width: 400.0,
             height: 800.0,
+            ocr: None,
             blocks: vec![
                 super::super::pdf::page_text::PageTextBlock {
                     text: "Ferry routes.".into(),

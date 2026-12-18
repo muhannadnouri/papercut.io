@@ -8,6 +8,8 @@ mod index;
 pub(super) mod narration;
 pub(super) mod page_text;
 mod source;
+#[cfg(test)]
+mod stage6_acceptance;
 
 pub(crate) use index::{
     finalize_pdf_index, get_pdf_narration_segments, get_pdf_page_text_layer, pdf_has_ocr_text,

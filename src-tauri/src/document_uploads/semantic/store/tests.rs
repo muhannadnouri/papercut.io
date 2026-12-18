@@ -391,6 +391,7 @@ fn pdf_role_upgrade_preserves_sources_and_other_roles_until_explicit_semantic_up
         page_index: 1,
         width: 600.0,
         height: 800.0,
+        ocr: None,
         blocks: (1..=3)
             .map(|i| PageTextBlock {
                 text: format!("[{i}] A. Reed: “Sapphire Ferry Guide,” Printed Journal, 2020.\n"),
@@ -600,6 +601,7 @@ fn unicode_pdf_upgrade_repairs_fts_and_spelling_but_requires_explicit_vector_upd
         page_index: 0,
         width: 600.0,
         height: 800.0,
+        ocr: None,
         blocks: vec![
             PageTextBlock {
                 text: "港 A high‐\n".into(),

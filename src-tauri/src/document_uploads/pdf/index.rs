@@ -145,7 +145,7 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         .collect();
     for page_index in 0..request.page_count {
         let layer = read_page_text_layer(&dir, page_index)?;
-        has_ocr_text |= layer.blocks.iter().any(|block| block.confidence.is_some());
+        has_ocr_text |= layer.has_ocr_text();
         let (text, body_ranges) = super::narration::search_content(layer, &repeated);
         sections.push(ParsedSection {
             heading: None,

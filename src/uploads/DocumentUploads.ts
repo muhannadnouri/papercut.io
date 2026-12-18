@@ -166,6 +166,11 @@ export interface PdfPageTextLayer {
   pageIndex: number
   width: number
   height: number
+  ocr?: {
+    engine: 'myna'
+    modelRevision: string
+    textRotation: 0 | 90 | 180 | 270
+  }
   blocks: Array<{
     text: string
     bounds: [number, number, number, number]

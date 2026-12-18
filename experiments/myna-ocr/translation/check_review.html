@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Papercut translation review</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      addEventListener('error', event => document.body.dataset.fixtureError = event.message)
+      addEventListener('unhandledrejection', event => document.body.dataset.fixtureError = String(event.reason))
+    </script>
+    <script type="module" src="./check_review.tsx"></script>
+  </body>
+</html>

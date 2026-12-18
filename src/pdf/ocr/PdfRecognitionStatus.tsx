@@ -59,7 +59,6 @@ export function PdfRecognitionStatus({
   } else if (status.status === 'recognized' && issueAction === 'retry') {
     message = <Trans i18nKey="library.status.recognitionNeedsRetry" values={{
       title,
-      count: actionPageCount,
     }} components={{ title: <bdi /> }} />
   } else if (status.status === 'recognized' && issueAction === 'accept') {
     message = (

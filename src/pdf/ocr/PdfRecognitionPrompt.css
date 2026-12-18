@@ -69,6 +69,7 @@
 .pdf-recognition-prompt {
   max-height: inherit;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 0.9rem;
   border: 1px solid transparent;
   border-radius: var(--radius-compact);
@@ -104,21 +105,11 @@
 
 .pdf-recognition-prompt-language {
   display: grid;
-  gap: 0.3rem;
-  font-weight: 700;
-}
-
-.pdf-recognition-prompt-language .app-select-button {
-  height: 2.2rem;
-  min-height: 2.2rem;
-  border-color: transparent;
-  background: var(--control-surface);
-}
-
-.pdf-recognition-prompt-language .app-select-button:focus-visible,
-.pdf-recognition-prompt-language .app-select-open .app-select-button {
-  border-color: transparent;
-  background: var(--surface-accent);
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--text-body);
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
 .pdf-recognition-prompt-actions {
@@ -126,15 +117,25 @@
 }
 
 .pdf-recognition-prompt-actions button {
-  height: 2.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   min-height: 2.2rem;
-  padding: 0 0.85rem;
+  max-width: 100%;
+  padding: 0.3rem 0.85rem;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   font: inherit;
   font-weight: 700;
-  white-space: nowrap;
+  white-space: normal;
   cursor: pointer;
+}
+
+.pdf-recognition-prompt-actions .pdf-recognition-icon {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
 .pdf-recognition-prompt-primary {
@@ -165,18 +166,12 @@
 
 @media (pointer: coarse) {
   .pdf-recognition-prompt-actions button {
-    height: 2.75rem;
-    min-height: 2.75rem;
-  }
-
-  .pdf-recognition-prompt-language .app-select-button {
-    height: 2.75rem;
     min-height: 2.75rem;
   }
 }
 
 @media (max-width: 420px) {
   .pdf-recognition-prompt-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

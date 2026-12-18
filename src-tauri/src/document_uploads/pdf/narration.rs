@@ -1595,6 +1595,7 @@ mod tests {
             page_index,
             width: 600.0,
             height: 800.0,
+            ocr: None,
             blocks,
         }
     }

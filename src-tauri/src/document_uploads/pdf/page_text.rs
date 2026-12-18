@@ -23,7 +23,26 @@ pub(crate) struct PageTextLayer {
     pub(crate) page_index: u32,
     pub(crate) width: f32,
     pub(crate) height: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ocr: Option<PageOcr>,
     pub(crate) blocks: Vec<PageTextBlock>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "engine")]
+pub(crate) enum PageOcr {
+    #[serde(rename = "myna", rename_all = "camelCase")]
+    Myna {
+        model_revision: String,
+        text_rotation: u16,
+    },
+}
+
+impl PageTextLayer {
+    pub(crate) fn has_ocr_text(&self) -> bool {
+        (self.ocr.is_some() && !self.blocks.is_empty())
+            || self.blocks.iter().any(|block| block.confidence.is_some())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -165,8 +184,20 @@ fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if layer.blocks.len() > MAX_BLOCKS {
         return Err("PDF page text layer contains too many blocks".into());
     }
+    if let Some(PageOcr::Myna {
+        model_revision,
+        text_rotation,
+    }) = &layer.ocr
+    {
+        if model_revision.len() != 40
+            || !model_revision.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !matches!(text_rotation, 0 | 90 | 180 | 270)
+        {
+            return Err("PDF page OCR provenance is invalid".into());
+        }
+    }
     let mut text_bytes = 0usize;
-    for block in &layer.blocks {
+    for (index, block) in layer.blocks.iter().enumerate() {
         if block.bounds.iter().any(|value| !value.is_finite())
             || block.bounds[2] < 0.0
             || block.bounds[3] < 0.0
@@ -175,6 +206,20 @@ fn validate(layer: &PageTextLayer) -> Result<(), String> {
                 .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
         {
             return Err("PDF page text block metadata is invalid".into());
+        }
+        if layer.ocr.is_some() {
+            let [x, y, width, height] = block.bounds;
+            if x < 0.0
+                || y < 0.0
+                || width <= 0.0
+                || height <= 0.0
+                || x + width > layer.width + 0.001
+                || y + height > layer.height + 0.001
+                || block.confidence.is_some()
+                || block.order as usize != index
+            {
+                return Err("PDF page OCR block coordinates or confidence are invalid".into());
+            }
         }
         text_bytes = text_bytes
             .checked_add(block.text.len())
@@ -207,6 +252,7 @@ mod tests {
             page_index: 3,
             width: 612.0,
             height: 792.0,
+            ocr: None,
             blocks: vec![PageTextBlock {
                 text: "Readable text".into(),
                 bounds: [10.0, 20.0, 100.0, 12.0],

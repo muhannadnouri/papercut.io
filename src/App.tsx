@@ -718,6 +718,7 @@ function App() {
               <>
                 {selectedFormat === 'pdf' && selectedDocument && (
                   <PdfRecognitionPrompt
+                    key={selectedDocument.url}
                     documentUrl={selectedDocument.url}
                     textStatus={selectedDocument.textStatus}
                     status={documentImport}
