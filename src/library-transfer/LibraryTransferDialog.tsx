@@ -28,6 +28,7 @@ import {
   DocumentIcon,
   EditIcon,
   ExportIcon,
+  HeadphonesIcon,
   ImportIcon,
   InfoIcon,
   PairingCodeIcon,
@@ -785,10 +786,10 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     }
   }
 
-  const selectionSummary = t('libraryTransfer.selectionSummary', {
-    documents: effectiveDocumentIds.length,
-    audiobooks: selectedAudiobookIds.length,
-  })
+  const selectionCounts = <span className="library-transfer-selection-counts">
+    <span><DocumentIcon />{t('libraryTransfer.selectedDocumentsCount', { count: effectiveDocumentIds.length })}</span>{' '}
+    <span><HeadphonesIcon />{t('libraryTransfer.selectedAudiobooksCount', { count: selectedAudiobookIds.length })}</span>
+  </span>
   const pairingSelectionHelp = mode === 'send' && !hasContent
     ? t(!documentsLoaded ? 'libraryTransfer.loadingDocuments' : documentsLoadFailed ? 'libraryTransfer.documentsLoadFailed'
       : audiobooksState === 'loading' ? 'libraryTransfer.loadingAudiobooks' : 'libraryTransfer.selectAtLeastOne')
@@ -904,7 +905,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
           <h3 ref={stepHeading} tabIndex={-1} aria-describedby={mode === 'send' ? stepId : undefined}>{t('libraryTransfer.pairDevices')}</h3>
         </header>
         {mode === 'send' && <div className="library-transfer-selection-summary library-transfer-pairing-selection">
-          <div><p>{selectionSummary}</p>
+          <div><p>{selectionCounts}</p>
             {requiredDocumentIds.size > 0 && <small>{t('libraryTransfer.selectionIncludesSources')}</small>}
           </div>
           <button type="button" disabled={busy} onClick={() => void goBack()}><EditIcon /><span>{t('libraryTransfer.changeSelection')}</span></button>
@@ -1095,7 +1096,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
               <p id={selectionHelpId} role="status" className="library-transfer-info-note"><InfoIcon /><span>{t(documents.length || savedAudiobooks.length || audiobooksState === 'failed' ? 'libraryTransfer.selectContentHint' : 'libraryTransfer.emptyLibrary')}</span></p>
             )}
             {!selectionEmpty && <p className="library-transfer-selection-summary" role="status">
-              {selectionSummary}
+              {selectionCounts}
               {requiredDocumentIds.size > 0 && <small>{t('libraryTransfer.selectionIncludesSources')}</small>}
             </p>}
             {fileMode ? <>
@@ -1210,15 +1211,17 @@ export function LibraryNetworkFlow({ role, starting, status, locale, onExit, onR
   const active = isNetworkTransferActive(status)
   const showRetry = status?.canRetry && status.state !== 'outcomeUnknown'
   const cancellable = !active || status?.cancellable
+  const showCancel = active || starting
+  const exitStyle = showCancel ? 'app-dialog-submit app-dialog-submit-danger library-transfer-cancel'
+    : status?.state === 'outcomeUnknown' ? 'library-transfer-secondary-action' : 'app-dialog-submit library-transfer-primary'
   return <section className="library-transfer-primary-section library-transfer-guided">
     <header><h3 ref={headingRef} tabIndex={-1}>{t(role === 'receiver' ? 'libraryTransfer.receiveTitle' : 'libraryTransfer.sendTitle')}</h3></header>
     {starting || status?.state === 'preparing' || status?.state === 'binding' ? <TransferPreparationMessage receiving={role === 'receiver'} />
       : <LibraryNetworkStatusMessage status={status} locale={locale} />}
     {showRetry && <button type="button" className="app-dialog-submit library-transfer-primary" disabled={cancelling || dismissing || retrying} onClick={onRetry}><RetryIcon />{t('common.retry')}</button>}
-    <button type="button" disabled={starting || cancelling || dismissing || !cancellable} onClick={onExit}
-      className={active || starting || status?.state === 'outcomeUnknown' ? 'library-transfer-secondary-action' : 'app-dialog-submit library-transfer-primary'}>
-      {active || starting ? <CloseIcon /> : <RetryIcon />}
-      {t(cancelling ? 'libraryTransfer.cancelling' : (active || starting) ? 'libraryTransfer.cancelTransfer' : 'libraryTransfer.tryPairingAgain')}
+    <button type="button" disabled={starting || cancelling || dismissing || !cancellable} onClick={onExit} className={exitStyle}>
+      {showCancel ? <CloseIcon /> : <RetryIcon />}
+      {t(cancelling ? 'libraryTransfer.cancelling' : showCancel ? 'libraryTransfer.cancelTransfer' : 'libraryTransfer.tryPairingAgain')}
     </button>
   </section>
 }

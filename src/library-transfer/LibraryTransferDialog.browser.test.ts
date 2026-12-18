@@ -173,8 +173,11 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const filterRetained = q('.library-transfer-filter input').value === 'Example book 18';
         await click(q('.library-transfer-filter button'));
         const preservedHidden = rows().filter(row=>row.checked).length === 2 && rows()[1].disabled;
+        const countLabels = () => [...document.querySelectorAll('.library-transfer-selection-counts > span')];
+        const selectionCounts = countLabels().length === 2 && countLabels().every(count =>
+          count.textContent.trim() && count.querySelector('svg[aria-hidden="true"]')?.getBoundingClientRect().width > 0);
         const picker = longListScrolled && persistentFooter && recoveredScroll && emptySearch && scopedSelection
-          && clearedScope && audioRetained && filterRetained && preservedHidden;
+          && clearedScope && audioRetained && filterRetained && preservedHidden && selectionCounts;
         const dialogHeight = q('.library-transfer-dialog').getBoundingClientRect().height;
         await click(q('.library-transfer-picker-footer .library-transfer-secondary-action'));
         await until(() => q('.library-transfer-privacy-note'), 'file picker');
@@ -188,7 +191,8 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const content = noOverflow() && Boolean(q('.library-transfer-step')) && await reachable(q('.library-transfer-primary'));
         await click(q('.library-transfer-primary'));
         await until(() => q('.library-transfer-nearby > button'), 'device discovery');
-        const initialDevice = noOverflow() && !q('[placeholder="ABCD-EFGH-JKLM"]') && q('.library-transfer-nearby > button').classList.contains('library-transfer-primary');
+        const initialDevice = noOverflow() && countLabels().length === 2 && countLabels().every(count => count.querySelector('svg[aria-hidden="true"]'))
+          && !q('[placeholder="ABCD-EFGH-JKLM"]') && q('.library-transfer-nearby > button').classList.contains('library-transfer-primary');
         await click(q('.library-transfer-nearby > .library-transfer-secondary-action'));
         await until(() => q('[placeholder="192.168.1.20:53318"]'), 'manual address');
         const manual = q('[placeholder="192.168.1.20:53318"]');
@@ -215,7 +219,10 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const listener = noOverflow() && !q('[placeholder="ABCD-EFGH-JKLM"]') && await reachable(q('.library-transfer-network > .library-transfer-primary'));
         await click(q('.library-transfer-network > .library-transfer-primary'));
         await until(() => q('.library-transfer-code code'), 'waiting code');
-        const waiting = noOverflow() && q('.library-transfer-code code').textContent === '2345-ABCD-GHJK'
+        const cancel = q('.library-transfer-cancel');
+        const distinctCancel = cancel && !cancel.disabled && cancel.classList.contains('app-dialog-submit-danger')
+          && cancel.getBoundingClientRect().width < body.clientWidth && await reachable(cancel);
+        const waiting = noOverflow() && distinctCancel && q('.library-transfer-code code').textContent === '2345-ABCD-GHJK'
           && q('.library-transfer-code').getAttribute('role') === 'status' && Boolean(q('.library-transfer-info-note[role="note"] svg[aria-hidden="true"]'));
         await until(() => q('.library-transfer-copy-report:not(:disabled)'), 'diagnostics');
         await click(q('.library-transfer-diagnostics .library-transfer-disclosure-trigger'));
