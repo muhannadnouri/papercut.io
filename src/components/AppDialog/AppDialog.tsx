@@ -39,6 +39,9 @@ export function AppDialog({ title, description, children, actions, className, sh
   const titleId = useId()
   const descriptionId = useId()
   const dialogRef = useRef<HTMLDivElement | HTMLFormElement | null>(null)
+  // Capture the opener before a child autofocus or layout effect can move focus.
+  const openerRef = useRef<HTMLElement | null>(typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+    ? document.activeElement : null)
   // Use one busy guard for Close, Escape and backdrop dismissal, including updated transfer state.
   const dismiss = () => {
     if (!navigationDisabled) {
@@ -63,9 +66,10 @@ export function AppDialog({ title, description, children, actions, className, sh
       return
     }
     const dialogElement = dialog
-    const previousFocus = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null
+    // A previous dialog may restore the original opener as this one takes its place.
+    const active = document.activeElement
+    const previousFocus = active instanceof HTMLElement && !dialogElement.contains(active)
+      ? active : openerRef.current
 
     if (!dialogElement.contains(document.activeElement)) {
       const firstFocusable = getFocusableElements(dialogElement)[0]
@@ -73,13 +77,17 @@ export function AppDialog({ title, description, children, actions, className, sh
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' && event.key !== 'Tab') {
+        return
+      }
+      // Let an open select, editor, or newer modal consume its own keyboard events first.
+      const modals = document.querySelectorAll('.app-dialog[aria-modal="true"]')
+      if (event.defaultPrevented || event.isComposing || modals[modals.length - 1] !== dialogElement) {
+        return
+      }
       if (event.key === 'Escape') {
         event.preventDefault()
         cancelDialog()
-        return
-      }
-
-      if (event.key !== 'Tab') {
         return
       }
 
@@ -108,7 +116,7 @@ export function AppDialog({ title, description, children, actions, className, sh
 
     // A WebView can retain an offset from a larger dialog after its content shrinks.
     let scrollFrame: number | undefined
-    const contentObserver = new MutationObserver(() => {
+    const scheduleScrollClamp = () => {
       if (scrollFrame !== undefined) {
         return
       }
@@ -124,7 +132,8 @@ export function AppDialog({ title, description, children, actions, className, sh
           }
         }
       })
-    })
+    }
+    const contentObserver = new MutationObserver(scheduleScrollClamp)
     contentObserver.observe(dialogElement, {
       subtree: true,
       childList: true,
@@ -132,13 +141,58 @@ export function AppDialog({ title, description, children, actions, className, sh
       attributes: true,
       attributeFilter: ['open', 'hidden', 'class', 'style', 'aria-expanded'],
     })
+    const resizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleScrollClamp)
+    resizeObserver?.observe(dialogElement)
+    const body = dialogElement.querySelector('.app-dialog-body')
+    if (body) {
+      resizeObserver?.observe(body)
+    }
+    window.visualViewport?.addEventListener('resize', scheduleScrollClamp)
+
+    // WebKit can focus an input beyond a modal's visible scroll area without revealing it.
+    let focusFrame: number | undefined
+    function revealFocusedControl(event: Event) {
+      const target = event.target
+      if (!(target instanceof HTMLElement)) {
+        return
+      }
+      if (focusFrame !== undefined) {
+        cancelAnimationFrame(focusFrame)
+      }
+      focusFrame = requestAnimationFrame(() => {
+        focusFrame = undefined
+        if (document.activeElement !== target || !dialogElement.contains(target)) {
+          return
+        }
+        for (let scroller = target.parentElement; scroller && dialogElement.contains(scroller); scroller = scroller.parentElement) {
+          if (scroller.scrollHeight <= scroller.clientHeight || !/^(auto|scroll)$/.test(getComputedStyle(scroller).overflowY)) {
+            continue
+          }
+          const top = scroller.getBoundingClientRect().top + scroller.clientTop
+          const bottom = top + scroller.clientHeight
+          const bounds = target.getBoundingClientRect()
+          if (bounds.top < top) {
+            scroller.scrollTop += bounds.top - top
+          } else if (bounds.bottom > bottom) {
+            scroller.scrollTop += bounds.bottom - bottom
+          }
+        }
+      })
+    }
 
     document.addEventListener('keydown', handleKeyDown)
+    dialogElement.addEventListener('focusin', revealFocusedControl)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
+      dialogElement.removeEventListener('focusin', revealFocusedControl)
+      window.visualViewport?.removeEventListener('resize', scheduleScrollClamp)
+      resizeObserver?.disconnect()
       contentObserver.disconnect()
       if (scrollFrame !== undefined) {
         cancelAnimationFrame(scrollFrame)
+      }
+      if (focusFrame !== undefined) {
+        cancelAnimationFrame(focusFrame)
       }
       restoreDialogFocus(previousFocus)
     }
@@ -205,5 +259,7 @@ export function AppDialog({ title, description, children, actions, className, sh
 
 function getFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-    .filter((element) => !element.matches(':disabled') && element.getClientRects().length > 0)
+    .filter((element) => !element.matches(':disabled') && !element.closest('[hidden], [inert]')
+      && (!element.hasAttribute('tabindex') || element.tabIndex >= 0)
+      && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
 }
