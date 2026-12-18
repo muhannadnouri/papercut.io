@@ -10,7 +10,10 @@ import {
   type ReactNode,
 } from 'react'
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
-import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
+import {
+  isDocumentBatchImportFormat,
+  type DocumentImportStatus,
+} from '../../hooks/useUploadedLibrary'
 import { PdfRecognitionStatus } from '../../pdf/ocr/PdfRecognitionStatus'
 import type { PdfOcrLanguage } from '../../pdf/ocr/tesseractOcr'
 import type { DocumentInfo } from '../../types/search'
@@ -327,8 +330,7 @@ function documentImportStatusMessage(
       showDocumentTitle
     />
   }
-  if (status.format === 'batch' || status.format === 'drop' || status.format === 'open' || status.format === 'folder' || status.format === 'scan' ||
-      status.format === 'photos') {
+  if (isDocumentBatchImportFormat(status.format)) {
     return <DocumentBatchImportStatus status={status} t={t} onCancel={onCancelBatch} />
   }
   if (status.status === 'cancelled') {
@@ -513,6 +515,7 @@ function DocumentBatchImportStatus({
           </button>
         )}
       </div>
+      {importing && status.cancelError && <p role="alert" dir="auto">{status.cancelError}</p>}
       {importing && (
         <progress
           className="document-batch-progress"

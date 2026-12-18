@@ -59,12 +59,24 @@ type UploadedLibraryState = {
 
 const IMPORT_NOTICE_MS = 6000
 export const LIBRARY_OPERATION_IN_PROGRESS = 'library-operation-in-progress'
+const DOCUMENT_BATCH_IMPORT_FORMATS = ['batch', 'drop', 'open', 'folder', 'scan', 'photos'] as const
+type DocumentBatchImportFormat = typeof DOCUMENT_BATCH_IMPORT_FORMATS[number]
+
+export function isDocumentBatchImportFormat(format: DocumentImportStatus['format']): format is DocumentBatchImportFormat {
+  return DOCUMENT_BATCH_IMPORT_FORMATS.some(candidate => candidate === format)
+}
+
+type ImportCancellation = {
+  phase: 'preparing' | 'native' | 'frontend'
+  abort: AbortController
+  nativeCancelPending: boolean
+}
 
 // Keep operation state locale-neutral so the owning UI can translate it and
 // isolate user titles without parsing preformatted English messages.
 export type DocumentImportStatus = {
   status: 'idle' | 'importing' | 'imported' | 'recognizing' | 'recognized' | 'deleting' | 'deleted' | 'cancelled' | 'error'
-  format?: 'batch' | 'drop' | 'open' | 'folder' | 'paste' | 'scan' | 'photos' | 'pdf-ocr' | 'delete-batch'
+  format?: DocumentBatchImportFormat | 'paste' | 'pdf-ocr' | 'delete-batch'
   title?: string
   bytesFreed?: number
   message?: string
@@ -78,6 +90,7 @@ export type DocumentImportStatus = {
   recognitionImprovementAttempted?: boolean
   documentUrl?: string
   cancelRequested?: boolean
+  cancelError?: string
 }
 
 interface DocumentCollectionImportOptions {
@@ -153,7 +166,7 @@ export function useUploadedLibrary() {
   const [documentImport, setDocumentImport] = useState<DocumentImportStatus>({ status: 'idle' })
   const [operationInProgress, setOperationInProgress] = useState(false)
   const operationInProgressRef = useRef(false)
-  const importAbortRef = useRef<AbortController | null>(null)
+  const importCancellation = useRef<ImportCancellation | null>(null)
 
   const isOperationInProgress = useCallback(() => operationInProgressRef.current, [])
 
@@ -290,7 +303,7 @@ export function useUploadedLibrary() {
   /** Subscribe before opening native selection UI so the shared import paths
    * retain even their first progress event and use one partial-result flow. */
   const importDocumentCollection = useCallback(async (
-    format: 'batch' | 'drop' | 'open' | 'folder' | 'scan' | 'photos',
+    format: DocumentBatchImportFormat,
     importer: () => Promise<UploadedDocumentBatchResult>,
     options: DocumentCollectionImportOptions = {},
   ): Promise<UploadedDocumentBatchResult | null> => {
@@ -300,6 +313,12 @@ export function useUploadedLibrary() {
       }
       return null
     }
+    const cancellation: ImportCancellation = {
+      phase: 'preparing',
+      abort: new AbortController(),
+      nativeCancelPending: false,
+    }
+    importCancellation.current = cancellation
     setDocumentImport({
       status: 'importing',
       format,
@@ -315,9 +334,30 @@ export function useUploadedLibrary() {
           }
           : current)
       })
-      const abort = new AbortController()
-      importAbortRef.current = abort
-      let batchResult = await indexImportedPdfs(await importer(), {
+      const { abort } = cancellation
+      if (abort.signal.aborted) {
+        setDocumentImport({
+          status: 'cancelled',
+          format,
+        })
+        return null
+      }
+      cancellation.phase = 'native'
+      const nativeResult = await importer()
+      cancellation.phase = 'frontend'
+      const cancelDuringHandoff = cancellation.nativeCancelPending && !nativeResult.cancelled
+      cancellation.nativeCancelPending = false
+      // A cancelled native batch can still return PDFs from files already copied.
+      // Finish indexing those files unless the user cancels this phase too.
+      if (nativeResult.cancelled) {
+        setDocumentImport(current => ({
+          ...current,
+          cancelRequested: false,
+        }))
+      } else if (cancelDuringHandoff) {
+        abort.abort()
+      }
+      let batchResult = await indexImportedPdfs(nativeResult, {
         signal: abort.signal,
         titleOverride: options.titleOverride,
         onProgress: (batchProgress) => {
@@ -329,7 +369,7 @@ export function useUploadedLibrary() {
             : current)
         },
       })
-      const recognitionLanguage = scanOcrLanguage(options.recognitionLanguage)
+      const recognitionLanguage = batchResult.cancelled ? null : scanOcrLanguage(options.recognitionLanguage)
       const recognitionCandidate = recognitionLanguage
         ? batchResult.imported.find((document) => shouldRecognizeImportedScan(
           document,
@@ -382,7 +422,7 @@ export function useUploadedLibrary() {
       })
       return null
     } finally {
-      importAbortRef.current = null
+      importCancellation.current = null
       endOperation()
       unlisten?.()
     }
@@ -476,7 +516,11 @@ export function useUploadedLibrary() {
     }
 
     const abort = new AbortController()
-    importAbortRef.current = abort
+    importCancellation.current = {
+      phase: 'frontend',
+      abort,
+      nativeCancelPending: false,
+    }
     try {
       const pending = getPdfRecognitionJob()
       const resumeIssues = improveIssues ?? (pending?.documentUrl === documentUrl
@@ -492,7 +536,7 @@ export function useUploadedLibrary() {
       )))
       return true
     } finally {
-      importAbortRef.current = null
+      importCancellation.current = null
       endOperation()
     }
   }, [beginOperation, endOperation, runPdfRecognition, uploadedDocuments])
@@ -538,36 +582,41 @@ export function useUploadedLibrary() {
     }
   }, [beginOperation, endOperation, uploadedDocuments])
 
-  /** Abort frontend work before awaiting anything so the UI immediately explains cleanup;
-   * native imports still stop safely between files when no frontend controller exists. */
+  /** Native batches stop between files. PDF extraction and OCR own a separate abort signal. */
   const cancelDocumentBatch = useCallback(async (): Promise<void> => {
+    const owner = importCancellation.current
+    if (!owner || owner.nativeCancelPending || owner.abort.signal.aborted) {
+      return
+    }
+    const requestNativeCancel = owner.phase === 'native'
+    owner.nativeCancelPending = requestNativeCancel
+    setDocumentImport(current => ({
+      ...current,
+      cancelRequested: true,
+      cancelError: undefined,
+    }))
+    if (!requestNativeCancel) {
+      owner.abort.abort()
+      return
+    }
     try {
-      const abort = importAbortRef.current
-      if (abort) {
-        setDocumentImport((current) => (current.status === 'importing' ||
-          (current.status === 'recognizing' && current.format === 'pdf-ocr'))
-          ? {
-            ...current,
-            cancelRequested: true,
-          }
-          : current)
-        abort.abort()
-        return
-      }
       const nativeCancelled = await cancelDocumentBatchSource()
-      if (!nativeCancelled) {
-        return
-      }
-      setDocumentImport((current) => (current.status === 'importing' &&
-        (current.format === 'batch' || current.format === 'drop' || current.format === 'open' ||
-          current.format === 'folder' || current.format === 'scan' || current.format === 'photos'))
-        ? {
+      if (importCancellation.current === owner && owner.phase === 'native' && !nativeCancelled) {
+        owner.nativeCancelPending = false
+        setDocumentImport(current => ({
           ...current,
-          cancelRequested: true,
-        }
-        : current)
+          cancelRequested: false,
+        }))
+      }
     } catch (err) {
-      console.warn('Unable to cancel document batch import:', err)
+      if (importCancellation.current === owner && owner.phase === 'native') {
+        owner.nativeCancelPending = false
+        setDocumentImport(current => ({
+          ...current,
+          cancelRequested: false,
+          cancelError: err instanceof Error ? err.message : String(err),
+        }))
+      }
     }
   }, [])
 

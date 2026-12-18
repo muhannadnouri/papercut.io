@@ -1,0 +1,188 @@
+// @vitest-environment jsdom
+import {
+  act,
+  useLayoutEffect,
+} from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import * as uploads from '../uploads/DocumentUploads'
+import { indexImportedPdfs } from '../pdf/pdfImport'
+import { useUploadedLibrary } from './useUploadedLibrary'
+
+vi.mock('../uploads/DocumentUploads', async importOriginal => ({
+  ...await importOriginal<typeof import('../uploads/DocumentUploads')>(),
+  cancelDocumentBatch: vi.fn(),
+  getUploadedLibraryOrganization: vi.fn(),
+  importDocumentPaths: vi.fn(),
+  listUploadedDocuments: vi.fn(),
+  listenDocumentBatchProgress: vi.fn(),
+}))
+vi.mock('../pdf/pdfImport', () => ({ indexImportedPdfs: vi.fn() }))
+
+const document: uploads.UploadedDocument = {
+  id: 'book',
+  url: '/uploads/book.html',
+  title: 'Test book',
+  format: 'html',
+  sourceKind: 'html',
+  sections: 1,
+  importedAtMs: 1,
+  bytes: 100,
+  textStatus: 'ready',
+}
+
+const imported: uploads.UploadedDocumentBatchResult = {
+  selected: 2,
+  processed: 1,
+  imported: [document],
+  alreadyInLibrary: [],
+  failures: [],
+  cancelled: false,
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => {
+    resolve = done
+  })
+  return {
+    promise,
+    resolve,
+  }
+}
+
+async function mount() {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(window.document.createElement('div'))
+  let library!: ReturnType<typeof useUploadedLibrary>
+  function Test() {
+    const current = useUploadedLibrary()
+    useLayoutEffect(() => {
+      library = current
+    }, [current])
+    return null
+  }
+  await act(() => root.render(<Test />))
+  return {
+    get library() {
+      return library
+    },
+    async start() {
+      let operation!: ReturnType<typeof library.importDocumentPaths>
+      await act(async () => {
+        operation = library.importDocumentPaths(['/fixtures/book.txt'])
+      })
+      return { operation }
+    },
+    async dispose() {
+      await act(() => root.unmount())
+      vi.unstubAllGlobals()
+    },
+  }
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([])
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue({
+    folders: [],
+    documentLocations: [],
+  })
+  vi.mocked(uploads.listenDocumentBatchProgress).mockResolvedValue(() => {})
+  vi.mocked(indexImportedPdfs).mockImplementation(async result => result)
+})
+
+it('cancels the native import and indexes its already copied files', async () => {
+  const native = deferred<uploads.UploadedDocumentBatchResult>()
+  vi.mocked(uploads.importDocumentPaths).mockReturnValue(native.promise)
+  vi.mocked(uploads.cancelDocumentBatch).mockResolvedValue(true)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    await act(async () => view.library.cancelDocumentBatch())
+    expect(uploads.cancelDocumentBatch).toHaveBeenCalledOnce()
+    expect(view.library.documentImport.cancelRequested).toBe(true)
+    await act(async () => {
+      native.resolve({
+        ...imported,
+        cancelled: true,
+      })
+      expect(await operation).toMatchObject({
+        cancelled: true,
+        imported: [document],
+      })
+    })
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(false)
+    expect(view.library.documentImport.status).toBe('cancelled')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('aborts frontend indexing after native import has returned', async () => {
+  const frontend = deferred<uploads.UploadedDocumentBatchResult>()
+  vi.mocked(uploads.importDocumentPaths).mockResolvedValue(imported)
+  vi.mocked(indexImportedPdfs).mockReturnValue(frontend.promise)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    await act(async () => view.library.cancelDocumentBatch())
+    expect(uploads.cancelDocumentBatch).not.toHaveBeenCalled()
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(true)
+    await act(async () => {
+      frontend.resolve({
+        ...imported,
+        cancelled: true,
+      })
+      await operation
+    })
+    expect(view.library.documentImport.status).toBe('cancelled')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('releases Cancel after an IPC error and ignores an old reply during the next import', async () => {
+  const first = deferred<uploads.UploadedDocumentBatchResult>()
+  const next = deferred<uploads.UploadedDocumentBatchResult>()
+  const oldCancel = deferred<boolean>()
+  vi.mocked(uploads.importDocumentPaths).mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise)
+  vi.mocked(uploads.cancelDocumentBatch).mockRejectedValueOnce(new Error('Cancel unavailable')).mockReturnValueOnce(oldCancel.promise)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    await act(async () => view.library.cancelDocumentBatch())
+    expect(view.library.documentImport).toMatchObject({
+      cancelRequested: false,
+      cancelError: 'Cancel unavailable',
+    })
+    let cancelling!: Promise<void>
+    await act(async () => {
+      cancelling = view.library.cancelDocumentBatch()
+    })
+    await act(async () => {
+      first.resolve(imported)
+      await operation
+    })
+    const second = await view.start()
+    await act(async () => {
+      oldCancel.resolve(true)
+      await cancelling
+    })
+    expect(view.library.documentImport).toEqual({
+      status: 'importing',
+      format: 'drop',
+    })
+    await act(async () => {
+      next.resolve(imported)
+      await second.operation
+    })
+  } finally {
+    await view.dispose()
+  }
+})
