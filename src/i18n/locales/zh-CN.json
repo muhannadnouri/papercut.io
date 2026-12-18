@@ -788,7 +788,7 @@
       "events": "传输事件",
       "eventCount": "传输事件 ({{count, number}})",
       "privacy": "仅记录近期活动，不包含密钥、地址、文档内容或私人路径。退出 Papercut 后详情将清除。",
-      "progressUnavailable": "实时进度不可用。传输仍在继续；请查看“显示详情”中的原生活动。"
+      "progressUnavailable": "实时进度不可用。传输仍在继续；请查看“$t(libraryTransfer.diagnostics.showDetails)”中的原生活动。"
     },
     "title": "传输资料库",
     "description": "复制所选图书、文档和有声读物。原件、书签和阅读偏好保留在此设备上。",
@@ -913,7 +913,7 @@
     "selectionIncludesSources": "包括所选有声读物的源文档。",
     "codeDirectionHelp": "任一设备都可以显示配对码。项目仍会按所选方向传输。",
     "showAddressForManual": "在另一台设备上选择「$t(libraryTransfer.manualAddress)」。在此处打开「$t(libraryTransfer.peerAddress)」查看地址。",
-    "retryFromThisDevice": "连接已中断。在此设备上选择「$t(common.retry)」以继续。"
+    "retryFromThisDevice": "连接已中断。如果另一台设备显示了新配对码，请选择「$t(libraryTransfer.cancelTransfer)」后重新配对。如果它仍在等待且配对码未变，请选择「$t(common.retry)」。"
   },
   "cast": {
     "title": "投射到电视",

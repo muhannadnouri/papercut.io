@@ -200,7 +200,11 @@ export function AppDialog({ title, description, children, actions, className, sh
       if (focusFrame !== undefined) {
         cancelAnimationFrame(focusFrame)
       }
-      restoreDialogFocus(previousFocus)
+      const focusedDialog = document.activeElement?.closest('.app-dialog[aria-modal="true"]')
+      // A replacement dialog can focus its heading before this cleanup runs.
+      if (!focusedDialog || focusedDialog === dialogElement) {
+        restoreDialogFocus(previousFocus)
+      }
     }
   }, [])
 

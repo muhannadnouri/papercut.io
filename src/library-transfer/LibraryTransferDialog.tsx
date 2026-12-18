@@ -117,7 +117,6 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const [mode, setMode] = useState<TransferMode | null>(null)
   const [showConnection, setShowConnection] = useState(false)
   const [fileMode, setFileMode] = useState(false)
-  const [peerName, setPeerName] = useState('')
   const [manualConnection, setManualConnection] = useState(false)
   const [selectingPeer, setSelectingPeer] = useState(false)
   const [status, setStatus] = useState<TransferStatus>({ state: 'idle' })
@@ -167,6 +166,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const portHelpId = useId()
   const [sourceAddress, setSourceAddress] = useState('')
   const [pairingCode, setPairingCode] = useState('')
+  const [peerName, setPeerName] = useState('')
   const validCode = /^[2-9A-HJ-NP-Z]{12}$/.test(pairingCode.replaceAll('-', ''))
   const hasPeerAddress = Boolean(sourceAddress.trim())
   const choosingPeer = !manualConnection && !hasPeerAddress
@@ -268,15 +268,19 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     void load()
   }
 
+  const clearPairingCredentials = useCallback(() => {
+    setSourceAddress('')
+    setPairingCode('')
+    setPeerName('')
+  }, [])
+
   const loadNetworks = useCallback(async () => {
     const request = ++networkRequest.current
     setNetworksLoading(true)
     setNetworkError(false)
     setNetworks([])
     setNetworkId('')
-    setSourceAddress('')
-    setPairingCode('')
-    setPeerName('')
+    clearPairingCredentials()
     try {
       const next = await getTransferInterfaces()
       if (networkRequest.current !== request) {
@@ -299,7 +303,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
         setNetworksLoading(false)
       }
     }
-  }, [])
+  }, [clearPairingCredentials])
 
   useEffect(() => {
     void loadNetworks()
@@ -351,7 +355,8 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       })
     }
     try {
-      if (result.imported > 0 || result.audiobooksImported > 0) {
+      const libraryChanged = result.imported > 0 || result.audiobooksImported > 0 || result.foldersCreated > 0
+      if (libraryChanged) {
         await onImported()
       }
     } catch {
@@ -412,7 +417,9 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       return
     }
     if (!result) {
-      setStatus({ state: 'idle' })
+      // Cancelling the system picker leaves the previous import result or error intact.
+      setStatus(status)
+      setControlError(controlError)
       return
     }
     setFileRefreshPending(true)
@@ -452,9 +459,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
           setShowConnection(true)
           setConnectionMode(next.mode)
           setManualConnection(false)
-          setSourceAddress('')
-          setPairingCode('')
-          setPeerName('')
+          clearPairingCredentials()
           if (next.role === 'sender') {
             void loadContent()
           }
@@ -485,7 +490,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     return () => {
       disposed = true
     }
-  }, [ownershipState, networkSessionId, loadContent])
+  }, [ownershipState, networkSessionId, loadContent, clearPairingCredentials])
 
   useEffect(() => {
     if (networkSessionId === undefined || !networkActive || ownershipState !== 'ready') {
@@ -516,9 +521,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
         setNetworkStatus(next)
         if (next.state === 'cancelled') {
           setManualConnection(false)
-          setSourceAddress('')
-          setPairingCode('')
-          setPeerName('')
+          clearPairingCredentials()
         }
         setStatusUnavailable(false)
         if (!isNetworkTransferActive(next)) {
@@ -542,7 +545,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       disposed = true
       window.clearInterval(timer)
     }
-  }, [networkSessionId, networkActive, ownershipState])
+  }, [networkSessionId, networkActive, ownershipState, clearPairingCredentials])
 
   useEffect(() => {
     if (networkStatus?.state !== 'complete' || networkStatus.role !== 'receiver'
@@ -693,9 +696,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       setRetrying(false)
       setStatusUnavailable(false)
       setManualConnection(false)
-      setSourceAddress('')
-      setPairingCode('')
-      setPeerName('')
+      clearPairingCredentials()
       setStatus({ state: 'idle' })
       setProgress(null)
       return true
@@ -768,16 +769,12 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const handlePeerSelectionPending = useCallback((pending: boolean) => {
     setSelectingPeer(pending)
     if (pending) {
-      setSourceAddress('')
-      setPairingCode('')
-      setPeerName('')
+      clearPairingCredentials()
     }
-  }, [])
+  }, [clearPairingCredentials])
 
   const changeDeviceMethod = (manual: boolean) => {
-    setSourceAddress('')
-    setPairingCode('')
-    setPeerName('')
+    clearPairingCredentials()
     setStatus({ state: 'idle' })
     setControlError(null)
     setManualConnection(manual)
@@ -989,9 +986,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                 disabled={busy || !networks.length}
                 onChange={id => {
                   setNetworkId(id)
-                  setSourceAddress('')
-                  setPairingCode('')
-                  setPeerName('')
+                  clearPairingCredentials()
                 }}
               />
               <button type="button" className="app-dialog-cancel" aria-label={t('libraryTransfer.refreshNetworks')} title={t('libraryTransfer.refreshNetworks')}
@@ -1361,6 +1356,8 @@ function LibraryNetworkStatusMessage({ status, locale }: { status: LibraryTransf
       break
   }
   const copying = status.state === 'sending' || status.state === 'receiving'
+  const manualAddressNeeded = !status.discovery
+    || ['denied', 'limited', 'unsupported', 'unavailable'].includes(status.discovery.state)
   return <div className="library-transfer-session">
     {status.receiverProgress ? <TransferProgressMessage progress={status.receiverProgress} locale={locale} />
       : <div role="status" aria-live="polite">
@@ -1380,8 +1377,7 @@ function LibraryNetworkStatusMessage({ status, locale }: { status: LibraryTransf
         {status.expiresAtMs && <small>{t('libraryTransfer.expiresAt', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(status.expiresAtMs) })}</small>}
       </div>
       <p>{t(status.role === 'receiver' ? 'libraryTransfer.receiverPairingStep' : 'libraryTransfer.senderPairingStep')}</p>
-      {status.discovery && ['denied', 'limited', 'unsupported', 'unavailable'].includes(status.discovery.state) &&
-        <p role="status">{t('libraryTransfer.showAddressForManual')}</p>}
+      {manualAddressNeeded && <p role="status">{t('libraryTransfer.showAddressForManual')}</p>}
       <TransferDisclosure title={t('libraryTransfer.peerAddress')}><p>{status.addresses.map(address => <code key={address} dir="ltr">{address}<br /></code>)}</p></TransferDisclosure>
     </>}
     <p className="library-transfer-info-note" role="note"><InfoIcon /><span>{t(status.listenerReady ? 'libraryTransfer.keepOpen' : 'libraryTransfer.keepTransferOpen')}</span></p>

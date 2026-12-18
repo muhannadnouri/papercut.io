@@ -796,7 +796,7 @@
       "events": "Transfer events",
       "eventCount": "Transfer events ({{count, number}})",
       "privacy": "Recent activity only. Keys, addresses, document contents and private paths are excluded. Details reset when Papercut exits.",
-      "progressUnavailable": "Live progress is unavailable. Transfer work continues; check Show Details for native activity."
+      "progressUnavailable": "Live progress is unavailable. Transfer work continues; check $t(libraryTransfer.diagnostics.showDetails) for native activity."
     },
     "title": "Transfer Library",
     "description": "Copy selected books, documents and audiobooks. Originals stay on this device. Bookmarks and reading preferences stay here too.",
@@ -921,7 +921,7 @@
     "selectionIncludesSources": "Includes source documents used by selected audiobooks.",
     "codeDirectionHelp": "Either device can show the code. The items still move in the direction you chose.",
     "showAddressForManual": "On the other device, choose $t(libraryTransfer.manualAddress). Open $t(libraryTransfer.peerAddress) here to find the address.",
-    "retryFromThisDevice": "The connection was interrupted. Choose $t(common.retry) on this device to resume."
+    "retryFromThisDevice": "The connection was interrupted. If the other device shows a new code, choose $t(libraryTransfer.cancelTransfer) and pair again. If it’s still waiting with the same code, choose $t(common.retry)."
   },
   "cast": {
     "title": "Cast to a TV",

@@ -60,8 +60,8 @@ afterEach(async () => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-async function mount() {
-  await act(() => root.render(<NearbySessions interfaceId="42:wlan0" mode="push" disabled={false} onSelect={selected} />))
+async function mount(onManual?: () => void) {
+  await act(() => root.render(<NearbySessions interfaceId="42:wlan0" mode="push" disabled={false} onSelect={selected} onManual={onManual} />))
 }
 async function click(text: string) {
   await act(() => Array.from(container.querySelectorAll('button')).find(b => b.textContent === text)!.click())
@@ -111,6 +111,21 @@ it('clears the spinner and makes Search Again prominent after an empty search', 
   expect(container.querySelector('.spinner')).toBeNull()
   expect(container.querySelector('[role="status"]')?.textContent).toBe('libraryTransfer.nearby.empty')
   expect(container.querySelector('button')?.classList.contains('library-transfer-primary')).toBe(true)
+})
+
+it('keeps keyboard focus on Enter Address Manually when discovery makes it the primary action', async () => {
+  await mount(vi.fn())
+  await click('libraryTransfer.nearby.find')
+  const manual = container.querySelector<HTMLButtonElement>('button:last-of-type')!
+  expect(manual.textContent).toBe('libraryTransfer.manualAddress')
+  manual.focus()
+  snapshot = {
+    ...snapshot,
+    state: 'denied',
+  }
+  await poll()
+  expect(container.querySelector('button')).toBe(manual)
+  expect(document.activeElement).toBe(manual)
 })
 
 it('removes lost peers and surfaces a rejected stale selection without using cached endpoints', async () => {

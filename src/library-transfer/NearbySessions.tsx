@@ -148,10 +148,18 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
   const showSearchAsSecondary = hasResults || searching || showManualFirst
   const repeatSearch = Boolean(snapshot || failed)
   const actionsDisabled = disabled || pending !== null
-  const manualAction = onManual && <button type="button" className={showManualFirst
+  const manualAction = onManual && <button key="manual" type="button" className={showManualFirst
     ? 'app-dialog-submit library-transfer-primary' : 'library-transfer-secondary-action'}
   disabled={disabled || checkingPeer} onClick={onManual}>
     <PairingCodeIcon />{t('libraryTransfer.manualAddress')}
+  </button>
+  const searchAction = <button key="search" type="button" ref={searchButton} className={showSearchAsSecondary
+    ? 'library-transfer-secondary-action' : 'app-dialog-submit library-transfer-primary'}
+  disabled={actionsDisabled || !interfaceId} aria-busy={pending !== null || undefined} onClick={() => {
+    void browse()
+  }}>
+    {repeatSearch ? <RetryIcon /> : <SearchIcon />}
+    {t(repeatSearch ? 'libraryTransfer.nearby.refresh' : 'libraryTransfer.nearby.find')}
   </button>
   return <section className="library-transfer-nearby" aria-label={t('libraryTransfer.nearby.title')}>
     {discoveryState && <p role={blockedDiscovery ? 'alert' : 'status'} aria-live="polite"
@@ -168,15 +176,6 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
         }}><bdi>{peer.name}</bdi><ChevronIcon direction="end" /></button>
       </li>)}</ul>
     </>}
-    {showManualFirst && manualAction}
-    <button type="button" ref={searchButton} className={showSearchAsSecondary
-      ? 'library-transfer-secondary-action' : 'app-dialog-submit library-transfer-primary'}
-    disabled={actionsDisabled || !interfaceId} aria-busy={pending !== null || undefined} onClick={() => {
-      void browse()
-    }}>
-      {repeatSearch ? <RetryIcon /> : <SearchIcon />}
-      {t(repeatSearch ? 'libraryTransfer.nearby.refresh' : 'libraryTransfer.nearby.find')}
-    </button>
-    {!showManualFirst && manualAction}
+    {showManualFirst ? [manualAction, searchAction] : [searchAction, manualAction]}
   </section>
 }

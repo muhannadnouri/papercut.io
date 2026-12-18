@@ -211,7 +211,7 @@ export function useAudiobookManager({
     title: playbackTitle,
   }), [ttsModelId, ttsTextPreprocessor, ttsVoice, ttsSpeed, ttsDtype, ttsThreadCount, silmaNfeStep, selectedDoc, playbackTitle])
   /** Registry refreshes keep notices for the same save, but a new generation must be checked afresh. */
-  const refreshSavedAudiobooks = useCallback(async () => {
+  const refreshSavedAudiobooks = useCallback(async ({ throwOnError = false }: { throwOnError?: boolean } = {}) => {
     try {
       const records = await listNativeSavedAudiobooks()
       setSavedAudiobooks(previous => records.map(record => ({
@@ -222,6 +222,9 @@ export function useAudiobookManager({
       logTtsDiagnostic('[tts-native] saved audiobook registry failed', {
         error: nativeTtsErrorDetail(err),
       }, 'warn')
+      if (throwOnError) {
+        throw err
+      }
     }
   }, [])
 

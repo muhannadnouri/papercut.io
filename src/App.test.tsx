@@ -193,7 +193,15 @@ it('refreshes the saved translations in place after a Library transfer import', 
     expect(translate.getAttribute('aria-selected')).toBe('true')
     expect(host.querySelector('.translation-document-item .media-item-title')?.textContent)
       .toBe('Imported English Draft')
-    expect(scene.refreshSavedAudiobooks).toHaveBeenCalledOnce()
+    expect(scene.refreshSavedAudiobooks).toHaveBeenCalledExactlyOnceWith({ throwOnError: true })
+    listDrafts.mockRejectedValueOnce(new Error('Could not list drafts'))
+    await act(async () => {
+      await expect(scene.libraryImported()).rejects.toThrow('Library refresh after transfer failed')
+    })
+    scene.refreshSavedAudiobooks.mockRejectedValueOnce(new Error('Could not list audiobooks'))
+    await act(async () => {
+      await expect(scene.libraryImported()).rejects.toThrow('Library refresh after transfer failed')
+    })
   } finally {
     await act(async () => root.unmount())
   }

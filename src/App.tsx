@@ -544,10 +544,15 @@ function App() {
   }, [handleViewDocument, importAudiobookBundle])
 
   const handleLibraryTransferImported = useCallback(async () => {
-    await refreshUploadedLibrary()
-    handleUserUploadsChanged()
-    // The transfer can restore drafts while Translate is already open.
-    await Promise.all([refreshSavedAudiobooks(), refreshTranslations()])
+    const results = await Promise.allSettled([
+      refreshUploadedLibrary().then(handleUserUploadsChanged),
+      refreshSavedAudiobooks({ throwOnError: true }),
+      refreshTranslations({ throwOnError: true }),
+    ])
+    const failure = results.find(result => result.status === 'rejected')
+    if (failure) {
+      throw new Error('Library refresh after transfer failed', { cause: failure.reason })
+    }
   }, [handleUserUploadsChanged, refreshSavedAudiobooks, refreshTranslations, refreshUploadedLibrary])
 
   const handleToggleLibraryDocuments = useCallback(() => {

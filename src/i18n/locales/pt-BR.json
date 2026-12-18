@@ -804,7 +804,7 @@
       "events": "Eventos da transferência",
       "eventCount": "Eventos da transferência ({{count, number}})",
       "privacy": "Somente atividade recente. Chaves, endereços, conteúdo dos documentos e caminhos privados são excluídos. Os detalhes são apagados ao sair do Papercut.",
-      "progressUnavailable": "O progresso ao vivo está indisponível. A transferência continua; consulte Mostrar detalhes para ver a atividade nativa."
+      "progressUnavailable": "O progresso ao vivo está indisponível. A transferência continua; consulte $t(libraryTransfer.diagnostics.showDetails) para ver a atividade nativa."
     },
     "title": "Transferir biblioteca",
     "description": "Copie os livros, documentos e audiolivros selecionados. Originais, marcadores e preferências de leitura ficam neste dispositivo.",
@@ -929,7 +929,7 @@
     "selectionIncludesSources": "Inclui os documentos de origem dos audiolivros selecionados.",
     "codeDirectionHelp": "Qualquer dispositivo pode mostrar o código. Os itens são transferidos na direção escolhida.",
     "showAddressForManual": "No outro dispositivo, escolha $t(libraryTransfer.manualAddress). Abra $t(libraryTransfer.peerAddress) aqui para ver o endereço.",
-    "retryFromThisDevice": "A conexão foi interrompida. Escolha $t(common.retry) neste dispositivo para continuar."
+    "retryFromThisDevice": "A conexão foi interrompida. Se o outro dispositivo mostrar um novo código, escolha $t(libraryTransfer.cancelTransfer) e pareie os dispositivos novamente. Se ele ainda estiver aguardando com o mesmo código, escolha $t(common.retry)."
   },
   "cast": {
     "title": "Transmitir para uma TV",

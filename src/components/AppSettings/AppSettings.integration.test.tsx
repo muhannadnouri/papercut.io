@@ -297,7 +297,7 @@ it('opens the erase view without starting anything, and Back returns to root Set
   expect(container.querySelector('[role="dialog"] h2')?.textContent).toBe('settings.title')
 })
 
-it('restores focus to Library Transfer on Back and the Settings opener on Close', async () => {
+it('focuses the transfer heading on entry, the Library Transfer row on Back, and the Settings opener on Close', async () => {
   const fallback = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'library_transfer_network_status') {
@@ -313,7 +313,9 @@ it('restores focus to Library Transfer on Back and the Settings opener on Close'
   await click(settings)
   const transfer = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'settings.transferLibrary')!
   await click(transfer())
-  expect(container.querySelector('.library-transfer-dialog')).not.toBeNull()
+  const heading = container.querySelector('.library-transfer-dialog h3')
+  expect(heading?.textContent).toBe('libraryTransfer.nearbyTitle')
+  expect(document.activeElement).toBe(heading)
   await click(container.querySelector('.library-transfer-dialog .app-dialog-back')!)
   expect(document.activeElement).toBe(transfer())
   await click(transfer())

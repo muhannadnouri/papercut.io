@@ -1344,6 +1344,31 @@ const importedResult: LibraryTransferImportResult = {
   failures: [],
 }
 
+it('refreshes the library when an import only created folders around already-present content', async () => {
+  const fallback = ipc.invoke.getMockImplementation()!
+  ipc.invoke.mockImplementation(async (command: string, args: unknown) => command === 'library_transfer_import'
+    ? {
+      ...importedResult,
+      imported: 0,
+      skipped: 1,
+      foldersCreated: 1,
+    } : fallback(command, args))
+  await mount()
+  await click('libraryTransfer.importTitle')
+  await click('libraryTransfer.import')
+  expect(imported).toHaveBeenCalledOnce()
+  expect(button('common.done').disabled).toBe(false)
+})
+
+it('explains how to pair by address when the ready listener has no discovery status', async () => {
+  snapshot = waiting
+  await mount()
+  expect(container.textContent).toContain(waiting.code)
+  expect(container.textContent).toContain('libraryTransfer.showAddressForManual')
+  await click('libraryTransfer.peerAddress')
+  expect(container.textContent).toContain(waiting.addresses[0])
+})
+
 it('shows file picker and reading states separately, then keeps the result visible while refreshing', async () => {
   const fallback = ipc.invoke.getMockImplementation()!
   let deliver!: (result: LibraryTransferImportResult) => void
@@ -1438,6 +1463,28 @@ it('reports a completed file import even if refreshing the app fails and reloads
   await click('libraryTransfer.modeSend')
   expect(container.textContent).toContain('Newly imported book')
   expect(container.querySelectorAll('.library-transfer-picker-list input:checked')).toHaveLength(0)
+})
+
+it('restores the previous import result and refresh warning when Choose Another File is cancelled', async () => {
+  const fallback = ipc.invoke.getMockImplementation()!
+  let imports = 0
+  ipc.invoke.mockImplementation(async (command: string, args: unknown) => {
+    if (command === 'library_transfer_import') {
+      imports += 1
+      return imports === 1 ? importedResult : null
+    }
+    return fallback(command, args)
+  })
+  imported.mockRejectedValue(new Error('Refresh failed'))
+  await mount()
+  await click('libraryTransfer.importTitle')
+  await click('libraryTransfer.import')
+  await click('libraryTransfer.chooseAnotherFile')
+  expect(imports).toBe(2)
+  expect(imported).toHaveBeenCalledOnce()
+  expect(container.textContent).toContain('libraryTransfer.completionTitle')
+  expect(container.textContent).toContain('libraryTransfer.refreshAfterImportFailed')
+  expect(button('common.done').disabled).toBe(false)
 })
 
 it('exposes a failed audiobook catalogue load instead of claiming an empty library, with retry', async () => {
