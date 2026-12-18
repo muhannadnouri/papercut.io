@@ -1318,6 +1318,7 @@
       "exportCancelled": "أُلغي التصدير.",
       "importCancelled": "أُلغي الاستيراد.",
       "imported": "تم استيراد {{title}}",
+      "importedRefreshFailed": "تم استيراد {{title}}، لكن تعذّر تحديث عرض المكتبة. أعد فتح Papercut لإعادة تحميلها.",
       "deleted": "تم حذف الصوت المحفوظ.",
       "deletedWithStorage": "تم حذف الصوت المحفوظ وتحرير {{storage}}.",
       "importingAction": "جارٍ استيراد حزمة الكتاب الصوتي",

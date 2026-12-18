@@ -1276,6 +1276,7 @@
       "exportCancelled": "Exportação cancelada.",
       "importCancelled": "Importação cancelada.",
       "imported": "Importado {{title}}",
+      "importedRefreshFailed": "{{title}} foi importado, mas não foi possível atualizar a biblioteca. Abra o Papercut novamente para recarregá-la.",
       "deleted": "Áudio salvo excluído.",
       "deletedWithStorage": "Áudio salvo excluído e {{storage}} liberado.",
       "importingAction": "Importando pacote de audiolivro",

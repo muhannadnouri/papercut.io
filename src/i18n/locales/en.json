@@ -1270,6 +1270,7 @@
       "exportCancelled": "Export cancelled.",
       "importCancelled": "Import cancelled.",
       "imported": "Imported {{title}}",
+      "importedRefreshFailed": "Imported {{title}}, but the Library view couldn’t refresh. Reopen Papercut to reload it.",
       "deleted": "Deleted saved audio.",
       "deletedWithStorage": "Deleted saved audio and freed {{storage}}.",
       "importingAction": "Importing Audiobook Bundle",

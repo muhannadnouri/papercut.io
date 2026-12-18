@@ -17,10 +17,7 @@ import {
   listUploadedDocuments,
   type UploadedDocumentBatchResult,
 } from '../../uploads/DocumentUploads'
-import {
-  createAudiobookId,
-  type SavedAudiobookRecord,
-} from '../storage/AudiobookLibrary'
+import type { SavedAudiobookRecord } from '../storage/AudiobookLibrary'
 import {
   isUserUploadUrl,
   removeUserUpload,
@@ -191,20 +188,16 @@ export function useSavedAudiobookActions({
           if (indexed.failures.length > 0 || indexed.imported.length !== 1) {
             throw new Error(indexed.failures[0]?.error ?? 'Imported audiobook PDF could not be indexed')
           }
-          await onUploadedDocumentsChanged()
         } catch (error) {
-          await deleteNativeAudiobook({
-            audiobookId: createAudiobookId(result.documentUrl, {
-              modelId: result.modelId,
-              textPreprocessor: result.textPreprocessor,
-              voice: result.voice,
-              speed: result.speed,
-              dtype: result.dtype as TtsDtype,
-              silmaNfeStep: result.silmaNfeStep,
-            }),
-            documentUrl: result.documentUrl,
-            deleteUserUpload: false,
-          }).catch(() => undefined)
+          // Re-import may reuse an existing recording, which this attempt does not own.
+          if (result.installedAudio) {
+            await deleteNativeAudiobook({
+              audiobookId: result.installedAudio.audiobookId,
+              onlyIfSavedAt: result.installedAudio.savedAt,
+              documentUrl: result.documentUrl,
+              deleteUserUpload: false,
+            }).catch(() => undefined)
+          }
           throw error
         }
       } else {
@@ -223,13 +216,20 @@ export function useSavedAudiobookActions({
         })
         onUserUploadsChanged()
       }
-      await refreshSavedAudiobooks()
-      await onImported(result)
+      const followUp = await Promise.allSettled([
+        Promise.resolve().then(refreshSavedAudiobooks),
+        Promise.resolve().then(() => onImported(result)),
+        ...(result.sourceKind === 'pdf' ? [Promise.resolve().then(onUploadedDocumentsChanged)] : []),
+      ])
+      const refreshFailed = followUp.some(update => update.status === 'rejected')
       setImportState(IDLE_IMPORT_STATE)
       showNotice({
         status: 'success',
-        message: i18n.t('tts.audiobooks.imported', { title: result.title }),
+        message: i18n.t(refreshFailed ? 'tts.audiobooks.importedRefreshFailed' : 'tts.audiobooks.imported', { title: result.title }),
       })
+      if (refreshFailed) {
+        return
+      }
       try {
         await openDocument?.(result.documentUrl)
       } catch (error) {

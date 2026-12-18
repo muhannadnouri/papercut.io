@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import {
+  act,
+  useLayoutEffect,
+} from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import { useSavedAudiobookActions } from './useSavedAudiobookActions'
+import {
+  deleteNativeAudiobook,
+  importNativeAudiobook,
+} from '../api/nativeTts'
+import { listUploadedDocuments } from '../../uploads/DocumentUploads'
+
+vi.mock('../api/nativeTts', async importOriginal => ({
+  ...await importOriginal<typeof import('../api/nativeTts')>(),
+  deleteNativeAudiobook: vi.fn(),
+  importNativeAudiobook: vi.fn(),
+}))
+vi.mock('../../uploads/DocumentUploads', async importOriginal => ({
+  ...await importOriginal<typeof import('../../uploads/DocumentUploads')>(),
+  listUploadedDocuments: vi.fn(),
+}))
+
+const book = {
+  documentUrl: '/uploads/book.pdf',
+  title: 'Test book',
+  sourceKind: 'pdf',
+  modelId: 'kokoro',
+  textPreprocessor: 'none',
+  voice: 'af_heart',
+  speed: 1,
+  dtype: 'fp32',
+  chunks: 1,
+  audioDurationSec: 1,
+  wavBytes: 1024,
+} as const
+const installedAudio = {
+  audiobookId: 'test-installed-id',
+  savedAt: 123,
+}
+
+it.each(['refresh', 'reused audio', 'new audio'] as const)('handles PDF audiobook import failure with %s', async scenario => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.mocked(deleteNativeAudiobook).mockReset().mockResolvedValue({
+    deletedAudio: true,
+    deletedUserUpload: false,
+    bytesFreed: 1024,
+  })
+  vi.mocked(importNativeAudiobook).mockResolvedValue(scenario === 'new audio' ? {
+    ...book,
+    installedAudio,
+  } : book)
+  const refreshLibrary = vi.fn().mockRejectedValue(new Error('Folder list unavailable'))
+  const refreshAudio = vi.fn()
+  const onImported = vi.fn()
+  const openDocument = vi.fn()
+  if (scenario === 'refresh') {
+    vi.mocked(listUploadedDocuments).mockResolvedValue([{
+      id: 'book',
+      url: book.documentUrl,
+      title: book.title,
+      format: 'pdf',
+      sourceKind: 'pdf',
+      sections: 1,
+      bytes: 1024,
+      importedAtMs: 1,
+      textStatus: 'ready',
+    }])
+  } else {
+    vi.mocked(listUploadedDocuments).mockResolvedValue([])
+  }
+  const root = createRoot(document.createElement('div'))
+  let actions!: ReturnType<typeof useSavedAudiobookActions>
+  function Test() {
+    const current = useSavedAudiobookActions({
+      refreshSavedAudiobooks: refreshAudio,
+      onUserUploadsChanged: vi.fn(),
+      onUploadedDocumentsChanged: refreshLibrary,
+    })
+    useLayoutEffect(() => {
+      actions = current
+    }, [current])
+    return null
+  }
+  try {
+    await act(() => root.render(<Test />))
+    await act(async () => actions.importSaved(openDocument, onImported))
+    if (scenario === 'refresh') {
+      expect(refreshAudio).toHaveBeenCalledOnce()
+      expect(onImported).toHaveBeenCalledWith(book)
+      expect(actions.noticeState).toMatchObject({
+        status: 'success',
+        message: expect.stringContaining('the Library view couldn’t refresh'),
+      })
+      expect(openDocument).not.toHaveBeenCalled()
+    } else {
+      expect(refreshLibrary).not.toHaveBeenCalled()
+      expect(actions.noticeState?.status).toBe('error')
+    }
+    if (scenario === 'new audio') {
+      expect(deleteNativeAudiobook).toHaveBeenCalledWith({
+        audiobookId: installedAudio.audiobookId,
+        onlyIfSavedAt: installedAudio.savedAt,
+        documentUrl: book.documentUrl,
+        deleteUserUpload: false,
+      })
+    } else {
+      expect(deleteNativeAudiobook).not.toHaveBeenCalled()
+    }
+  } finally {
+    await act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

@@ -1266,6 +1266,7 @@
       "exportCancelled": "निर्यात रद्द कर दिया गया.",
       "importCancelled": "आयात रद्द कर दिया गया.",
       "imported": "आयातित {{title}}",
+      "importedRefreshFailed": "{{title}} आयात हो गया, लेकिन लाइब्रेरी दृश्य अपडेट नहीं हो सका। उसे फिर से लोड करने के लिए Papercut दोबारा खोलें।",
       "deleted": "सहेजा गया ऑडियो हटा दिया गया.",
       "deletedWithStorage": "सहेजे गए ऑडियो को हटा दिया गया और {{storage}} को मुक्त कर दिया गया।",
       "importingAction": "ऑडियोबुक बंडल आयात किया जा रहा है",

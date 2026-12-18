@@ -7,6 +7,7 @@ use std::fs;
 
 use serde::Deserialize;
 
+use super::super::manifest::read_manifest;
 use super::super::models::{DEFAULT_MODEL_ID, TEXT_PREPROCESSOR_NONE};
 use super::super::paths::{
     audiobook_dir, imported_upload_dir, imported_upload_id_from_document_url,
@@ -128,7 +129,8 @@ pub(crate) fn get_imported_audiobook_metadata(
 
 /// Delete a saved audiobook's audio cache, and optionally its imported source.
 ///
-/// Always removes the per-audiobook audio directory. When `delete_user_upload`
+/// A rollback receipt applies only to the manifest installed by that import.
+/// Otherwise removes the per-audiobook audio directory. When `delete_user_upload`
 /// is set and the document is an import, also removes the stored source upload.
 /// Returns what was deleted and how many bytes were reclaimed.
 /// The book writer lease prevents deletion from racing an active save or confirmed restart.
@@ -141,6 +143,17 @@ pub(crate) fn delete_audiobook_native(
 ) -> Result<NativeAudiobookDeleteResponse, String> {
     let audio_dir = audiobook_dir(&app, &request.audiobook_id)?;
     let _book_lease = lock_audiobook_directory(&audio_dir)?;
+    if let Some(saved_at) = request.only_if_saved_at {
+        let owns_audio = read_manifest(&audio_dir)
+            .is_ok_and(|manifest| manifest.generated_at_ms == u128::from(saved_at));
+        if !owns_audio {
+            return Ok(NativeAudiobookDeleteResponse {
+                deleted_audio: false,
+                deleted_user_upload: false,
+                bytes_freed: 0,
+            });
+        }
+    }
     let (deleted_audio, audio_bytes) =
         remove_dir_and_count_bytes(&audio_dir, "audiobook audio cache")?;
 

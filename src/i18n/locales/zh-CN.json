@@ -1256,6 +1256,7 @@
       "exportCancelled": "导出已取消。",
       "importCancelled": "导入已取消。",
       "imported": "进口{{title}}",
+      "importedRefreshFailed": "已导入 {{title}}，但无法刷新书库视图。请重新打开 Papercut 以重新加载。",
       "deleted": "删除了保存的音频。",
       "deletedWithStorage": "删除了保存的音频并释放了 {{storage}}。",
       "importingAction": "导入有声读物包",

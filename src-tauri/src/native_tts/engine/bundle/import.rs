@@ -32,7 +32,8 @@ use super::super::silma_sidecar::DEFAULT_SILMA_NFE_STEP;
 use crate::document_uploads::{release_source_access, restore_audiobook_pdf, sanitize_html};
 use crate::native_tts::lock_audiobook_directory;
 use crate::native_tts::types::{
-    NativeAudiobookImportResponse, NativeAudiobookSaveRequest, NativeTtsInputChunk,
+    NativeAudiobookImportResponse, NativeAudiobookInstallReceipt, NativeAudiobookSaveRequest,
+    NativeTtsInputChunk,
 };
 
 const MAX_BUNDLE_SOURCE_HTML_BYTES: u64 = 256 * 1024 * 1024;
@@ -378,7 +379,8 @@ fn import_audiobook_core<R: Read>(
             "imported playback track",
         )?;
     }
-    validate_transferred_audiobook(&staged_audiobook_dir, &save_request.audiobook_id)?;
+    let staged_record =
+        validate_transferred_audiobook(&staged_audiobook_dir, &save_request.audiobook_id)?;
 
     if let Some(source) = imported_pdf_source {
         restore_audiobook_pdf(&app, &document_url, manifest.title.clone(), source)?;
@@ -388,18 +390,18 @@ fn import_audiobook_core<R: Read>(
     } else {
         false
     };
-    if let Err(error) = install_staged_audiobook(
+    let installed = install_staged_audiobook(
         &staged_audiobook_dir,
         &destination_audiobook_dir,
         &save_request.audiobook_id,
-    ) {
+    )
+    .inspect_err(|_| {
         if installed_html_upload {
             if let Some((_, destination)) = &html_upload_destination {
                 let _ = fs::remove_dir_all(destination);
             }
         }
-        return Err(error);
-    }
+    })?;
 
     Ok(NativeAudiobookImportResponse {
         document_url,
@@ -414,6 +416,10 @@ fn import_audiobook_core<R: Read>(
         chunks: speakable.len(),
         audio_duration_sec: manifest.audio.duration_sec,
         wav_bytes: manifest.audio.bytes,
+        installed_audio: installed.then_some(NativeAudiobookInstallReceipt {
+            audiobook_id: staged_record.id,
+            saved_at: staged_record.saved_at,
+        }),
     })
 }
 
@@ -451,14 +457,15 @@ fn install_staged_html_upload(staged: &Path, destination: &Path) -> Result<bool,
 /// Re-importing the same stable identity is idempotent. An incomplete live
 /// directory is left untouched and reported instead of being recursively
 /// deleted, because it may belong to a resumable save running elsewhere.
+/// Only a newly promoted directory can be rolled back by this import.
 fn install_staged_audiobook(
     staged: &Path,
     destination: &Path,
     audiobook_id: &str,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if destination.is_dir() {
         validate_transferred_audiobook(destination, audiobook_id)?;
-        return Ok(());
+        return Ok(false);
     }
     if destination.exists() {
         return Err(format!(
@@ -471,7 +478,8 @@ fn install_staged_audiobook(
             "Failed to install imported audiobook {}: {err}",
             destination.display()
         )
-    })
+    })?;
+    Ok(true)
 }
 
 /// Insert SILMA's NFE cache segment before the normalized document URL.

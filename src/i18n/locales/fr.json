@@ -1276,6 +1276,7 @@
       "exportCancelled": "Exportation annulée.",
       "importCancelled": "Importation annulée.",
       "imported": "{{title}} importé",
+      "importedRefreshFailed": "Importation de {{title}} terminée, mais la vue de la bibliothèque n’a pas pu être actualisée. Rouvrez Papercut pour la recharger.",
       "deleted": "Audio enregistré supprimé.",
       "deletedWithStorage": "Audio enregistré supprimé et {{storage}} libéré.",
       "importingAction": "Importation d'un lot de livres audio",
