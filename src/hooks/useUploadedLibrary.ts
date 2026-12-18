@@ -169,6 +169,7 @@ export function useUploadedLibrary() {
   })
   const [documentImport, setDocumentImport] = useState<DocumentImportStatus>({ status: 'idle' })
   const [operationInProgress, setOperationInProgress] = useState(false)
+  const [inventoryLoaded, setInventoryLoaded] = useState(false)
   const inventoryRead = useRef(0)
   const checkedInterruptedRecognition = useRef(false)
   const operationInProgressRef = useRef(false)
@@ -208,29 +209,7 @@ export function useUploadedLibrary() {
     setUploadedDocuments(library.documents)
     setUploadedLibraryOrganization(library.organization)
 
-    // The first accepted snapshot owns startup recovery, even if a newer
-    // explicit refresh overtakes the mount read.
-    if (checkedInterruptedRecognition.current || operationInProgressRef.current) {
-      return
-    }
-    checkedInterruptedRecognition.current = true
-    const interrupted = getInterruptedPdfRecognitionJob()
-    if (!interrupted) {
-      return
-    }
-    const document = library.documents.find(candidate => candidate.url === interrupted.documentUrl)
-    if (!document || document.sourceKind !== 'pdf') {
-      clearPdfRecognitionJob(interrupted.documentUrl)
-      return
-    }
-    setDocumentImport(current => current.status === 'idle' ? {
-      status: 'error',
-      format: 'pdf-ocr',
-      title: document.title,
-      documentUrl: document.url,
-      message: PDF_OCR_INTERRUPTED,
-      recognitionLanguage: interrupted.language,
-    } : current)
+    setInventoryLoaded(true)
   }, [])
 
   // A read failure after a committed write must not replace the write's outcome.
@@ -276,6 +255,32 @@ export function useUploadedLibrary() {
       inventoryRead.current += 1
     }
   }, [refreshUploadedLibrary])
+
+  // Recovery waits until a current operation has released the shared notice.
+  useEffect(() => {
+    if (!inventoryLoaded || operationInProgress || documentImport.status !== 'idle' ||
+      documentImport.libraryRefreshFailed || checkedInterruptedRecognition.current) {
+      return
+    }
+    checkedInterruptedRecognition.current = true
+    const interrupted = getInterruptedPdfRecognitionJob()
+    if (!interrupted) {
+      return
+    }
+    const document = uploadedDocuments.find(candidate => candidate.url === interrupted.documentUrl)
+    if (!document || document.sourceKind !== 'pdf') {
+      clearPdfRecognitionJob(interrupted.documentUrl)
+      return
+    }
+    setDocumentImport({
+      status: 'error',
+      format: 'pdf-ocr',
+      title: document.title,
+      documentUrl: document.url,
+      message: PDF_OCR_INTERRUPTED,
+      recognitionLanguage: interrupted.language,
+    })
+  }, [documentImport.libraryRefreshFailed, documentImport.status, inventoryLoaded, operationInProgress, uploadedDocuments])
 
   useEffect(() => {
     if (!shouldAutoDismissDocumentImport(documentImport)) {

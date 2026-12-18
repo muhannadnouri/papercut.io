@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 import * as uploads from '../uploads/DocumentUploads'
 import { indexImportedPdfs } from '../pdf/pdfImport'
+import { PDF_OCR_INTERRUPTED } from '../pdf/ocr/pdfRecognitionJob'
 import { useUploadedLibrary } from './useUploadedLibrary'
 
 vi.mock('../uploads/DocumentUploads', async importOriginal => ({
@@ -287,6 +288,39 @@ it('discards an inventory read started before a confirmed rename', async () => {
     })
     expect(view.library.uploadedDocuments).toEqual([renamed])
   } finally {
+    await view.dispose()
+  }
+})
+
+it('offers interrupted OCR recovery after a Library operation overtakes the startup read', async () => {
+  const pdf = {
+    ...document,
+    id: 'abcdef',
+    url: '/uploads/abcdef.pdf',
+    sourceKind: 'pdf',
+  } as const
+  const startup = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(startup.promise).mockResolvedValue([pdf, document])
+  vi.mocked(uploads.importPastedText).mockResolvedValue(document)
+  const marker = 'papercut.pdfRecognitionJob.v1'
+  localStorage.setItem(marker, JSON.stringify({
+    documentUrl: pdf.url,
+    language: 'eng',
+    sessionId: 'previous-session',
+  }))
+  const view = await mount()
+  try {
+    await act(() => view.library.importPastedText('Test book', 'Example text'))
+    await act(() => startup.resolve([]))
+    expect(view.library.documentImport.status).toBe('imported')
+    await act(() => view.library.dismissDocumentImportStatus())
+    expect(view.library.documentImport).toMatchObject({
+      format: 'pdf-ocr',
+      message: PDF_OCR_INTERRUPTED,
+      documentUrl: pdf.url,
+    })
+  } finally {
+    localStorage.removeItem(marker)
     await view.dispose()
   }
 })
