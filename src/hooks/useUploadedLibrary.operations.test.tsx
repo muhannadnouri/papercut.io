@@ -24,6 +24,7 @@ vi.mock('../uploads/DocumentUploads', async importOriginal => ({
   listUploadedDocuments: vi.fn(),
   listenDocumentBatchProgress: vi.fn(),
   listenDocumentDeleteProgress: vi.fn(),
+  updateUploadedDocumentTitle: vi.fn(),
 }))
 vi.mock('../pdf/pdfImport', () => ({ indexImportedPdfs: vi.fn() }))
 
@@ -242,6 +243,47 @@ it('keeps the result of a partial delete and removes confirmed rows when refresh
       deleteResult,
       libraryRefreshFailed: true,
     })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps the accepted Library inventory when the startup read finishes last', async () => {
+  const startup = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(startup.promise).mockResolvedValue([document])
+  const view = await mount()
+  try {
+    await act(() => view.library.refreshUploadedLibrary())
+    await act(() => startup.resolve([]))
+    expect(view.library.uploadedDocuments).toEqual([document])
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('discards an inventory read started before a confirmed rename', async () => {
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([document])
+  const view = await mount()
+  const stale = deferred<uploads.UploadedDocument[]>()
+  const renamed = {
+    ...document,
+    title: 'Renamed book',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(stale.promise)
+  vi.mocked(uploads.updateUploadedDocumentTitle).mockResolvedValue(renamed)
+  try {
+    let refresh!: Promise<void>
+    await act(() => {
+      refresh = view.library.refreshUploadedLibrary()
+    })
+    await act(async () => {
+      await view.library.updateDocumentTitle(document.url, renamed.title)
+    })
+    await act(async () => {
+      stale.resolve([document])
+      await refresh
+    })
+    expect(view.library.uploadedDocuments).toEqual([renamed])
   } finally {
     await view.dispose()
   }

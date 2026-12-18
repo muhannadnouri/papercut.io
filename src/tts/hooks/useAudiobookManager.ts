@@ -115,6 +115,7 @@ export function useAudiobookManager({
   const [silmaNfeStep, setSilmaNfeStep] = useState(() => resolveSilmaNfeStep(initialAudioPreferences))
   const ttsDtype: TtsDtype = initialAudioPreferences.dtype
   const [savedAudiobooks, setSavedAudiobooks] = useState<SavedAudiobookRecord[]>([])
+  const savedAudiobookRead = useRef(0)
   const [audioSavedOnly, setAudioSavedOnly] = useState(initialAudioPreferences.audioSavedOnly)
   const { confirm: confirmAudiobookAction, dialog: confirmationDialog } = useAppConfirmation()
   const autoSelectedDocumentRef = useRef<string | null>(null)
@@ -210,19 +211,22 @@ export function useAudiobookManager({
     documentUrl: selectedDoc ?? undefined,
     title: playbackTitle,
   }), [ttsModelId, ttsTextPreprocessor, ttsVoice, ttsSpeed, ttsDtype, ttsThreadCount, silmaNfeStep, selectedDoc, playbackTitle])
-  /** Keep notices for the same save. A new generation must be checked afresh. */
-  const reloadSavedAudiobooks = useCallback(async () => {
-    const records = await listNativeSavedAudiobooks()
-    setSavedAudiobooks(previous => records.map(record => ({
-      ...record,
-      requiresRegeneration: previous.find(old => old.id === record.id && old.savedAt === record.savedAt)?.requiresRegeneration,
-    })))
-  }, [])
-
+  /** Registry refreshes keep notices for the same save, but a new generation must be checked afresh. */
   const refreshSavedAudiobooks = useCallback(async ({ throwOnError = false }: { throwOnError?: boolean } = {}) => {
+    const request = ++savedAudiobookRead.current
     try {
-      await reloadSavedAudiobooks()
+      const records = await listNativeSavedAudiobooks()
+      if (request !== savedAudiobookRead.current) {
+        return
+      }
+      setSavedAudiobooks(previous => records.map(record => ({
+        ...record,
+        requiresRegeneration: previous.find(old => old.id === record.id && old.savedAt === record.savedAt)?.requiresRegeneration,
+      })))
     } catch (err) {
+      if (request !== savedAudiobookRead.current) {
+        return
+      }
       logTtsDiagnostic('[tts-native] saved audiobook registry failed', {
         error: nativeTtsErrorDetail(err),
       }, 'warn')
@@ -230,7 +234,12 @@ export function useAudiobookManager({
         throw err
       }
     }
-  }, [reloadSavedAudiobooks])
+  }, [])
+
+  const refreshAfterAudiobookAction = useCallback(
+    () => refreshSavedAudiobooks({ throwOnError: true }),
+    [refreshSavedAudiobooks],
+  )
 
   const {
     actionBusy: audiobookActionBusy,
@@ -244,7 +253,7 @@ export function useAudiobookManager({
     importState: audiobookImport,
     noticeState: audiobookNotice,
   } = useSavedAudiobookActions({
-    refreshSavedAudiobooks: reloadSavedAudiobooks,
+    refreshSavedAudiobooks: refreshAfterAudiobookAction,
     onUserUploadsChanged,
     onUploadedDocumentsChanged,
   })
@@ -340,6 +349,9 @@ export function useAudiobookManager({
     // Native manifests are the completed-audio registry; WebView storage is not durable enough.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refreshSavedAudiobooks()
+    return () => {
+      savedAudiobookRead.current += 1
+    }
   }, [refreshSavedAudiobooks])
 
   useEffect(() => {
@@ -716,6 +728,8 @@ export function useAudiobookManager({
     }
 
     await deleteSavedAudiobook(record, (deletedUserUpload) => {
+      savedAudiobookRead.current += 1
+      setSavedAudiobooks(records => records.filter(item => item.id !== record.id || item.savedAt !== record.savedAt))
       invalidateCompletedAudiobookDownload(record.id)
       if (selectedDoc === record.documentUrl) {
         stopTts()

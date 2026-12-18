@@ -169,6 +169,8 @@ export function useUploadedLibrary() {
   })
   const [documentImport, setDocumentImport] = useState<DocumentImportStatus>({ status: 'idle' })
   const [operationInProgress, setOperationInProgress] = useState(false)
+  const inventoryRead = useRef(0)
+  const checkedInterruptedRecognition = useRef(false)
   const operationInProgressRef = useRef(false)
   const importCancellation = useRef<ImportCancellation | null>(null)
 
@@ -188,14 +190,48 @@ export function useUploadedLibrary() {
     setOperationInProgress(false)
   }, [])
 
-  const applyUploadedLibrary = useCallback((library: UploadedLibraryState) => {
+  /** Mount and explicit refresh share one read order. Apply documents and folders together. */
+  const refreshUploadedLibrary = useCallback(async () => {
+    const request = ++inventoryRead.current
+    let library: UploadedLibraryState
+    try {
+      library = await loadUploadedLibrary()
+    } catch (err) {
+      if (request === inventoryRead.current) {
+        throw err
+      }
+      return
+    }
+    if (request !== inventoryRead.current) {
+      return
+    }
     setUploadedDocuments(library.documents)
     setUploadedLibraryOrganization(library.organization)
-  }, [])
 
-  const refreshUploadedLibrary = useCallback(async () => {
-    applyUploadedLibrary(await loadUploadedLibrary())
-  }, [applyUploadedLibrary])
+    // The first accepted snapshot owns startup recovery, even if a newer
+    // explicit refresh overtakes the mount read.
+    if (checkedInterruptedRecognition.current || operationInProgressRef.current) {
+      return
+    }
+    checkedInterruptedRecognition.current = true
+    const interrupted = getInterruptedPdfRecognitionJob()
+    if (!interrupted) {
+      return
+    }
+    const document = library.documents.find(candidate => candidate.url === interrupted.documentUrl)
+    if (!document || document.sourceKind !== 'pdf') {
+      clearPdfRecognitionJob(interrupted.documentUrl)
+      return
+    }
+    setDocumentImport(current => current.status === 'idle' ? {
+      status: 'error',
+      format: 'pdf-ocr',
+      title: document.title,
+      documentUrl: document.url,
+      message: PDF_OCR_INTERRUPTED,
+      recognitionLanguage: interrupted.language,
+    } : current)
+  }, [])
 
   // A read failure after a committed write must not replace the write's outcome.
   const refreshLibraryAfterMutation = useCallback(async () => {
@@ -208,7 +244,9 @@ export function useUploadedLibrary() {
     }
   }, [refreshUploadedLibrary])
 
+  // A committed write is newer than any inventory read already in flight.
   const applyConfirmedImports = useCallback((imported: UploadedDocument[]) => {
+    inventoryRead.current += 1
     const importedIds = new Set(imported.map(document => document.id))
     setUploadedDocuments(current => [
       ...imported,
@@ -217,6 +255,7 @@ export function useUploadedLibrary() {
   }, [])
 
   const removeConfirmedDeletes = useCallback((deletedIds: ReadonlySet<string>) => {
+    inventoryRead.current += 1
     setUploadedDocuments(current => current.filter(document => !deletedIds.has(document.id)))
     setUploadedLibraryOrganization(current => ({
       ...current,
@@ -224,38 +263,19 @@ export function useUploadedLibrary() {
     }))
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    loadUploadedLibrary().then((library) => {
-      if (cancelled) {
-        return
-      }
-      applyUploadedLibrary(library)
-      const interrupted = getInterruptedPdfRecognitionJob()
-      if (!interrupted) {
-        return
-      }
-      const document = library.documents.find((candidate) => candidate.url === interrupted.documentUrl)
-      if (!document || document.sourceKind !== 'pdf') {
-        clearPdfRecognitionJob(interrupted.documentUrl)
-        return
-      }
-      setDocumentImport({
-        status: 'error',
-        format: 'pdf-ocr',
-        title: document.title,
-        documentUrl: document.url,
-        message: PDF_OCR_INTERRUPTED,
-        recognitionLanguage: interrupted.language,
-      })
-    }).catch((err) => {
-      console.warn('Unable to load uploaded documents:', err)
-    })
+  const replaceUploadedDocument = useCallback((updated: UploadedDocument) => {
+    inventoryRead.current += 1
+    setUploadedDocuments(documents => documents.map(document => (
+      document.id === updated.id ? updated : document
+    )))
+  }, [])
 
+  useEffect(() => {
+    void refreshUploadedLibrary().catch(err => console.warn('Unable to load uploaded documents:', err))
     return () => {
-      cancelled = true
+      inventoryRead.current += 1
     }
-  }, [applyUploadedLibrary])
+  }, [refreshUploadedLibrary])
 
   useEffect(() => {
     if (!shouldAutoDismissDocumentImport(documentImport)) {
@@ -413,7 +433,6 @@ export function useUploadedLibrary() {
           recognitionLanguage,
           abort.signal,
         )
-        const libraryRefreshFailed = !await refreshLibraryAfterMutation()
         if (recognition) {
           const recognized = recognition.document
           batchResult = {
@@ -423,9 +442,8 @@ export function useUploadedLibrary() {
             )),
           }
         }
-        if (libraryRefreshFailed) {
-          applyConfirmedImports(batchResult.imported)
-        }
+        applyConfirmedImports(batchResult.imported)
+        const libraryRefreshFailed = !await refreshLibraryAfterMutation()
         if (batchResult.failures.length > 0) {
           setDocumentImport({
             status: 'error',
@@ -441,10 +459,11 @@ export function useUploadedLibrary() {
         }
         return batchResult
       }
-      const libraryRefreshFailed = batchResult.imported.length > 0 && !await refreshLibraryAfterMutation()
-      if (libraryRefreshFailed) {
+      const importedDocuments = batchResult.imported.length > 0
+      if (importedDocuments) {
         applyConfirmedImports(batchResult.imported)
       }
+      const libraryRefreshFailed = importedDocuments && !await refreshLibraryAfterMutation()
       setDocumentImport({
         status: batchResult.failures.length > 0
           ? 'error'
@@ -500,10 +519,8 @@ export function useUploadedLibrary() {
     })
     try {
       const document = await importPastedTextSource(title, text)
+      applyConfirmedImports([document])
       const libraryRefreshFailed = !await refreshLibraryAfterMutation()
-      if (libraryRefreshFailed) {
-        applyConfirmedImports([document])
-      }
       setDocumentImport({
         status: 'imported',
         format: 'paste',
@@ -576,16 +593,13 @@ export function useUploadedLibrary() {
       if (!recognition) {
         return false
       }
-      const updated = recognition.document
-      setUploadedDocuments((documents) => documents.map((candidate) => (
-        candidate.id === updated.id ? updated : candidate
-      )))
+      replaceUploadedDocument(recognition.document)
       return true
     } finally {
       importCancellation.current = null
       endOperation()
     }
-  }, [beginOperation, endOperation, runPdfRecognition, uploadedDocuments])
+  }, [beginOperation, endOperation, replaceUploadedDocument, runPdfRecognition, uploadedDocuments])
 
   /** Accept persisted partial or review-only OCR and rebuild the normal PDF index without
    * rerunning the deterministic recognizer or changing the source PDF. */
@@ -604,9 +618,7 @@ export function useUploadedLibrary() {
         'ready',
       )
       clearPdfRecognitionJob(document.url)
-      setUploadedDocuments((documents) => documents.map((candidate) => (
-        candidate.id === updated.id ? updated : candidate
-      )))
+      replaceUploadedDocument(updated)
       setDocumentImport({
         status: 'recognized',
         format: 'pdf-ocr',
@@ -626,7 +638,7 @@ export function useUploadedLibrary() {
     } finally {
       endOperation()
     }
-  }, [beginOperation, endOperation, uploadedDocuments])
+  }, [beginOperation, endOperation, replaceUploadedDocument, uploadedDocuments])
 
   /** Native batches stop between files. PDF extraction and OCR own a separate abort signal. */
   const cancelDocumentBatch = useCallback(async (): Promise<void> => {
@@ -677,10 +689,8 @@ export function useUploadedLibrary() {
     })
     try {
       const result = await deleteUploadedDocument(doc.url)
+      removeConfirmedDeletes(new Set([result.id]))
       const libraryRefreshFailed = !await refreshLibraryAfterMutation()
-      if (libraryRefreshFailed) {
-        removeConfirmedDeletes(new Set([result.id]))
-      }
       setDocumentImport({
         status: 'deleted',
         title: doc.title,
@@ -708,14 +718,12 @@ export function useUploadedLibrary() {
     }
     try {
       const updated = await updateUploadedDocumentTitle(documentUrl, title)
-      setUploadedDocuments((documents) => documents.map((document) => (
-        document.id === updated.id ? updated : document
-      )))
+      replaceUploadedDocument(updated)
       return updated
     } finally {
       endOperation()
     }
-  }, [beginOperation, endOperation])
+  }, [beginOperation, endOperation, replaceUploadedDocument])
 
   /** Keep document and recursive-folder deletion on one native progress and
    * refresh lifecycle, including refresh after a command-level partial error. */
@@ -740,10 +748,10 @@ export function useUploadedLibrary() {
           : current)
       })
       const deleteResult = await operation()
-      const libraryRefreshFailed = !await refreshLibraryAfterMutation()
-      if (libraryRefreshFailed && deleteResult.deleted.length > 0) {
+      if (deleteResult.deleted.length > 0) {
         removeConfirmedDeletes(new Set(deleteResult.deleted.map(document => document.id)))
       }
+      const libraryRefreshFailed = !await refreshLibraryAfterMutation()
       setDocumentImport(deleteResult.selected === 0
         ? {
           status: 'idle',
@@ -829,7 +837,9 @@ export function useUploadedLibrary() {
 
   const moveLibraryItems = useCallback(async (documentIds: string[], folderIds: string[], folderId: string | null) => {
     await runOrganizationMutation(async () => {
-      setUploadedLibraryOrganization(await moveUploadedLibraryItems(documentIds, folderIds, folderId))
+      const organization = await moveUploadedLibraryItems(documentIds, folderIds, folderId)
+      inventoryRead.current += 1
+      setUploadedLibraryOrganization(organization)
     })
   }, [runOrganizationMutation])
 
