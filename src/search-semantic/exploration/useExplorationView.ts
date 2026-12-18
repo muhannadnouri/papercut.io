@@ -3,6 +3,7 @@ import type {
   ConceptualResponse,
   ConceptualState,
 } from '../useConceptualSearch'
+import { usableNeighborhoods } from './types'
 
 export interface PassageMapPosition {
   trail: number[]
@@ -26,8 +27,25 @@ export function useExplorationView(state: ConceptualState) {
     setSaved(undefined)
   }
 
+  const rows = response?.passageNeighborhoods
+  const excluded = response?.passageMapExcluded ?? []
+  const view = saved?.response === response ? saved?.view : undefined
+  const map = response?.availability === 'ready' && usableNeighborhoods(rows, response.results.length, excluded)
+    ? {
+      rows,
+      excluded: new Set(excluded),
+    } : undefined
+  const center = map?.excluded.has(0) ? map.rows.findIndex(row => row.length > 0) : 0
+  const position = view?.position ?? {
+    trail: [center],
+    selected: center,
+  }
+
   return {
-    view: saved && saved.response === response ? saved.view : undefined,
+    map,
+    showMap: view?.showMap ?? false,
+    mapOpened: !!view,
+    position,
     usedMap,
     saveView(next: ExplorationView) {
       if (response) {

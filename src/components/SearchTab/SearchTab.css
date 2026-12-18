@@ -4,22 +4,31 @@
 }
 
 .search-result-selector {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  max-width: 100%;
-}
-
-.search-result-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  min-width: 0;
+  /* Keep initial layout independent of subgrid intrinsic sizing. */
+  width: 22rem;
+  display: inline-grid;
+  grid-template-columns: minmax(0, auto) var(--keyword-menu, 0px) minmax(0, auto) var(--conceptual-menu, 0px);
   max-width: 100%;
   padding: 0.1875rem;
   background: var(--control-surface);
   border-radius: var(--radius-control);
+}
+
+.search-result-selector[data-menu="keyword"] {
+  --keyword-menu: 44px;
+}
+
+.search-result-selector[data-menu="conceptual"] {
+  --conceptual-menu: 44px;
+}
+
+.search-result-tabs {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  grid-template-columns: subgrid;
+  gap: 0;
+  max-width: 100%;
 }
 
 .search-submitted-query {
@@ -80,81 +89,37 @@
   stroke-linejoin: round;
 }
 
-.search-keyword-matching {
-  min-width: 0;
-  max-width: 100%;
+.search-keyword-tab {
+  grid-column: 1;
 }
 
-.search-matching-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  max-width: 100%;
-  min-height: 44px;
-  padding: 0.25rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-compact);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
-  cursor: pointer;
+.search-conceptual-tab {
+  grid-column: 3;
 }
 
-.search-matching-trigger svg {
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.search-matching-trigger:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: -2px;
-}
-
-.search-matching-trigger[aria-expanded="true"] {
-  background: var(--accent);
-  color: var(--text-inverse);
-}
-
-.search-matching-popover {
-  z-index: 100;
-  max-width: calc(100vw - 1rem);
-}
-
-.search-matching-menu {
-  padding: 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-compact);
-  background: var(--surface-strong);
-  box-shadow: 0 8px 24px var(--shadow-popover);
-}
-
-.search-matching-option {
+.search-mode-label {
   display: grid;
-  grid-template-columns: 1rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-inline);
-  color: var(--text-body);
-  font-size: 0.85rem;
-  cursor: pointer;
+  min-width: 0;
+  gap: 0.1rem;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
-.search-matching-option[data-focused] {
-  outline: none;
-  background: var(--surface-accent);
-  color: var(--accent-strong);
+.search-mode-value {
+  font-size: 0.72rem;
+  font-weight: 500;
 }
 
+/* The triggers share the grid as siblings of the tablist. */
+.search-keyword-menu {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.search-conceptual-menu {
+  grid-column: 4;
+  grid-row: 1;
+}
 
 .search-result-views {
   container: search-view / inline-size;
@@ -168,5 +133,13 @@
 
   .search-result-tab {
     padding-inline: 0.4rem;
+  }
+}
+
+/* Equal tab tracks keep the sibling triggers aligned without subgrid. */
+@supports not (grid-template-columns: subgrid) {
+  .search-result-selector,
+  .search-result-tabs {
+    grid-template-columns: minmax(0, 1fr) var(--keyword-menu, 0px) minmax(0, 1fr) var(--conceptual-menu, 0px);
   }
 }

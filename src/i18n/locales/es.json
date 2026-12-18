@@ -321,7 +321,8 @@
     },
     "exploration": {
       "neighborhood": {
-        "readSelected": "Leer el pasaje seleccionado",
+        "jumpToPreview": "Ir a la vista previa",
+        "backToList": "Volver a la lista",
         "hasConnections": "Tiene conexiones",
         "centered": "Centro del mapa",
         "select": "Selecciona un pasaje para leerlo.",
@@ -330,9 +331,9 @@
         "title": "Mapa de pasajes",
         "center": "Centrar en un resultado",
         "similar": "Las líneas conectan pasajes similares entre los resultados.",
-        "empty": "No hay coincidencias cercanas para este pasaje. Elige otro resultado para explorar.",
-        "evidence": "Pasaje seleccionado",
-        "recenter": "Explorar desde aquí",
+        "empty": "No hay pasajes relacionados con este resultado.",
+        "evidence": "Vista previa del pasaje",
+        "recenter": "Centrar el mapa aquí",
         "rank": "Posición {{rank, number}}",
         "trail": "Ruta de exploración"
       },

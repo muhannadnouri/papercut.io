@@ -321,7 +321,8 @@
     },
     "exploration": {
       "neighborhood": {
-        "readSelected": "Leggi il passaggio selezionato",
+        "jumpToPreview": "Vai all’anteprima",
+        "backToList": "Torna all’elenco",
         "hasConnections": "Ha collegamenti",
         "centered": "Centro della mappa",
         "select": "Seleziona un brano per leggerlo.",
@@ -330,9 +331,9 @@
         "title": "Mappa dei brani",
         "center": "Centra su un risultato",
         "similar": "Le linee collegano brani simili tra i risultati.",
-        "empty": "Nessuna corrispondenza vicina per questo brano. Scegli un altro risultato da esplorare.",
-        "evidence": "Brano selezionato",
-        "recenter": "Esplora da qui",
+        "empty": "Nessun passaggio correlato a questo risultato.",
+        "evidence": "Anteprima del passaggio",
+        "recenter": "Centra la mappa qui",
         "rank": "Posizione {{rank, number}}",
         "trail": "Percorso di esplorazione"
       },

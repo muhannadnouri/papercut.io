@@ -1,33 +1,39 @@
-import type { ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
-  Tab,
-  TabList,
-  TabPanel,
-  Tabs,
-} from 'react-aria-components'
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ConceptualResponse } from '../useConceptualSearch'
 import { PassageNeighborhood } from './PassageNeighborhood'
-import { usableNeighborhoods } from './types'
 import type { ExplorationViewController } from './useExplorationView'
-import './ExplorationViews.css'
 
-export function ExplorationViews({ response, query, showQuery, scopeActive, exploration, ranked, renderSource }: {
+export function ExplorationViews({ response, query, scopeActive, exploration, ranked, renderSource }: {
   response: ConceptualResponse | undefined
   query: string
-  showQuery: boolean
   scopeActive: boolean
   exploration?: ExplorationViewController
   ranked: ReactNode
   renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
+  const list = useRef<HTMLDivElement>(null)
+  const restoreListFocus = useRef(false)
+  const isMap = exploration?.showMap
+  useLayoutEffect(() => {
+    if (!isMap && restoreListFocus.current) {
+      restoreListFocus.current = false
+      const first = list.current?.querySelector<HTMLButtonElement>('[data-search-opener="primary"]')
+      const target = first && !first.disabled ? first : list.current
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [isMap])
   if (response?.availability !== 'ready' || !query || !exploration) {
     return ranked
   }
-  const excluded = response.passageMapExcluded ?? []
-  const rows = response.passageNeighborhoods
-  if (!usableNeighborhoods(rows, response.results.length, excluded)) {
+  const { map, showMap, position, saveView } = exploration
+  if (!map) {
     return <>
       {(exploration.usedMap || (scopeActive && response.results.length > 0)) && <p className="search-feedback" role="status">
         {t(response.results.length < 3 ? 'search.exploration.neighborhood.tooFew' : 'search.exploration.neighborhood.unavailable')}
@@ -35,32 +41,20 @@ export function ExplorationViews({ response, query, showQuery, scopeActive, expl
       {ranked}
     </>
   }
-  const { view, saveView } = exploration
-  const showMap = view?.showMap ?? false
-  const auxiliary = new Set(excluded)
-  const center = auxiliary.has(0) ? rows.findIndex(row => row.length > 0) : 0
-  const position = view?.position ?? {
-    trail: [center],
-    selected: center,
-  }
-  return <Tabs className="exploration-views" keyboardActivation="manual" selectedKey={showMap ? 'passages' : 'results'}
-    onSelectionChange={key => saveView({
-      position,
-      showMap: key === 'passages',
-    })}>
-    <TabList className="exploration-view-list" aria-label={t('search.exploration.views')}>
-      <Tab id="results" className="exploration-view">{t('search.exploration.list')}</Tab>
-      <Tab id="passages" className="exploration-view">{t('search.exploration.neighborhood.title')}</Tab>
-    </TabList>
-    <TabPanel id="results" className="exploration-panel results-container" shouldForceMount hidden={showMap}>
-      {ranked}
-    </TabPanel>
-    <TabPanel id="passages" className="exploration-panel" shouldForceMount={!!view} hidden={!showMap}>
-      <PassageNeighborhood rows={rows} excluded={auxiliary} results={response.results} query={showQuery ? query : undefined}
+  return <>
+    <div ref={list} className="results-container exploration-ranked" tabIndex={-1} hidden={showMap}>{ranked}</div>
+    {exploration.mapOpened && <div hidden={!showMap}>
+      <PassageNeighborhood rows={map.rows} excluded={map.excluded} results={response.results}
         position={position} onPositionChange={next => saveView({
           showMap,
           position: next,
-        })} renderSource={renderSource} />
-    </TabPanel>
-  </Tabs>
+        })} onBackToList={() => {
+          restoreListFocus.current = true
+          saveView({
+            showMap: false,
+            position,
+          })
+        }} renderSource={renderSource} />
+    </div>}
+  </>
 }

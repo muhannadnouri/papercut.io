@@ -21,6 +21,7 @@ import {
   type ConceptualState,
 } from '../useConceptualSearch'
 import type { SemanticSearchController } from '../useSemanticSearch'
+import { ConceptualViewMenu } from './ConceptualViewMenu'
 import { useExplorationView } from './useExplorationView'
 import {
   fixtureQuery,
@@ -39,6 +40,7 @@ const open = vi.fn()
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
   open.mockClear()
@@ -51,12 +53,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function tab(label: string) {
-  return [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(element => element.textContent === label)
+function trigger() {
+  return host.querySelector<HTMLButtonElement>('.search-option-trigger')
+}
+
+async function selectView(label: string) {
+  await click(trigger()!)
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+    .find(element => element.textContent?.includes(label))
+  await click(item!)
 }
 
 function sourceTitles() {
-  return [...host.querySelectorAll('[role=tabpanel]:not([hidden]) .result-title, .conceptual-results > .result-card .result-title')].map(title => title.textContent)
+  return [...host.querySelectorAll('.exploration-ranked:not([hidden]) .result-title, .conceptual-results > .result-card .result-title')].map(title => title.textContent)
 }
 
 function click(element: HTMLElement) {
@@ -72,51 +81,70 @@ function Results({ state, query }: {
   query: string
 }) {
   const exploration = useExplorationView(state)
-  return <ConceptualResults state={state} exploration={exploration} submittedQuery={query} visibleLimit={10} onViewDocument={open} />
+  return <>
+    {query && exploration.map && <ConceptualViewMenu exploration={exploration} />}
+    <ConceptualResults state={state} exploration={exploration} submittedQuery={query} visibleLimit={10} onViewDocument={open} />
+  </>
 }
 
 it('compares the same ranked response in a passage map, opens evidence, and recenters', async () => {
   const response = fixtureResponse()
-  const ready = { phase: 'ready', response } as const
+  const ready = {
+    phase: 'ready',
+    response,
+  } as const
   await render(ready)
-  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
+  expect(trigger()?.getAttribute('aria-label')).toContain('List')
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
-  await click(tab('Passage map')!)
+  await selectView('Passage Map')
 
   const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
   const picker = map.querySelector('select')!
   const nodes = [...map.querySelectorAll<HTMLButtonElement>('.passage-neighborhood-node')]
-  expect(map.querySelector('.passage-neighborhood-query')?.textContent).toBe(fixtureQuery)
+  expect(map.textContent).not.toContain(fixtureQuery)
   expect(map.querySelectorAll('svg line')).toHaveLength(2)
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[0].title)
   expect(picker.options).toHaveLength(response.results.length)
   const list = map.querySelector('.passage-neighborhood-list')!
   expect(list.textContent).toContain(response.results[7].title)
-  expect(list.textContent).toContain('Map center')
+  expect(list.textContent).toContain('Map Center')
   await click(list.querySelectorAll<HTMLElement>('button[aria-pressed]')[1])
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
   await click(nodes[1])
   expect(nodes[1].getAttribute('aria-pressed')).toBe('true')
-  const reveal = list.querySelector<HTMLElement>('.passage-neighborhood-read-compact')!
-  const source = map.querySelector<HTMLButtonElement>('.result-card-primary')!
-  source.scrollIntoView = vi.fn()
+  const reveal = list.querySelector<HTMLElement>('.passage-neighborhood-jump')!
+  const heading = map.querySelector<HTMLElement>('.passage-neighborhood-evidence-heading')!
+  const source = map.querySelector<HTMLButtonElement>('[data-search-opener="primary"]')!
+  const context = map.querySelector<HTMLDetailsElement>('.conceptual-context')!
+  expect(heading.textContent).toBe('Passage Preview')
+  expect(reveal.textContent).toBe('Jump to Preview')
+  expect(source.textContent).toBe('Open Passage')
+  expect(source.firstElementChild?.tagName).toBe('svg')
+  expect(source.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
+  expect(context.open).toBe(false)
+  expect(context.querySelector('.conceptual-context-block-matched')).toBeNull()
+  expect(context.querySelector('[data-search-opener^="context:"]')).not.toBeNull()
+  expect(map.querySelector('.conceptual-passage-preview .result-excerpt')?.textContent).toBe(response.results[7].text)
+  heading.scrollIntoView = vi.fn()
   await click(reveal)
-  expect(document.activeElement).toBe(source)
-  expect(source.scrollIntoView).toHaveBeenCalledWith({ block: 'start', inline: 'nearest' })
-  expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
-  await click(map.querySelector('.result-card-primary')!)
+  expect(document.activeElement).toBe(heading)
+  expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+  expect(open).not.toHaveBeenCalled()
+  await click(source)
   expect(open).toHaveBeenCalledWith(response.results[7].url, expect.objectContaining({
     pageIndex: response.results[7].pageIndex,
     text: response.results[7].text,
   }))
-  await click(map.querySelector('.passage-neighborhood-recenter')!)
+  const recenter = map.querySelector<HTMLButtonElement>('.passage-neighborhood-recenter')!
+  expect(recenter.textContent).toBe('Center Map Here')
+  await click(recenter)
   expect(document.activeElement).toBe(picker)
   expect(picker.value).toBe('7')
   expect(map.querySelector('.passage-neighborhood-recenter')).toBeNull()
   expect(map.querySelector('[aria-current="step"]')?.textContent).toBe('Rank 8')
-  await click(tab('List')!)
+  await selectView('List')
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
-  await click(tab('Passage map')!)
+  await selectView('Passage Map')
   expect(picker.value).toBe('7')
   await click(map.querySelector('.passage-neighborhood-trail button')!)
   expect(picker.value).toBe('0')
@@ -124,24 +152,49 @@ it('compares the same ranked response in a passage map, opens evidence, and rece
   expect(map.querySelector('.passage-neighborhood-trail')).toBeNull()
   expect(invoke).not.toHaveBeenCalled()
 
-  await render({ phase: 'ready', response: { ...response, passageNeighborhoods: undefined } }, 'A replacement query')
-  expect(tab('Passage map')).toBeUndefined()
-  expect(host.textContent).toContain('Passage map is unavailable for these results.')
+  await render({
+    phase: 'ready',
+    response: {
+      ...response,
+      passageNeighborhoods: undefined,
+    },
+  }, 'A replacement query')
+  expect(trigger()).toBeNull()
+  expect(host.textContent).toContain('Passage Map is unavailable for these results.')
   expect(host.querySelector('.passage-neighborhood')).toBeNull()
   expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
-  await render({ phase: 'ready', response: { ...response, results: response.results.slice(0, 2) } }, 'Narrow scope')
-  expect(host.textContent).toContain('Passage map needs at least three results.')
+  await render({
+    phase: 'ready',
+    response: {
+      ...response,
+      results: response.results.slice(0, 2),
+    },
+  }, 'Narrow scope')
+  expect(host.textContent).toContain('Passage Map needs at least three results.')
   await render({ phase: 'loading' }, 'Another query')
-  expect(host.textContent).not.toContain('Passage map needs')
+  expect(host.textContent).not.toContain('Passage Map needs')
 })
 
 it('handles an isolated anchor and rejects invalid neighborhood references', async () => {
   const response = fixtureResponse()
   response.passageNeighborhoods![0] = []
-  await render({ phase: 'ready', response })
-  await click(tab('Passage map')!)
+  await render({
+    phase: 'ready',
+    response,
+  })
+  await selectView('Passage Map')
   const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
-  expect(map.textContent).toContain('No close matches for this passage')
+  expect(map.querySelector('.passage-neighborhood-empty [role="status"]')?.textContent).toBe('No related passages for this result.')
+  expect(map.querySelector('.passage-neighborhood-jump')).toBeNull()
+  expect(map.querySelector('[data-search-opener="primary"]')?.textContent).toBe('Open Passage')
+  const recovery = map.querySelector<HTMLButtonElement>('.passage-neighborhood-empty button')!
+  expect(recovery.textContent).toBe('Back to List')
+  await click(recovery)
+  expect(trigger()?.getAttribute('aria-label')).toContain('List')
+  expect(sourceTitles()).toEqual(response.results.slice(0, 10).map(result => result.title))
+  expect(document.activeElement).toBe(host.querySelector('.exploration-ranked [data-search-opener="primary"]'))
+  expect(invoke).not.toHaveBeenCalled()
+  await selectView('Passage Map')
   const picker = map.querySelector('select')!
   await act(() => {
     picker.value = '7'
@@ -150,10 +203,14 @@ it('handles an isolated anchor and rejects invalid neighborhood references', asy
   expect(map.querySelectorAll('svg line')).toHaveLength(2)
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
 
-  await render({ phase: 'ready', response: {
-    ...response, passageNeighborhoods: [[0], ...response.passageNeighborhoods!.slice(1)],
-  } })
-  expect(tab('Passage map')).toBeUndefined()
+  await render({
+    phase: 'ready',
+    response: {
+      ...response,
+      passageNeighborhoods: [[0], ...response.passageNeighborhoods!.slice(1)],
+    },
+  })
+  expect(trigger()).toBeNull()
 })
 
 it('skips auxiliary passages in the map and keeps their ranked List entries', async () => {
@@ -169,7 +226,7 @@ it('skips auxiliary passages in the map and keeps their ranked List entries', as
   })
   expect(sourceTitles()[0]).toBe(response.results[0].title)
 
-  await click(tab('Passage map')!)
+  await selectView('Passage Map')
   const map = host.querySelector<HTMLElement>('.passage-neighborhood')!
   const picker = map.querySelector('select')!
   expect(picker.value).toBe('1')
@@ -177,7 +234,7 @@ it('skips auxiliary passages in the map and keeps their ranked List entries', as
   expect(map.textContent).toContain('Key times to wash hands')
   expect(map.textContent).toContain('Before, during, and after preparing food')
 
-  await click(tab('List')!)
+  await selectView('List')
   expect(sourceTitles()[0]).toBe(response.results[0].title)
 })
 
@@ -216,10 +273,10 @@ it('switches presentation locally and clears the map when a replacement search o
   }
 
   await live(initial)
-  await click(tab('Passage map')!)
-  expect(host.querySelector('.passage-neighborhood-query')?.textContent).toBe('coastal habitats "tidal flats"')
-  await click(tab('List')!)
-  await click(tab('Passage map')!)
+  await selectView('Passage Map')
+  expect(host.querySelector('.passage-neighborhood')?.textContent).not.toContain('coastal habitats "tidal flats"')
+  await selectView('List')
+  await selectView('Passage Map')
   expect(invoke).toHaveBeenCalledTimes(1)
 
   let finish!: (value: ConceptualResponse) => void
@@ -232,7 +289,7 @@ it('switches presentation locally and clears the map when a replacement search o
     revision: 2,
     unquotedText: 'old scope',
   })
-  expect(tab('Passage map')).toBeUndefined()
+  expect(trigger()).toBeNull()
   const scoped = {
     ...initial,
     revision: 3,
@@ -241,11 +298,11 @@ it('switches presentation locally and clears the map when a replacement search o
   }
   await live(scoped)
   await act(() => finish(before))
-  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
+  expect(trigger()?.getAttribute('aria-label')).toContain('List')
   expect(host.querySelector('.passage-neighborhood')).toBeNull()
   expect(invoke).toHaveBeenCalledTimes(3)
   expect(invoke.mock.lastCall?.[1].request.documentUrls).toEqual(scoped.documentUrls)
-  await click(tab('Passage map')!)
+  await selectView('Passage Map')
   expect(host.querySelector('.passage-neighborhood .result-title')?.textContent).toBe('New scoped result')
   const replacement: SemanticSearchController = {
     ...semantic,
@@ -262,10 +319,10 @@ it('switches presentation locally and clears the map when a replacement search o
       activeFormat: null,
     },
   })
-  expect(tab('Passage map')).toBeUndefined()
+  expect(trigger()).toBeNull()
   await live(scoped, replacement)
-  expect(tab('List')?.getAttribute('aria-selected')).toBe('true')
-  await click(tab('Passage map')!)
+  expect(trigger()?.getAttribute('aria-label')).toContain('List')
+  await selectView('Passage Map')
   expect(host.querySelector<HTMLSelectElement>('.passage-neighborhood-picker select')?.value).toBe('0')
   expect(invoke).toHaveBeenCalledTimes(4)
 })
@@ -280,7 +337,10 @@ it('explains the search limit without showing an unavailable-map notice on first
       documentId: String(index),
     })),
   }
-  await render({ phase: 'ready', response })
+  await render({
+    phase: 'ready',
+    response,
+  })
   expect(host.querySelector('.result-group-heading')?.textContent).toContain('50 documents returned (search limit)')
-  expect(host.textContent).not.toContain('Passage map is unavailable')
+  expect(host.textContent).not.toContain('Passage Map is unavailable')
 })

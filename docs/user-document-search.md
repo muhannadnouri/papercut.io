@@ -450,14 +450,18 @@ triggers before the three derived tables; preserve original upload/source/lexica
 
 ### Retrieval And Result Views
 
-Ranked Results is the default conceptual search view. The unreleased
+List is the default conceptual search view. The unreleased
 Passage map links similar passages within the returned results. Readers can
-recenter on a linked passage and open the original in the reader.
+open it from the chevron beside Conceptual when the results support it,
+then select a linked passage to see its preview. **Open Passage** opens
+the source, **Nearby Text** reveals context, and **Center Map Here**
+restarts exploration from that passage. A center without related
+passages keeps its preview visible and offers **Back to List**.
 [Passage map experiment](search-exploration.md)
 
 The Keyword and Conceptual tabs choose which results to browse for the
 submitted query. Keyword matching is a separate, labeled control. **Search
-in** shows the current document selection, with **Clear scope** available
+In** shows the current document selection, with **Clear Scope** available
 when a selection is active. While the search box contains an edited draft,
 **Results for** identifies the query associated with the cards below it.
 Conceptual results shows its document count and marks the 50-result limit
@@ -502,18 +506,19 @@ Settings cog if setup removed it. Other empty/loading/error states stay distinct
 
 The compact tonal Keyword/Conceptual selector is centered under the query,
 before helper/examples and the shared filter. With conceptual search enabled,
-Keyword shows the current matching choice beneath its label. An adjacent,
-separate menu button offers All Words/Broader; opening or dismissing it does not
-change matching. The choice is retained when visiting Conceptual, where the menu
-is hidden. With conceptual search disabled, the existing native matching radios
-remain without a view selector.
+Keyword shows the current matching choice beneath its label. The chevron beside
+Keyword within the selector opens the All Words/Broader menu. Opening or
+dismissing it preserves the current choice. Conceptual retains the Keyword
+preference and shows its own chevron and active view when a Passage map is
+available. Switching between List and Passage map uses the same results.
+With conceptual search disabled, the existing native matching radios remain
+without a view selector.
 Only that control row sticks, respecting the same safe-area inset as scroll restoration.
-Tabs and the matching-menu trigger have a 44px minimum height. The sibling controls
+Tabs and both menu triggers have a 44px minimum height. The sibling controls
 share a CSS grid without nesting a menu button inside a tab. The selector has an
 explicit 22rem width, capped to available space, so initial outer sizing does not
 rely on the tab subgrid's intrinsic width. Runtimes without subgrid use equal
-outer tracks and the same reserved trigger width; the trigger remains a sibling
-control. The matching button has no divider.
+tab tracks and the same reserved trigger width. The menus have no divider.
 Shared Search, Conceptual, and downward-chevron SVG components live in
 `src/components/icons/index.tsx`; the query and reader Find buttons reuse SearchIcon.
 Text can grow/wrap;

@@ -1,7 +1,6 @@
 import {
   Fragment,
   useId,
-  useLayoutEffect,
   useRef,
   type ReactNode,
 } from 'react'
@@ -19,20 +18,18 @@ const slotsByCount: Record<number, number[][]> = {
   5: [[2, 2], [1, 1], [1, 3], [2, 1], [2, 3], [3, 2]],
 }
 
-export function PassageNeighborhood({ rows, excluded, results, query, position: { trail, selected }, onPositionChange, renderSource }: {
+export function PassageNeighborhood({ rows, excluded, results, position: { trail, selected }, onPositionChange, onBackToList, renderSource }: {
   rows: number[][]
   excluded: ReadonlySet<number>
   results: ConceptualResult[]
-  query?: string
   position: PassageMapPosition
   onPositionChange: (position: PassageMapPosition) => void
+  onBackToList: () => void
   renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
-  const overview = useRef<HTMLDivElement>(null)
-  const revealSelection = useRef(false)
   const selector = useRef<HTMLSelectElement>(null)
-  const evidenceSection = useRef<HTMLElement>(null)
+  const previewHeading = useRef<HTMLHeadingElement>(null)
   const evidence = useId()
   const anchor = trail[trail.length - 1]
   const neighbors = rows[anchor]
@@ -48,45 +45,19 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
   }
   const select = (index: number) => {
     if (index !== selected) {
-      revealSelection.current = true
       onPositionChange({
         trail,
         selected: index,
       })
     }
   }
-  useLayoutEffect(() => {
-    if (!revealSelection.current) {
-      return
-    }
-    revealSelection.current = false
-    const action = Array.from(overview.current?.querySelectorAll<HTMLElement>('[data-read-selection]') ?? [])
-      .find(button => button.getClientRects().length > 0)
-    action?.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-    })
-  }, [selected])
   const rank = (index: number) => t('search.exploration.neighborhood.rank', { rank: index + 1 })
   const nodeLabel = (index: number) => index === anchor
     ? `${t('search.exploration.neighborhood.centered')} · ${rank(index)}` : rank(index)
   const visibleTrail = trail.length > 5 ? [trail[0], ...trail.slice(-4)] : trail
 
-  const readSelected = (className: string) => <Button className={`result-evidence-action ${className}`} aria-controls={evidence} data-read-selection
-    onPress={() => {
-      const source = evidenceSection.current?.querySelector<HTMLButtonElement>('.result-card-primary')
-      source?.focus({ preventScroll: true })
-      source?.scrollIntoView({
-        block: 'start',
-        inline: 'nearest',
-      })
-    }}>
-    {t('search.exploration.neighborhood.readSelected')}
-  </Button>
-
   return <section className="passage-neighborhood" aria-label={t('search.exploration.neighborhood.title')}>
-    <div className="passage-neighborhood-overview" ref={overview}>
-      {query && <p className="passage-neighborhood-query" dir="auto">{query}</p>}
+    <div className="passage-neighborhood-overview">
       <label className="passage-neighborhood-picker">
         <span>{t('search.exploration.neighborhood.center')}</span>
         <select ref={selector} value={anchor} onChange={event => recenter(Number(event.currentTarget.value), true)}>
@@ -141,7 +112,6 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
               </div>
             })}
           </div>
-          {readSelected('passage-neighborhood-read-stacked')}
           <ul className="passage-neighborhood-list">
             {nodes.map(index => <li key={index}>
               <Button aria-controls={evidence} aria-pressed={selected === index}
@@ -149,19 +119,27 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
                 <small>{nodeLabel(index)}</small>
                 <span dir="auto">{results[index].title}</span>
               </Button>
-              {index === selected && readSelected('passage-neighborhood-read-compact')}
+              {index === selected && <Button className="result-evidence-action passage-neighborhood-jump" aria-controls={evidence}
+                onPress={() => {
+                  previewHeading.current?.focus({ preventScroll: true })
+                  previewHeading.current?.scrollIntoView({ block: 'start' })
+                }}>{t('search.exploration.neighborhood.jumpToPreview')}</Button>}
             </li>)}
           </ul>
         </>
-        : <p className="search-feedback" role="status">{t('search.exploration.neighborhood.empty')}</p>}
-      {neighbors.length === 0 && readSelected('passage-neighborhood-read-stacked passage-neighborhood-read-isolated')}
+        : <div className="passage-neighborhood-empty">
+          <p role="status">{t('search.exploration.neighborhood.empty')}</p>
+          <Button className="result-evidence-action" onPress={onBackToList}>{t('search.exploration.neighborhood.backToList')}</Button>
+        </div>}
     </div>
-    <section id={evidence} ref={evidenceSection} className="passage-neighborhood-evidence results-container"
-      aria-label={t('search.exploration.neighborhood.evidence')}>
-      <h3 className="passage-neighborhood-evidence-heading">{t('search.exploration.neighborhood.evidence')}</h3>
+    <section id={evidence} className="passage-neighborhood-evidence" aria-labelledby={`${evidence}-heading`}>
+      <h3 id={`${evidence}-heading`} ref={previewHeading} tabIndex={-1} className="passage-neighborhood-evidence-heading">
+        {t('search.exploration.neighborhood.evidence')}
+      </h3>
       <p className="passage-neighborhood-selection" role="status" dir="auto">
         {rank(selected)} · {results[selected].title}
       </p>
+      <Fragment key={selected}>{renderSource(selected)}</Fragment>
       {selected !== anchor && <Button className="result-evidence-action passage-neighborhood-recenter"
         onPress={() => {
           recenter(selected)
@@ -169,7 +147,6 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
         }}>
         {t('search.exploration.neighborhood.recenter')}
       </Button>}
-      <Fragment key={selected}>{renderSource(selected)}</Fragment>
     </section>
   </section>
 }

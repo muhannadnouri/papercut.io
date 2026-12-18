@@ -321,7 +321,8 @@
     },
     "exploration": {
       "neighborhood": {
-        "readSelected": "Lire le passage sélectionné",
+        "jumpToPreview": "Aller à l’aperçu",
+        "backToList": "Retour à la liste",
         "hasConnections": "A des connexions",
         "centered": "Centre de la carte",
         "select": "Sélectionnez un passage pour le lire.",
@@ -330,9 +331,9 @@
         "title": "Carte des passages",
         "center": "Centrer sur un résultat",
         "similar": "Les traits relient les passages similaires parmi les résultats.",
-        "empty": "Aucun passage proche de celui-ci. Choisissez un autre résultat à explorer.",
-        "evidence": "Passage sélectionné",
-        "recenter": "Explorer à partir d’ici",
+        "empty": "Aucun passage associé à ce résultat.",
+        "evidence": "Aperçu du passage",
+        "recenter": "Centrer la carte ici",
         "rank": "Rang {{rank, number}}",
         "trail": "Parcours d’exploration"
       },

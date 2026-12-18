@@ -2,7 +2,6 @@ import {
   SearchIcon,
   ConceptualIcon,
 } from '../icons'
-import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import {
   useLayoutEffect,
   useRef,
@@ -13,11 +12,6 @@ import {
   TabList,
   Tab,
   TabPanel,
-  Button,
-  Menu,
-  MenuItem,
-  MenuTrigger,
-  Popover,
 } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -37,12 +31,14 @@ import type {
 } from '../../types/search'
 import type { UploadedLibraryOrganization } from '../../uploads/DocumentUploads'
 import { ConceptualResults } from '../../search-semantic/ConceptualResults'
+import { ConceptualViewMenu } from '../../search-semantic/exploration/ConceptualViewMenu'
 import type { ExplorationViewController } from '../../search-semantic/exploration/useExplorationView'
 import type { semanticSearchStatus } from '../../search-semantic/semanticSearchStatus'
 import type {
   ConceptualResponse,
   ConceptualState,
 } from '../../search-semantic/useConceptualSearch'
+import { SearchOptionMenu } from './SearchOptionMenu'
 import './SearchTab.css'
 import { SearchBar } from '../SearchBar/SearchBar'
 import { SearchOptions } from '../SearchBar/SearchOptions'
@@ -168,6 +164,7 @@ export function SearchTab({
   const resultArea = useRef<HTMLDivElement>(null)
   const positions = useRef<Partial<Record<SearchResultView, number>>>({})
   const restoreScroll = useRef<number | null>(null)
+  const revealPresentation = useRef(false)
   if (limits.request !== searchRequest) {
     setLimits({
       request: searchRequest,
@@ -188,6 +185,23 @@ export function SearchTab({
       restoreScroll.current = null
     }
   }, [view])
+  useLayoutEffect(() => {
+    if (!revealPresentation.current) {
+      return
+    }
+    revealPresentation.current = false
+    const results = resultArea.current?.querySelector('.conceptual-results')
+    const toolbar = resultArea.current?.querySelector('.search-options-toolbar')
+    if (results && toolbar) {
+      const top = results.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom
+      if (top < 0) {
+        window.scrollTo({
+          top: Math.max(0, window.scrollY + top),
+          behavior: 'instant',
+        })
+      }
+    }
+  }, [exploration.showMap])
   useLayoutEffect(() => {
     if (!returnTarget || restoredReaderFocus.current) {
       return
@@ -238,21 +252,47 @@ export function SearchTab({
     }}
   />
 
+  const showConceptualMenu = view === 'conceptual' && !!submittedQuery && !!exploration.map
+  const keywordOptions = [
+    {
+      id: 'all',
+      label: t('search.input.allWordsMode'),
+    },
+    {
+      id: 'broader',
+      label: t('search.input.broaderMode'),
+    },
+  ] as const
+  const matching = keywordOptions[mode === 'all' ? 0 : 1]
+  const presentation = t(exploration.showMap ? 'search.exploration.neighborhood.title' : 'search.exploration.list')
   const resultSelector = semanticEnabled ? (
-    <div className="search-result-selector">
+    <div className="search-result-selector" data-menu={showConceptualMenu || view === 'keyword' ? view : undefined}>
       <TabList className="search-result-tabs" aria-label={t('search.results.views')}>
         <Tab id="keyword" className="search-result-tab search-keyword-tab">
           <SearchIcon className="search-result-tab-icon" />
-          <span dir="auto">{t('search.results.keyword')}</span>
+          <span className="search-mode-label">
+            <span dir="auto">{t('search.results.keyword')}</span>
+            {view === 'keyword' && <span className="search-mode-value" dir="auto">{matching.label}</span>}
+          </span>
           {loading && <span className="spinner" role="img" aria-label={t('search.results.searching')} />}
         </Tab>
-        <Tab id="conceptual" className="search-result-tab">
+        <Tab id="conceptual" className="search-result-tab search-conceptual-tab">
           <ConceptualIcon className="search-result-tab-icon" />
-          <span dir="auto">{t('search.results.conceptual')}</span>
+          <span className="search-mode-label">
+            <span dir="auto">{t('search.results.conceptual')}</span>
+            {showConceptualMenu && <span className="search-mode-value" dir="auto">{presentation}</span>}
+          </span>
           {conceptualState?.phase === 'loading' && <span className="spinner" role="img" aria-label={t('search.conceptual.loading')} />}
         </Tab>
       </TabList>
-      {view === 'keyword' && <KeywordMatchingMenu mode={mode} onChange={onModeChange} />}
+      {view === 'keyword' && <div className="search-keyword-menu">
+        <SearchOptionMenu label={t('search.input.modeLabel')} options={keywordOptions} selected={matching} onChange={onModeChange} />
+      </div>}
+      {showConceptualMenu && <div className="search-conceptual-menu">
+        <ConceptualViewMenu exploration={exploration} onChange={() => {
+          revealPresentation.current = true
+        }} />
+      </div>}
     </div>
   ) : undefined
   const searchOptions = <SearchOptions resultSelector={resultSelector} keywordOptions={view === 'keyword'}
@@ -324,7 +364,7 @@ export function SearchTab({
         <TabPanel id="keyword" className="search-result-panel" hidden={view !== 'keyword'} shouldForceMount>{keywordResults}</TabPanel>
         <TabPanel id="conceptual" className="search-result-panel" hidden={view !== 'conceptual'} shouldForceMount>
           <ConceptualResults state={conceptualState} submittedQuery={submittedQuery} openingDisabled={openingDisabled}
-            exploration={exploration} showMapQuery={!hasDraft} scopeActive={scopeActive}
+            exploration={exploration} scopeActive={scopeActive}
             setupStatus={!submittedQuery && !queryError ? semanticStatus : undefined}
             hasStoredIndex={hasStoredIndex} onOpenSearchSettings={onOpenSearchSettings}
             openingDocumentUrl={openingDocumentUrl} onViewDocument={onViewConceptualResult}
@@ -336,40 +376,5 @@ export function SearchTab({
         </TabPanel>
       </Tabs> : <>{searchOptions}{searchScope}{submittedNotice}{keywordResults}</>}
     </section>
-  )
-}
-
-function KeywordMatchingMenu({ mode, onChange }: { mode: SearchMode;
-  onChange: (mode: SearchMode) => void }) {
-  const { t } = useTranslation()
-  const matching = t(mode === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')
-  return (
-    <div className="search-keyword-matching">
-      <MenuTrigger>
-        <Button className="search-matching-trigger"
-          aria-label={`${t('search.input.modeLabel')}: ${matching}`}>
-          <span dir="auto">{matching}</span>
-          <ChevronIcon direction="down" />
-        </Button>
-        <Popover className="search-matching-popover" placement="bottom start" offset={6} containerPadding={8} shouldFlip>
-          <Menu className="search-matching-menu" aria-label={t('search.input.modeLabel')}
-            selectionMode="single" selectedKeys={[mode]} onAction={(key) => {
-              if (key === 'all' || key === 'broader') {
-                onChange(key)
-              }
-            }}>
-            {(['all', 'broader'] as const).map((value) => (
-              <MenuItem key={value} id={value} className="search-matching-option"
-                textValue={t(value === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')}>
-                {({ isSelected }) => <>
-                  <span aria-hidden="true">{isSelected ? '✓' : ''}</span>
-                  <span>{t(value === 'all' ? 'search.input.allWordsMode' : 'search.input.broaderMode')}</span>
-                </>}
-              </MenuItem>
-            ))}
-          </Menu>
-        </Popover>
-      </MenuTrigger>
-    </div>
   )
 }

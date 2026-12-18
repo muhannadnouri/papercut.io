@@ -309,7 +309,8 @@
     },
     "exploration": {
       "neighborhood": {
-        "readSelected": "阅读所选段落",
+        "jumpToPreview": "跳转到预览",
+        "backToList": "返回列表",
         "hasConnections": "有相关段落",
         "centered": "地图中心",
         "select": "选择一个段落即可阅读。",
@@ -318,9 +319,9 @@
         "title": "段落地图",
         "center": "以某条结果为中心",
         "similar": "连线连接搜索结果中的相似段落。",
-        "empty": "没有与此段落相近的结果。请选择其他结果继续探索。",
-        "evidence": "已选段落",
-        "recenter": "从此处探索",
+        "empty": "此结果没有相关段落。",
+        "evidence": "段落预览",
+        "recenter": "以此处为地图中心",
         "rank": "第 {{rank, number}} 名",
         "trail": "探索路径"
       },

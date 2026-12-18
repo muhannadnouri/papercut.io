@@ -337,7 +337,7 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
   }
 })
 
-it('restores the selected Passage map and trail after Reader Back and resets for a new query or scope', async () => {
+it('restores the selected Passage Map and trail after Reader Back and resets for a new query or scope', async () => {
   const response = {
     ...conceptualResponse('Initial result'),
     results: documents.map(document => ({
@@ -364,6 +364,14 @@ it('restores the selected Passage map and trail after Reader Back and resets for
   const tab = (label: string) => [...host.querySelectorAll<HTMLElement>('[role="tab"]')]
     .find(element => (element.querySelector('.tab-nav-label') ?? element).textContent?.trim() === label)!
   const click = (element: HTMLElement) => act(() => element.click())
+  const currentView = () => host.querySelector('.search-conceptual-tab .search-mode-value')?.textContent
+  const showMap = async () => {
+    await click(host.querySelector<HTMLElement>('.search-conceptual-menu button')!)
+    const choice = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+      .find(item => item.textContent?.includes('Passage Map'))!
+    await click(choice)
+  }
+  const openPreview = () => host.querySelector<HTMLButtonElement>('.passage-neighborhood-evidence [data-search-opener="primary"]')
   const picker = () => host.querySelector<HTMLSelectElement>('.passage-neighborhood-picker select')
   const trail = () => host.querySelector('.passage-neighborhood-trail [aria-current="step"]')
   const selected = () => host.querySelector('.passage-neighborhood-evidence .result-title')?.textContent
@@ -377,9 +385,9 @@ it('restores the selected Passage map and trail after Reader Back and resets for
     search.onSubmitSearch()
   })
   const expectMapReset = async () => {
-    expect(tab('List').getAttribute('aria-selected')).toBe('true')
+    expect(currentView()).toBe('List')
     expect(picker()).toBeNull()
-    await click(tab('Passage map'))
+    await showMap()
     expect(picker()?.value).toBe('0')
     expect(trail()).toBeNull()
     expect(selected()).toBe(guide.title)
@@ -390,18 +398,19 @@ it('restores the selected Passage map and trail after Reader Back and resets for
     await click(tab('Search'))
     await submit('coastal habitats')
     await click(tab('Conceptual'))
-    await click(tab('Passage map'))
+    await showMap()
     await recenter()
     await click(host.querySelectorAll<HTMLElement>('.passage-neighborhood-node')[2])
     expect(selected()).toBe(depot.title)
-    await click(host.querySelector<HTMLElement>('.passage-neighborhood-evidence .result-card-primary')!)
+    await click(openPreview()!)
     const reader = host.querySelector<HTMLElement>('[aria-label="Reader"]')!
     expect(reader.textContent).toContain(depot.url)
     expect(reader.textContent).toContain('Passage from Depot.')
     expect(picker()).toBeNull()
 
     await click(reader.querySelector('button')!)
-    expect(tab('Passage map').getAttribute('aria-selected')).toBe('true')
+    expect(currentView()).toBe('Passage Map')
+    expect(document.activeElement).toBe(openPreview())
     expect(picker()?.value).toBe('1')
     expect(trail()?.textContent).toBe('Rank 2')
     expect(host.querySelector('.passage-neighborhood-trail button')?.textContent).toBe('Rank 1')

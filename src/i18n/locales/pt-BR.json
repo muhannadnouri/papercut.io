@@ -321,7 +321,8 @@
     },
     "exploration": {
       "neighborhood": {
-        "readSelected": "Ler o trecho selecionado",
+        "jumpToPreview": "Ir para a prévia",
+        "backToList": "Voltar à lista",
         "hasConnections": "Tem conexões",
         "centered": "Centro do mapa",
         "select": "Selecione um trecho para ler.",
@@ -330,9 +331,9 @@
         "title": "Mapa de trechos",
         "center": "Centralizar em um resultado",
         "similar": "As linhas ligam trechos semelhantes entre os resultados.",
-        "empty": "Nenhum trecho próximo deste. Escolha outro resultado para explorar.",
-        "evidence": "Trecho selecionado",
-        "recenter": "Explorar a partir daqui",
+        "empty": "Não há trechos relacionados a este resultado.",
+        "evidence": "Prévia do trecho",
+        "recenter": "Centralizar mapa aqui",
         "rank": "Posição {{rank, number}}",
         "trail": "Trajeto de exploração"
       },

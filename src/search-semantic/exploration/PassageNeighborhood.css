@@ -7,12 +7,6 @@
   min-width: 0;
 }
 
-.passage-neighborhood-query {
-  margin: 0;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
 .passage-neighborhood-picker {
   display: grid;
   gap: 0.3rem;
@@ -111,7 +105,7 @@
 }
 
 .passage-neighborhood-node,
-.passage-neighborhood-list button {
+.passage-neighborhood-list button[aria-pressed] {
   display: grid;
   gap: 0.15rem;
   align-content: center;
@@ -152,13 +146,12 @@
 }
 
 .passage-neighborhood-marker,
-.passage-neighborhood-list,
-.passage-neighborhood-read-stacked {
+.passage-neighborhood-list {
   display: none;
 }
 
 .passage-neighborhood-node:focus-visible,
-.passage-neighborhood-list button:focus-visible,
+.passage-neighborhood-list button[aria-pressed]:focus-visible,
 .passage-neighborhood-trail button:focus-visible,
 .passage-neighborhood-picker select:focus-visible {
   outline: 2px solid var(--accent-text);
@@ -180,35 +173,39 @@
   overflow: hidden;
 }
 
-.passage-neighborhood [data-read-selection] {
-  scroll-margin-block: 5rem 0.75rem;
+.passage-neighborhood-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.passage-neighborhood-empty p {
+  margin: 0;
+}
+
+.passage-neighborhood-empty .result-evidence-action,
+.passage-neighborhood-jump {
+  min-height: 44px;
+  background: transparent;
 }
 
 .passage-neighborhood-recenter {
   justify-self: start;
+  min-height: 44px;
 }
 
 .passage-neighborhood-evidence-heading {
   margin: 0;
+  scroll-margin-block-start: 5rem;
   font-size: 0.95rem;
 }
 
-@media (width < 65rem) {
-  .passage-neighborhood-read-stacked {
-    display: inline-flex;
-    justify-self: start;
-  }
-}
-
 @media (max-width: 30rem) {
-  .passage-neighborhood-read-stacked:not(.passage-neighborhood-read-isolated) {
-    display: none;
-  }
-
-  .passage-neighborhood-list .passage-neighborhood-read-compact {
-    display: inline-flex;
-    width: auto;
-    margin-block: 0.15rem;
+  .passage-neighborhood-jump {
+    margin-inline-start: 0.35rem;
   }
 
   .passage-neighborhood-graph {
@@ -252,7 +249,7 @@
     list-style: none;
   }
 
-  .passage-neighborhood-list button {
+  .passage-neighborhood-list button[aria-pressed] {
     text-align: start;
     padding-inline: 0.55rem;
   }
@@ -260,11 +257,12 @@
 
 @media (min-width: 65rem) {
   .passage-neighborhood {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     gap: 1rem;
   }
 }
 
-.conceptual-results [data-search-opener] {
+.conceptual-results [data-search-opener],
+.exploration-ranked {
   scroll-margin-block: 5rem 0.75rem;
 }

@@ -8,6 +8,7 @@ import i18n from '../../../i18n'
 import { LocaleProvider } from '../../../i18n/LocaleProvider'
 import type { SearchOpenTarget } from '../../../types/search'
 import { ConceptualResults } from '../../ConceptualResults'
+import { ConceptualViewMenu } from '../ConceptualViewMenu'
 import { useExplorationView } from '../useExplorationView'
 import {
   fixtureArabicQuery,
@@ -16,6 +17,7 @@ import {
 } from './fixture'
 import '../../../index.css'
 import '../../../App.css'
+import '../../../components/SearchTab/SearchTab.css'
 import './evaluation.css'
 
 const options = new URLSearchParams(location.search)
@@ -56,6 +58,14 @@ export function Evaluation() {
 
   return <main className="exploration-evaluation">
     <p className="exploration-fixture-note">{arabic ? 'مواد اصطناعية للتقييم' : 'Synthetic evaluation material'}</p>
+    {condition !== 'results' && exploration.map && <div className="search-result-selector" data-menu="conceptual">
+      <div className="search-result-tabs">
+        <div className="search-result-tab search-conceptual-tab" data-selected>
+          {i18n.t(exploration.showMap ? 'search.exploration.neighborhood.title' : 'search.exploration.list')}
+        </div>
+      </div>
+      <div className="search-conceptual-menu"><ConceptualViewMenu exploration={exploration} /></div>
+    </div>}
     <ConceptualResults state={state} exploration={exploration} submittedQuery={condition === 'results' ? '' : submitted}
       visibleLimit={limit} onShowMore={() => setLimit(previous => previous + 10)} onViewDocument={open} />
     <dialog ref={dialog} className="exploration-fixture-source" onClose={() => setTarget(undefined)}
