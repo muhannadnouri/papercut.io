@@ -19,7 +19,6 @@ import type {
   LibraryTransferNetworkStatus,
 } from './libraryTransfer'
 import { DEFAULT_TTS_MODEL_ID } from '../tts/types'
-import en from '../i18n/locales/en.json'
 
 const ipc = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -33,8 +32,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 vi.mock('@tauri-apps/api/event', () => ({ listen: ipc.listen }))
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key === 'libraryTransfer.includeDocumentsDescription'
-      ? en.libraryTransfer.includeDocumentsDescription : key,
+    t: (key: string) => key,
     i18n: {
       language: 'en',
       getFixedT: () => (key: string) => key,
@@ -75,6 +73,7 @@ const waiting: LibraryTransferNetworkStatus = {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   vi.useFakeTimers()
   document.body.innerHTML = '<button>Transfer Library</button><div id="mount"></div>'
@@ -193,9 +192,7 @@ async function poll() {
 }
 async function selectFirstDocument() {
   await act(() => {
-    const picker = container.querySelector<HTMLDetailsElement>('.library-transfer-content')!
-    picker.open = true
-    picker.querySelector<HTMLInputElement>('.library-transfer-picker-list input[type="checkbox"]')!.click()
+    container.querySelector<HTMLInputElement>('.library-transfer-picker-list input[type="checkbox"]')!.click()
   })
 }
 async function openSender() {
@@ -236,7 +233,7 @@ it('starts a default outgoing send only after explicit peer details, with no lis
   await mount()
   await openSender()
   expect(button('libraryTransfer.startSending')).toBeUndefined()
-  expect(container.querySelector('input[type="number"]')).toBeNull()
+  expect(container.querySelector('input[inputmode="numeric"]')).toBeNull()
   await enterPeer()
   await click('libraryTransfer.startSending')
   expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_start', {
@@ -283,29 +280,25 @@ it('starts with a task choice and keeps content selection ahead of connection se
   expect(document.activeElement?.textContent).toBe('libraryTransfer.chooseContent')
   const documents = () => [...container.querySelectorAll<HTMLInputElement>('.library-transfer-picker-list input[type="checkbox"]')]
   expect(documents().map(input => input.checked)).toEqual([false, false])
-  expect(container.querySelector('.library-transfer-content small')?.textContent)
-    .toBe('Choose which uploaded documents to include.')
+  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('libraryTransfer.documentsTab')
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(true)
-  expect(button('libraryTransfer.saveInstead').disabled).toBe(false)
+  expect(button('libraryTransfer.useTransferFile').disabled).toBe(false)
   await click('libraryTransfer.continueToConnection')
   expect(ipc.invoke.mock.calls.some(([command]) => /network_start|library_transfer_export/.test(command))).toBe(false)
-  await act(() => {
-    container.querySelector<HTMLDetailsElement>('.library-transfer-content')!.open = true
-  })
-  await click('common.selectAll')
+  await act(() => container.querySelector<HTMLInputElement>('.library-transfer-picker-master')!.click())
   expect(documents().every(input => input.checked)).toBe(true)
-  await click('common.deselectAll')
+  await act(() => container.querySelector<HTMLInputElement>('.library-transfer-picker-master')!.click())
   expect(documents().every(input => !input.checked)).toBe(true)
   await selectFirstDocument()
   await click('libraryTransfer.continueToConnection')
   expect(document.activeElement?.textContent).toBe('libraryTransfer.pairDevices')
   expect(button('libraryTransfer.nearby.find')).toBeDefined()
-  expect(container.querySelector('.library-transfer-content')).toBeNull()
+  expect(container.querySelector('.library-transfer-categories')).toBeNull()
   expect(container.querySelector('.library-transfer-mode[aria-label="libraryTransfer.pairDevices"]')).not.toBeNull()
   expect(ipc.invoke.mock.calls.some(([command]) => /network_start|discovery_start/.test(command))).toBe(false)
   await click('libraryTransfer.changeSelection')
-  expect(container.querySelector<HTMLInputElement>('.library-transfer-content input[type="checkbox"]')?.checked).toBe(true)
-  expect(container.querySelectorAll<HTMLInputElement>('.library-transfer-content input[type="checkbox"]')[1].checked).toBe(false)
+  expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input[type="checkbox"]')?.checked).toBe(true)
+  expect(container.querySelectorAll<HTMLInputElement>('.library-transfer-picker-list input[type="checkbox"]')[1].checked).toBe(false)
   expect(container.querySelector('.library-transfer-network')).toBeNull()
   await act(() => root.unmount())
   root = createRoot(container)
@@ -332,24 +325,40 @@ it('starts audiobooks unselected and includes their source only after an explici
     }]) : fallback(command, args))
   await mount()
   await click('libraryTransfer.modeSend')
-  const pickers = container.querySelectorAll<HTMLDetailsElement>('.library-transfer-content')
-  const source = pickers[0].querySelector<HTMLInputElement>('.library-transfer-picker-list input')!
-  const audio = pickers[1].querySelector<HTMLInputElement>('.library-transfer-picker-list input')!
-  expect(source.checked).toBe(false)
-  expect(audio.checked).toBe(false)
+  const row = () => container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')!
+  const tab = (index: number) => container.querySelectorAll<HTMLElement>('[role="tab"]')[index]
+  const activate = async (index: number) => {
+    await act(() => {
+      tab(index).focus()
+      tab(index).dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+      }))
+      tab(index).dispatchEvent(new KeyboardEvent('keyup', {
+        key: 'Enter',
+        bubbles: true,
+      }))
+    })
+  }
+  expect(row().checked).toBe(false)
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(true)
-  await act(() => {
-    pickers[1].open = true
-    audio.click()
-  })
-  expect(source.checked).toBe(true)
-  expect(source.disabled).toBe(true)
+  await activate(1)
+  expect(tab(1).getAttribute('aria-selected')).toBe('true')
+  expect(row().checked).toBe(false)
+  await act(() => row().click())
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(false)
-  await act(() => audio.click())
-  expect(source.checked).toBe(false)
-  expect(source.disabled).toBe(false)
+  await activate(0)
+  expect(row().checked).toBe(true)
+  expect(row().disabled).toBe(true)
+  await activate(1)
+  expect(row().checked).toBe(true)
+  await act(() => row().click())
+  await activate(0)
+  expect(row().checked).toBe(false)
+  expect(row().disabled).toBe(false)
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(true)
-  await act(() => audio.click())
+  await activate(1)
+  await act(() => row().click())
   await click('libraryTransfer.continueToConnection')
   await enterPeer()
   await click('libraryTransfer.startSending')
@@ -377,9 +386,10 @@ it('does not opt documents into sending after retrying a failed document load', 
   await click('libraryTransfer.modeSend')
   expect(container.textContent).toContain('libraryTransfer.documentsLoadFailed')
   await click('common.retry')
+  expect(document.activeElement?.getAttribute('role')).toBe('tab')
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(false)
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(true)
-  expect(button('libraryTransfer.saveInstead').disabled).toBe(false)
+  expect(button('libraryTransfer.useTransferFile').disabled).toBe(false)
 })
 
 it('explains an empty library before showing address, code or network controls', async () => {
@@ -408,7 +418,7 @@ it('keeps diagnostic details available after a file-export failure on the conten
   expect(container.querySelector('.library-transfer-network')).toBeNull()
   expect(container.textContent).toContain('Export failed')
   expect(container.querySelector('.library-transfer-diagnostics')).not.toBeNull()
-  expect(button('libraryTransfer.diagnostics.copy').disabled).toBe(false)
+  expect(button('libraryTransfer.diagnostics.copyShort').disabled).toBe(false)
 })
 
 it('explains missing content when restoring a cancelled sender instead of leaving a dangling description', async () => {
@@ -703,7 +713,7 @@ it('validates a listener override and leaves file export available when no inter
   await mount()
   await openSender()
   await click('libraryTransfer.showCodeHere')
-  const input = container.querySelector<HTMLInputElement>('input[type="number"]')!
+  const input = container.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   for (const port of ['0', '1023', '65536', '53318.5']) {
     await act(() => {
@@ -738,7 +748,7 @@ it('requires an explicit interface when several are eligible and still permits s
   await mount()
   await click('libraryTransfer.modeSend')
   await selectFirstDocument()
-  expect(button('libraryTransfer.saveInstead').disabled).toBe(false)
+  expect(button('libraryTransfer.useTransferFile').disabled).toBe(false)
   await click('libraryTransfer.continueToConnection')
   expect(button('libraryTransfer.startSending')).toBeUndefined()
   expect(container.querySelector('[placeholder="192.168.1.20:53318"]')).toBeNull()
@@ -1152,7 +1162,7 @@ it.each(['failed', 'expired', 'cancelled'] as const)('preserves the selected doc
   await poll()
   await click('libraryTransfer.saveInstead')
   expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_dismiss', { id: 1 })
-  expect(container.querySelector<HTMLInputElement>('.library-transfer-content input')?.checked).toBe(true)
+  expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
   expect(container.querySelector('.library-transfer-network')).toBeNull()
   expect(container.textContent).toContain('libraryTransfer.exportPrivacy')
   await click('libraryTransfer.export')
@@ -1166,7 +1176,7 @@ it.each(['failed', 'expired', 'cancelled'] as const)('preserves the selected doc
   await click('common.done')
   expect(button('libraryTransfer.importTitle')).toBeDefined()
   await click('libraryTransfer.modeSend')
-  expect(container.querySelector<HTMLInputElement>('.library-transfer-content input')?.checked).toBe(false)
+  expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(false)
 })
 
 it('opens the file import directly even without a local network, then returns to the four actions', async () => {
@@ -1277,6 +1287,7 @@ it('exposes a failed audiobook catalogue load instead of claiming an empty libra
   await selectFirstDocument()
   expect(button('libraryTransfer.export').disabled).toBe(false)
   await click('common.retry')
+  expect(document.activeElement?.getAttribute('role')).toBe('tab')
   expect(container.textContent).not.toContain('libraryTransfer.audiobooksLoadFailed')
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
 })

@@ -26,6 +26,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
     writeFileSync(join(directory, 'entry.tsx'), `
       import {createRoot} from ${JSON.stringify(resolve('node_modules/react-dom/client.js'))};
       import {LibraryTransferDialog} from ${JSON.stringify(resolve('src/library-transfer/LibraryTransferDialog.tsx'))};
+      import {LocaleProvider} from ${JSON.stringify(resolve('src/i18n/LocaleProvider.tsx'))};
       import {changeAppLocale} from ${JSON.stringify(resolve('src/i18n/index.ts'))};
       import ${JSON.stringify(resolve('src/index.css'))};
       const q = selector => document.querySelector(selector);
@@ -46,12 +47,12 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
           case 'plugin:event|unlisten': return;
           case 'library_transfer_network_status': return status;
           case 'library_transfer_interfaces': return [{id:'wifi',name:'Wi-Fi',addresses:['192.168.1.10'],automatic:true,index:1}];
-          case 'document_uploads_list': return [{id:'book',title:'Example book',url:'/uploads/book.html',format:'html',sourceKind:'html',textStatus:'ready',bytes:12,sections:1,importedAtMs:1}];
-          case 'tts_list_saved_audiobooks': return [];
+          case 'document_uploads_list': return Array.from({length:187}, (_,i) => ({id:'book'+i,title:'Example book '+i,url:'/uploads/book'+i+'.html',format:'html',sourceKind:'html',textStatus:'ready',bytes:12,sections:1,importedAtMs:1}));
+          case 'tts_list_saved_audiobooks': return [{id:'audio1',documentUrl:'/uploads/book1.html',title:'Example audiobook',audioDurationSec:600,wavBytes:123456}];
           case 'library_transfer_discovery_start': return {id:9,state:'finished',name:null,peers:[{id:'peer',name:'Papercut receiver 82',addresses:['192.168.1.20:53318']}]};
           case 'library_transfer_discovery_select': return '192.168.1.20:53318';
           case 'library_transfer_discovery_stop': return;
-          case 'library_transfer_diagnostics': return {appVersion:'1.11.3',build:null,os:'linux',arch:'x86_64',protocol:'PCLAN004',events:[],dropped:0};
+          case 'library_transfer_diagnostics': return {appVersion:'1.11.3',build:null,os:'linux',arch:'x86_64',protocol:'PCLAN004',events:[{attempt:1,role:'discovery',timestampMs:Date.now(),elapsedMs:123,phase:'discovery',level:'warning',code:'stopped',bytes:null,totalBytes:null,items:null,totalItems:null,port:null,addressScope:null,requiredBytes:null,availableBytes:null,imported:null,skipped:null,failed:null,ioKind:null,osCode:null}],dropped:0};
           case 'library_transfer_network_start':
             status={id:1,role:'sender',mode:'pull',state:'waiting',listenerReady:true,addresses:['192.168.1.10:53318'],code:'2345-ABCD-GHJK',expiresAtMs:Date.now()+600000,cancellable:true,canRetry:false,documents:1,audiobooks:0,packageBytes:100,bytesTransferred:0,receiverProgress:null,error:null,result:null};
             return status;
@@ -68,17 +69,98 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const narrow = innerWidth === 320;
         await changeAppLocale(narrow ? 'ar' : 'en');
         document.documentElement.style.fontSize = narrow ? '24px' : '16px';
-        createRoot(q('#root')).render(<LibraryTransferDialog onBack={()=>{}} onClose={()=>{}} onImported={()=>{}}/>);
+        createRoot(q('#root')).render(<LocaleProvider><LibraryTransferDialog onBack={()=>{}} onClose={()=>{}} onImported={()=>{}}/></LocaleProvider>);
         await until(() => q('.library-transfer-home button:not(:disabled)'), 'home');
         const destinations = [...document.querySelectorAll('.library-transfer-home button')];
         const home = noOverflow() && destinations.length === 4 && destinations.every(button =>
           button.classList.contains('app-dialog-cancel') && button.textContent.trim() &&
           button.querySelector('svg[aria-hidden="true"]') && button.querySelector('.chevron-icon[aria-hidden="true"]'));
         const direction = !narrow || new DOMMatrixReadOnly(getComputedStyle(destinations[0].querySelector('.chevron-icon')).transform).a === -1;
-        q('.library-transfer-home button').focus();
+        destinations[1].focus();
         window.keyboardReady = true;
+        await until(() => q('.library-transfer-network-row'), 'receive setup');
+        await click(q('.library-transfer-network details summary'));
+        const networkButton = q('.library-transfer-network-row .app-select-button');
+        const refreshButton = q('.library-transfer-network-row > button');
+        const port = q('.library-transfer-port input');
+        const networkSettings = noOverflow() && Math.abs(networkButton.getBoundingClientRect().height - refreshButton.getBoundingClientRect().height) < 1 &&
+          port.inputMode === 'numeric' && await reachable(port);
+        await until(() => q('.library-transfer-copy-report:not(:disabled)'), 'receive diagnostics');
+        await click(q('.library-transfer-diagnostics summary'));
+        const receiveDetails = noOverflow() && await reachable(q('.library-transfer-copy-report')) &&
+          q('.library-transfer-diagnostic-event-header [data-level="warning"]')?.textContent === 'WARNING';
+        await click(q('.app-dialog-back'));
+        await until(() => q('.library-transfer-home button:not(:disabled)'), 'return home');
+        await click(q('.library-transfer-home button'));
         await until(() => q('.library-transfer-picker-list input'), 'content selection');
+        const body = q('.app-dialog-body');
+        const clearLayout = () => q('.library-transfer-picker-list').getBoundingClientRect().bottom <= q('.library-transfer-picker-footer').getBoundingClientRect().top + 1;
+        await click(q('.library-transfer-picker-alternative'));
+        await until(() => q('.library-transfer-privacy-note'), 'empty file picker');
+        const emptyFilePicker = clearLayout() && q('.library-transfer-primary').disabled
+          && (narrow || body.scrollHeight <= body.clientHeight + 1);
+        await click(q('.library-transfer-picker-alternative'));
+        await until(() => q('.library-transfer-step'), 'empty nearby picker');
         await click(q('.library-transfer-picker-list input'));
+        const list = q('.library-transfer-picker-list');
+        const scrollArea = list.scrollHeight > list.clientHeight ? list : body;
+        scrollArea.scrollTop = scrollArea.scrollHeight;
+        await frame();
+        const longListScrolled = scrollArea.scrollTop > 0;
+        const tab = index => document.querySelectorAll('[role="tab"]')[index];
+        const switchTab = async (index, key) => {
+          const from = q('[role="tab"][aria-selected="true"]');
+          from.focus();
+          from.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles:true,cancelable:true}));
+          await until(() => tab(index).getAttribute('aria-selected') === 'true', 'category tab');
+        };
+        const persistentFooter = narrow || (q('.library-transfer-primary').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1 && body.scrollHeight <= body.clientHeight + 1);
+        await switchTab(1, narrow ? 'ArrowLeft' : 'ArrowRight');
+        await until(() => q('.library-transfer-picker-list input'), 'audio list');
+        const audio = q('.library-transfer-picker-list input');
+        await click(audio);
+        await switchTab(0, narrow ? 'ArrowRight' : 'ArrowLeft');
+        const rows = () => [...document.querySelectorAll('.library-transfer-picker-list input')];
+        await until(() => rows().length === 187, 'document list');
+        const recoveredScroll = await reachable(tab(0)) && await reachable(rows()[0]) && rows()[0].checked && rows()[1].checked && rows()[1].disabled;
+        const setQuery = async value => {
+          const input = q('.library-transfer-filter input');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+          await frame();
+        };
+        await setQuery('no match at all');
+        const emptySearch = rows().length === 0;
+        await click(q('.library-transfer-filter button'));
+        await until(() => rows().length === 187, 'cleared search');
+        await setQuery('Example book 18');
+        const scopedCount = rows().length;
+        await click(q('.library-transfer-picker-master'));
+        await click(q('.library-transfer-filter button'));
+        const scopedSelection = rows()[0].checked && rows().filter(row=>row.checked).length === scopedCount + 2;
+        await setQuery('Example book 18');
+        const selectedOnly = () => q('.library-transfer-picker-toolbar label:last-child input');
+        await click(selectedOnly());
+        await click(q('.library-transfer-picker-clear'));
+        const clearedScope = rows().length === 0 && document.activeElement === selectedOnly();
+        await click(selectedOnly());
+        await switchTab(1, narrow ? 'ArrowLeft' : 'ArrowRight');
+        const audioRetained = q('.library-transfer-picker-list input').checked && q('.library-transfer-filter input').value === '';
+        await switchTab(0, narrow ? 'ArrowRight' : 'ArrowLeft');
+        const filterRetained = q('.library-transfer-filter input').value === 'Example book 18';
+        await click(q('.library-transfer-filter button'));
+        const preservedHidden = rows().filter(row=>row.checked).length === 2 && rows()[1].disabled;
+        const picker = longListScrolled && persistentFooter && recoveredScroll && emptySearch && scopedSelection
+          && clearedScope && audioRetained && filterRetained && preservedHidden;
+        const dialogHeight = q('.library-transfer-dialog').getBoundingClientRect().height;
+        await click(q('.library-transfer-picker-alternative'));
+        await until(() => q('.library-transfer-privacy-note'), 'file picker');
+        const fileAction = q('.library-transfer-primary');
+        const fileFit = narrow || (fileAction.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1 && body.scrollHeight <= body.clientHeight + 1);
+        const filePicker = emptyFilePicker && clearLayout() && noOverflow() && Math.abs(q('.library-transfer-dialog').getBoundingClientRect().height - dialogHeight) < 1
+          && fileFit && await reachable(fileAction) && rows()[0].checked && rows()[1].checked;
+        await click(q('.library-transfer-picker-alternative'));
+        await until(() => q('.library-transfer-step'), 'nearby picker');
         const content = noOverflow() && Boolean(q('.library-transfer-step')) && await reachable(q('.library-transfer-primary'));
         await click(q('.library-transfer-primary'));
         await until(() => q('.library-transfer-nearby > button'), 'device discovery');
@@ -102,7 +184,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const summary=q('.library-transfer-diagnostics summary').getBoundingClientRect();
         const copy=q('.library-transfer-copy-report').getBoundingClientRect();
         const diagnostics = noOverflow() && copy.top >= summary.bottom - 1 && await reachable(q('.library-transfer-copy-report'));
-        parent.postMessage({type:'capture-result',result:{home,direction,content,device,code,visibleAction,listener,waiting,diagnostics}}, '*');
+        parent.postMessage({type:'capture-result',result:{home,direction,networkSettings,receiveDetails,picker,filePicker,content,device,code,visibleAction,listener,waiting,diagnostics}}, '*');
       }
       check().catch(error=>parent.postMessage({type:'capture-result',result:{error:String(error)}}, '*'));
     `)
@@ -123,6 +205,10 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
       expect(result, `${width}px`).toEqual({
         home: true,
         direction: true,
+        networkSettings: true,
+        receiveDetails: true,
+        picker: true,
+        filePicker: true,
         content: true,
         device: true,
         code: true,

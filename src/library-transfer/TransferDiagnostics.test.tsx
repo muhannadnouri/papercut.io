@@ -22,7 +22,12 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   isTauri: () => true,
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en' },
+  }),
+}))
 const initial: TransferDiagnosticSnapshot = {
   appVersion: '1.9.2',
   build: null,
@@ -109,7 +114,7 @@ it('recovers native history on open, polls only while active, reports clipboard 
   expect(container.querySelector('[role="status"]')?.textContent).toBe('libraryTransfer.diagnostics.copied')
   // "Copied" shows on the button itself and reverts to "Copy" after two seconds.
   expect(button.textContent).toBe('libraryTransfer.diagnostics.copied')
-  expect(button.getAttribute('aria-label')).toBe('libraryTransfer.diagnostics.copy')
+  expect(button.getAttribute('aria-label')).toBe('libraryTransfer.diagnostics.copyShort')
   await act(() => vi.advanceTimersByTimeAsync(2000))
   expect(button.textContent).toBe('libraryTransfer.diagnostics.copyShort')
   vi.mocked(invoke).mockResolvedValue({

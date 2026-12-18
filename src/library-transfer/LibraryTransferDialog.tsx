@@ -10,6 +10,12 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import {
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from 'react-aria-components'
 import { AppSelect } from '../components/AppSelect/AppSelect'
 import { AppDialog } from '../components/AppDialog/AppDialog'
 import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
@@ -49,15 +55,15 @@ import {
   isUserUploadUrl,
   upsertUserUpload,
 } from '../tts/storage/UserUploads'
-import { formatSavedAudiobookMetaParts } from '../tts/utils/format'
+import { formatDuration } from '../tts/utils/format'
 import {
   listUploadedDocuments,
   type UploadedDocument,
 } from '../uploads/DocumentUploads'
 import {
-  filterTransferDocuments,
-  updateScopedSelection,
-} from './documentSelection'
+  TransferPickerList,
+  type PickerFilter,
+} from './TransferPickerList'
 import './LibraryTransferDialog.css'
 import { TransferDiagnostics } from './TransferDiagnostics'
 import { NearbySessions } from './NearbySessions'
@@ -82,7 +88,11 @@ type TransferStatus =
   | { state: 'error';
     message: string }
 
-const DOCUMENT_FILTER_THRESHOLD = 20
+const EMPTY_PICKER_FILTER: PickerFilter = {
+  query: '',
+  selectedOnly: false,
+}
+type ContentCategory = 'documents' | 'audiobooks'
 
 export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFocusRef }: LibraryTransferDialogProps) {
   const { t, i18n } = useTranslation()
@@ -98,8 +108,9 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const [documentsLoaded, setDocumentsLoaded] = useState(false)
   const [documentsLoadFailed, setDocumentsLoadFailed] = useState(false)
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([])
-  const [documentFilter, setDocumentFilter] = useState('')
-  const [showSelectedDocuments, setShowSelectedDocuments] = useState(false)
+  const [contentCategory, setContentCategory] = useState<ContentCategory>('documents')
+  const [documentFilter, setDocumentFilter] = useState(EMPTY_PICKER_FILTER)
+  const [audiobookFilter, setAudiobookFilter] = useState(EMPTY_PICKER_FILTER)
   const [savedAudiobooks, setSavedAudiobooks] = useState<SavedAudiobookRecord[]>([])
   const [audiobooksState, setAudiobooksState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [selectedAudiobookIds, setSelectedAudiobookIds] = useState<string[]>([])
@@ -125,6 +136,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const appliedResult = useRef<number | null>(null)
   const alive = useRef(true)
   const stepHeading = useRef<HTMLHeadingElement>(null)
+  const categoryTabs = useRef<HTMLDivElement>(null)
   const networkSettings = useRef<HTMLDetailsElement>(null)
   // Open Network Settings when there is nothing usable, but never close it: Refresh briefly clears the network.
   useEffect(() => {
@@ -151,11 +163,11 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     && Boolean(networkStatus.result) && status.state !== 'imported'
   const busy = operationBusy || starting || networkActive || importRefreshPending || dismissing || ownershipState !== 'ready'
   const completed = status.state === 'imported' || networkStatus?.state === 'complete'
+  const choosingContent = mode === 'send' && !showConnection && !networkFlowVisible && !completed
   useEffect(() => {
     stepHeading.current?.focus()
   }, [mode, showConnection, fileMode, networkFlowVisible, completed])
   const locale = i18n.resolvedLanguage ?? i18n.language
-  const technicalT = i18n.getFixedT('en')
   const requiredDocumentIds = useMemo(() => {
     const documentIdByUrl = new Map(documents.map((document) => [document.url, document.id]))
     return new Set(savedAudiobooks
@@ -168,19 +180,6 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     requiredDocumentIds.forEach((id) => selected.add(id))
     return documents.filter((document) => selected.has(document.id)).map((document) => document.id)
   }, [documents, requiredDocumentIds, selectedDocumentIds])
-  const filteredDocuments = useMemo(() => filterTransferDocuments(
-    documents,
-    documentFilter,
-    locale,
-    effectiveDocumentIds,
-    showSelectedDocuments,
-  ), [documentFilter, documents, effectiveDocumentIds, locale, showSelectedDocuments])
-  const documentFilterActive = documentFilter.trim().length > 0
-  const scopedDocumentIds = filteredDocuments.map((document) => document.id)
-  const allScopedDocumentsSelected = scopedDocumentIds.length > 0
-    && scopedDocumentIds.every((id) => selectedDocumentIds.includes(id))
-  const anyScopedDocumentsSelected = scopedDocumentIds
-    .some((id) => selectedDocumentIds.includes(id))
   const hasContent = effectiveDocumentIds.length > 0 || selectedAudiobookIds.length > 0
   const sendSelectionReady = documentsLoaded && !documentsLoadFailed
   const selectionEmpty = sendSelectionReady && !hasContent && audiobooksState !== 'loading'
@@ -224,6 +223,11 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       }
     }
   }, [loadAudiobooks])
+
+  const retryCatalogue = (load: () => Promise<void>) => {
+    categoryTabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
+    void load()
+  }
 
   const loadNetworks = useCallback(async () => {
     const request = ++networkRequest.current
@@ -649,8 +653,9 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     if (!nextMode) {
       setSelectedDocumentIds([])
       setSelectedAudiobookIds([])
-      setDocumentFilter('')
-      setShowSelectedDocuments(false)
+      setContentCategory('documents')
+      setDocumentFilter(EMPTY_PICKER_FILTER)
+      setAudiobookFilter(EMPTY_PICKER_FILTER)
     }
   }
   const goBack = async () => {
@@ -713,7 +718,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
 
   return (
     <AppDialog
-      className={mode ? 'library-transfer-dialog library-transfer-dialog-task' : 'library-transfer-dialog'}
+      className={['library-transfer-dialog', mode && 'library-transfer-dialog-task', choosingContent && 'library-transfer-dialog-picker'].filter(Boolean).join(' ')}
       title={t(!mode ? 'libraryTransfer.title' : fileMode
         ? mode === 'send' ? 'libraryTransfer.exportTitle' : 'libraryTransfer.importTitle'
         : mode === 'send' ? 'libraryTransfer.modeSend' : 'libraryTransfer.modeReceive')}
@@ -805,8 +810,8 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
               stepHeading.current?.focus()
             }}>{t('libraryTransfer.chooseAnotherDevice')}</button>
           </div> : <details className="library-transfer-alternate">
-            <summary>{t('libraryTransfer.manualAddress')}</summary>
-            <label className="library-transfer-pairing-fields"><span>{t('libraryTransfer.peerAddress')}</span>
+            <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('libraryTransfer.manualAddress')}</summary>
+            <label className="library-transfer-pairing-fields library-transfer-alternate-content"><span>{t('libraryTransfer.peerAddress')}</span>
               <input type="text" dir="ltr" value={sourceAddress} disabled={busy || selectingPeer} placeholder="192.168.1.20:53318"
                 onChange={event => {
                   setSourceAddress(event.target.value)
@@ -832,9 +837,9 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
         <TransferStatusMessage status={status} />
         {switchToFile}
         <details ref={networkSettings} className="library-transfer-alternate">
-          <summary>{t('libraryTransfer.networkSettings')}</summary>
-          {networkId && !networkError && <p>{t('libraryTransfer.network')}: <bdi>{networks.find(network => network.id === networkId)?.name}</bdi></p>}
+          <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('libraryTransfer.networkSettings')}</summary>
           <div className="library-transfer-alternate-content">
+            <span className="library-transfer-field-label">{t('libraryTransfer.network')}</span>
             <div className="library-transfer-network-row">
               <AppSelect
                 ariaLabel={t('libraryTransfer.network')}
@@ -864,12 +869,12 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                   : <RetryIcon />}
               </button>
             </div>
-            {networkError && <p role="alert">{t('libraryTransfer.networkUnavailable')}</p>}
+            {networkError && <p role="alert" className="app-dialog-error">{t('libraryTransfer.networkUnavailable')}</p>}
             {listening && <label className="library-transfer-pairing-fields library-transfer-port">
               <span>{t('libraryTransfer.port')}</span>
-              <input type="number" min="1024" max="65535" value={port} disabled={busy} aria-invalid={!validPort} aria-describedby={portHelpId}
+              <input type="text" inputMode="numeric" dir="ltr" value={port} disabled={busy} aria-invalid={!validPort} aria-describedby={portHelpId}
                 onChange={event => setPort(event.target.value)} />
-              <small id={portHelpId} dir="ltr">1024–65535</small>
+              <small id={portHelpId}>{t('libraryTransfer.invalidPort')}</small>
             </label>}
           </div>
         </details>
@@ -895,7 +900,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
               {networkActive && (networkStatus?.state === 'waitingResume' || networkStatus?.state === 'waiting') && <p>{t('libraryTransfer.cancelToUseFile')}</p>}
               </>
                 : mode === 'send' && !showConnection ? (
-                  <section className="library-transfer-primary-section">
+                  <section className="library-transfer-primary-section library-transfer-choose">
                     <header>
                       {!fileMode && <small id={stepId} className="library-transfer-step">{t('libraryTransfer.stepOf', {
                         step: 1,
@@ -903,238 +908,104 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                       })}</small>}
                       <h3 ref={stepHeading} tabIndex={-1} aria-describedby={!fileMode ? stepId : undefined}>{t('libraryTransfer.chooseContent')}</h3>
                     </header>
-                    {!documentsLoaded && (
-                      <div className="library-transfer-status library-transfer-status-busy" role="status" aria-live="polite">
-                        <span className="spinner" aria-hidden="true" />
-                        <span>{t('libraryTransfer.loadingDocuments')}</span>
-                      </div>
-                    )}
-                    {documentsLoadFailed && (
-                      <>
-                        <p className="app-dialog-error" role="alert">
-                          {t('libraryTransfer.documentsLoadFailed')}
-                        </p>
-                        <button type="button" className="app-dialog-cancel" onClick={() => {
-                          void loadContent()
-                        }}>
-                          <RetryIcon />{t('common.retry')}
+                    <Tabs className="library-transfer-categories" selectedKey={contentCategory} onSelectionChange={key => {
+                      if (key === 'documents' || key === 'audiobooks') {
+                        setContentCategory(key)
+                      }
+                    }}>
+                      <TabList ref={categoryTabs} className="library-transfer-category-tabs" aria-label={t('libraryTransfer.chooseContent')}>
+                        <Tab id="documents"><strong>{t('libraryTransfer.documentsTab')}</strong>
+                          <small>{documentsLoaded && !documentsLoadFailed ? t('libraryTransfer.pickerCount', {
+                            selected: effectiveDocumentIds.length,
+                            count: documents.length,
+                          }) : t(documentsLoadFailed ? 'libraryTransfer.unavailable' : 'libraryTransfer.loadingCategory')}</small>
+                        </Tab>
+                        <Tab id="audiobooks"><strong>{t('libraryTransfer.audiobooksTab')}</strong>
+                          <small>{audiobooksState === 'ready' ? t('libraryTransfer.pickerCount', {
+                            selected: selectedAudiobookIds.length,
+                            count: savedAudiobooks.length,
+                          }) : t(audiobooksState === 'failed' ? 'libraryTransfer.unavailable' : 'libraryTransfer.loadingCategory')}</small>
+                        </Tab>
+                      </TabList>
+                      {!documentsLoaded && <p role="status">{t('libraryTransfer.loadingDocuments')}</p>}
+                      {documentsLoadFailed && <div className="library-transfer-panel-message">
+                        <p className="app-dialog-error" role="alert">{t('libraryTransfer.documentsLoadFailed')}</p>
+                        <button type="button" className="app-dialog-cancel" onClick={() => retryCatalogue(loadContent)}><RetryIcon />{t('common.retry')}</button>
+                      </div>}
+                      {sendSelectionReady && audiobooksState === 'failed' && <div className="library-transfer-panel-message">
+                        <p className="app-dialog-error" role="alert">{t('libraryTransfer.audiobooksLoadFailed')}</p>
+                        <button type="button" className="app-dialog-cancel" onClick={() => retryCatalogue(loadAudiobooks)}><RetryIcon />{t('common.retry')}</button>
+                      </div>}
+                      <TabPanel id="documents" className="library-transfer-category-panel">
+                        {sendSelectionReady && <TransferPickerList items={documents} selectedIds={selectedDocumentIds}
+                          requiredIds={requiredDocumentIds} filter={documentFilter} onFilterChange={setDocumentFilter}
+                          onSelectionChange={setSelectedDocumentIds} locale={locale} disabled={busy}
+                          searchLabel={t('libraryTransfer.searchDocuments')}
+                          emptyLabel={t('libraryTransfer.emptyDocuments')}
+                          renderMeta={document => <>
+                            <span dir="ltr">{document.format.toUpperCase()}</span>
+                            {requiredDocumentIds.has(document.id) && <span>{t('libraryTransfer.requiredByAudiobook')}</span>}
+                          </>} />}
+                      </TabPanel>
+                      <TabPanel id="audiobooks" className="library-transfer-category-panel">
+                        {audiobooksState === 'loading' && <p role="status">{t('libraryTransfer.loadingAudiobooks')}</p>}
+                        {audiobooksState === 'ready' && <TransferPickerList items={savedAudiobooks} selectedIds={selectedAudiobookIds}
+                          filter={audiobookFilter} onFilterChange={setAudiobookFilter} onSelectionChange={setSelectedAudiobookIds}
+                          locale={locale} disabled={busy || !sendSelectionReady} searchLabel={t('libraryTransfer.searchAudiobooks')}
+                          emptyLabel={t('libraryTransfer.emptyAudiobooks')}
+                          renderMeta={record => <>
+                            {record.audioDurationSec && record.audioDurationSec > 0 ? <span dir="ltr">{formatDuration(record.audioDurationSec)}</span> : null}
+                            {record.wavBytes && record.wavBytes > 0 ? <span>{formatBytes(record.wavBytes, locale)}</span> : null}
+                            {documents.some(document => document.url === record.documentUrl) && <span>{t('libraryTransfer.includesSourceDocument')}</span>}
+                          </>} />}
+                      </TabPanel>
+                    </Tabs>
+                    <div className="library-transfer-picker-footer" onFocus={event => {
+                      const control = event.target
+                      const body = control.closest('.app-dialog-body')
+                      // A compact viewport may scroll the footer as well as the list.
+                      requestAnimationFrame(() => {
+                        if (body && control === document.activeElement) {
+                          const bounds = body.getBoundingClientRect()
+                          const target = control.getBoundingClientRect()
+                          if (target.bottom > bounds.bottom) {
+                            body.scrollTop += target.bottom - bounds.bottom
+                          } else if (target.top < bounds.top) {
+                            body.scrollTop += target.top - bounds.top
+                          }
+                        }
+                      })
+                    }}>
+                      {selectionEmpty && (
+                        <p id={selectionHelpId} role="status">{t(documents.length || savedAudiobooks.length || audiobooksState === 'failed' ? 'libraryTransfer.selectContentHint' : 'libraryTransfer.emptyLibrary')}</p>
+                      )}
+                      {!selectionEmpty && <p className="library-transfer-selection-summary" role="status">{selectionSummary}</p>}
+                      {fileMode ? <>
+                        <p id={exportPrivacyId} className="library-transfer-privacy-note">{t('libraryTransfer.exportPrivacy')}</p>
+                        <button type="button" className="app-dialog-submit library-transfer-primary"
+                          disabled={busy || !sendSelectionReady || !hasContent}
+                          aria-busy={status.state === 'exporting' || undefined}
+                          aria-describedby={selectionEmpty ? `${selectionHelpId} ${exportPrivacyId}` : exportPrivacyId}
+                          onClick={() => void handleExport()}>
+                          {t(status.state === 'exporting' ? 'libraryTransfer.exporting' : 'libraryTransfer.export')}
                         </button>
-                      </>
-                    )}
-                    {documents.length > 0 && (
-                      <details className="library-transfer-content" open>
-                        <summary>
-                          <ChevronIcon direction="end" />
-                          <span>
-                            <strong aria-live="polite">
-                              {t('libraryTransfer.includeDocuments', {
-                                selected: effectiveDocumentIds.length,
-                                count: documents.length,
-                              })}
-                            </strong>
-                            <small>{t('libraryTransfer.includeDocumentsDescription')}</small>
-                          </span>
-                        </summary>
-                        <div className="library-transfer-picker">
-                          {documents.length >= DOCUMENT_FILTER_THRESHOLD && (
-                            <>
-                              <label className="library-transfer-filter">
-                                <span>{t('libraryTransfer.filterDocuments')}</span>
-                                <input
-                                  type="search"
-                                  value={documentFilter}
-                                  disabled={busy}
-                                  onChange={(event) => setDocumentFilter(event.target.value)}
-                                />
-                              </label>
-                              <div className="library-transfer-filter-state">
-                                <span role="status" aria-live="polite">
-                                  {t('libraryTransfer.showingDocuments', {
-                                    shown: filteredDocuments.length,
-                                    count: documents.length,
-                                  })}
-                                </span>
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    checked={showSelectedDocuments}
-                                    disabled={busy}
-                                    onChange={(event) => setShowSelectedDocuments(event.target.checked)}
-                                  />
-                                  <span>{t('libraryTransfer.showSelectedDocuments')}</span>
-                                </label>
-                              </div>
-                            </>
-                          )}
-                          <div className="library-transfer-picker-actions">
-                            {!showSelectedDocuments && (
-                              <button
-                                type="button"
-                                className="app-dialog-cancel"
-                                disabled={busy || allScopedDocumentsSelected || scopedDocumentIds.length === 0}
-                                onClick={() => setSelectedDocumentIds((current) => (
-                                  updateScopedSelection(current, scopedDocumentIds, true)
-                                ))}
-                              >
-                                {t(documentFilterActive
-                                  ? 'libraryTransfer.selectMatchingDocuments'
-                                  : 'common.selectAll')}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="app-dialog-cancel"
-                              disabled={busy || !anyScopedDocumentsSelected}
-                              onClick={() => setSelectedDocumentIds((current) => (
-                                updateScopedSelection(current, scopedDocumentIds, false)
-                              ))}
-                            >
-                              {t(showSelectedDocuments
-                                ? 'libraryTransfer.deselectShownDocuments'
-                                : documentFilterActive
-                                  ? 'libraryTransfer.deselectMatchingDocuments'
-                                  : 'common.deselectAll')}
-                            </button>
-                          </div>
-                          <div className="library-transfer-picker-list">
-                            {filteredDocuments.map((document) => {
-                              const required = requiredDocumentIds.has(document.id)
-                              return (
-                                <label key={document.id}>
-                                  <input
-                                    type="checkbox"
-                                    checked={required || selectedDocumentIds.includes(document.id)}
-                                    disabled={busy || required}
-                                    onChange={(event) => {
-                                      setSelectedDocumentIds((current) => event.target.checked
-                                        ? [...current, document.id]
-                                        : current.filter((id) => id !== document.id))
-                                    }}
-                                  />
-                                  <span>
-                                    <strong><bdi>{document.title}</bdi></strong>
-                                    <small className="library-transfer-item-meta">
-                                      <span dir="ltr">{document.format.toUpperCase()}</span>
-                                      {required && <span>{t('libraryTransfer.requiredByAudiobook')}</span>}
-                                    </small>
-                                  </span>
-                                </label>
-                              )
-                            })}
-                            {filteredDocuments.length === 0 && (
-                              <p className="library-transfer-empty">
-                                {t(showSelectedDocuments
-                                  ? 'libraryTransfer.noSelectedDocuments'
-                                  : 'libraryTransfer.noMatchingDocuments')}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </details>
-                    )}
-                    {sendSelectionReady && audiobooksState === 'loading' && <p role="status">{t('libraryTransfer.loadingAudiobooks')}</p>}
-                    {sendSelectionReady && audiobooksState === 'failed' && <>
-                      <p role="alert">{t('libraryTransfer.audiobooksLoadFailed')}</p>
-                      <button type="button" className="app-dialog-cancel" disabled={busy} onClick={() => void loadAudiobooks()}><RetryIcon />{t('common.retry')}</button>
-                    </>}
-                    {sendSelectionReady && savedAudiobooks.length > 0 && (
-                      <details className="library-transfer-content">
-                        <summary>
-                          <ChevronIcon direction="end" />
-                          <span>
-                            <strong aria-live="polite">
-                              {t('libraryTransfer.includeAudiobooks', {
-                                selected: selectedAudiobookIds.length,
-                                count: savedAudiobooks.length,
-                              })}
-                            </strong>
-                            <small>{t('libraryTransfer.includeAudiobooksDescription')}</small>
-                          </span>
-                        </summary>
-                        <div className="library-transfer-picker">
-                          <div className="library-transfer-picker-actions">
-                            <button
-                              type="button"
-                              className="app-dialog-cancel"
-                              disabled={busy || selectedAudiobookIds.length === savedAudiobooks.length}
-                              onClick={() => setSelectedAudiobookIds(savedAudiobooks.map((record) => record.id))}
-                            >
-                              {t('common.selectAll')}
-                            </button>
-                            <button
-                              type="button"
-                              className="app-dialog-cancel"
-                              disabled={busy || selectedAudiobookIds.length === 0}
-                              onClick={() => setSelectedAudiobookIds([])}
-                            >
-                              {t('common.deselectAll')}
-                            </button>
-                          </div>
-                          <div className="library-transfer-picker-list">
-                            {savedAudiobooks.map((record) => {
-                              const meta = formatSavedAudiobookMetaParts(
-                                technicalT,
-                                record.modelId,
-                                record.voice,
-                                record.speed,
-                                record.textPreprocessor,
-                                record.audioDurationSec,
-                                record.wavBytes,
-                              )
-                              return (
-                                <label key={record.id}>
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedAudiobookIds.includes(record.id)}
-                                    disabled={busy}
-                                    onChange={(event) => {
-                                      setSelectedAudiobookIds((current) => event.target.checked
-                                        ? [...current, record.id]
-                                        : current.filter((id) => id !== record.id))
-                                    }}
-                                  />
-                                  <span>
-                                    <strong><bdi>{record.title}</bdi></strong>
-                                    <small className="library-transfer-item-meta" dir="ltr">
-                                      {meta.map((part) => <span key={part}>{part}</span>)}
-                                    </small>
-                                  </span>
-                                </label>
-                              )
-                            })}
-                          </div>
-                        </div>
-                      </details>
-                    )}
-                    {selectionEmpty && (
-                      <p id={selectionHelpId} role="status">{t(documents.length || savedAudiobooks.length || audiobooksState === 'failed' ? 'libraryTransfer.selectAtLeastOne' : 'libraryTransfer.emptyLibrary')}</p>
-                    )}
-                    <p className="library-transfer-selection-summary" role="status">{selectionSummary}</p>
-                    {fileMode ? <>
-                      <p>{t('libraryTransfer.exportDescription')}</p>
-                      <p id={exportPrivacyId} className="library-transfer-privacy-note">{t('libraryTransfer.exportPrivacy')}</p>
-                      <button type="button" className="app-dialog-submit library-transfer-primary"
-                        disabled={busy || !sendSelectionReady || !hasContent}
-                        aria-busy={status.state === 'exporting' || undefined}
-                        aria-describedby={selectionEmpty ? `${selectionHelpId} ${exportPrivacyId}` : exportPrivacyId}
-                        onClick={() => void handleExport()}>
-                        {t(status.state === 'exporting' ? 'libraryTransfer.exporting' : 'libraryTransfer.export')}
-                      </button>
-                      {status.state === 'exporting' && <TransferPreparationMessage />}
-                      <TransferStatusMessage status={status} />
-                      <button type="button" className="app-dialog-cancel" disabled={busy} onClick={() => void selectMode('send')}><SearchIcon />{t('libraryTransfer.nearbyInstead')}</button>
-                    </> : <>
-                      <button type="button" className="app-dialog-submit library-transfer-primary" disabled={busy || !sendSelectionReady || !hasContent}
-                        aria-describedby={selectionEmpty ? selectionHelpId : undefined}
-                        onClick={() => {
-                          setStatus({ state: 'idle' })
-                          setProgress(null)
-                          setShowConnection(true)
-                        }}>
-                        {t('libraryTransfer.continueToConnection')}
-                      </button>
-                      {switchToFile}
-                    </>}
+                        {status.state === 'exporting' && <TransferPreparationMessage />}
+                        <TransferStatusMessage status={status} />
+                        {status.state === 'exported' && <p>{t('libraryTransfer.exportDescription')}</p>}
+                        <button type="button" className="library-transfer-picker-alternative" disabled={busy} onClick={() => void selectMode('send')}><SearchIcon />{t('libraryTransfer.nearbyInstead')}</button>
+                      </> : <>
+                        <button type="button" className="app-dialog-submit library-transfer-primary" disabled={busy || !sendSelectionReady || !hasContent}
+                          aria-describedby={selectionEmpty ? selectionHelpId : undefined}
+                          onClick={() => {
+                            setStatus({ state: 'idle' })
+                            setProgress(null)
+                            setShowConnection(true)
+                          }}>
+                          {t('libraryTransfer.continueToConnection')}<ChevronIcon direction="end" />
+                        </button>
+                        <button type="button" className="library-transfer-picker-alternative" disabled={busy} onClick={() => void selectMode('send', true)}><ExportIcon />{t('libraryTransfer.useTransferFile')}</button>
+                      </>}
+                    </div>
                   </section>
                 ) : fileMode ? (
                   <section className="library-transfer-primary-section">

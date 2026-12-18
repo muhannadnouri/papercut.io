@@ -705,26 +705,30 @@ and bookmarks and reading preferences are excluded. The transfer-file route
 explains USB/shared-storage options, and the save action retains the unencrypted
 file privacy notice alongside its primary action.
 
-The send selection opens the uploaded books and documents checklist by default.
-Completed audiobooks have their own disclosure. Neither category is preselected
-on a new task or after a document-loading retry. An explicit selection is required
-before connecting or saving. Back from pairing, changing pairing method, and
-switching between nearby and file methods within the task retain the selection.
-Returning to the four-action home clears the task's selections. A new Send or Save
-loads a fresh book and audiobook catalogue so content imported during the same
-dialog opening is immediately selectable. A failed book catalogue offers Retry
-instead of reporting an empty library. A failed optional audiobook catalogue
-shows its own warning and Retry while permitting book/document transfer and keeping
-selected documents. Both lists support
-select-all and deselect-all, while document filtering appears only for larger libraries.
-When a document filter is active, its bulk actions apply only to matching
-results and preserve selections hidden by the filter. Larger libraries also
-show the visible and total document counts plus a **Show Selected Only** control.
-That view intersects with the text filter, and **Deselect Shown** changes only
-the documents currently visible so users can verify a large selection without
-silently changing hidden items. If the sendable document list cannot be loaded,
-the error offers **Retry** in place and returns to the same loading status while
-Papercut tries again; users do not need to close and reopen the dialog.
+Send and Save share a tabbed content picker with **Books & Documents** and
+**Audiobooks** visible throughout selection. Both tabs show selection totals,
+and the books and documents tab opens first. Neither category is preselected
+on a new task or after a document-loading retry. The tabs support keyboard
+navigation and preserve each category's search and selected-only view when
+switching between categories. Both categories have a search field, a
+select-all checkbox scoped to the visible, selectable results, and **Show
+Selected Only**. **Deselect Shown** clears only the visible selectable entries.
+A required source document is counted but cannot be deselected while its
+audiobook is selected. Audiobook rows prioritize duration, size and source
+document inclusion. The selection footer summarizes the chosen content or
+explains how to proceed when empty.
+
+An explicit selection is required before connecting or saving. Back from pairing
+and switching between nearby and file methods retain the selection and filters.
+Returning to the four-action home clears them. A new Send or Save loads a fresh
+catalogue. A failed book catalogue offers Retry without claiming an empty
+library; a failed optional audiobook catalogue offers Retry while allowing
+document transfer and retaining selected documents. Both routes use the same
+responsive dialog and list sizing, with a persistent continuation action when
+the viewport permits. On short or enlarged-text screens the body can also
+scroll. Changing categories eliminates the previous expanding/collapsing list
+layout. File privacy remains visible beside Save, and the handoff instructions
+appear after a successful export.
 
 Selecting an audiobook automatically includes its uploaded source document.
 The UI marks that source as required, and Rust enforces the dependency again
@@ -751,7 +755,11 @@ pairing code field and transfer action appear. The code field receives keyboard
 focus. Change Device clears the previous endpoint and code before returning
 to discovery. Manual addressing remains available, and an incomplete or invalid
 12-symbol code prevents connection. The network interface and port are advanced
-settings below the primary action and file alternative. When no automatic network
+settings below the primary action and file alternative. Shared disclosure
+chevrons, a labelled network chooser with adjacent refresh, a numeric-keyboard
+port field and an inline range hint keep these controls compact. Diagnostics
+group the copy report action, privacy notice, environment and event count ahead
+of readable, severity-labelled technical history. When no automatic network
 is available, discovery and the pairing action wait for explicit network selection.
 The listener displays the code before the short handoff instructions and exposes
 its address on demand. The expiry time is shown during pairing rather than repeated

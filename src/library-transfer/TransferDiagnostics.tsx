@@ -4,6 +4,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RetryIcon } from '../components/icons'
+import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
 import {
   formatTransferDiagnosticReport,
   getTransferDiagnostics,
@@ -12,7 +13,7 @@ import {
 
 export function TransferDiagnostics({ active, revision }: { active: boolean;
   revision: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [snapshot, setSnapshot] = useState<TransferDiagnosticSnapshot | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const [retry, setRetry] = useState(0)
@@ -76,41 +77,48 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
   }
 
   return <details className="library-transfer-alternate library-transfer-diagnostics">
-    <summary>{t('libraryTransfer.diagnostics.showDetails')}</summary>
-    {/* Keep the copy action ahead of the event list. */}
-    <button type="button" className="app-dialog-cancel library-transfer-copy-report" disabled={!snapshot || unavailable}
-      aria-label={t('libraryTransfer.diagnostics.copy')} title={t('libraryTransfer.diagnostics.copy')} onClick={() => {
-        void copyReport()
-      }}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 9h11v11H9zM15 5V3H3v12h2" /></svg>
-      <span aria-hidden="true">{t(copy === 'copied' ? 'libraryTransfer.diagnostics.copied' : 'libraryTransfer.diagnostics.copyShort')}</span>
-    </button>
-    {/* Success shows on the button; screen readers hear it here. Failure needs the full sentence. */}
-    {copy && <p role="status" className={copy === 'copied' ? 'library-transfer-sr-only' : undefined}>{t(`libraryTransfer.diagnostics.${copy}`)}</p>}
-    <p>{t('libraryTransfer.diagnostics.privacy')}</p>
-    {unavailable && <p role="alert">{t('libraryTransfer.diagnostics.unavailable')} <button type="button" className="app-dialog-cancel"
-      onClick={() => setRetry(value => value + 1)}><RetryIcon />{t('common.retry')}</button></p>}
-    {snapshot && <>
-      <p dir="ltr">Papercut {snapshot.appVersion} · {snapshot.os} · {snapshot.arch} · {snapshot.protocol}{snapshot.build && ` · ${snapshot.build}`}</p>
-      <p>{t('libraryTransfer.diagnostics.retained', {
-        count: snapshot.events.length,
-        dropped: snapshot.dropped,
-      })}</p>
-      {/* Newest first so live activity shows at the top; reversed keeps each event's chronological number. */}
-      <ol className="library-transfer-diagnostic-events" dir="ltr" tabIndex={0} aria-label={t('libraryTransfer.diagnostics.events')} reversed>
-        {[...snapshot.events].reverse().map((event, index) => <li key={`${event.attempt}:${event.timestampMs}:${index}`}>
-          <time>{new Date(event.timestampMs).toISOString()}</time>{' '}
-          <strong>{event.level.toUpperCase()}</strong>{' '}
-          #{event.attempt} {event.role} +{event.elapsedMs}ms · {event.phase} · {event.code}
-          {event.bytes !== null && ` · ${event.bytes}/${event.totalBytes ?? '—'} bytes`}
-          {event.items !== null && ` · ${event.items}/${event.totalItems ?? '—'} items`}
-          {event.port !== null && ` · ${event.addressScope} · port ${event.port}`}
-          {event.requiredBytes !== null && ` · required ${event.requiredBytes} / available ${event.availableBytes ?? '—'} bytes`}
-          {event.imported !== null && ` · imported ${event.imported} / skipped ${event.skipped ?? 0} / failed ${event.failed ?? 0}`}
-          {event.ioKind && ` · ${event.ioKind}`}{event.osCode !== null && ` · OS ${event.osCode}`}
-        </li>)}
-      </ol>
-    </>}
-    {!snapshot && !unavailable && <p>{t('libraryTransfer.diagnostics.loading')}</p>}
+    <summary className="setup-advanced-summary"><ChevronIcon direction="end" />{t('libraryTransfer.diagnostics.showDetails')}</summary>
+    <div className="library-transfer-alternate-content library-transfer-diagnostics-content">
+      {/* Keep the copy action ahead of the event list. */}
+      <button type="button" className="app-dialog-cancel library-transfer-copy-report" disabled={!snapshot || unavailable}
+        aria-label={t('libraryTransfer.diagnostics.copyShort')} title={t('libraryTransfer.diagnostics.copy')} onClick={() => {
+          void copyReport()
+        }}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 9h11v11H9zM15 5V3H3v12h2" /></svg>
+        <span aria-hidden="true">{t(copy === 'copied' ? 'libraryTransfer.diagnostics.copied' : 'libraryTransfer.diagnostics.copyShort')}</span>
+      </button>
+      {/* Success shows on the button; screen readers hear it here. Failure needs the full sentence. */}
+      {copy && <p role="status" className={copy === 'copied' ? 'library-transfer-sr-only' : undefined}>{t(`libraryTransfer.diagnostics.${copy}`)}</p>}
+      <p>{t('libraryTransfer.diagnostics.privacy')}</p>
+      {unavailable && <div role="alert" className="library-transfer-panel-message"><p className="app-dialog-error">{t('libraryTransfer.diagnostics.unavailable')}</p>
+        <button type="button" className="app-dialog-cancel" onClick={() => setRetry(value => value + 1)}><RetryIcon />{t('common.retry')}</button></div>}
+      {snapshot && <>
+        <div className="library-transfer-diagnostic-meta">
+          <p dir="ltr">Papercut {snapshot.appVersion} · {snapshot.os} · {snapshot.arch} · {snapshot.protocol}{snapshot.build && ` · ${snapshot.build}`}</p>
+          <p>{snapshot.dropped > 0 ? t('libraryTransfer.diagnostics.retained', {
+            count: snapshot.events.length,
+            dropped: snapshot.dropped,
+          }) : `${t('libraryTransfer.diagnostics.events')} (${snapshot.events.length.toLocaleString(i18n.resolvedLanguage ?? i18n.language)})`}</p>
+        </div>
+        {/* Newest first so live activity shows at the top; reversed keeps each event's chronological number. */}
+        {snapshot.events.length > 0 && <ol className="library-transfer-diagnostic-events" dir="ltr" tabIndex={0} aria-label={t('libraryTransfer.diagnostics.events')} reversed>
+          {[...snapshot.events].reverse().map((event, index) => <li key={`${event.attempt}:${event.timestampMs}:${index}`}>
+            <div className="library-transfer-diagnostic-event-header">
+              <strong data-level={event.level}>{event.level.toUpperCase()}</strong>
+              <time dateTime={new Date(event.timestampMs).toISOString()}>{new Date(event.timestampMs).toISOString().replace('T', ' ')}</time>
+            </div>
+            <strong className="library-transfer-diagnostic-event-title">{event.phase} · {event.code}</strong>
+            <div className="library-transfer-diagnostic-event-meta">#{event.attempt} · {event.role} · +{event.elapsedMs}ms
+              {event.bytes !== null && ` · ${event.bytes}/${event.totalBytes ?? '—'} bytes`}
+              {event.items !== null && ` · ${event.items}/${event.totalItems ?? '—'} items`}
+              {event.port !== null && ` · ${event.addressScope} · port ${event.port}`}
+              {event.requiredBytes !== null && ` · required ${event.requiredBytes} / available ${event.availableBytes ?? '—'} bytes`}
+              {event.imported !== null && ` · imported ${event.imported} / skipped ${event.skipped ?? 0} / failed ${event.failed ?? 0}`}
+              {event.ioKind && ` · ${event.ioKind}`}{event.osCode !== null && ` · OS ${event.osCode}`}</div>
+          </li>)}
+        </ol>}
+      </>}
+      {!snapshot && !unavailable && <p>{t('libraryTransfer.diagnostics.loading')}</p>}
+    </div>
   </details>
 }
