@@ -29,6 +29,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
       import {LocaleProvider} from ${JSON.stringify(resolve('src/i18n/LocaleProvider.tsx'))};
       import {changeAppLocale} from ${JSON.stringify(resolve('src/i18n/index.ts'))};
       import ${JSON.stringify(resolve('src/index.css'))};
+      import ${JSON.stringify(resolve('src/App.css'))};
       const q = selector => document.querySelector(selector);
       const frame = () => new Promise(requestAnimationFrame);
       const until = async (predicate, stage) => {
@@ -40,6 +41,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
       };
       const click = async element => { element.click(); await frame(); };
       let status = null;
+      let discoveryReady = false;
       window.isTauri = true;
       window.__TAURI_INTERNALS__ = {transformCallback: () => 1, invoke: async command => {
         switch(command) {
@@ -49,7 +51,8 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
           case 'library_transfer_interfaces': return [{id:'wifi',name:'Wi-Fi',addresses:['192.168.1.10'],automatic:true,index:1}];
           case 'document_uploads_list': return Array.from({length:187}, (_,i) => ({id:'book'+i,title:'Example book '+i,url:'/uploads/book'+i+'.html',format:'html',sourceKind:'html',textStatus:'ready',bytes:12,sections:1,importedAtMs:1}));
           case 'tts_list_saved_audiobooks': return [{id:'audio1',documentUrl:'/uploads/book1.html',title:'Example audiobook',audioDurationSec:600,wavBytes:123456}];
-          case 'library_transfer_discovery_start': return {id:9,state:'finished',name:null,peers:[{id:'peer',name:'Papercut receiver 82',addresses:['192.168.1.20:53318']}]};
+          case 'library_transfer_discovery_start': discoveryReady=false; return {id:9,state:'searching',name:null,peers:[]};
+          case 'library_transfer_discovery_status': return discoveryReady ? {id:9,state:'finished',name:null,peers:[{id:'peer',name:'Papercut receiver 82',addresses:['192.168.1.20:53318']}]} : {id:9,state:'searching',name:null,peers:[]};
           case 'library_transfer_discovery_select': return '192.168.1.20:53318';
           case 'library_transfer_discovery_stop': return;
           case 'library_transfer_diagnostics': return {appVersion:'1.11.3',build:null,os:'linux',arch:'x86_64',protocol:'PCLAN004',events:[{attempt:1,role:'discovery',timestampMs:Date.now(),elapsedMs:123,phase:'discovery',level:'warning',code:'stopped',bytes:null,totalBytes:null,items:null,totalItems:null,port:null,addressScope:null,requiredBytes:null,availableBytes:null,imported:null,skipped:null,failed:null,ioKind:null,osCode:null}],dropped:0};
@@ -110,7 +113,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         await click(q('.library-transfer-picker-footer .library-transfer-secondary-action'));
         await until(() => q('.library-transfer-privacy-note'), 'empty file picker');
         const emptyFilePicker = clearLayout() && q('.library-transfer-primary').disabled
-          && (narrow || body.scrollHeight <= body.clientHeight + 1);
+          && (narrow || q('.library-transfer-primary').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1);
         await click(q('.library-transfer-picker-footer .library-transfer-secondary-action'));
         await until(() => q('.library-transfer-step'), 'empty nearby picker');
         await click(q('.library-transfer-picker-list input'));
@@ -126,7 +129,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
           from.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles:true,cancelable:true}));
           await until(() => tab(index).getAttribute('aria-selected') === 'true', 'category tab');
         };
-        const persistentFooter = narrow || (q('.library-transfer-primary').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1 && body.scrollHeight <= body.clientHeight + 1);
+        const persistentFooter = narrow || q('.library-transfer-primary').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1;
         await switchTab(1, narrow ? 'ArrowLeft' : 'ArrowRight');
         await until(() => q('.library-transfer-picker-list input'), 'audio list');
         const audio = q('.library-transfer-picker-list input');
@@ -168,9 +171,10 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         await click(q('.library-transfer-picker-footer .library-transfer-secondary-action'));
         await until(() => q('.library-transfer-privacy-note'), 'file picker');
         const fileAction = q('.library-transfer-primary');
-        const fileFit = narrow || (fileAction.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1 && body.scrollHeight <= body.clientHeight + 1);
+        const fileFit = narrow || fileAction.getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom + 1;
         const filePicker = emptyFilePicker && clearLayout() && noOverflow() && Math.abs(q('.library-transfer-dialog').getBoundingClientRect().height - dialogHeight) < 1
-          && fileFit && await reachable(fileAction) && rows()[0].checked && rows()[1].checked;
+          && fileFit && await reachable(fileAction) && await reachable(q('.library-transfer-picker-footer .library-transfer-secondary-action'))
+          && rows()[0].checked && rows()[1].checked;
         await click(q('.library-transfer-picker-footer .library-transfer-secondary-action'));
         await until(() => q('.library-transfer-step'), 'nearby picker');
         const content = noOverflow() && Boolean(q('.library-transfer-step')) && await reachable(q('.library-transfer-primary'));
@@ -185,6 +189,11 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         await until(() => q('.library-transfer-nearby > button'), 'nearby recovery');
         const device = initialDevice && manualFocus && !q('[placeholder="192.168.1.20:53318"]');
         await click(q('.library-transfer-nearby > button'));
+        await until(() => q('.library-transfer-nearby-searching .spinner'), 'discovery spinner');
+        const spinner = q('.library-transfer-nearby-searching .spinner');
+        const searchSpinner = spinner.getAttribute('aria-hidden') === 'true' && spinner.getBoundingClientRect().width >= 12
+          && !q('.library-transfer-nearby > button').classList.contains('library-transfer-primary');
+        discoveryReady = true;
         await until(() => q('.library-transfer-nearby li button'), 'nearby results');
         await click(q('.library-transfer-nearby li button'));
         await until(() => q('[placeholder="ABCD-EFGH-JKLM"]'), 'code entry');
@@ -216,7 +225,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         await frame();
         const waitingRecovered = waitingScrolled && waitingClamped && body.scrollTop === 0
           && q('.library-transfer-guided h3').getBoundingClientRect().top >= body.getBoundingClientRect().top - 1;
-        parent.postMessage({type:'capture-result',result:{home,direction,networkSettings,receiveDetails,receiveRecovered,picker,filePicker,content,device,code,visibleAction,listener,waiting,diagnostics,waitingRecovered}}, '*');
+        parent.postMessage({type:'capture-result',result:{home,direction,networkSettings,receiveDetails,receiveRecovered,picker,filePicker,content,device,searchSpinner,code,visibleAction,listener,waiting,diagnostics,waitingRecovered}}, '*');
       }
       check().catch(error=>parent.postMessage({type:'capture-result',result:{error:String(error)}}, '*'));
     `)
@@ -244,6 +253,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         filePicker: true,
         content: true,
         device: true,
+        searchSpinner: true,
         code: true,
         visibleAction: true,
         listener: true,

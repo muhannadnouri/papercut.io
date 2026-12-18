@@ -127,9 +127,11 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
   const state = failed ? 'unavailable' : snapshot?.state ?? (pending ? 'starting' : undefined)
   const hasPeers = Boolean(snapshot?.peers.length && !failed)
   const empty = state === 'finished' && !hasPeers
+  const searching = state === 'starting' || state === 'searching'
   return <section className="library-transfer-nearby" aria-label={t('libraryTransfer.nearby.title')}>
     {state && <p role={['denied', 'limited', 'unavailable'].includes(state) ? 'alert' : 'status'} aria-live="polite"
-      className={state === 'finished' && hasPeers ? 'library-transfer-sr-only' : undefined}>
+      className={searching ? 'library-transfer-nearby-searching' : state === 'finished' && hasPeers ? 'library-transfer-sr-only' : undefined}>
+      {searching && <span className="spinner" aria-hidden="true" />}
       {t(empty ? 'libraryTransfer.nearby.empty' : `libraryTransfer.nearby.${state}`)}
     </p>}
     {snapshot && hasPeers && <>
@@ -141,7 +143,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
         }}><bdi>{peer.name}</bdi><ChevronIcon direction="end" /></button>
       </li>)}</ul>
     </>}
-    <button type="button" className={hasPeers ? 'app-dialog-cancel' : 'app-dialog-submit library-transfer-primary'}
+    <button type="button" className={hasPeers || searching ? 'app-dialog-cancel' : 'app-dialog-submit library-transfer-primary'}
       disabled={disabled || pending || !interfaceId} aria-busy={pending || undefined} onClick={() => {
         void browse()
       }}>

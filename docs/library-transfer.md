@@ -750,9 +750,10 @@ can be reversed with **Show My Code Instead** or **Enter Their Code Instead**.
 The alternative replaces the current pairing controls and clears previous
 addresses and codes. It never starts a connection automatically.
 
-Discovery requires the primary **Find Nearby Devices** action. When results
-appear, selecting a device replaces the search list with its name, **Change
-Device**, and the pairing code field. The code field receives keyboard focus.
+Discovery requires the primary **Find Nearby Devices** action. A spinner
+accompanies the searching status and Search Again is secondary while discovery
+is running. When results appear, selecting a device replaces the search list
+with its name, **Change Device**, and the pairing code field. The code field receives keyboard focus.
 **Enter Address Manually** replaces discovery with a grouped address and code
 form, and **Use Nearby Devices** returns to discovery with cleared credentials.
 The transfer action appears after a device address is available, and an
@@ -772,7 +773,10 @@ and exposes its address on demand. The expiry time is shown during pairing,
 and an information notice highlights the need to keep the screen open.
 Instructions name the actual controls on the other device across locales.
 The shared AppDialog uses a vertical flex layout and clamps obsolete scroll
-offsets after content shrinks, including after closing disclosures.
+offsets after content or viewport changes, including after closing disclosures.
+It also reveals focused controls in the modal body and nested scroll areas.
+Step focus is established before paint, and the modal preserves its original
+opener and lets a child control consume Escape before closing the top dialog.
 
 While Papercut checks and packages the selected content, the initiating action
 stays disabled and an adjacent live status explains that large items can take
@@ -804,8 +808,11 @@ controls remain disabled and Escape/backdrop dismissal is blocked. **Finishing
 Import** cannot be cancelled; closing sockets cannot abort admitted local restore.
 
 Completion keeps the result open until the user chooses **Done**, **Back** or
-**Close**. The source reports the document and audiobook
-counts sent because the protocol returns only a final receiver acknowledgement;
+**Close**. A successful file export displays **Transfer File Saved** with the
+exported counts, handoff instructions and privacy notice. The picker and Save
+action close. When native import has finished but the library view is still
+refreshing, a progress status explains why Done is temporarily disabled. The
+source reports the document and audiobook counts sent because the protocol returns only a final receiver acknowledgement;
 the target shows imported, already-present, and failed counts plus expandable
 failure details. Partial completion uses a distinct warning state instead of
 presenting every completed operation as an unqualified success.
@@ -822,6 +829,29 @@ source and tests passes without warnings; tracked source passes with existing
 style warnings elsewhere. Packaged-device pairing, discovery/permissions,
 mobile WebView accessibility and another unprompted usability round remain
 pending. The native session protocol and package format are unchanged.
+
+**December 18 follow-up audit.** The hydrated transfer fixture includes the
+production application stylesheet, the 187-document picker, enlarged Arabic
+RTL at 320px, 390px mobile sizing and 900px desktop sizing. With an intentionally
+short viewport, primary picker actions remain visible and secondary actions
+can scroll into view. A separate isolated WebKitGTK 2.54.5 run under Xvfb used
+the real React UI with deterministic mock IPC. It exercised both default
+sender and receiver journeys, reversed pairing, invalid codes, partial imports,
+expiry, insufficient storage, file cancellation/export/import, the network
+chooser's Escape behavior, and scroll recovery through representative shared
+confirmation, form, settings, outline and nested live-draft dialogs. Native
+WebKit exposed a late step-focus race at enlarged text, fixed with layout-time
+focus and shared scrolling focus recovery. The assistive technology registry
+was unavailable in the isolated display.
+
+Remaining validation priorities:
+
+- High — physical cross-device transfers and discovery permissions across the
+  supported packaged desktop and mobile applications.
+- Medium — actual Android/iOS keyboard and touch scrolling behavior, and real
+  screen-reader acceptance.
+- Medium — a new unprompted usability round with people unfamiliar with the
+  alternative connection direction.
 
 ## Same-Network Transport
 
