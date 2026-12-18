@@ -125,9 +125,9 @@ it('repairs stale offsets when the modal viewport changes without a DOM mutation
   expect(disconnect).toHaveBeenCalledOnce()
 })
 
-it('reveals a focused control in both the modal body and a nested scroll area', async () => {
+it.each([false, true])('reveals a focused control in both scroll areas (autofocus=%s)', async autofocus => {
   await render(<AppDialog title="Long list" showCloseButton onCancel={vi.fn()}>
-    <div id="list" style={{ overflowY: 'auto' }}><button id="target">Item</button></div>
+    <div id="list" style={{ overflowY: 'auto' }}><button id="target" autoFocus={autofocus}>Item</button></div>
   </AppDialog>)
   const body = container.querySelector<HTMLElement>('.app-dialog-body')!
   body.style.overflowY = 'auto'
@@ -145,7 +145,9 @@ it('reveals a focused control in both the modal body and a nested scroll area', 
   vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 200 - body.scrollTop, 200, 80))
   vi.spyOn(target, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 450 - body.scrollTop - list.scrollTop, 200, 20))
   await act(async () => {
-    target.focus()
+    if (!autofocus) {
+      target.focus()
+    }
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   })
   expect(list.scrollTop).toBe(190)
@@ -221,7 +223,8 @@ it('uses the latest busy guard and Close handler for Escape, buttons and backdro
 it('traps Tab in both directions, skips hidden/disabled controls and restores the opener', async () => {
   await render(<StrictMode><AppDialog title="Settings" onCancel={vi.fn()} showCloseButton>
     <button disabled>Unavailable</button><div hidden><button>Hidden</button></div>
-    <input aria-label="Name" /><button id="last">Last</button>
+    <input aria-label="Name" /><button>First action</button>
+    <details><summary id="last">Show Details</summary><button>Copy</button><ol tabIndex={0}><li>Event</li></ol></details>
     <button tabIndex={-1}>Programmatic only</button><div inert><button>Inert</button></div>
     <button style={{ visibility: 'hidden' }}>Invisible</button>
   </AppDialog></StrictMode>)
@@ -232,6 +235,16 @@ it('traps Tab in both directions, skips hidden/disabled controls and restores th
   expect(document.activeElement).toBe(last)
   expect((await key('Tab')).defaultPrevented).toBe(true)
   expect(document.activeElement).toBe(first)
+  const webkitTab = new KeyboardEvent('keydown', {
+    key: 'Unidentified',
+    code: 'Tab',
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  })
+  await act(() => first.dispatchEvent(webkitTab))
+  expect(webkitTab.defaultPrevented).toBe(true)
+  expect(document.activeElement).toBe(last)
   opener.focus()
   await key('Tab')
   expect(document.activeElement).toBe(first)

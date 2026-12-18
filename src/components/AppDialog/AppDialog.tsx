@@ -71,13 +71,10 @@ export function AppDialog({ title, description, children, actions, className, sh
     const previousFocus = active instanceof HTMLElement && !dialogElement.contains(active)
       ? active : openerRef.current
 
-    if (!dialogElement.contains(document.activeElement)) {
-      const firstFocusable = getFocusableElements(dialogElement)[0]
-      ;(firstFocusable ?? dialogElement).focus()
-    }
-
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' && event.key !== 'Tab') {
+      // WebKitGTK reports Shift+Tab as Unidentified while its physical code remains Tab.
+      const tab = event.key === 'Tab' || (event.key === 'Unidentified' && event.code === 'Tab')
+      if (event.key !== 'Escape' && !tab) {
         return
       }
       // Let an open select, editor, or newer modal consume its own keyboard events first.
@@ -147,13 +144,10 @@ export function AppDialog({ title, description, children, actions, className, sh
     if (body) {
       resizeObserver?.observe(body)
     }
-    window.visualViewport?.addEventListener('resize', scheduleScrollClamp)
-
     // WebKit can focus an input beyond a modal's visible scroll area without revealing it.
     let focusFrame: number | undefined
-    function revealFocusedControl(event: Event) {
-      const target = event.target
-      if (!(target instanceof HTMLElement)) {
+    function revealFocusedControl(target: EventTarget | null) {
+      if (!(target instanceof HTMLElement) || !dialogElement.contains(target)) {
         return
       }
       if (focusFrame !== undefined) {
@@ -180,12 +174,24 @@ export function AppDialog({ title, description, children, actions, className, sh
       })
     }
 
+    const handleFocusIn = (event: Event) => revealFocusedControl(event.target)
+    const handleViewportResize = () => {
+      scheduleScrollClamp()
+      revealFocusedControl(document.activeElement)
+    }
+
     document.addEventListener('keydown', handleKeyDown)
-    dialogElement.addEventListener('focusin', revealFocusedControl)
+    dialogElement.addEventListener('focusin', handleFocusIn)
+    window.visualViewport?.addEventListener('resize', handleViewportResize)
+    if (!dialogElement.contains(document.activeElement)) {
+      const firstFocusable = getFocusableElements(dialogElement)[0]
+      ;(firstFocusable ?? dialogElement).focus()
+    }
+    revealFocusedControl(document.activeElement)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
-      dialogElement.removeEventListener('focusin', revealFocusedControl)
-      window.visualViewport?.removeEventListener('resize', scheduleScrollClamp)
+      dialogElement.removeEventListener('focusin', handleFocusIn)
+      window.visualViewport?.removeEventListener('resize', handleViewportResize)
       resizeObserver?.disconnect()
       contentObserver.disconnect()
       if (scrollFrame !== undefined) {
@@ -259,7 +265,7 @@ export function AppDialog({ title, description, children, actions, className, sh
 
 function getFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-    .filter((element) => !element.matches(':disabled') && !element.closest('[hidden], [inert]')
+    .filter((element) => !element.matches(':disabled') && !element.closest('[hidden], [inert], details:not([open]) > :not(summary)')
       && (!element.hasAttribute('tabindex') || element.tabIndex >= 0)
       && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden')
 }
