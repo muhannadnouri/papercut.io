@@ -1,3 +1,4 @@
+import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   describe,
@@ -25,22 +26,25 @@ const locales = import.meta.glob<{ libraryTransfer: Record<string, unknown> }>('
   eager: true,
   import: 'default',
 })
-it.each(Object.entries(locales))('uses the actual pairing-action labels in %s instructions', (_path, locale) => {
-  const copy = locale.libraryTransfer
+it.each(Object.entries(locales))('uses the actual action labels in %s instructions', async (_path, locale) => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: 'test',
+    resources: { test: { translation: locale } },
+  })
   for (const [instruction, labels] of [
     ['sendDescription', ['title', 'modeReceive', 'showPairingDetails']],
     ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'showCodeInstead', 'showPairingDetails']],
-    ['receiverPairingStep', ['modeSend', 'continueToConnection']],
-    ['senderPairingStep', ['modeReceive', 'enterCodeInstead']],
+    ['receiverPairingStep', ['modeSend', 'continueToConnection', 'nearby.find']],
+    ['senderPairingStep', ['modeReceive', 'enterCodeInstead', 'nearby.find']],
+    ['manualAddressHelp', ['peerAddress']],
+    ['showAddressForManual', ['manualAddress', 'peerAddress']],
+    ['exportDescription', ['title', 'importTitle']],
   ] as const) {
     for (const label of labels) {
-      expect(copy[instruction]).toContain(copy[label])
+      expect(i18n.t(`libraryTransfer.${instruction}`)).toContain(i18n.t(`libraryTransfer.${label}`))
     }
   }
-  const nearbyAction = (copy.nearby as Record<string, string>).find
-  expect(copy.receiverPairingStep).toContain(nearbyAction)
-  expect(copy.senderPairingStep).toContain(nearbyAction)
-  expect(copy.manualAddressHelp).toContain(copy.peerAddress)
 })
 
 describe('library transfer send flow', () => {
@@ -119,11 +123,32 @@ describe('library transfer send flow', () => {
       />,
     )
 
-    expect(html).toContain('libraryTransfer.completionTitle')
+    expect(html).toContain('libraryTransfer.sendCompleteTitle')
     expect(html).toContain('libraryTransfer.sendComplete')
     expect(html).toContain('libraryTransfer.documentsSent')
     expect(html).toContain('libraryTransfer.audiobooksSent')
     expect(html).not.toContain('libraryTransfer.importComplete')
+  })
+
+  it.each([
+    [1, 0, 'completionAlreadyPresent'],
+    [0, 1, 'completionNone'],
+    [0, 0, 'completionNone'],
+  ])('separates import results with %i skipped and %i failed', (skipped, failed, title) => {
+    const html = renderToStaticMarkup(<LibraryTransferCompletion kind="receive" result={{
+      selected: skipped + failed,
+      imported: 0,
+      skipped,
+      failed,
+      foldersCreated: 0,
+      audiobooksSelected: 0,
+      audiobooksImported: 0,
+      audiobooksSkipped: 0,
+      audiobooksFailed: 0,
+      importedAudiobooks: [],
+      failures: [],
+    }} />)
+    expect(html).toContain(`libraryTransfer.${title}`)
   })
 
   it('makes partial receiver results and failure details explicit', () => {

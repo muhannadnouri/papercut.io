@@ -142,10 +142,12 @@ export async function getTransferInterfaces(): Promise<TransferInterface[]> {
   return invoke('library_transfer_interfaces')
 }
 
-export type LibraryTransferOperation = 'import' | 'receive'
+export type LibraryTransferOperation = 'import' | 'receive' | 'export'
 export type LibraryTransferProgressPhase =
   | 'connecting'
   | 'receiving'
+  | 'readingFile'
+  | 'preparingFile'
   | 'verifying'
   | 'importingDocuments'
   | 'restoringAudiobooks'

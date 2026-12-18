@@ -181,10 +181,11 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         await click(q('.library-transfer-primary'));
         await until(() => q('.library-transfer-nearby > button'), 'device discovery');
         const initialDevice = noOverflow() && !q('[placeholder="ABCD-EFGH-JKLM"]') && q('.library-transfer-nearby > button').classList.contains('library-transfer-primary');
-        await click(q('.library-transfer-network > .library-transfer-secondary-action'));
+        await click(q('.library-transfer-nearby > .library-transfer-secondary-action'));
         await until(() => q('[placeholder="192.168.1.20:53318"]'), 'manual address');
         const manual = q('[placeholder="192.168.1.20:53318"]');
-        const manualFocus = document.activeElement === manual && !q('.library-transfer-nearby') && await reachable(manual);
+        const manualFocus = document.activeElement === manual && !q('.library-transfer-nearby')
+          && q('[placeholder="ABCD-EFGH-JKLM"]') && await reachable(manual);
         await click(q('.library-transfer-secondary-actions button'));
         await until(() => q('.library-transfer-nearby > button'), 'nearby recovery');
         const device = initialDevice && manualFocus && !q('[placeholder="192.168.1.20:53318"]');

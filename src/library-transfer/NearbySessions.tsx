@@ -6,6 +6,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  PairingCodeIcon,
   RetryIcon,
   SearchIcon,
 } from '../components/icons'
@@ -19,12 +20,13 @@ import {
   type TransferDiscoverySnapshot,
 } from './libraryTransfer'
 
-export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelectionPending }: {
+export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelectionPending, onManual }: {
   interfaceId: string;
   mode: TransferConnectionMode;
   disabled: boolean;
   onSelect: (address: string, name: string) => void;
-  onSelectionPending?: (pending: boolean) => void
+  onSelectionPending?: (pending: boolean) => void;
+  onManual?: () => void
 }) {
   const { t } = useTranslation()
   const [snapshot, setSnapshot] = useState<TransferDiscoverySnapshot | null>(null)
@@ -50,10 +52,11 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
     }
   }, [onSelectionPending])
   const id = snapshot?.id
-  const watching = snapshot?.state === 'starting' || snapshot?.state === 'searching'
-    || (snapshot?.state === 'finished' && snapshot.peers.length > 0)
+  const isDiscovering = snapshot?.state === 'starting' || snapshot?.state === 'searching'
+  const hasResultsToRefresh = snapshot?.state === 'finished' && snapshot.peers.length > 0
+  const shouldPollDiscovery = isDiscovering || hasResultsToRefresh
   useEffect(() => {
-    if (id === undefined || !watching) {
+    if (id === undefined || !shouldPollDiscovery) {
       return
     }
     const attempt = generation.current
@@ -81,7 +84,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
       disposed = true
       window.clearInterval(timer)
     }
-  }, [id, watching])
+  }, [id, shouldPollDiscovery])
   async function browse() {
     if (disabled || pending) {
       return
@@ -131,31 +134,49 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
       }
     }
   }
-  const state = pending === 'browse' ? 'starting' : failed ? 'unavailable' : snapshot?.state
-  const hasPeers = Boolean(snapshot?.peers.length && !failed && pending !== 'browse')
-  const empty = state === 'finished' && !hasPeers
-  const searching = state === 'starting' || state === 'searching'
+  const startingSearch = pending === 'browse'
+  const checkingPeer = pending === 'select'
+  const discoveryState = startingSearch ? 'starting' : failed ? 'unavailable' : snapshot?.state
+  const peers = failed || startingSearch ? [] : snapshot?.peers ?? []
+  const searchFinished = discoveryState === 'finished'
+  const hasResults = peers.length > 0
+  const emptySearch = searchFinished && !hasResults
+  const searching = discoveryState === 'starting' || discoveryState === 'searching'
+  const blockedDiscovery = discoveryState === 'denied' || discoveryState === 'unsupported'
+    || discoveryState === 'unavailable' || discoveryState === 'limited'
+  const showManualFirst = Boolean(onManual && blockedDiscovery)
+  const showSearchAsSecondary = hasResults || searching || showManualFirst
+  const repeatSearch = Boolean(snapshot || failed)
+  const actionsDisabled = disabled || pending !== null
+  const manualAction = onManual && <button type="button" className={showManualFirst
+    ? 'app-dialog-submit library-transfer-primary' : 'library-transfer-secondary-action'}
+  disabled={disabled || checkingPeer} onClick={onManual}>
+    <PairingCodeIcon />{t('libraryTransfer.manualAddress')}
+  </button>
   return <section className="library-transfer-nearby" aria-label={t('libraryTransfer.nearby.title')}>
-    {state && <p role={['denied', 'limited', 'unavailable'].includes(state) ? 'alert' : 'status'} aria-live="polite"
-      className={searching ? 'library-transfer-nearby-searching' : state === 'finished' && hasPeers ? 'library-transfer-sr-only' : undefined}>
+    {discoveryState && <p role={blockedDiscovery ? 'alert' : 'status'} aria-live="polite"
+      className={searching ? 'library-transfer-nearby-searching' : searchFinished && hasResults ? 'library-transfer-sr-only' : undefined}>
       {searching && <span className="spinner" aria-hidden="true" />}
-      {t(empty ? 'libraryTransfer.nearby.empty' : `libraryTransfer.nearby.${state}`)}
+      {t(emptySearch ? 'libraryTransfer.nearby.empty' : `libraryTransfer.nearby.${discoveryState}`)}
     </p>}
-    {snapshot && hasPeers && <>
+    {hasResults && <>
       <h4>{t('libraryTransfer.nearby.title')}</h4>
       <p>{t('libraryTransfer.nearby.help')}</p>
-      <ul>{snapshot.peers.map(peer => <li key={peer.id}>
-        <button type="button" className="app-dialog-cancel library-transfer-peer" disabled={disabled || pending !== null} onClick={() => {
+      <ul>{peers.map(peer => <li key={peer.id}>
+        <button type="button" className="app-dialog-cancel library-transfer-peer" disabled={actionsDisabled} onClick={() => {
           void choose(peer.id)
         }}><bdi>{peer.name}</bdi><ChevronIcon direction="end" /></button>
       </li>)}</ul>
     </>}
-    <button type="button" ref={searchButton} className={hasPeers || searching ? 'app-dialog-cancel' : 'app-dialog-submit library-transfer-primary'}
-      disabled={disabled || pending !== null || !interfaceId} aria-busy={pending !== null || undefined} onClick={() => {
-        void browse()
-      }}>
-      {snapshot || failed ? <RetryIcon /> : <SearchIcon />}
-      {t(snapshot || failed ? 'libraryTransfer.nearby.refresh' : 'libraryTransfer.nearby.find')}
+    {showManualFirst && manualAction}
+    <button type="button" ref={searchButton} className={showSearchAsSecondary
+      ? 'library-transfer-secondary-action' : 'app-dialog-submit library-transfer-primary'}
+    disabled={actionsDisabled || !interfaceId} aria-busy={pending !== null || undefined} onClick={() => {
+      void browse()
+    }}>
+      {repeatSearch ? <RetryIcon /> : <SearchIcon />}
+      {t(repeatSearch ? 'libraryTransfer.nearby.refresh' : 'libraryTransfer.nearby.find')}
     </button>
+    {!showManualFirst && manualAction}
   </section>
 }

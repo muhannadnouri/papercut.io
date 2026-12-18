@@ -49,11 +49,21 @@ export function TransferPickerList<T extends PickerItem>({
   const search = useRef<HTMLInputElement>(null)
   const selectedOnly = useRef<HTMLInputElement>(null)
   const selected = new Set([...selectedIds, ...(requiredIds ?? [])])
-  const visible = filterTransferDocuments(items, filter.query, locale, [...selected], filter.selectedOnly)
-  const mutableIds = visible.filter(item => !requiredIds?.has(item.id)).map(item => item.id)
-  const checkedCount = mutableIds.filter(id => selected.has(id)).length
-  const allChecked = mutableIds.length > 0 && checkedCount === mutableIds.length
-  const searching = Boolean(filter.query.trim())
+  const visibleItems = filterTransferDocuments(items, filter.query, locale, [...selected], filter.selectedOnly)
+  const selectableIds = visibleItems.filter(item => !requiredIds?.has(item.id)).map(item => item.id)
+  const selectedInScopeCount = selectableIds.filter(id => selected.has(id)).length
+  const allVisibleSelected = selectableIds.length > 0 && selectedInScopeCount === selectableIds.length
+  const hasSearchQuery = Boolean(filter.query.trim())
+
+  const hasActiveFilter = hasSearchQuery || filter.selectedOnly
+
+  const clearFilter = (showAll: boolean) => {
+    onFilterChange({
+      query: '',
+      selectedOnly: showAll ? false : filter.selectedOnly,
+    })
+    search.current?.focus()
+  }
 
   useEffect(() => {
     if (list.current) {
@@ -74,33 +84,27 @@ export function TransferPickerList<T extends PickerItem>({
           query: event.target.value,
         })} />
       {filter.query && <button type="button" className="app-dialog-cancel" aria-label={t('libraryTransfer.clearSearch')}
-        disabled={disabled} onClick={() => {
-          onFilterChange({
-            ...filter,
-            query: '',
-          })
-          search.current?.focus()
-        }}><CloseIcon /></button>}
+        disabled={disabled} onClick={() => clearFilter(false)}><CloseIcon /></button>}
     </div>
     <div className="library-transfer-picker-toolbar">
       {filter.selectedOnly ? <button type="button" className="library-transfer-picker-clear"
-        disabled={disabled || !checkedCount} onClick={() => {
+        disabled={disabled || !selectedInScopeCount} onClick={() => {
           selectedOnly.current?.focus()
-          onSelectionChange(current => updateScopedSelection(current, mutableIds, false))
+          onSelectionChange(current => updateScopedSelection(current, selectableIds, false))
         }}>
         {t('libraryTransfer.deselectShownDocuments')}
       </button> : <label>
-        <input type="checkbox" className="library-transfer-picker-master" checked={allChecked}
+        <input type="checkbox" className="library-transfer-picker-master" checked={allVisibleSelected}
           ref={element => {
             if (element) {
-              element.indeterminate = checkedCount > 0 && !allChecked
+              element.indeterminate = selectedInScopeCount > 0 && !allVisibleSelected
             }
-          }} disabled={disabled || !mutableIds.length}
+          }} disabled={disabled || !selectableIds.length}
           onChange={event => {
             const checked = event.target.checked
-            onSelectionChange(current => updateScopedSelection(current, mutableIds, checked))
+            onSelectionChange(current => updateScopedSelection(current, selectableIds, checked))
           }} />
-        <span>{t(searching ? 'libraryTransfer.selectMatchingDocuments' : 'libraryTransfer.selectAllShown', { count: mutableIds.length })}</span>
+        <span>{t(hasSearchQuery ? 'libraryTransfer.selectMatchingDocuments' : 'libraryTransfer.selectAllShown', { count: selectableIds.length })}</span>
       </label>}
       <label>
         <input type="checkbox" ref={selectedOnly} checked={filter.selectedOnly} disabled={disabled}
@@ -111,20 +115,21 @@ export function TransferPickerList<T extends PickerItem>({
         <span>{t('libraryTransfer.showSelectedDocuments')}</span>
       </label>
     </div>
-    {(searching || filter.selectedOnly) && <p className="library-transfer-picker-results" role="status">
+    {hasActiveFilter && <p className="library-transfer-picker-results" role="status">
       {t('libraryTransfer.pickerResults', {
-        shown: visible.length,
+        shown: visibleItems.length,
         count: items.length,
       })}
     </p>}
     <div className="library-transfer-picker-list" ref={list}>
-      {visible.map(item => {
+      {visibleItems.map(item => {
         const required = requiredIds?.has(item.id)
         return <label key={item.id}>
           <input type="checkbox" checked={selected.has(item.id)} disabled={disabled || required}
             onChange={event => {
               const checked = event.target.checked
-              if (!checked && filter.selectedOnly && event.target === document.activeElement) {
+              const removingFocusedRow = !checked && filter.selectedOnly && event.target === document.activeElement
+              if (removingFocusedRow) {
                 selectedOnly.current?.focus()
               }
               onSelectionChange(current => updateScopedSelection(current, [item.id], checked))
@@ -135,9 +140,10 @@ export function TransferPickerList<T extends PickerItem>({
           </span>
         </label>
       })}
-      {!visible.length && <p className="library-transfer-empty">
-        {t(filter.selectedOnly ? 'libraryTransfer.noSelectedContent' : 'libraryTransfer.noMatchingContent')}
-      </p>}
+      {!visibleItems.length && <div className="library-transfer-empty">
+        <p>{t(filter.selectedOnly ? 'libraryTransfer.noSelectedContent' : 'libraryTransfer.noMatchingContent')}</p>
+        <button type="button" className="library-transfer-picker-clear" disabled={disabled} onClick={() => clearFilter(true)}>{t(filter.selectedOnly ? 'libraryTransfer.showAllItems' : 'libraryTransfer.clearSearch')}</button>
+      </div>}
     </div>
   </div>
 }

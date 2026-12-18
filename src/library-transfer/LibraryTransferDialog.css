@@ -56,6 +56,15 @@
   overflow-wrap: anywhere;
 }
 
+.library-transfer-nearby .library-transfer-secondary-action,
+.library-transfer-guided > .library-transfer-secondary-action,
+.library-transfer-primary-section > .library-transfer-secondary-action,
+.library-transfer-picker-footer > .library-transfer-secondary-action {
+  justify-self: start;
+  padding-inline: 0.5rem;
+  text-align: start;
+}
+
 .library-transfer-primary-section header {
   display: grid;
   gap: 0.2rem;
@@ -253,9 +262,16 @@
 }
 
 .library-transfer-picker-footer .library-transfer-selection-summary {
+  display: block;
   background: transparent;
   padding: 0;
   font-weight: 600;
+}
+
+.library-transfer-selection-summary small {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
 }
 
 .library-transfer-secondary-action,
@@ -501,6 +517,10 @@
   padding: 0.65rem;
 }
 
+.library-transfer-empty p {
+  margin: 0;
+}
+
 .library-transfer-alternate {
   padding-block-start: 0.35rem;
   border-top: 1px solid var(--border);
@@ -674,9 +694,16 @@
 .library-transfer-completion {
   display: grid;
   gap: 0.65rem;
-  justify-items: center;
+  justify-items: start;
   padding-block: 0.35rem;
-  text-align: center;
+  text-align: start;
+}
+
+.library-transfer-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.5rem;
 }
 
 .library-transfer-completion-icon {
@@ -689,6 +716,11 @@
   color: var(--success-strong);
   font-size: 1.35rem;
   font-weight: 800;
+}
+
+.library-transfer-completion-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .library-transfer-completion-issues .library-transfer-completion-icon {
@@ -977,6 +1009,12 @@ div.library-transfer-selection-summary {
   text-align: center;
   border-radius: var(--radius-control);
   background: var(--surface-accent);
+}
+
+@media (min-width: 768px) {
+  .library-transfer-dialog .app-dialog-body :is(.library-transfer-guided, .library-transfer-network, .library-transfer-nearby) > .library-transfer-primary {
+    justify-self: start;
+  }
 }
 
 .library-transfer-session .library-transfer-code code {

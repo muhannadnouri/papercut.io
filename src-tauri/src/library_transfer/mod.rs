@@ -76,6 +76,13 @@ impl LibraryTransferError {
         }
     }
 
+    fn file_error(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            ..Self::message(message)
+        }
+    }
+
     fn insufficient_space(required_bytes: u64, available_bytes: u64) -> Self {
         Self {
             code: INSUFFICIENT_SPACE_CODE.into(),
@@ -335,6 +342,7 @@ fn export_library(
     let Some(destination) = destination else {
         return Ok(None);
     };
+    emit_transfer_progress(&app, "export", "preparingFile", None, None, None);
     let mut temp = create_transfer_temp(&app, "export")?;
     let temp_path = temp.path().to_path_buf();
     let result = build_library_package(
@@ -344,7 +352,8 @@ fn export_library(
         document_ids.as_deref(),
         &audiobook_ids,
     )?;
-    copy_temp_to_destination(&app, &temp_path, destination)?;
+    copy_temp_to_destination(&app, &temp_path, destination)
+        .map_err(|error| LibraryTransferError::file_error("export-location", error))?;
     Ok(Some(result))
 }
 
@@ -364,6 +373,7 @@ fn import_library(
         return Ok(None);
     };
 
+    emit_transfer_progress(&app, "import", "readingFile", None, None, None);
     let mut temp = create_transfer_temp(&app, "import")?;
     let temp_path = temp.path().to_path_buf();
     copy_source_to_temp(&app, source, temp.file_mut(), &temp_path)?;
@@ -446,8 +456,10 @@ fn import_library_package(
             path.display()
         )
     })?;
-    let mut archive = open_archive(BufReader::new(file))?;
-    let manifest = read_manifest(&mut archive)?;
+    let mut archive = open_archive(BufReader::new(file))
+        .map_err(|error| LibraryTransferError::file_error("invalid-transfer-file", error))?;
+    let manifest = read_manifest(&mut archive)
+        .map_err(|error| LibraryTransferError::file_error("invalid-transfer-file", error))?;
     restore_manifest(app, &mut archive, manifest, operation, &mut forwarder)
 }
 
@@ -1663,10 +1675,12 @@ fn copy_source_to_temp<R: Runtime>(
     let copy_result: LibraryTransferResult<()> = (|| {
         let mut options = OpenOptions::new();
         options.read(true);
-        let input = app
-            .fs()
-            .open(source, options)
-            .map_err(|err| format!("Failed to open selected library package: {err}"))?;
+        let input = app.fs().open(source, options).map_err(|err| {
+            LibraryTransferError::file_error(
+                "unreadable-transfer-file",
+                format!("Failed to open selected library package: {err}"),
+            )
+        })?;
         if let Ok(source_bytes) = input.metadata().map(|metadata| metadata.len()) {
             if source_bytes > MAX_PACKAGE_BYTES {
                 return Err("Selected library package is larger than the supported size".into());

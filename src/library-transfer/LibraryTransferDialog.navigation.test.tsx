@@ -428,7 +428,7 @@ it('keeps diagnostic details available after a file-export failure on the conten
   await selectFirstDocument()
   await click('libraryTransfer.export')
   expect(container.querySelector('.library-transfer-network')).toBeNull()
-  expect(container.textContent).toContain('Export failed')
+  expect(container.textContent).toContain('libraryTransfer.exportFailed')
   expect(container.querySelector('.library-transfer-diagnostics')).not.toBeNull()
   expect(button('libraryTransfer.diagnostics.copyShort').disabled).toBe(false)
 })
@@ -479,7 +479,7 @@ it('keeps manual and alternate setup secondary and discards credentials on metho
   // Refresh briefly clears the network; the disclosure the user opened must stay open.
   expect(button('libraryTransfer.networkSettings').getAttribute('aria-expanded')).toBe('true')
   expect(container.querySelector<HTMLInputElement>('[placeholder="192.168.1.20:53318"]')?.value).toBe('')
-  expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
+  expect(container.querySelector<HTMLInputElement>('[placeholder="ABCD-EFGH-JKLM"]')?.value).toBe('')
   expect(ipc.invoke.mock.calls.some(([command]) => command === 'library_transfer_network_start')).toBe(false)
 })
 
@@ -670,7 +670,7 @@ it('surfaces retained interruptions and retries only the same native connector g
   }
   await poll()
   expect(container.querySelector('[role="alert"]')?.textContent).toContain('Connection timed out')
-  expect(container.textContent).toContain('libraryTransfer.waitingToResume')
+  expect(container.textContent).toContain('libraryTransfer.retryFromThisDevice')
   await poll()
   expect(ipc.invoke.mock.calls.filter(([c]) => c === 'library_transfer_network_retry')).toHaveLength(0)
   await click('common.retry')
@@ -716,7 +716,7 @@ it('preserves diagnostic access on polling/subscription failures without inventi
   ipc.invoke.mockImplementation(async (command: string, args: unknown) => command === 'library_transfer_network_status' ? Promise.reject('poll failure') : fallback(command, args))
   await poll()
   expect(container.textContent).toContain('libraryTransfer.statusUnavailable')
-  expect(container.textContent).toContain('libraryTransfer.diagnostics.progressUnavailable')
+  expect(container.textContent).not.toContain('libraryTransfer.diagnostics.progressUnavailable')
   expect(container.textContent).not.toContain('private subscription detail')
   expect(container.querySelector('.library-transfer-diagnostics')).not.toBeNull()
   await tryNavigation()
@@ -1147,7 +1147,7 @@ it('retains completed native receiving results on reopen, and dismisses only aft
     },
   }
   await mount()
-  expect(container.textContent).toContain('libraryTransfer.completionTitle')
+  expect(container.textContent).toContain('libraryTransfer.completionNone')
   expect(ipc.invoke.mock.calls.some(([command]) => command === 'library_transfer_network_dismiss')).toBe(false)
   await tryNavigation()
   expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_dismiss', { id: 1 })
@@ -1344,6 +1344,70 @@ const importedResult: LibraryTransferImportResult = {
   failures: [],
 }
 
+it('shows file picker and reading states separately, then keeps the result visible while refreshing', async () => {
+  const fallback = ipc.invoke.getMockImplementation()!
+  let deliver!: (result: LibraryTransferImportResult) => void
+  let refresh!: () => void
+  imported.mockImplementation(() => new Promise<void>(resolve => {
+    refresh = resolve
+  }))
+  ipc.invoke.mockImplementation((command: string, args: unknown) => command === 'library_transfer_import'
+    ? new Promise(resolve => {
+      deliver = resolve
+    }) : fallback(command, args))
+  await mount()
+  await click('libraryTransfer.importTitle')
+  await click('libraryTransfer.import')
+  expect(button('libraryTransfer.import').disabled).toBe(true)
+  expect(container.textContent).toContain('libraryTransfer.chooseFileInPicker')
+  expect(container.textContent).not.toContain('libraryTransfer.importing')
+  const progress = ipc.listen.mock.calls.find(([name]) => name === 'library-transfer-progress')?.[1]
+  await act(() => progress({
+    payload: {
+      operation: 'import',
+      phase: 'readingFile',
+    },
+  }))
+  expect(container.textContent).toContain('libraryTransfer.readingTransferFile')
+  expect(container.textContent).not.toContain('libraryTransfer.chooseFileInPicker')
+  await act(() => deliver(importedResult))
+  expect(container.textContent).toContain('libraryTransfer.completionTitle')
+  expect(container.textContent).toContain('libraryTransfer.refreshingLibrary')
+  expect(button('common.done').disabled).toBe(true)
+  await act(() => refresh())
+  expect(button('common.done').disabled).toBe(false)
+})
+
+it('keeps the selection after a save location fails and opens the picker again', async () => {
+  const fallback = ipc.invoke.getMockImplementation()!
+  let attempts = 0
+  ipc.invoke.mockImplementation(async (command: string, args: unknown) => {
+    if (command !== 'library_transfer_export') {
+      return fallback(command, args)
+    }
+    if (++attempts === 1) {
+      throw {
+        code: 'export-location',
+        message: 'Private path detail',
+      }
+    }
+    return {
+      documents: 1,
+      audiobooks: 0,
+    }
+  })
+  await mount()
+  await click('libraryTransfer.exportTitle')
+  await selectFirstDocument()
+  await click('libraryTransfer.export')
+  expect(container.textContent).toContain('libraryTransfer.exportLocationFailed')
+  expect(container.textContent).not.toContain('Private path detail')
+  expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
+  await click('libraryTransfer.chooseAnotherLocation')
+  expect(container.textContent).toContain('libraryTransfer.exportCompleteTitle')
+  expect(container.textContent).toContain('libraryTransfer.exportDescription')
+})
+
 it('reports a completed file import even if refreshing the app fails and reloads the next send task', async () => {
   const fallback = ipc.invoke.getMockImplementation()!
   let received = false
@@ -1453,9 +1517,9 @@ it.each(['resolve', 'reject'])('does not let a late Retry %s overwrite a complet
     cancellable: false,
   }
   await poll()
-  expect(container.textContent).toContain('libraryTransfer.completionTitle')
+  expect(container.textContent).toContain('libraryTransfer.sendCompleteTitle')
   await act(() => outcome === 'resolve' ? release(old) : reject(new Error('Late retry error')))
-  expect(container.textContent).toContain('libraryTransfer.completionTitle')
+  expect(container.textContent).toContain('libraryTransfer.sendCompleteTitle')
   expect(container.textContent).not.toContain('Late retry error')
   expect(button('common.done').disabled).toBe(false)
 })
@@ -1471,6 +1535,8 @@ it('checks native ownership when a running session disappears and reports an unk
   expect(container.textContent).toContain('libraryTransfer.outcomeUnknown')
   expect(button('libraryTransfer.tryPairingAgain').disabled).toBe(false)
   expect(button('common.retry')).toBeUndefined()
+  expect(button('libraryTransfer.useTransferFile')).toBeUndefined()
+  await click('libraryTransfer.tryPairingAgain')
   await click('libraryTransfer.useTransferFile')
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
 })

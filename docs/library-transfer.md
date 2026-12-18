@@ -692,16 +692,16 @@ management rather than another document format. The **Library & Data** section h
 
 Nearby Send is a short two-step wizard: choose content, then pair the devices.
 Save leads directly to the shared content selection and file action. Receive opens
-pairing with **Show Pairing Code** as its primary action; Import opens the native file picker action
-without requiring a local network. There is no additional method-selection page.
+pairing with **Show Pairing Code** as its primary action. Import offers **Choose
+File…** and shows progress after a file is picked. It works without a local network. There is no additional method-selection page.
 The home uses Settings-style destination rows with task icons and directional
 chevrons. Transfer actions share
 the app dialog button variants and accessible interaction states. English action
 labels use title case, while explanatory text and other locales retain their
 normal capitalization.
 The fixed header identifies the task as the body scrolls. The entry explains
-that imports merge into the existing library, originals remain on the source,
-and bookmarks and reading preferences are excluded. The transfer-file route
+that originals, bookmarks and reading preferences remain on the source device.
+The import screen explains that new items join the existing library. The transfer-file route
 explains USB/shared-storage options, and the save action retains the unencrypted
 file privacy notice alongside its primary action.
 
@@ -713,6 +713,7 @@ navigation and preserve each category's search and selected-only view when
 switching between categories. Both categories have a search field, a
 select-all checkbox scoped to the visible, selectable results, and **Show
 Selected Only**. **Deselect Shown** clears only the visible selectable entries.
+Empty filters offer **Clear Search** or **Show All Items** in the results pane.
 A required source document is counted but cannot be deselected while its
 audiobook is selected. Audiobook rows prioritize duration, size and source
 document inclusion. The selection footer summarizes the chosen content or
@@ -745,8 +746,9 @@ package construction; the version 4 manifest already supports document subsets.
 The dialog summarizes selected document and audiobook counts, including required
 sources, on both the selection and pairing screens. The **Connect Device** step
 uses the normal direction for the current task: Send finds a receiving device
-and enters its code, while Receive shows its own pairing code. The directions
-can be reversed with **Show My Code Instead** or **Enter Their Code Instead**.
+and enters its code, while Receive shows its own pairing code. Either device can display the code. **Use This Device’s Code** and **Use the
+Other Device’s Code** change who displays it while preserving the direction of
+the content transfer.
 The alternative replaces the current pairing controls and clears previous
 addresses and codes. It never starts a connection automatically.
 
@@ -756,23 +758,23 @@ is running. When results appear, selecting a device replaces the search list
 with its name, **Change Device**, and the pairing code field. The code field receives keyboard focus.
 **Enter Address Manually** replaces discovery with a grouped address and code
 form, and **Use Nearby Devices** returns to discovery with cleared credentials.
-The transfer action appears after a device address is available, and an
-incomplete or invalid 12-symbol code prevents connection. A failed or empty
-discovery offers **Search Again**, manual addressing, the reversed pairing
-method, and **Use Transfer File Instead**.
+The manual form shows both fields and the transfer action together. A device
+address and a valid 12-symbol code enable the action. An empty search promotes
+**Search Again**. When discovery is unavailable, manual addressing is the
+primary recovery action.
 
-Network Settings and Show Details remain available below the primary task and
+Network Settings and Transfer Report remain available below the primary task and
 fallbacks. The interface picker has an adjacent Refresh control; the port
 field uses a numeric keyboard and inline validation. Papercut opens Network
-Settings when the network is unavailable, the listener port is invalid or
-already in use. Transfer disclosures use buttons with explicit expanded states
+Settings when the user needs to select an interface or correct a listener port.
+When no local network is available, the file route becomes the primary action. Transfer disclosures use buttons with explicit expanded states
 and controlled panels, including Device Address and import failure details.
 Diagnostics group the copy report action, privacy notice,
 environment and event count ahead of severity-labelled technical history.
 
-The listener displays the code before its role-specific handoff instructions
-and exposes its address on demand. The expiry time is shown during pairing,
-and an information notice highlights the need to keep the screen open.
+The listener groups its device name, code and expiry before the handoff
+instructions. Its address is available on demand, with guidance when discovery
+is unavailable. An information notice asks users to keep the screen open.
 Instructions name the actual controls on the other device across locales.
 The shared AppDialog uses a vertical flex layout and clamps obsolete scroll
 offsets after content or viewport changes, including after closing disclosures.
@@ -792,9 +794,9 @@ requests native cancellation. Once the session is terminal, **Back to Pairing**
 starts setup again with the retained selection, while the alternative pairing
 direction and file route are available directly after native dismissal. A cancelled session returns to pairing controls and clears
 obsolete credentials. Active work must finish or be cancelled before the route
-can change; an interrupted or waiting session explains that option. Switching to
-file or a new task uses the existing native dismissal boundary. The unknown
-outcome warning remains visible before the user chooses a recovery action.
+can change. An interrupted session explains that option. Switching to
+file or a new task uses the existing native dismissal boundary. An unknown outcome directs the user to check the receiving device’s library
+before returning to pairing.
 An absent native generation triggers an ownership recheck; a missing result
 reports an unknown outcome and clears pairing credentials. A late Retry or Cancel
 reply from a terminal session cannot overwrite its outcome. A native import's
@@ -811,13 +813,42 @@ Import** cannot be cancelled; closing sockets cannot abort admitted local restor
 
 Completion keeps the result open until the user chooses **Done**, **Back** or
 **Close**. A successful file export displays **Transfer File Saved** with the
-exported counts, handoff instructions and privacy notice. The picker and Save
+handoff instructions before the privacy notice and exported counts. The picker and Save
 action close. When native import has finished but the library view is still
 refreshing, a progress status explains why Done is temporarily disabled. The
 source reports the document and audiobook counts sent because the protocol returns only a final receiver acknowledgement;
 the target shows imported, already-present, and failed counts plus expandable
-failure details. Partial completion uses a distinct warning state instead of
-presenting every completed operation as an unqualified success.
+failure details. Import results distinguish successful imports, all items already
+present, some failures and zero items imported. File imports also offer
+**Choose Another File**.
+
+#### Maintaining the transfer UI
+
+- Start in [LibraryTransferDialog.tsx](../src/library-transfer/LibraryTransferDialog.tsx)
+  for task navigation, retained selection, file results and the native session.
+  `showPairingAction` controls when the action appears. `canStartPairing` also
+  checks readiness and is shared by the button and its handler. The device
+  that shows the code and the direction of the content transfer are separate.
+- [NearbySessions.tsx](../src/library-transfer/NearbySessions.tsx) owns discovery
+  and peer selection. The native session remains the authority for credentials,
+  cancellation, retries and confirmed outcomes. Keep the attempt and generation
+  checks when changing async handlers, especially when switching methods.
+- [TransferPickerList.tsx](../src/library-transfer/TransferPickerList.tsx) owns
+  the visible selection scope. The dialog owns the full selection and includes
+  any source documents required by selected audiobooks.
+- [libraryTransfer.ts](../src/library-transfer/libraryTransfer.ts) defines IPC
+  results and progress. The file commands live in
+  [library_transfer/mod.rs](../src-tauri/src/library_transfer/mod.rs). The native
+  picker returns no result on cancel and emits a reading or preparation event
+  after selection. A successful import result can be shown while the library
+  view refreshes. Refresh failure belongs beside that result.
+- Use the redacted Transfer Report to inspect native activity. Test route and
+  recovery changes in [LibraryTransferDialog.navigation.test.tsx](../src/library-transfer/LibraryTransferDialog.navigation.test.tsx)
+  and sizing or keyboard changes in the [Chromium fixture](../src/library-transfer/LibraryTransferDialog.browser.test.ts).
+
+Run `npm test -- src/library-transfer` for the UI and
+`cargo test --manifest-path src-tauri/Cargo.toml --lib --no-default-features library_transfer`
+for native transfer behavior.
 
 **December 18, 2026 redesign and adversarial review.** The local frontend suite
 passed 1,201 tests with one existing skip. After the final visual refinement, all
