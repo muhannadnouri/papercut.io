@@ -66,7 +66,7 @@ The Linux package built and the scripted walkthrough passed with keyboard activa
 ## What remains
 
 1. Resume the human pilot only when requested. Task 1 still needs unaided first actions, and the comparisons still need unfamiliar readers to choose the routes and judge the evidence. **Related passages** on a result card remains conditional on their behavior.
-2. If changing lookup ranking becomes a priority, use independently selected identifiers, negative controls, and real EPUB/PDF pages before any runtime change. Source extraction from real EPUB and PDF pages remains unmeasured in this replay. It provides no evidence for adopting automatic fusion or swapping whole excerpts.
+2. The [published EPUB and PDF follow-up](search-exploration-published-lookup.md) tested fresh identifiers and controls through the real import paths. The literal-identifier preference produced the same order as the current Keyword baseline. A footer-only lead gives a narrower question for future evidence selection.
 3. The exact historical 104-document replay still requires the missing artifacts. Independent multilingual judgments and installed physical-device/accessibility coverage remain open. Stage 8 remains at the review gate.
 
 ## Reproduction

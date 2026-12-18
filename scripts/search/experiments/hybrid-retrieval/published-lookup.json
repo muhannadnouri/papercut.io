@@ -1,0 +1,175 @@
+{
+  "sources": {
+    "beyond-earth.epub": {
+      "url": "https://www3.nasa.gov/sites/default/files/atoms/files/beyond_earth_chronicle_of_deep_space_exploration_1958-2016.epub",
+      "sha256": "76eafbdc20ddf6f1ce792e3948bcbc837cf9e15990a67df8810475147f4cb5bd"
+    },
+    "landsat9.pdf": {
+      "url": "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/LSDS-2082_L9-Data-Users-Handbook_v1.pdf",
+      "sha256": "26c3f0d4062ddcf38f86b7fb9c2c26f1d59d8a86c407360c9b2a4b4f61d35c19"
+    },
+    "landsat-cal.pdf": {
+      "url": "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/media/files/LSDS-1747_Landsat8-9_Calibration-Validation_Algorithm-Description-Document_v5.pdf",
+      "sha256": "8e39d9abc926cbdb2be2ca68808260f7cb5da683d85ef134edd03d7252fe25a4"
+    },
+    "progit.epub": {
+      "url": "https://github.com/progit/progit2/releases/download/2.1.450/progit.epub",
+      "sha256": "ed3e5e9f5b7da9c05fae7ac2fcfaaa887e5df196a4a07b59ffed832818f73ae1"
+    },
+    "epub30-spec.epub": {
+      "url": "https://github.com/IDPF/epub3-samples/releases/download/20230704/epub30-spec.epub",
+      "sha256": "def6a7a1d2302689c77d7c04585f9eb2da825a7ef546888cfe2f5fbba92d51ce"
+    },
+    "quijote.epub": {
+      "url": "https://www.gutenberg.org/ebooks/2000.epub3.images",
+      "sha256": "9a40acbbc8e640fa0fdc51a057ab3905676d404c4ba44090184098d4d8244fc0"
+    },
+    "apollo11.pdf": {
+      "url": "https://apollojournals.org/alsj/a11/A11_MissionOpReport.pdf",
+      "sha256": "64051e252fba04b6e76b082997b5b27bee373fd1ed857fee21b612285db9dcf1"
+    },
+    "apollo10.pdf": {
+      "url": "https://apollojournals.org/afj/ap10fj/pdf/a10-prelaunch-rep.pdf",
+      "sha256": "a6a44b20e6a79ac425fb4d7bfb200acaceb3ff1bc8ec220ab95720fd69421354"
+    }
+  },
+  "queries": [
+    {
+      "id": "apollo10-designation",
+      "query": "AS-505",
+      "target": "apollo10.pdf",
+      "locator": "Apollo 10 prelaunch mission report"
+    },
+    {
+      "id": "apollo11-designation",
+      "query": "AS-506",
+      "target": "apollo11.pdf",
+      "locator": "Apollo 11 operation report"
+    },
+    {
+      "id": "apollo10-stage",
+      "query": "SA-505",
+      "target": "apollo10.pdf"
+    },
+    {
+      "id": "apollo11-stage",
+      "query": "SA-506",
+      "target": "apollo11.pdf"
+    },
+    {
+      "id": "calibration-report",
+      "query": "LSDS-1747",
+      "target": "landsat-cal.pdf",
+      "locator": "Primary document; the handbook cross-references it"
+    },
+    {
+      "id": "handbook-number",
+      "query": "LSDS-2082",
+      "target": "landsat9.pdf",
+      "locator": "Primary document"
+    },
+    {
+      "id": "calibration-satellite",
+      "query": "NOAA-21",
+      "target": "landsat-cal.pdf"
+    },
+    {
+      "id": "reference-frame",
+      "query": "WGS-84",
+      "target": "landsat-cal.pdf"
+    },
+    {
+      "id": "collocated-identifier",
+      "query": "OLI-1001",
+      "target": "landsat-cal.pdf"
+    },
+    {
+      "id": "chronicle-pad",
+      "query": "SLC-41",
+      "target": "beyond-earth.epub"
+    },
+    {
+      "id": "chronicle-photometer",
+      "query": "IOV-72",
+      "target": "beyond-earth.epub"
+    },
+    {
+      "id": "chronicle-radiation",
+      "query": "SBM-10",
+      "target": "beyond-earth.epub"
+    },
+    {
+      "id": "chronicle-spectrometer",
+      "query": "RIEP-2801",
+      "target": "beyond-earth.epub"
+    },
+    {
+      "id": "spec-encryption",
+      "query": "AES-128",
+      "target": "epub30-spec.epub"
+    },
+    {
+      "id": "spec-encoding",
+      "query": "UTF-16",
+      "target": "epub30-spec.epub"
+    },
+    {
+      "id": "spaced-identifier",
+      "query": "AS 506",
+      "target": "apollo11.pdf"
+    },
+    {
+      "id": "lowercase-identifier",
+      "query": "as-506",
+      "target": "apollo11.pdf"
+    },
+    {
+      "id": "quoted-identifier",
+      "query": "\"AS-506\"",
+      "target": "apollo11.pdf"
+    },
+    {
+      "id": "short-identifier",
+      "query": "UTF-8",
+      "target": "epub30-spec.epub"
+    },
+    {
+      "id": "combined-clause",
+      "query": "\"LSDS-1747\" radiometric",
+      "target": "landsat-cal.pdf"
+    },
+    {
+      "id": "compound-identifier",
+      "query": "AS-506-9999",
+      "target": null
+    },
+    {
+      "id": "absent-apollo-identifier",
+      "query": "AS-999999",
+      "target": null
+    },
+    {
+      "id": "absent-epub-identifier",
+      "query": "IOV-999999",
+      "target": null
+    },
+    {
+      "id": "scoped-excluded",
+      "query": "\"AS-506\"",
+      "target": null,
+      "scope": [
+        "quijote.epub"
+      ]
+    },
+    {
+      "id": "spanish-quoted",
+      "query": "\"Sancho Panza\"",
+      "target": "quijote.epub"
+    },
+    {
+      "id": "filename-excluded",
+      "query": "\"progit.epub\"",
+      "target": null
+    }
+  ]
+}

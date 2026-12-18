@@ -54,7 +54,8 @@ def verified_lexical(hit, source_sections):
     end = start + len(needle)
     if not any(lo <= start and end <= hi for lo, hi in section["bodyRanges"]):
         return None
-    assert hit["pageIndex"] is None  # The pinned sources are HTML.
+    if section.get("pageIndex") != hit["pageIndex"]:
+        return None
     return {"text": text, "sectionIndex": section["sectionIndex"], "byteStart": start, "byteEnd": end}
 
 
@@ -134,12 +135,26 @@ def score(native, protocol):
             "medianMs": {key: statistics.median(row["ms"][key] for row in output) for key in output[0]["ms"]}}
 
 
+def identifier_pattern(query, phrases):
+    if not phrases and re.fullmatch(r"[A-Z]{2,6}-[0-9]{2,8}", query):
+        return re.compile(rf"(?<![\w-]){re.escape(query)}(?![\w-])")
+    return None
+
+
+def literal_identifier_rank(hits, sections, pattern):
+    def priority(hit):
+        span = verified_lexical(hit, sections)
+        return bool(span and pattern.search(span["text"]))
+
+    return sorted(hits, key=priority, reverse=True)
+
+
 def exact_diagnostics(native, requests):
     sections = {doc: {row["sectionIndex"]: row for row in rows} for doc, rows in native["sourceSections"].items()}
     results = []
     for (identifier, query, phrases, target), row in zip(requests, native["queries"], strict=True):
         assert identifier == row["id"]
-        surface = re.fullmatch(r"[A-Z]{2,6}-[0-9]{2,8}", query) if not phrases else None
+        pattern = identifier_pattern(query, phrases)
         modes = {}
         for name, response in (("all", row["all"]["response"]),
                                ("broader", row["broader"]["response"]),
@@ -148,13 +163,8 @@ def exact_diagnostics(native, requests):
             ids = [hit["documentId"] for hit in hits]
             modes[name] = {"first": next(iter(ids), None), "rank": ids.index(target) + 1 if target in ids else None,
                            "returned": len(ids)}
-            if name == "all" and surface:
-                exact = re.compile(rf"(?<![\w-]){re.escape(query)}(?![\w-])")
-                def priority(hit):
-                    span = verified_lexical(hit, sections)
-                    return bool(span and exact.search(span["text"]))
-
-                ranked = [hit["documentId"] for hit in sorted(hits, key=priority, reverse=True)]
+            if name == "all" and pattern:
+                ranked = [hit["documentId"] for hit in literal_identifier_rank(hits, sections, pattern)]
                 assert set(ranked) == set(ids)
                 modes["all, literal ID first"] = {"first": next(iter(ranked), None),
                     "rank": ranked.index(target) + 1 if target in ranked else None, "returned": len(ranked)}
