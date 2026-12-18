@@ -1,3 +1,4 @@
+import { createInstance } from 'i18next'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   describe,
@@ -25,17 +26,23 @@ const locales = import.meta.glob<{ libraryTransfer: Record<string, unknown> }>('
   eager: true,
   import: 'default',
 })
-it.each(Object.entries(locales))('uses the actual pairing-action labels in %s instructions', (_path, locale) => {
-  const copy = locale.libraryTransfer
+it.each(Object.entries(locales))('uses the actual action labels in %s instructions', async (_path, locale) => {
+  const i18n = createInstance()
+  await i18n.init({
+    lng: 'test',
+    resources: { test: { translation: locale } },
+  })
   for (const [instruction, labels] of [
-    ['sendDescription', ['modeReceive', 'showPairingDetails']],
-    ['senderListensDescription', ['modeReceive', 'otherConnectionMethod', 'useSenderCode']],
-    ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'otherConnectionMethod', 'showCodeHere']],
-    ['receiverPairingStep', ['modeSend', 'continueToConnection']],
-    ['senderPairingStep', ['modeReceive', 'otherConnectionMethod', 'useSenderCode']],
+    ['sendDescription', ['title', 'modeReceive', 'showPairingDetails']],
+    ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'showCodeInstead', 'showPairingDetails']],
+    ['receiverPairingStep', ['modeSend', 'continueToConnection', 'nearby.find']],
+    ['senderPairingStep', ['modeReceive', 'enterCodeInstead', 'nearby.find']],
+    ['manualAddressHelp', ['peerAddress']],
+    ['showAddressForManual', ['manualAddress', 'peerAddress']],
+    ['exportDescription', ['title', 'importTitle']],
   ] as const) {
     for (const label of labels) {
-      expect(copy[instruction]).toContain(copy[label])
+      expect(i18n.t(`libraryTransfer.${instruction}`)).toContain(i18n.t(`libraryTransfer.${label}`))
     }
   }
 })
@@ -80,15 +87,21 @@ describe('library transfer send flow', () => {
       />,
     )
 
-    expect(html).toContain('<ol>')
+    expect(html).toContain('library-transfer-code')
     expect(html).toContain('libraryTransfer.senderPairingStep')
-    expect(html).toContain('libraryTransfer.connectStepEnter')
+    expect(html).toContain('libraryTransfer.peerAddress')
     expect(html).toContain('192.168.1.20:49152')
     expect(html).toContain('ABCD-EFGH-JKLM')
     expect(html).toContain('libraryTransfer.cancelTransfer')
+    expect(html).toContain('class="library-transfer-info-note" role="note"')
+    expect(html).toContain('libraryTransfer.keepOpen')
   })
 
-  it('summarizes completed sends without claiming receiver-side import counts', () => {
+  it.each([
+    [2, 1],
+    [2, 0],
+    [0, 1],
+  ])('summarizes only the categories sent (%i documents, %i audiobooks)', (documents, audiobooks) => {
     const html = renderToStaticMarkup(
       <LibraryTransferCompletion
         kind="send"
@@ -106,19 +119,41 @@ describe('library transfer send flow', () => {
           error: null,
           result: null,
           code: 'ABCD-EFGH-JKLM',
-          documents: 2,
-          audiobooks: 1,
+          documents,
+          audiobooks,
           packageBytes: 4096,
           bytesTransferred: 4096,
         }}
       />,
     )
 
-    expect(html).toContain('libraryTransfer.completionTitle')
+    expect(html).toContain('libraryTransfer.sendCompleteTitle')
     expect(html).toContain('libraryTransfer.sendComplete')
-    expect(html).toContain('libraryTransfer.documentsSent')
-    expect(html).toContain('libraryTransfer.audiobooksSent')
+    expect(html.includes('libraryTransfer.documentsSent')).toBe(documents > 0)
+    expect(html.includes('libraryTransfer.audiobooksSent')).toBe(audiobooks > 0)
+    expect(html.match(/<svg /g)).toHaveLength(Number(documents > 0) + Number(audiobooks > 0))
     expect(html).not.toContain('libraryTransfer.importComplete')
+  })
+
+  it.each([
+    [1, 0, 'completionAlreadyPresent'],
+    [0, 1, 'completionNone'],
+    [0, 0, 'completionNone'],
+  ])('separates import results with %i skipped and %i failed', (skipped, failed, title) => {
+    const html = renderToStaticMarkup(<LibraryTransferCompletion kind="receive" result={{
+      selected: skipped + failed,
+      imported: 0,
+      skipped,
+      failed,
+      foldersCreated: 0,
+      audiobooksSelected: 0,
+      audiobooksImported: 0,
+      audiobooksSkipped: 0,
+      audiobooksFailed: 0,
+      importedAudiobooks: [],
+      failures: [],
+    }} />)
+    expect(html).toContain(`libraryTransfer.${title}`)
   })
 
   it('makes partial receiver results and failure details explicit', () => {
@@ -149,6 +184,30 @@ describe('library transfer send flow', () => {
     expect(html).toContain('libraryTransfer.failureDetails')
     expect(html).toContain('Damaged book')
     expect(html).toContain('Checksum failed')
+  })
+
+  it('reports a folder placement issue separately from a successful item import', () => {
+    const html = renderToStaticMarkup(<LibraryTransferCompletion kind="receive" result={{
+      selected: 1,
+      imported: 1,
+      skipped: 0,
+      failed: 0,
+      foldersCreated: 0,
+      organizationFailures: 1,
+      audiobooksSelected: 0,
+      audiobooksImported: 0,
+      audiobooksSkipped: 0,
+      audiobooksFailed: 0,
+      importedAudiobooks: [],
+      failures: [{
+        item: 'Library organization',
+        error: 'Folder was unavailable',
+      }],
+    }} />)
+    expect(html).toContain('libraryTransfer.completionOrganizationIssuesTitle')
+    expect(html).toContain('libraryTransfer.organizationFailures')
+    expect(html).toContain('libraryTransfer.importComplete')
+    expect(html).not.toContain('libraryTransfer.completionPartialTitle')
   })
 })
 

@@ -1,7 +1,7 @@
 //! Production v4 orchestration. All guards live until the foreground generation ends.
 use std::fs::File;
 use std::io::{self, Seek, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -10,12 +10,12 @@ use std::time::Duration;
 
 use super::{
     endpoints, expires_at, lock, security, transport, v4, Content, Mode, NetworkState, Operation,
-    Phase, Side,
+    Phase, ValidatedConnection,
 };
 use crate::library_transfer::{
     build_library_package, create_transfer_temp, ensure_available_space, import_library_package,
     LibraryTransferError, LibraryTransferExportRequest, LibraryTransferImportResult,
-    LibraryTransferProgress, LibraryTransferResult, TransferTempFile,
+    LibraryTransferProgress, LibraryTransferResult, ProgressOperation, TransferTempFile,
 };
 
 struct Prepared {
@@ -28,31 +28,28 @@ pub(super) fn run(
     app: &tauri::AppHandle,
     operation: &Operation,
     network: crate::lan::interfaces::LanInterface,
-    port: u16,
-    peer: Option<(SocketAddr, String)>,
+    connection: ValidatedConnection,
     selection: LibraryTransferExportRequest,
 ) -> LibraryTransferResult<Option<LibraryTransferImportResult>> {
     let check = || operation.control.check().map_err(|_| cancelled());
     check()?;
-    operation.trace.stage(
-        match (operation.mode.side(operation.role), operation.mode) {
-            (Side::Connector, Mode::Push) => "connector-push",
-            (Side::Connector, Mode::Pull) => "connector-pull",
-            (Side::Listener, Mode::Push) => "listener-push",
-            (Side::Listener, Mode::Pull) => "listener-pull",
-        },
-    );
+    operation.trace.stage(match (&connection, operation.mode) {
+        (ValidatedConnection::Connect { .. }, Mode::Push) => "connector-push",
+        (ValidatedConnection::Connect { .. }, Mode::Pull) => "connector-pull",
+        (ValidatedConnection::Listen { .. }, Mode::Push) => "listener-push",
+        (ValidatedConnection::Listen { .. }, Mode::Pull) => "listener-pull",
+    });
     let mut prepared = if operation.role == Content::Sender {
         operation.trace.stage("package-preparation");
         let mut guard = create_transfer_temp(app, "lan-send")?;
         let path = guard.path().to_path_buf();
-        // shortcut: packaging is synchronous; thread cancellation through it if large-library latency warrants it.
         let result = build_library_package(
             app,
             guard.file_mut(),
             &path,
             selection.document_ids.as_deref(),
             &selection.audiobook_ids,
+            &|| operation.control.check().map_err(|error| error.to_string()),
         )?;
         check()?;
         if result.documents + result.audiobooks == 0 {
@@ -90,57 +87,53 @@ pub(super) fn run(
         operation.control.cancel("network-changed");
         return Err(cancelled());
     }
-    let side = operation.mode.side(operation.role);
-    let listeners = if side == Side::Listener {
-        lock(&operation.status)?.state = NetworkState::Binding;
-        operation.trace.stage("listener-bind");
-        endpoints::bind_listeners(&network, port).map_err(|error| {
-            operation.trace.io_error(&error);
-            failure(
-                if error.kind() == io::ErrorKind::AddrInUse {
-                    "TRANSFER_PORT_IN_USE"
-                } else {
-                    "TRANSFER_BIND_FAILED"
-                },
-                format!("Could not bind the selected network port: {error}"),
+    let (listeners, protocol) = match &connection {
+        ValidatedConnection::Listen { port } => {
+            lock(&operation.status)?.state = NetworkState::Binding;
+            operation.trace.stage("listener-bind");
+            let listeners = endpoints::bind_listeners(&network, *port).map_err(|error| {
+                operation.trace.io_error(&error);
+                failure(
+                    if error.kind() == io::ErrorKind::AddrInUse {
+                        "TRANSFER_PORT_IN_USE"
+                    } else {
+                        "TRANSFER_BIND_FAILED"
+                    },
+                    format!("Could not bind the selected network port: {error}"),
+                )
+            })?;
+            let addresses = listeners
+                .iter()
+                .map(TcpListener::local_addr)
+                .collect::<io::Result<Vec<_>>>()
+                .map_err(|e| e.to_string())?;
+            for address in &addresses {
+                operation.trace.endpoint(*address);
+            }
+            operation.trace.stage("certificate-setup");
+            (
+                listeners,
+                v4::Session::listener(operation.id, operation.mode, addresses),
             )
-        })?
-    } else {
-        vec![]
-    };
-    let protocol = if side == Side::Listener {
-        let addresses = listeners
-            .iter()
-            .map(TcpListener::local_addr)
-            .collect::<io::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?;
-        for address in &addresses {
-            operation.trace.endpoint(*address);
         }
-        operation.trace.stage("certificate-setup");
-        Arc::new(
-            v4::Session::listener(operation.id, operation.mode, addresses)
-                .map_err(|e| protocol_error(e, &operation.trace))?,
-        )
-    } else {
-        let (address, code) = peer.as_ref().ok_or("Missing explicit peer details")?;
-        Arc::new(
-            v4::Session::connector(operation.id, operation.mode, *address, code)
-                .map_err(|e| protocol_error(e, &operation.trace))?,
-        )
+        ValidatedConnection::Connect { address, code } => (
+            vec![],
+            v4::Session::connector(operation.id, operation.mode, *address, code),
+        ),
     };
+    let protocol = Arc::new(protocol.map_err(|e| protocol_error(e, &operation.trace))?);
     operation
         .control
         .install(protocol.clone())
         .map_err(|_| cancelled())?;
-    let _publication = if side == Side::Listener {
+    let _publication = if let ValidatedConnection::Listen { port } = &connection {
         match super::discovery::Job::start(
             app.clone(),
             operation.id,
             network.clone(),
             operation.mode,
             Some(protocol.clone()),
-            port,
+            *port,
             operation.trace.clone(),
         ) {
             Ok(job) => {
@@ -164,42 +157,43 @@ pub(super) fn run(
         if phase == Phase::Expired {
             return Err(protocol_error(v4::Error::Expired, &operation.trace));
         }
-        if side == Side::Listener {
-            expose_pairing(operation, &protocol, &listeners, interrupted.take())?;
-        } else if phase == Phase::WaitingResume {
-            lock(&operation.status)?.state = NetworkState::WaitingResume;
-            if !operation.retry.load(Ordering::Acquire) {
-                thread::sleep(Duration::from_millis(50));
-                continue;
+        let socket = match &connection {
+            ValidatedConnection::Listen { .. } => {
+                expose_pairing(operation, &protocol, &listeners, interrupted.take())?;
+                accept(&listeners, &protocol, &operation.control, &operation.trace)?
             }
-        }
-        let socket = if side == Side::Listener {
-            accept(&listeners, &protocol, &operation.control, &operation.trace)?
-        } else {
-            let deadline = protocol
-                .begin_connect()
-                .map_err(|e| protocol_error(e, &operation.trace))?;
-            operation.retry.store(false, Ordering::Release);
-            operation.trace.stage("tcp-connect");
-            let address = peer.as_ref().ok_or("Missing peer")?.0;
-            operation.trace.endpoint(address);
-            match transport::connect_cancellable(
-                address,
-                Some(&network),
-                &operation.control,
-                deadline,
-            ) {
-                Ok(socket) => socket,
-                Err(error) => {
-                    operation.control.clear_socket();
-                    let _ = protocol.connect_failed();
-                    operation.trace.io_error(&error);
-                    let error = failure(
-                        "TRANSFER_CONNECT_FAILED",
-                        format!("Could not connect to the listening device: {error}"),
-                    );
-                    lock(&operation.status)?.error = Some(error);
-                    continue;
+            ValidatedConnection::Connect { address, .. } => {
+                if phase == Phase::WaitingResume {
+                    lock(&operation.status)?.state = NetworkState::WaitingResume;
+                    if !operation.retry.load(Ordering::Acquire) {
+                        thread::sleep(Duration::from_millis(50));
+                        continue;
+                    }
+                }
+                let deadline = protocol
+                    .begin_connect()
+                    .map_err(|e| protocol_error(e, &operation.trace))?;
+                operation.retry.store(false, Ordering::Release);
+                operation.trace.stage("tcp-connect");
+                operation.trace.endpoint(*address);
+                match transport::connect_cancellable(
+                    *address,
+                    Some(&network),
+                    &operation.control,
+                    deadline,
+                ) {
+                    Ok(socket) => socket,
+                    Err(error) => {
+                        operation.control.clear_socket();
+                        let _ = protocol.connect_failed();
+                        operation.trace.io_error(&error);
+                        let error = failure(
+                            "TRANSFER_CONNECT_FAILED",
+                            format!("Could not connect to the listening device: {error}"),
+                        );
+                        lock(&operation.status)?.error = Some(error);
+                        continue;
+                    }
                 }
             }
         };
@@ -216,7 +210,9 @@ pub(super) fn run(
             socket,
             prepared.as_mut().map(|p| (&mut p.reader, p.offer)),
             staging.as_mut(),
-            |path, forward| import_library_package(app, path, "receive", Some(forward)),
+            |path, forward| {
+                import_library_package(app, path, ProgressOperation::Receive, Some(forward))
+            },
         );
         operation.control.clear_socket();
         match attempt {
@@ -400,9 +396,7 @@ pub(super) fn unknown_outcome() -> LibraryTransferError {
     )
 }
 fn failure(code: &str, message: impl Into<String>) -> LibraryTransferError {
-    let mut error = LibraryTransferError::message(message);
-    error.code = code.into();
-    error
+    LibraryTransferError::with_code(code, message)
 }
 fn protocol_error(error: v4::Error, trace: &super::Trace) -> LibraryTransferError {
     let (code, message) = match error {
@@ -452,6 +446,7 @@ fn protocol_error(error: v4::Error, trace: &super::Trace) -> LibraryTransferErro
 
 #[cfg(test)]
 mod tests {
+    use super::super::{session::CancellationOutcome, Side};
     use super::*;
     use crate::library_transfer::diagnostics::Diagnostics;
     use crate::library_transfer::{create_private_directory, create_transfer_temp_in};
@@ -465,6 +460,7 @@ mod tests {
             skipped: 0,
             failed: 1,
             folders_created: 0,
+            organization_failures: 0,
             audiobooks_selected: 0,
             audiobooks_imported: 0,
             audiobooks_skipped: 0,
@@ -564,7 +560,10 @@ mod tests {
                             }
                             imports.fetch_add(1, Ordering::SeqCst);
                             if matches!(scenario, Scenario::LostResult) {
-                                assert!(!operation.control.cancel("backgrounded"));
+                                assert_eq!(
+                                    operation.control.cancel("backgrounded"),
+                                    CancellationOutcome::RestoreInProgress
+                                );
                                 assert!(operation.control.check().is_ok());
                             }
                             if matches!(scenario, Scenario::ImportFailure) {
@@ -578,7 +577,14 @@ mod tests {
                     drop(guard);
                     assert!(!path.exists());
                     if matches!(scenario, Scenario::Complete) {
-                        assert!(!operation.control.cancel("cancelled"));
+                        assert_eq!(
+                            operation.control.cancel("cancelled"),
+                            if role == Content::Receiver {
+                                CancellationOutcome::RestoreInProgress
+                            } else {
+                                CancellationOutcome::TerminalOutcome
+                            }
+                        );
                         assert!(operation.control.check().is_ok());
                         assert!(!operation.snapshot().unwrap().cancellable);
                     }

@@ -2,6 +2,23 @@ import { TrashIcon } from '../TrashIcon/TrashIcon'
 
 type IconProps = { className?: string }
 
+export function InfoIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v1" />
+    </svg>
+  )
+}
+
+export function EditIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+      <path d="m13.5 6.5 4 4" />
+    </svg>
+  )
+}
+
 export function SearchIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -37,6 +54,50 @@ export function ExportIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+    </svg>
+  )
+}
+
+/** Transfer a file into the library. */
+export function ImportIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5" />
+    </svg>
+  )
+}
+
+export function DevicesIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2M8 16v4m-3 0h7" />
+      <rect x="15" y="9" width="7" height="12" rx="1.5" />
+    </svg>
+  )
+}
+
+export function SendIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m3 11 18-8-8 18-3-7-7-3Zm7 3 5-5" />
+    </svg>
+  )
+}
+
+export function ReceiveIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="5" y="9" width="14" height="12" rx="2" />
+      <path d="M12 2v12m-4-4 4 4 4-4" />
+    </svg>
+  )
+}
+
+export function PairingCodeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="5" />
+      <path d="m12 12 9 9m-3-3 2-2m-5-1 2-2" />
     </svg>
   )
 }

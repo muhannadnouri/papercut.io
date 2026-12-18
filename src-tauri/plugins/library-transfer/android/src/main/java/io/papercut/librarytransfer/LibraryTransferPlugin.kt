@@ -1,6 +1,7 @@
 package io.papercut.librarytransfer
 
 import android.app.Activity
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.SystemClock
 import app.tauri.plugin.JSObject
@@ -13,6 +14,9 @@ import app.tauri.plugin.Plugin
 
 @InvokeArg
 class ObserveArgs { lateinit var onState: Channel }
+
+@InvokeArg
+class NetworkIdentityArgs { lateinit var interfaceName: String }
 
 /**
  * One service's discovery state. Each service type has its own slot, so the cast
@@ -31,6 +35,20 @@ class LibraryTransferPlugin(private val activity: Activity) : Plugin(activity) {
     private var channel: Channel? = null
     private var stopped = false
     private val slots = mutableMapOf<String, Slot>()
+
+    /** Return an opaque handle for the selected network, including manual connections without NSD. */
+    @Command
+    fun networkIdentity(invoke: Invoke) {
+        val name = invoke.parseArgs(NetworkIdentityArgs::class.java).interfaceName
+        val identity = try {
+            activity.getSystemService(ConnectivityManager::class.java)?.let {
+                networkForInterface(it, name)?.networkHandle?.toString()
+            }
+        } catch (_: SecurityException) { null }
+        val result = JSObject()
+        if (identity != null) result.put("identity", identity)
+        invoke.resolve(result)
+    }
 
     @Command
     fun discoveryStart(invoke: Invoke) = activity.runOnUiThread {

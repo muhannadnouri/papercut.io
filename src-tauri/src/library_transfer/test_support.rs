@@ -50,7 +50,8 @@ pub(crate) fn encoded_package<R: Runtime>(
     let mut payloads = HashMap::new();
     let uploads = list_uploads(sender).unwrap();
     let selected = ids.iter().map(|id| (*id).to_owned()).collect();
-    let documents = prepare_documents(sender, &uploads, &selected, &mut payloads).unwrap();
+    let documents =
+        prepare_documents(sender, &uploads, &selected, &mut payloads, &|| Ok(())).unwrap();
     assert_eq!(documents.len(), ids.len());
     let manifest = TransferManifest {
         kind: PACKAGE_KIND.into(),
@@ -61,7 +62,7 @@ pub(crate) fn encoded_package<R: Runtime>(
         audiobooks: vec![],
     };
     let mut zip = Cursor::new(Vec::new());
-    write_package(&mut zip, &manifest, |path| {
+    write_package(&mut zip, &manifest, &|| Ok(()), |path| {
         Ok(Box::new(File::open(&payloads[path]).unwrap()))
     })
     .unwrap();
@@ -91,10 +92,12 @@ pub(crate) fn verify_draft_export_snapshot<R: Runtime>(app: &tauri::AppHandle<R>
 
     let mut payloads = HashMap::new();
     let transfer =
-        prepare_document(&document, &mut payloads, draft, false, captured).unwrap();
+        prepare_document(&document, &mut payloads, draft, false, captured, &|| Ok(())).unwrap();
     assert_eq!(
         transfer.source_sha256,
-        sha256_reader(&mut expected.as_slice()).unwrap().0
+        sha256_reader(&mut expected.as_slice(), &|| Ok(()))
+            .unwrap()
+            .0
     );
     let manifest = TransferManifest {
         kind: PACKAGE_KIND.into(),
@@ -104,7 +107,7 @@ pub(crate) fn verify_draft_export_snapshot<R: Runtime>(app: &tauri::AppHandle<R>
         organization: TransferOrganization::default(),
         audiobooks: vec![],
     };
-    let error = write_package(Cursor::new(Vec::new()), &manifest, |path| {
+    let error = write_package(Cursor::new(Vec::new()), &manifest, &|| Ok(()), |path| {
         Ok(Box::new(File::open(&payloads[path]).unwrap()))
     })
     .unwrap_err();
@@ -144,9 +147,11 @@ pub(crate) fn verify_draft_conflicts<R: Runtime>(
     fs::create_dir_all(&unowned_dir).unwrap();
     let sentinel = unowned_dir.join("local-file.txt");
     fs::write(&sentinel, b"local file").unwrap();
-    assert!(restore_document(unowned.handle(), &mut archive, &draft, &empty)
-        .unwrap_err()
-        .contains("unowned"));
+    assert!(
+        restore_document(unowned.handle(), &mut archive, &draft, &empty)
+            .unwrap_err()
+            .contains("unowned")
+    );
     assert_eq!(fs::read(&sentinel).unwrap(), b"local file");
     let alias_reader = upload_dir(alias.handle(), &uppercase)
         .unwrap()

@@ -19,12 +19,13 @@ fn export_book(
         None,
         false,
         open_transfer_reader(sender, book, false, false).unwrap(),
+        &|| Ok(()),
     )
     .unwrap();
     assert!(document.assets.is_empty());
     // Model damaged incoming packages independently of the sender's preflight.
     if let Some(json) = damaged_outline {
-        let (sha256, bytes) = sha256_reader(&mut json.as_bytes()).unwrap();
+        let (sha256, bytes) = sha256_reader(&mut json.as_bytes(), &|| Ok(())).unwrap();
         document.outline = Some(TransferOutline { sha256, bytes });
     }
     let documents = vec![document];
@@ -41,7 +42,7 @@ fn export_book(
         if book.format == "html" { 1 } else { 5 }
     );
     let mut zip = Cursor::new(Vec::new());
-    write_package(&mut zip, &manifest, |path| {
+    write_package(&mut zip, &manifest, &|| Ok(()), |path| {
         if path == document_outline_path(&book.id) {
             if let Some(json) = damaged_outline {
                 return Ok(Box::new(Cursor::new(json.as_bytes().to_vec())));
@@ -117,6 +118,7 @@ fn image_free_epub_restores_publisher_targets_into_a_fresh_library() {
             None,
             false,
             open_transfer_reader(sender.handle(), book, false, false).unwrap(),
+            &|| Ok(()),
         )
         .unwrap_err();
         assert!(

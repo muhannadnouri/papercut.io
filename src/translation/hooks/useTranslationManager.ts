@@ -82,7 +82,7 @@ interface TranslationManagerState {
   onRemoveTranslationModel: (modelId: string) => Promise<void>
   onCancelTranslation: () => Promise<void>
   onStartTranslationPreflight: (request: TranslationStartRequest, documentTitle: string) => Promise<void>
-  refresh: () => Promise<void>
+  refresh: (options?: { throwOnError?: boolean }) => Promise<void>
 }
 
 interface TranslationManagerOptions {
@@ -157,7 +157,7 @@ export function useTranslationManager({
   }, [])
 
   // Commit one inventory snapshot. A slower response can contain a draft a newer request deleted.
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ throwOnError = false }: { throwOnError?: boolean } = {}) => {
     const generation = ++refreshGeneration.current
     setLoading(true)
     setError('')
@@ -177,6 +177,9 @@ export function useTranslationManager({
       setModelStatuses(Object.fromEntries(statusEntries))
     } catch (err) {
       if (generation === refreshGeneration.current) setError(translationErrorMessage(err))
+      if (throwOnError) {
+        throw err
+      }
     } finally {
       if (generation === refreshGeneration.current) setLoading(false)
     }

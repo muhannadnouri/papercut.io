@@ -19,7 +19,15 @@ import { AppSettings } from './AppSettings'
 import type { SemanticSearchController } from '../../search-semantic/useSemanticSearch'
 import { openExternalUrl } from '../../utils/openExternalUrl'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: {
+      language: 'en',
+      getFixedT: () => (key: string) => key,
+    },
+  }),
+}))
 vi.mock('../../i18n', () => ({
   APP_LOCALE_OPTIONS: [{
     value: 'en',
@@ -287,4 +295,30 @@ it('opens the erase view without starting anything, and Back returns to root Set
   await click(container.querySelector('[aria-label="common.back"]')!)
   expect(container.querySelector('.app-reset-dialog')).toBeNull()
   expect(container.querySelector('[role="dialog"] h2')?.textContent).toBe('settings.title')
+})
+
+it('focuses the transfer heading on entry, the Library Transfer row on Back, and the Settings opener on Close', async () => {
+  const fallback = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'library_transfer_network_status') {
+      return null
+    }
+    if (command === 'library_transfer_interfaces') {
+      return []
+    }
+    return fallback(command, args)
+  })
+  const settings = container.querySelector<HTMLButtonElement>('.app-settings-btn')!
+  settings.focus()
+  await click(settings)
+  const transfer = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'settings.transferLibrary')!
+  await click(transfer())
+  const heading = container.querySelector('.library-transfer-dialog h3')
+  expect(heading?.textContent).toBe('libraryTransfer.nearbyTitle')
+  expect(document.activeElement).toBe(heading)
+  await click(container.querySelector('.library-transfer-dialog .app-dialog-back')!)
+  expect(document.activeElement).toBe(transfer())
+  await click(transfer())
+  await click(container.querySelector('.library-transfer-dialog .app-dialog-close')!)
+  expect(document.activeElement).toBe(settings)
 })

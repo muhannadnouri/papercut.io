@@ -21,12 +21,14 @@ html:has(.app-dialog-backdrop) {
 }
 
 .app-dialog {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 0.85rem;
   width: min(100%, 24rem);
   max-height: calc(100vh - 2rem - var(--dialog-safe-top) - var(--dialog-safe-bottom));
   max-height: calc(100dvh - 2rem - var(--dialog-safe-top) - var(--dialog-safe-bottom));
   overflow: auto;
+  overflow-anchor: none;
   padding: 1rem;
   border: 1px solid transparent;
   border-radius: var(--radius-surface);
@@ -34,6 +36,10 @@ html:has(.app-dialog-backdrop) {
   color: var(--text-heading);
   font-family: var(--ui-font);
   box-shadow: 0 18px 36px var(--shadow-dialog);
+}
+
+.app-dialog:not(.app-dialog-navigable) > * {
+  flex-shrink: 0;
 }
 
 .app-dialog:focus {
@@ -47,8 +53,6 @@ html:has(.app-dialog-backdrop) {
 
 /* Keep navigation visible without changing the scrolling of existing form dialogs. */
 .app-dialog-navigable {
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
 
@@ -58,11 +62,17 @@ html:has(.app-dialog-backdrop) {
 }
 
 .app-dialog-navigable .app-dialog-body {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
-  /* Scroll overflowing content instead of collapsing clipped control groups. */
-  grid-auto-rows: max-content;
+  overflow-anchor: none;
   padding-inline-end: 0.4rem;
+}
+
+:where(.app-dialog-navigable .app-dialog-body) > * {
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .app-dialog-navigation {

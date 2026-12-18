@@ -1,4 +1,5 @@
 use super::*;
+use crate::library_transfer::{ProgressOperation, ProgressPhase};
 use std::io::Cursor;
 use std::net::TcpListener;
 use std::sync::Barrier;
@@ -41,8 +42,8 @@ fn offer(bytes: &[u8]) -> Offer {
 }
 fn progress() -> LibraryTransferProgress {
     LibraryTransferProgress {
-        operation: "receive".into(),
-        phase: "importing".into(),
+        operation: ProgressOperation::Receive,
+        phase: ProgressPhase::ImportingDocuments,
         bytes_processed: None,
         bytes_total: None,
         items_processed: None,
@@ -59,7 +60,7 @@ fn sender(channel: &mut Channel<'_>, bytes: &[u8], offset: u64) {
     let mut updates = 0;
     channel
         .await_result(|p| {
-            assert_eq!(p.phase, "importing");
+            assert_eq!(p.phase, ProgressPhase::ImportingDocuments);
             updates += 1;
         })
         .unwrap();

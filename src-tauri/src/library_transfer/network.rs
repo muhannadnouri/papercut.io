@@ -1,4 +1,5 @@
 //! One foreground v4 session; connection and content roles are independent.
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -20,7 +21,7 @@ mod transport;
 mod v4;
 use crate::lan::interfaces::{self, LanInterface};
 use endpoints::DEFAULT_PORT;
-use session::TransferControl;
+use session::{CancellationOutcome, TransferControl};
 use v4::{Content, Mode, Phase, Side};
 
 pub(super) fn protocol_version() -> &'static str {
@@ -234,6 +235,44 @@ pub struct LibraryTransferNetworkRequest {
     selection: Option<LibraryTransferExportRequest>,
 }
 
+enum ValidatedConnection {
+    Listen { port: u16 },
+    Connect { address: SocketAddr, code: String },
+}
+
+impl LibraryTransferNetworkRequest {
+    fn validate_connection(
+        &self,
+        network: &LanInterface,
+        trace: &Trace,
+    ) -> LibraryTransferResult<ValidatedConnection> {
+        match self.mode.side(self.role) {
+            Side::Listener => {
+                if self.address.is_some() || self.code.is_some() {
+                    return Err("A listening transfer does not accept peer credentials".into());
+                }
+                let port = self.port.unwrap_or(DEFAULT_PORT);
+                if !(1024..=65535).contains(&port) {
+                    return Err("Choose a TCP port from 1024 to 65535".into());
+                }
+                Ok(ValidatedConnection::Listen { port })
+            }
+            Side::Connector => {
+                trace.stage("address-and-code-validation");
+                let address = endpoints::parse_endpoint(
+                    self.address.as_deref().unwrap_or_default(),
+                    network,
+                )?;
+                let code = security::normalize_code(self.code.as_deref().unwrap_or_default())?;
+                if self.port.is_some() {
+                    return Err("Use the port in the listening device address".into());
+                }
+                Ok(ValidatedConnection::Connect { address, code })
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub fn library_transfer_interfaces() -> LibraryTransferResult<Vec<LanInterface>> {
     interfaces::interfaces().map_err(Into::into)
@@ -256,35 +295,13 @@ pub fn library_transfer_network_start(
         trace.stage("address-selection");
         let network =
             endpoints::select_interface(&interfaces::interfaces()?, Some(&request.interface_id))?;
-        let side = request.mode.side(request.role);
-        let peer = if side == Side::Connector {
-            trace.stage("address-and-code-validation");
-            Some((
-                endpoints::parse_endpoint(
-                    request.address.as_deref().unwrap_or_default(),
-                    &network,
-                )?,
-                security::normalize_code(request.code.as_deref().unwrap_or_default())?,
-            ))
-        } else {
-            if request.address.is_some() || request.code.is_some() {
-                return Err("A listening transfer does not accept peer credentials".into());
-            }
-            None
-        };
-        let port = request.port.unwrap_or(DEFAULT_PORT);
-        if side == Side::Listener && !(1024..=65535).contains(&port) {
-            return Err("Choose a TCP port from 1024 to 65535".into());
-        }
-        if side == Side::Connector && request.port.is_some() {
-            return Err("Use the port in the listening device address".into());
-        }
+        let connection = request.validate_connection(&network, &trace)?;
         if request.role == Content::Receiver && request.selection.is_some() {
             return Err("Receiving does not accept a content selection".into());
         }
-        Ok((network, port, peer))
+        Ok((network, connection))
     })();
-    let (network, port, peer) = validated.inspect_err(|error| trace.finish(Some(error)))?;
+    let (network, connection) = validated.inspect_err(|error| trace.finish(Some(error)))?;
     state.stop_discovery();
     let operation = Arc::new(Operation::new(
         state.next_id.fetch_add(1, Ordering::Relaxed) + 1,
@@ -300,9 +317,13 @@ pub fn library_transfer_network_start(
     tauri::async_runtime::spawn(async move {
         let worker = operation.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
-            let _watch = session::NetworkWatch::start(worker.control.clone(), network.clone());
+            let _watch = session::NetworkWatch::start(&app, worker.control.clone(), network.clone());
             operation::run(
-                &app, &worker, network, port, peer, request.selection.unwrap_or_default(),
+                &app,
+                &worker,
+                network,
+                connection,
+                request.selection.unwrap_or_default(),
             )
         })
         .await
@@ -332,7 +353,7 @@ pub fn library_transfer_network_cancel(
     state: State<'_, LibraryTransferState>,
     id: u64,
 ) -> LibraryTransferResult<bool> {
-    Ok(state.operation(id)?.control.cancel("cancelled"))
+    Ok(state.operation(id)?.control.cancel("cancelled") == CancellationOutcome::Cancelled)
 }
 #[tauri::command]
 pub fn library_transfer_network_retry(
@@ -425,11 +446,13 @@ impl Operation {
                     status.can_retry = phase == Phase::WaitingResume
                         && !protocol.is_listener()
                         && !self.retry.load(Ordering::Acquire);
-                    status.listener_ready = matches!(phase, Phase::Waiting | Phase::WaitingResume)
-                        && protocol.is_listener()
-                        && status.listener_ready
+                    let waiting_for_peer = matches!(phase, Phase::Waiting | Phase::WaitingResume);
+                    let has_published_pairing_details = status.listener_ready
                         && !status.addresses.is_empty()
-                        && !status.code.is_empty()
+                        && !status.code.is_empty();
+                    status.listener_ready = waiting_for_peer
+                        && protocol.is_listener()
+                        && has_published_pairing_details
                         && protocol.pairing_code().is_ok();
                     if !status.listener_ready {
                         status.clear_pairing();
@@ -584,6 +607,61 @@ mod tests {
         }
         assert!(serde_json::from_value::<LibraryTransferNetworkRequest>(serde_json::json!({"role":"sender","mode":"push","interfaceId":"selected","callbackAddress":"private"})).is_err());
         assert_eq!(protocol_version(), "PCLAN004");
+    }
+
+    #[test]
+    fn validated_connection_keeps_listener_and_connector_fields_separate() {
+        let network = endpoints::discovery_test_interface();
+        let trace = Diagnostics::default().begin("receive");
+        let mut request = LibraryTransferNetworkRequest {
+            role: Content::Receiver,
+            mode: Mode::Push,
+            interface_id: network.id.clone(),
+            port: None,
+            address: None,
+            code: None,
+            selection: None,
+        };
+        assert!(matches!(
+            request.validate_connection(&network, &trace),
+            Ok(ValidatedConnection::Listen { port: DEFAULT_PORT })
+        ));
+        request.port = Some(1023);
+        assert_eq!(
+            request
+                .validate_connection(&network, &trace)
+                .err()
+                .unwrap()
+                .message,
+            "Choose a TCP port from 1024 to 65535"
+        );
+        request.address = Some("192.168.1.3:41803".into());
+        request.code = Some("2345-abcd-ghjk".into());
+        assert_eq!(
+            request
+                .validate_connection(&network, &trace)
+                .err()
+                .unwrap()
+                .message,
+            "A listening transfer does not accept peer credentials"
+        );
+
+        request.mode = Mode::Pull;
+        assert_eq!(
+            request
+                .validate_connection(&network, &trace)
+                .err()
+                .unwrap()
+                .message,
+            "Use the port in the listening device address"
+        );
+        request.port = None;
+        assert!(matches!(
+            request.validate_connection(&network, &trace),
+            Ok(ValidatedConnection::Connect { address, code })
+                if address == "192.168.1.3:41803".parse::<SocketAddr>().unwrap()
+                    && code == "2345ABCDGHJK"
+        ));
     }
 
     #[test]

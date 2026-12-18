@@ -22,7 +22,12 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   isTauri: () => true,
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en' },
+  }),
+}))
 const initial: TransferDiagnosticSnapshot = {
   appVersion: '1.9.2',
   build: null,
@@ -97,19 +102,24 @@ it('copies only bounded diagnostic facts, never extra request, credential, path,
 
 it('recovers native history on open, polls only while active, reports clipboard errors and stops on unmount', async () => {
   await act(() => root.render(<TransferDiagnostics active revision="receiving" />))
-  expect(container.querySelector('details')?.open).toBe(false)
-  await act(() => container.querySelector('summary')!.click())
+  const disclosure = container.querySelector<HTMLButtonElement>('.library-transfer-disclosure-trigger')!
+  const panel = document.getElementById(disclosure.getAttribute('aria-controls')!)!
+  expect(disclosure.getAttribute('aria-expanded')).toBe('false')
+  expect(panel.hidden).toBe(true)
+  await act(() => disclosure.click())
+  expect(disclosure.getAttribute('aria-expanded')).toBe('true')
+  expect(panel.hidden).toBe(false)
   expect(container.textContent).toContain('tcp-connect')
   expect(container.textContent).toContain('ConnectionRefused')
   expect(container.querySelector('ol')?.getAttribute('tabindex')).toBe('0')
-  const button = container.querySelector<HTMLButtonElement>('button')!
+  const button = container.querySelector<HTMLButtonElement>('.library-transfer-copy-report')!
   expect(button.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
   await act(() => button.click())
   expect(JSON.parse(writeText.mock.calls[0][0]).redacted).toBe(true)
   expect(container.querySelector('[role="status"]')?.textContent).toBe('libraryTransfer.diagnostics.copied')
   // "Copied" shows on the button itself and reverts to "Copy" after two seconds.
   expect(button.textContent).toBe('libraryTransfer.diagnostics.copied')
-  expect(button.getAttribute('aria-label')).toBe('libraryTransfer.diagnostics.copy')
+  expect(button.getAttribute('aria-label')).toBe('libraryTransfer.diagnostics.copyShort')
   await act(() => vi.advanceTimersByTimeAsync(2000))
   expect(button.textContent).toBe('libraryTransfer.diagnostics.copyShort')
   vi.mocked(invoke).mockResolvedValue({
