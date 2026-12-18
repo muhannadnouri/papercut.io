@@ -40,3 +40,72 @@ For the Sherlock Holmes authorship query, I inspected `pg_dump` and **Logical Re
 4. **Trust in a weak result set.** Observe whether a fresh reader recognizes the lack of support without relying on fixture knowledge or treating a related-looking line as confirmation.
 
 Repeat Task 1 with a familiar collection before running the paired tasks. Repeat on fresh topics before choosing a product direction. If readers repeatedly discover complementary evidence and look for a way to start from a result or passage, use their actions to choose the smallest entry point. Keep Stage 8 at the review gate. See the [usability review](passage-map-ux-review.md) for the issues to watch during the session.
+
+## Blinded Model Session on Published Documentation
+
+A separate model reader received the task prompt and operated the regular
+packaged Linux UI through screenshots and standard clicks and keystrokes.
+It had no access to the grading key, source files or earlier replay. The
+isolated library contained the seven published HTML pages from the
+[context replay](search-exploration-evidence.md#published-source-replay).
+The reader started within SQLite's transaction reference with no query
+submitted. The task asked it to verify a changed recipient in a different
+source and return to the starting passage.
+
+The first action was to bookmark the starting passage. The reader used
+the floating up arrow to reach Back and then searched. `bank transfer`
+returned zero results, `transfer` surfaced only the Papercut starter
+guide, and `rollback` surfaced the PostgreSQL source. The reader opened
+the source and verified the original credit was rolled back. It recognized
+that the tutorial's hypothetical transfer amount did not establish the
+recipient's starting balance.
+
+The reader returned through **Library**, the bookmark filter, and
+**View**. It reported that the original passage was visible about one
+line lower and continued into the next section. The final screen captured
+continued reading and the **Jumped to bookmark** notice. A persistent
+native TTS notice from the debug build covered some lower-right text.
+
+The session demonstrates a working bookmark-assisted return and records
+two unhelpful searches before a useful result. The reader chose its own
+route. There was no human participation, Map comparison, or measure of
+human discoverability. The frozen prompt, interaction log and start and
+end screenshots are kept locally under the ignored
+`.cache/unaided-source-session/` directory.
+
+### Why the First Two Searches Missed
+
+An offline replay used the same packaged app, seven user uploads, and
+three bundled starter documents. The imported sections, lexical index
+rows and semantic passage vectors matched the pilot profile. Keyword used
+**All Words**. Conceptual used the cached E5 Small INT8 model and **List**.
+The first three rows below are the reader's submissions. The fourth is a
+diagnostic substitution using the tutorial's wording.
+
+| Query | Keyword (All Words) | Conceptual (List) |
+| --- | --- | --- |
+| `bank transfer` | No results | PostgreSQL tutorial at #2. Its preview introduces the original banking transaction. SQLite's **Download** link appears at #1. |
+| `transfer` | Only **Getting Started with Papercut**, about transferring an audiobook bundle | PostgreSQL tutorial at #2 with its version navigation as the matched excerpt. SQLite's **Download** link appears at #1 again. |
+| `rollback` | PostgreSQL tutorial at #3, with a general rollback excerpt | PostgreSQL tutorial at #2. Its excerpt discusses savepoints and Nearby Text includes the changed recipient and rollback context. |
+| `bank payment` | PostgreSQL tutorial only, with the original worked payment | PostgreSQL tutorial at #2 with the original worked payment. SQLite's **Download** link appears at #1. |
+
+The tutorial uses *payment* and *credit* for the worked example. The
+uploaded-document FTS indexes found *bank* in five sections of the
+tutorial and no stemmed *transfer* match in any imported page. All Words
+requires both terms, so the first query had no candidate. The one-word
+query matched the starter guide in the separate bundled index. Keyword's
+**Broader** option kept the imported-document requirement for one and two
+distinct words and searches uploads only. It returned zero for both
+original misses.
+
+Conceptual recovered the document for both misses. Its first result was
+publisher navigation, and neither PostgreSQL preview established the
+recipient change. For this sample, the app's preview quality is a separate
+problem from the vocabulary gap. Two repeated native responses per query
+agreed, and their ranked passages matched the displayed Conceptual cards.
+The local artifacts are in the ignored
+`.cache/reader-query-replay/` directory. The human pilot remains paused.
+
+The follow-up tested this on fresh manuals and preserved authored anchors
+and exact Keyword hits. Shared content roles also changed some unquoted
+Keyword previews and counts. [Publisher navigation experiment](search-exploration-evidence.md#publisher-navigation-and-exact-flags)

@@ -5,15 +5,20 @@ The draft retired automatic topic grouping, its diagnostics, and the Kodama
 dev dependency after testing the passage-based alternative. The earlier
 experiment is available in the draft's Git history.
 
+The [branch synthesis](search-exploration-synthesis.md) connects the trials,
+reader observations, and recommended review order.
+
 ## What readers can do
 
-Submit a conceptual query, then switch from **List** to **Passage map**
-below **Conceptual Results** when it is available.
+Submit a conceptual query, then use the chevron beside **Conceptual**
+to switch from **List** to **Passage Map** when it is available.
 The map starts from rank 1 when it is eligible, otherwise from the first
 ranked passage with links. It shows up to five similar passages from that
-response. Select a node to inspect its original passage and surrounding
-sentences. Use **Explore from here** to make that passage the center. The
-trail returns to an earlier center, and the picker starts a new trail
+response. Select a node to update the passage preview. **Open Passage**
+opens the cited excerpt in the reader, and **Nearby Text** reveals the
+surrounding passages. **Center Map Here** changes the center to the
+selected neighbor. The trail returns to an earlier center, and the
+picker starts a new trail
 from any map-eligible result. Switching between List and Passage map
 preserves the trail for the same response. When the reader returns to
 that response with **Back**, the active view, map center, selected passage,
@@ -24,11 +29,13 @@ an empty trail.
 Graph nodes show original result ranks and document titles. Links represent
 similarity between passages. Edge length carries no numeric meaning. A passage
 can be near another passage while being far from the question. A narrow view
-keeps the numbered map above a list of full passage titles and the selected
-evidence. At that width, passage selection uses the list. On wider layouts,
-the nodes themselves are the controls. Both use the same selection and
-source card. After a reader has used the map, a ready result set without a
-map shows an explanation near the list.
+keeps the numbered map above a list of full passage titles. **Jump to
+Preview** moves to the preview below the list. Wide layouts keep the
+graph controls and passage preview side by side. When the center has no
+related passages, a short notice and **Back to List** sit beside the
+picker. The preview remains available, and Back to List keeps the same
+ranked response and focuses its first result. After a reader has used
+the map, a ready result set without a map shows an explanation near the list.
 
 ## Recenter comparison
 
@@ -694,20 +701,29 @@ reuse the existing conceptual index.
    to one document, verify the scope and result update, then clear the
    scope with the panel closed. Try an exact phrase and check that the
    displayed passage can be somewhere else in the matching document.
-2. Select **Passage map**, inspect a neighbor, and choose **Explore from
-   here**. Switch to **List** and back to verify that the trail is still
-   available. Select a passage other than the center and open it in the
-   reader. Use **Back** and check that the map, center, selected passage,
-   and trail are restored. Then submit a different query and confirm it
+2. Open the menu beside **Conceptual**, select **Passage Map**, and
+   inspect a neighbor. Choose **Center Map Here**. Switch to **List** and
+   back to verify that the trail is still available. Select a different
+   passage, verify **Nearby Text** starts closed, and choose **Open Passage**.
+   Use **Back** and check that the map, center, selected passage, and trail
+   are restored. Then submit a different query and confirm it
    opens in List. Reopen the map, recenter, and change the scope while
    keeping at least three results. Verify that both replacement maps begin
    at rank 1 when eligible, or the first rank with links, with an empty
-   trail. Try a one-document scope and check the
-   map availability message as the ranked results settle.
+   trail. Select an isolated center and check that **Back to List** returns
+   focus to the first result while keeping that query. Try a one-document
+   scope and check the map availability message as the ranked results settle.
 3. Repeat at narrow width and enlarged RTL text using the keyboard or a
    screen reader. Check that the view switch stays in one row, the passage
    titles in the compact list are readable, and focus returns to the scope
    control after clearing it.
+
+The updated Linux package was checked with the cleaned Git test library.
+Opening the isolated passage highlighted its source in the reader. Reader Back
+restored focus to **Open Passage**, and **Back to List** preserved the ranked
+order and focused the first result. At 320 CSS pixels, **Jump to Preview**
+focused the preview heading in both layout directions without horizontal
+overflow. These checks used desktop WebKitGTK and keyboard input.
 
 For the next reader comparison, use the same query, starting passage,
 and inspection budget in List and Passage map. Alternate which view
@@ -732,6 +748,20 @@ fresh corpus, source grounding, and resource measurements. The [hybrid admission
 replay](search-exploration-hybrid.md) adds a bounded shared-term comparison.
 The [reader-led evaluation](passage-map-reader-evaluation.md) and
 [usability review](passage-map-ux-review.md) cover the next decision on the draft.
+
+The [hybrid retrieval replay](search-exploration-full-pass.md#offline-hybrid-search)
+also tested equal-weight lexical and semantic fusion and same-document passage
+replacement. Neither improved the first fully supported result over Conceptual
+on that suite. The [published identifier replay](search-exploration-published-lookup.md)
+preserved the existing Keyword order and exposed footer-only evidence.
+
+### Follow-Up Evidence
+
+The [consolidated evidence report](search-exploration-evidence.md) records
+the research-intent and attribution audit, context and diversity trials,
+ranking and excerpt comparisons, reader checks, and exact CLI flag work.
+The [branch summary](search-exploration-synthesis.md) covers what to keep
+in the draft and the remaining review gates.
 
 ## Removal
 

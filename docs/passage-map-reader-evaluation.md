@@ -50,6 +50,25 @@ Copy one row for each attempt. Use titles or pseudonyms when sharing notes from 
 
 </details>
 
+## Next paired session
+
+Use the current branch build and record its package revision. The earlier
+draft and library setup above are the historical baseline. In the current
+interface, use the chevron beside **Conceptual** to choose the presentation.
+Use **Open Passage** to verify an excerpt in the reader. A Map center with
+no neighbors is a recorded outcome. Score that fixed start before allowing
+the **Back to List** recovery action.
+
+The cleaned Git session established that one reader could open a result
+and return to their starting passage. Its top excerpt missed the reader's
+question. Keep that result separate from the paired discovery score. For
+the next reader, begin with the familiar PostgreSQL task or a fresh
+technical task with a verified second source. Keep the chosen starting
+excerpt and query fixed across conditions. Give the participant only the
+task prompt and the inspection budget. Show the moderator key after the
+attempts. The [method-hidden passage review](search-exploration-evidence.md#research-intent-and-passage-evidence)
+is a separate exercise for an independent evidence reviewer.
+
 ## Decision after the sessions
 
 The [packaged pilot walkthrough](passage-map-pilot-results.md) records the routes and the parts that still need human observation.
