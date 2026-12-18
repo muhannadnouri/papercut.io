@@ -1,0 +1,224 @@
+{
+  "reference": [
+    {
+      "documentId": "dns-ttl",
+      "sectionIndex": 1,
+      "byteStart": 0,
+      "byteEnd": 175,
+      "passageSha256": "9c388ba0e2e23716cdf08e89f670c38362ce8bf6bfff2518d91e6ed72b2f41b4",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "dns-negative",
+      "sectionIndex": 2,
+      "byteStart": 0,
+      "byteEnd": 538,
+      "passageSha256": "3ac71561b34ed3a9373636c3f1fb19a8f115f92f251db37479bd806379db0388",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "cache-304-es",
+      "sectionIndex": 2,
+      "byteStart": 0,
+      "byteEnd": 546,
+      "passageSha256": "a9cb49ca34c6e59ad0539be335789e862742ca238e8a58f17ace54299ab8a125",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "cache-etag-es",
+      "sectionIndex": 3,
+      "byteStart": 0,
+      "byteEnd": 465,
+      "passageSha256": "0bca85b2ea04ed47b923676617f8a74619390e2b0bc0ad1e01392a7f2b09ade3",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "primary-ar",
+      "sectionIndex": 1,
+      "byteStart": 0,
+      "byteEnd": 728,
+      "passageSha256": "810dedde8fad0f9ff45bd261d45bf4c418ce2dca6ab39345479301f54ace89ca",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "secondary-ar",
+      "sectionIndex": 1,
+      "byteStart": 0,
+      "byteEnd": 975,
+      "passageSha256": "0addaabba0d9908bc1f08e41f6658d64f12d71a45ad3729b5a8ace5cadd9c3fa",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "lunar-es",
+      "sectionIndex": 5,
+      "byteStart": 0,
+      "byteEnd": 380,
+      "passageSha256": "d5df381922c62177e15e88dbe47da27048bea5c7899bab144cd0b48e8ec7f8ec",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "eclipse-geometry-en",
+      "sectionIndex": 4,
+      "byteStart": 0,
+      "byteEnd": 543,
+      "passageSha256": "cc2bd8b651957b159f2eb15a3d0263fae3b2f18e1f1c9787261125723f187e7b",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "bdi-es",
+      "sectionIndex": 4,
+      "byteStart": 0,
+      "byteEnd": 179,
+      "passageSha256": "a6d7aad23e8088016d44d9007aa9488af08766429eabeaf9f7e38cba6e493065",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "bidi-string-en",
+      "sectionIndex": 31,
+      "byteStart": 0,
+      "byteEnd": 251,
+      "passageSha256": "ee598c48668b0ab7bc1148d6dc477ed15c74473dd6790eeb52add544f197ff47",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "liberty-mill",
+      "sectionIndex": 4,
+      "byteStart": 0,
+      "byteEnd": 1230,
+      "passageSha256": "5d00161ab1954a5b3fdee7ea72fecff65d949ef18fa27d3b1583c2c7b69b771b",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    },
+    {
+      "documentId": "liberty-locke",
+      "sectionIndex": 4,
+      "byteStart": 882,
+      "byteEnd": 1776,
+      "passageSha256": "d3a9799716619cf57de413a27f0fedff9c231bbed0860a4a1c1e5383a73e2c14",
+      "supportedReferencePresent": true,
+      "recoveredByTypedExtractor": false
+    }
+  ],
+  "typed": [
+    {
+      "source": "eclipse-geometry-en",
+      "passageSha256": "d535781c82726be1f3a86f5edbe59d12ddca8c9a83e5095da1c458364ed3ee3c",
+      "subject": "Sun",
+      "predicate": "located_in",
+      "object": "Sun",
+      "grounded": false,
+      "supported": false,
+      "reason": "Repeated Sun refers to the same object. The excerpt discusses apparent alignment."
+    },
+    {
+      "source": "eclipse-geometry-en",
+      "passageSha256": "4bdf807568f7d6a1a2d350938bc525b693daa4233f5c6613e4c8b3f75501a1eb",
+      "subject": "Observers",
+      "predicate": "located_in",
+      "object": "The",
+      "grounded": false,
+      "supported": false,
+      "reason": "Observer wording describes visibility from a region. The article The is not an object."
+    },
+    {
+      "source": "eclipse-geometry-en",
+      "passageSha256": "63ceff6e5c93e271c6143da718d33181ff5bc9e23fb21f749c89a0f3e79e88d0",
+      "subject": "When",
+      "predicate": "located_in",
+      "object": "The",
+      "grounded": false,
+      "supported": false,
+      "reason": "When and The are connective words, not the participants in a location claim."
+    },
+    {
+      "source": "eclipse-types-en",
+      "passageSha256": "5358b73126f7e971e95cacca07a6c7aa342ee24c6d2b4b27abe05251c96fd0fc",
+      "subject": "People",
+      "predicate": "located_in",
+      "object": "The",
+      "grounded": false,
+      "supported": false,
+      "reason": "The passage describes which observers experience totality. The is not a location."
+    },
+    {
+      "source": "lunar-en",
+      "passageSha256": "3c6122b7cc20d3d3fd200735cae034ad9459673ba38842e42880e0c73542662d",
+      "subject": "People",
+      "predicate": "located_in",
+      "object": "The",
+      "grounded": false,
+      "supported": false,
+      "reason": "The passage describes the size and parts of the lunar shadow. The is not a location."
+    },
+    {
+      "source": "lunar-en",
+      "passageSha256": "3c6122b7cc20d3d3fd200735cae034ad9459673ba38842e42880e0c73542662d",
+      "subject": "People",
+      "predicate": "located_in",
+      "object": "The",
+      "grounded": false,
+      "supported": false,
+      "reason": "Duplicate emission from the same passage as the preceding candidate."
+    },
+    {
+      "source": "bidi-string-en",
+      "passageSha256": "f8feeecf4cbe53c911241bbfce99e2f1e0e9ee590beeb48491d9bbc058a21ecd",
+      "subject": "Test",
+      "predicate": "located_in",
+      "object": "You",
+      "grounded": false,
+      "supported": false,
+      "reason": "Test and You come from example instructions, not a claim about a location."
+    },
+    {
+      "source": "bidi-string-en",
+      "passageSha256": "d391e1bf426d1dfc0caa7d1935a66d3830c6710bdecb6d7c130a848d23e147a7",
+      "subject": "This",
+      "predicate": "located_in",
+      "object": "Arabic",
+      "grounded": false,
+      "supported": false,
+      "reason": "The paragraph discusses script-specific punctuation behavior. It does not place an entity called This in Arabic."
+    },
+    {
+      "source": "liberty-mill",
+      "passageSha256": "b485a340b7a7ef1155f770767dd65da48e8f8e9c717ccdc4b8aec12c5293b54b",
+      "subject": "Liberty",
+      "predicate": "located_in",
+      "object": "Despotism",
+      "grounded": false,
+      "supported": false,
+      "reason": "Mill contrasts a qualified argument about despotism and liberty. He does not locate liberty in despotism."
+    },
+    {
+      "source": "liberty-mill",
+      "passageSha256": "4a9b8dff37a339c227a7e1163383e53da0e08b05367b4e1a0f6267e039a74c93",
+      "subject": "When",
+      "predicate": "located_in",
+      "object": "When",
+      "grounded": false,
+      "supported": false,
+      "reason": "Both When mentions introduce conditions. Neither is a location or an entity."
+    },
+    {
+      "source": "liberty-mill",
+      "passageSha256": "d2768f4594377b7353cc69ccf740957939f0a36727106e872f06b57ce13087a7",
+      "subject": "Society",
+      "predicate": "located_in",
+      "object": "The",
+      "grounded": false,
+      "supported": false,
+      "reason": "The passage discusses the scope of society and the individual. The is not a location."
+    }
+  ]
+}
