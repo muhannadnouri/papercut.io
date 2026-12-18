@@ -62,6 +62,37 @@ async function key(key: string, shiftKey = false) {
   return event
 }
 
+it.each([false, true])('clamps a stale modal scroll offset after content shrinks (navigable=%s)', async navigable => {
+  await render(<AppDialog title="Details" onCancel={vi.fn()} showCloseButton={navigable}>
+    <details open><summary>Advanced</summary><p>Expanded content</p></details>
+  </AppDialog>)
+  const scroller = container.querySelector<HTMLElement>(navigable ? '.app-dialog-body' : '.app-dialog')!
+  let scrollHeight = 600
+  Object.defineProperties(scroller, {
+    scrollHeight: {
+      configurable: true,
+      get: () => scrollHeight,
+    },
+    clientHeight: {
+      configurable: true,
+      value: 200,
+    },
+  })
+  scroller.scrollTop = 350
+  await act(async () => {
+    scrollHeight = 250
+    container.querySelector('details')!.open = false
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
+  expect(scroller.scrollTop).toBe(50)
+  await act(async () => {
+    scrollHeight = 160
+    container.querySelector('details')!.remove()
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
+  expect(scroller.scrollTop).toBe(0)
+})
+
 it('keeps Back separate from Close and ignores clicks inside the dialog', async () => {
   const back = vi.fn()
   const close = vi.fn()

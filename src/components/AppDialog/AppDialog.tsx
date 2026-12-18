@@ -106,9 +106,40 @@ export function AppDialog({ title, description, children, actions, className, sh
       }
     }
 
+    // A WebView can retain an offset from a larger dialog after its content shrinks.
+    let scrollFrame: number | undefined
+    const contentObserver = new MutationObserver(() => {
+      if (scrollFrame !== undefined) {
+        return
+      }
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = undefined
+        const body = dialogElement.querySelector<HTMLElement>('.app-dialog-body')
+        for (const scroller of [dialogElement, body]) {
+          if (scroller && scroller.scrollTop !== 0) {
+            const maximum = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+            if (scroller.scrollTop > maximum || scroller.scrollTop < 0) {
+              scroller.scrollTop = Math.min(Math.max(0, scroller.scrollTop), maximum)
+            }
+          }
+        }
+      })
+    })
+    contentObserver.observe(dialogElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['open', 'hidden', 'class', 'style', 'aria-expanded'],
+    })
+
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
+      contentObserver.disconnect()
+      if (scrollFrame !== undefined) {
+        cancelAnimationFrame(scrollFrame)
+      }
       restoreDialogFocus(previousFocus)
     }
   }, [])
