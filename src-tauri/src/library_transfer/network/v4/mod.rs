@@ -425,11 +425,12 @@ impl Session {
             inner.active = false;
             if !inner.phase.terminal() {
                 inner.close_network();
-                if matches!(
-                    error,
-                    Error::WrongProof | Error::ChangedSession | Error::Incompatible
-                ) && (self.side == Side::Connector || matches!(error, Error::WrongProof))
-                {
+                let invalidates_pairing = match error {
+                    Error::WrongProof => true,
+                    Error::ChangedSession | Error::Incompatible => self.side == Side::Connector,
+                    _ => false,
+                };
+                if invalidates_pairing {
                     inner.end(Phase::Failed);
                 } else if inner.eligible(Instant::now()).is_ok() {
                     inner.phase = if self.side == Side::Listener {

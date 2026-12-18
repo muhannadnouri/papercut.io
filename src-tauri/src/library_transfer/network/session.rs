@@ -7,11 +7,20 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use crate::lan::interfaces::{still_available, LanInterface};
+use tauri::{AppHandle, Runtime};
 
 #[derive(Default)]
 pub(super) struct TransferControl {
     pub cancelled: AtomicBool,
     inner: Mutex<ControlState>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum CancellationOutcome {
+    Cancelled,
+    RestoreInProgress,
+    TerminalOutcome,
+    StateUnavailable,
 }
 
 #[derive(Default)]
@@ -23,14 +32,13 @@ struct ControlState {
 }
 
 impl TransferControl {
-    pub fn cancel(&self, reason: &'static str) -> bool {
+    pub fn cancel(&self, reason: &'static str) -> CancellationOutcome {
         let Ok(mut inner) = self.inner.lock() else {
-            return false;
+            return CancellationOutcome::StateUnavailable;
         };
-        let mut terminal_fact = false;
-        if let Some(protocol) = &inner.protocol {
+        let has_terminal_outcome = inner.protocol.as_ref().is_some_and(|protocol| {
             let _ = protocol.cancel();
-            terminal_fact = protocol.phase().is_ok_and(|phase| {
+            protocol.phase().is_ok_and(|phase| {
                 matches!(
                     phase,
                     super::v4::Phase::Complete
@@ -38,18 +46,21 @@ impl TransferControl {
                         | super::v4::Phase::Expired
                         | super::v4::Phase::OutcomeUnknown
                 )
-            });
-        }
+            })
+        });
         if let Some(socket) = inner.socket.take() {
             let _ = socket.shutdown(Shutdown::Both);
         }
-        if inner.importing || terminal_fact {
-            return false;
+        if inner.importing {
+            return CancellationOutcome::RestoreInProgress;
+        }
+        if has_terminal_outcome {
+            return CancellationOutcome::TerminalOutcome;
         }
         if !self.cancelled.swap(true, Ordering::AcqRel) {
             inner.reason = Some(reason);
         }
-        true
+        CancellationOutcome::Cancelled
     }
 
     pub fn reason(&self) -> &'static str {
@@ -134,9 +145,17 @@ pub(super) struct NetworkWatch {
 }
 
 impl NetworkWatch {
-    // shortcut: identical-address network changes need OS identity notifications with the discovery adapters.
-    pub fn start(control: Arc<TransferControl>, network: LanInterface) -> Self {
-        Self::observe(control, move || still_available(&network))
+    /// Pin a connection generation before the worker opens sockets. Interface
+    /// addresses can be reused after a switch, including during manual pairing.
+    pub fn start<R: Runtime>(
+        app: &AppHandle<R>,
+        control: Arc<TransferControl>,
+        network: LanInterface,
+    ) -> Self {
+        let active_connection = watch_connection_identity(app, &network.name);
+        Self::observe(control, move || {
+            still_available(&network) && active_connection.as_ref().is_none_or(|active| active())
+        })
     }
 
     fn observe(
@@ -159,6 +178,71 @@ impl NetworkWatch {
             thread: Some(thread),
         }
     }
+}
+
+type ConnectionIdentityCheck = Box<dyn Fn() -> bool + Send>;
+
+#[cfg(target_os = "android")]
+fn watch_connection_identity<R: Runtime>(
+    app: &AppHandle<R>,
+    interface: &str,
+) -> Option<ConnectionIdentityCheck> {
+    #[derive(serde::Deserialize)]
+    struct NetworkIdentity {
+        identity: Option<String>,
+    }
+    let app = app.clone();
+    let interface = interface.to_owned();
+    let read = move || {
+        tauri_plugin_library_transfer::discovery_call::<R, NetworkIdentity>(
+            &app,
+            "networkIdentity",
+            serde_json::json!({ "interfaceName": interface }),
+        )
+        .ok()
+        .and_then(|response| response.identity)
+    };
+    let initial = read()?;
+    Some(Box::new(move || read().as_ref() == Some(&initial)))
+}
+
+/// NetworkManager gives each activation its own object. Pin the daemon's bus
+/// owner as well so a restart cannot make a reused object path look unchanged.
+/// The root path `/` is NetworkManager's sentinel for no active connection.
+#[cfg(target_os = "linux")]
+fn watch_connection_identity<R: Runtime>(
+    _app: &AppHandle<R>,
+    interface: &str,
+) -> Option<ConnectionIdentityCheck> {
+    use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
+    const MANAGER: &str = "org.freedesktop.NetworkManager";
+    const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
+    let timeout = Duration::from_millis(150);
+    let bus = Connection::new_system().ok()?;
+    let (owner,): (String,) = bus
+        .with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", timeout)
+        .method_call("org.freedesktop.DBus", "GetNameOwner", (MANAGER,))
+        .ok()?;
+    let (device,): (dbus::Path<'static>,) = bus
+        .with_proxy(owner.as_str(), "/org/freedesktop/NetworkManager", timeout)
+        .method_call(MANAGER, "GetDeviceByIpIface", (interface,))
+        .ok()?;
+    let read = move || {
+        bus.with_proxy(owner.as_str(), device.clone(), timeout)
+            .get::<dbus::Path<'static>>(DEVICE, "ActiveConnection")
+            .ok()
+    };
+    let initial = read().filter(|path| *path != "/")?;
+    Some(Box::new(move || read().as_ref() == Some(&initial)))
+}
+
+// shortcut: address checks cover platforms without a selected-network identity source.
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+fn watch_connection_identity<R: Runtime>(
+    _app: &AppHandle<R>,
+    _interface: &str,
+) -> Option<ConnectionIdentityCheck> {
+    None
 }
 
 impl Drop for NetworkWatch {
@@ -196,13 +280,16 @@ mod tests {
         });
         barrier.wait();
         let now = Instant::now();
-        assert!(control.cancel("cancelled"));
+        assert_eq!(control.cancel("cancelled"), CancellationOutcome::Cancelled);
         assert!(matches!(reader.join().unwrap(), Ok(0) | Err(_)));
         assert!(now.elapsed() < Duration::from_secs(2));
         assert!(control.begin_import().is_err());
         let restoring = TransferControl::default();
         restoring.begin_import().unwrap();
-        assert!(!restoring.cancel("backgrounded"));
+        assert_eq!(
+            restoring.cancel("backgrounded"),
+            CancellationOutcome::RestoreInProgress
+        );
         assert!(restoring.check().is_ok());
     }
 

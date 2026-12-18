@@ -1,0 +1,68 @@
+name: Set up iOS build
+description: Validate the iOS SDK and prepare the app build dependencies
+inputs:
+  cache:
+    description: Enable npm and Rust caches for unsigned CI
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Verify Xcode and iOS SDK version
+      shell: bash
+      run: |
+        xcodebuild -version
+        xcrun --find swiftc
+        xcrun --find swift
+        swiftc -version
+        sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+        sdk_path="$(xcrun --sdk iphoneos --show-sdk-path)"
+        swift_lib_dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift"
+        sdk_major="${sdk_version%%.*}"
+        if [ "$sdk_major" -lt 26 ]; then
+          echo "iOS builds require iOS 26 SDK or newer; App Store uploads reject older SDKs; found $sdk_version" >&2
+          exit 1
+        fi
+        if [ ! -d "$swift_lib_dir" ]; then
+          echo "Missing Xcode Swift library directory: $swift_lib_dir" >&2
+          exit 1
+        fi
+        echo "Using iOS SDK $sdk_version at $sdk_path"
+        echo "Using Swift libraries at $swift_lib_dir"
+        swift_compat_libs="$(find "$swift_lib_dir" -maxdepth 3 \( -name 'libswiftCompatibility56*' -o -name 'libswiftCompatibilityConcurrency*' -o -name 'libswiftCompatibilityPacks*' \) -print)"
+        if [ -z "$swift_compat_libs" ]; then
+          echo "Missing Swift compatibility libraries under $swift_lib_dir" >&2
+          exit 1
+        fi
+        printf '%s\n' "$swift_compat_libs"
+
+    - name: Setup Node.js
+      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: 22
+        cache: ${{ inputs.cache == 'true' && 'npm' || '' }}
+        package-manager-cache: ${{ inputs.cache }}
+
+    - name: Setup Rust with iOS targets
+      uses: dtolnay/rust-toolchain@18f0487477426dce244608110aa2660c2893deb7 # 1.98.1
+      with:
+        targets: aarch64-apple-ios,x86_64-apple-ios,aarch64-apple-ios-sim
+
+    # Only CI restores Rust artifacts. Release imports signing assets after this action.
+    - name: Cache Rust build artifacts
+      if: inputs.cache == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      with:
+        workspaces: src-tauri
+        key: ios
+
+    - name: Install CocoaPods
+      shell: bash
+      run: |
+        if ! command -v pod >/dev/null 2>&1; then
+          brew install cocoapods
+        fi
+        pod --version
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci

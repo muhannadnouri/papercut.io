@@ -1,3 +1,4 @@
+import { PanelSetupButton } from '../../components/Panel/PanelSetupButton'
 import {
   useCallback,
   useState,
@@ -53,6 +54,7 @@ interface AudiobookImportState {
 
 interface AudiobooksPanelProps {
   activeDownload: ActiveAudiobookSave | null
+  reopenSetupRequest?: number
   audioSetup: AudioSetupPanelProps
   activeDownloadTitle: string
   deleteState: AudiobookDeleteState | null
@@ -75,6 +77,7 @@ interface AudiobooksPanelProps {
 /** Keep stale PDF saves visible for opening or deletion; checking/exporting must not replace their files. */
 export function AudiobooksPanel({
   activeDownload,
+  reopenSetupRequest = 0,
   audioSetup,
   activeDownloadTitle,
   deleteState,
@@ -95,6 +98,11 @@ export function AudiobooksPanel({
 }: AudiobooksPanelProps) {
   const { t, i18n } = useTranslation()
   const [setupOpen, setSetupOpen] = useState(false)
+  const [lastReopenRequest, setLastReopenRequest] = useState(reopenSetupRequest)
+  if (lastReopenRequest !== reopenSetupRequest) {
+    setLastReopenRequest(reopenSetupRequest)
+    setSetupOpen(true)
+  }
   const [actionsMenuOpen, setActionsMenuOpen] = useState<string | null>(null)
   const activePercent = getDownloadPercent(downloadState.cachedChunks, downloadState.totalChunks)
   const savedCount = savedAudiobooks.length
@@ -123,7 +131,7 @@ export function AudiobooksPanel({
 
   return (
     <Panel
-      className="audiobooks-panel"
+      className="audiobooks-panel saved-media-panel"
       ariaLabel={t('tts.audiobooks.title')}
       title={t('tts.audiobooks.title')}
       meta={meta}
@@ -134,7 +142,7 @@ export function AudiobooksPanel({
           <div className="audiobooks-actions-row">
             <button
               type="button"
-              className="audiobooks-import-btn"
+              className="panel-action-button"
               disabled={panelBusy}
               onClick={() => {
                 setActionsMenuOpen(null)
@@ -145,33 +153,26 @@ export function AudiobooksPanel({
               {importInProgress ? t('tts.audiobooks.importingBundle') : t('tts.audiobooks.importBundle')}
             </button>
 
-            <button
-              type="button"
-              className="audiobooks-setup-button"
-              aria-haspopup="dialog"
-              disabled={panelBusy}
-              onClick={() => setSetupOpen(true)}
-            >
-              <span className="audiobooks-setup-button-icon" aria-hidden="true">
-                <AudiobooksPanelIcon name="settings" />
-              </span>
-              <span className="audiobooks-setup-button-main">
-                <span className="audiobooks-setup-button-title">{t('tts.audiobooks.audioSetup')}</span>
-                <span className="audiobooks-setup-button-summary" dir="ltr">{setupSummary}</span>
-              </span>
-            </button>
+            <PanelSetupButton title={t('tts.audiobooks.audioSetup')} summary={setupSummary}
+              disabled={panelBusy} onClick={() => setSetupOpen(true)} />
           </div>
 
           {setupOpen && (
             <AudioSetupDialog
-              audioSetup={audioSetup}
+              audioSetup={{
+                ...audioSetup,
+                onOpenManageModels: audioSetup.onOpenManageModels && (() => {
+                  closeSetup()
+                  audioSetup.onOpenManageModels?.()
+                }),
+              }}
               title={t('tts.audiobooks.audioSetup')}
               onClose={closeSetup}
             />
           )}
 
           {!hasAudiobooks && (
-            <div className="audiobooks-empty">
+            <div className="saved-media-empty">
               <h2>{t('tts.audiobooks.emptyTitle')}</h2>
               <p>{t('tts.audiobooks.emptyDescription')}</p>
             </div>
@@ -180,16 +181,17 @@ export function AudiobooksPanel({
           <div className="audiobooks-list">
             {isSaving && (
               <section className="audiobooks-section" aria-label={t('tts.audiobooks.savingAria')}>
-                <h3 className="audiobooks-section-title">{t('tts.audiobooks.savingSection')}</h3>
+                <h3 className="panel-section-title">{t('tts.audiobooks.savingSection')}</h3>
                 <div className="audiobook-item audiobook-item-active">
                   <div className="audiobook-row">
-                    <bdi className="audiobook-title">{activeDownloadTitle}</bdi>
-                    <span className="audiobook-meta" dir="ltr">{downloadState.cachedChunks}/{downloadState.totalChunks}</span>
+                    <bdi className="media-item-title">{activeDownloadTitle}</bdi>
+                    <span className="media-item-meta" dir="ltr">{downloadState.cachedChunks}/{downloadState.totalChunks}</span>
                   </div>
                   <div className="audiobook-status-text" dir="auto">
                     {activeDownload ? formatAudiobookVoiceMeta(t, activeDownload.modelId, activeDownload.voice, activeDownload.speed, activeDownload.dtype, activeDownload.textPreprocessor, activeDownload.silmaNfeStep) + ' - ' : ''}{formatDownloadSavedStatus(t, downloadState.audioDurationSec, activePercent, downloadState.wavBytes)}
                   </div>
-                  <div className="audio-progress-meter" aria-label={t('tts.audiobooks.savePercent', { percent: activePercent })}>
+                  <div className="audio-progress-meter" data-progress-sweeping={activePercent < 100 ? '' : undefined}
+                    aria-label={t('tts.audiobooks.savePercent', { percent: activePercent })}>
                     <span style={{ width: activePercent + '%' }} />
                   </div>
                   <button className="audiobook-text-action audiobook-secondary" disabled={panelBusy} onClick={onCancelSave}>{t('tts.audiobooks.pause')}</button>
@@ -199,14 +201,14 @@ export function AudiobooksPanel({
 
             {queueCount > 0 && (
               <section className="audiobooks-section" aria-label={t('tts.audiobooks.queueAria')}>
-                <h3 className="audiobooks-section-title">{t('tts.audiobooks.queueSection')}</h3>
+                <h3 className="panel-section-title">{t('tts.audiobooks.queueSection')}</h3>
                 {queuedDownloads.map((record) => {
                   const percent = getDownloadPercent(record.cachedChunks, record.totalChunks)
                   return (
                     <div key={record.id} className={'audiobook-item audiobook-item-' + record.status}>
                       <div className="audiobook-row">
-                        <bdi className="audiobook-title">{record.title}</bdi>
-                        <span className="audiobook-meta" dir="ltr">{record.cachedChunks}/{record.totalChunks}</span>
+                        <bdi className="media-item-title">{record.title}</bdi>
+                        <span className="media-item-meta" dir="ltr">{record.cachedChunks}/{record.totalChunks}</span>
                       </div>
                       <div className="audiobook-status-text" dir="auto">
                         {formatAudiobookVoiceMeta(t, record.modelId, record.voice, record.speed, record.dtype, record.textPreprocessor, record.silmaNfeStep) + ' - ' + formatDownloadSavedStatus(t, record.audioDurationSec, percent, record.wavBytes)}
@@ -229,7 +231,7 @@ export function AudiobooksPanel({
 
             {savedCount > 0 && (
               <section className="audiobooks-section audiobooks-saved-section" aria-label={t('tts.audiobooks.savedAria')}>
-                <h3 className="audiobooks-section-title">{t('tts.audiobooks.savedSection')}</h3>
+                <h3 className="panel-section-title">{t('common.savedSection')}</h3>
                 {savedAudiobooks.map((record) => {
                   const recordDeleteState = deleteState?.id === record.id ? deleteState : null
                   const deleting = recordDeleteState?.status === 'deleting'
@@ -246,10 +248,10 @@ export function AudiobooksPanel({
                   return (
                     <div
                       key={record.id}
-                      className={'audiobook-item audiobook-item-saved' + (actionsMenuOpen === record.id && !actionsDisabled ? ' audiobook-item-menu-open' : '')}
+                      className={'saved-media-card saved-item-row' + (actionsMenuOpen === record.id && !actionsDisabled ? ' saved-item-menu-open' : '')}
                     >
                       <button
-                        className="audiobook-saved-main"
+                        className="saved-item-main"
                         disabled={documentOpening || panelBusy}
                         onClick={() => {
                           if (!documentOpening) {
@@ -257,8 +259,8 @@ export function AudiobooksPanel({
                           }
                         }}
                       >
-                        <bdi className="audiobook-title">{record.title}</bdi>
-                        <span className="audiobook-meta" dir="auto" title={savedMeta}>
+                        <bdi className="media-item-title">{record.title}</bdi>
+                        <span className="media-item-meta" dir="auto" title={savedMeta}>
                           {savedMeta}
                         </span>
                         {record.requiresRegeneration && (
@@ -308,7 +310,7 @@ function AudiobooksPanelIcon({
   name: 'folder' | 'folder-open' | 'settings'
 }) {
   return (
-    <svg className="audiobooks-panel-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {renderAudiobooksPanelIconPath(name)}
     </svg>
   )
@@ -367,10 +369,7 @@ function formatAudioSetupSummary(audioSetup: AudioSetupPanelProps, t: TFunction)
     pieces.push('🎚️ NFE ' + audioSetup.silmaNfeStep)
   }
 
-  const installSummary = formatModelInstallSummary(audioSetup.modelInstallProgress, t)
-  if (installSummary) {
-    pieces.push(installSummary)
-  } else if (audioSetup.modelStatus?.installed) {
+  if (audioSetup.modelStatus?.installed) {
     pieces.push('✓ ' + t('tts.audiobooks.installed'))
   }
   if (model?.family === 'silma-f5' && audioSetup.modelStatus?.runtimeInstalled === false) {
@@ -386,28 +385,6 @@ function formatVoiceSummary(name: string): string {
   return name
     .replace(/^(?:\p{Regional_Indicator}{2})+\s*/u, '')
     .replace(/\s+\([A-F][+-]?\)$/, '')
-}
-
-function formatModelInstallSummary(
-  progress: AudioSetupPanelProps['modelInstallProgress'],
-  t: TFunction,
-): string | undefined {
-  if (!progress || progress.status === 'installed') {
-    return undefined
-  }
-  if (progress.status === 'error') {
-    return t('tts.audiobooks.installFailed')
-  }
-  if (progress.status === 'extracting') {
-    return t('tts.audiobooks.extracting')
-  }
-  if (progress.status === 'starting') {
-    return t('tts.audiobooks.startingDownload')
-  }
-  if (progress.status === 'downloading') {
-    return t('tts.audiobooks.downloadingPercent', { percent: progress.percent })
-  }
-  return progress.message || progress.status
 }
 
 function formatQueuedStatus(record: AudiobookDownloadRecord, t: TFunction): string {

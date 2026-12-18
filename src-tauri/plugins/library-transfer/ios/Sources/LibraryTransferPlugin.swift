@@ -2,10 +2,53 @@ import Tauri
 import UIKit
 
 private struct ObserveArgs: Decodable { let onState: Channel }
+private struct ExportPackageArgs: Decodable { let path: String }
 
 @objc(LibraryTransferPlugin)
-final class LibraryTransferPlugin: Plugin {
+final class LibraryTransferPlugin: Plugin, UIDocumentPickerDelegate {
   private var observers: [NSObjectProtocol] = []
+  private var exportInvoke: Invoke?
+
+  /// Give the provider the archive itself so the picker owns overwrite and copy completion.
+  @objc func exportPackage(_ invoke: Invoke) throws {
+    let path = try invoke.parseArgs(ExportPackageArgs.self).path
+    let source = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    guard let cache, source.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/"),
+      source.lastPathComponent == "papercut-library.papercut-library",
+      source.deletingLastPathComponent().lastPathComponent.hasPrefix("library-transfer-ios-export-")
+    else {
+      invoke.reject("The staged library archive is unavailable")
+      return
+    }
+    DispatchQueue.main.async {
+      guard self.exportInvoke == nil, let presenter = self.manager.viewController,
+        presenter.presentedViewController == nil
+      else {
+        invoke.reject("The library export picker is unavailable")
+        return
+      }
+      let picker = UIDocumentPickerViewController(forExporting: [source], asCopy: true)
+      self.exportInvoke = invoke
+      picker.delegate = self
+      picker.modalPresentationStyle = .fullScreen
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    finishExport(!urls.isEmpty)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finishExport(false)
+  }
+
+  private func finishExport(_ exported: Bool) {
+    let invoke = exportInvoke
+    exportInvoke = nil
+    invoke?.resolve(["exported": exported])
+  }
 
   @objc func observe(_ invoke: Invoke) throws {
     let channel = try invoke.parseArgs(ObserveArgs.self).onState

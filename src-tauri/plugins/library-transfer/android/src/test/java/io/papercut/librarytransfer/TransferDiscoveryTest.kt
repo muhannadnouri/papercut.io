@@ -71,6 +71,17 @@ class TransferDiscoveryTest {
         assertEquals(selected, nsd.browsers.single().network)
     }
 
+    @Test fun aReplacementNetworkHasADifferentIdentityOnTheSameInterface() {
+        val manager = activity.getSystemService(ConnectivityManager::class.java)
+        val previous = networkForInterface(manager, deviceInterface.name)!!.networkHandle
+        val properties = connectivity.links.remove(selected)!!
+        val replacement = ShadowNetwork.newInstance(54)
+        connectivity.links[replacement] = properties
+        val current = networkForInterface(manager, deviceInterface.name)!!
+        assertEquals(replacement, current)
+        assertTrue(previous != current.networkHandle)
+    }
+
     private fun castArgs(id: Long = 1) = args(id).also { it.service = "_googlecast._tcp"; it.mode = "" }
     // A real Chromecast TXT record has about a dozen fields, more than transfer's three.
     private fun chromecast() = NsdServiceInfo().apply {

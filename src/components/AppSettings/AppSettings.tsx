@@ -6,6 +6,10 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import {
+  ConceptualIcon,
+  ModelsIcon,
+} from '../icons'
 import { ChevronIcon } from '../ChevronIcon/ChevronIcon'
 import { useTranslation } from 'react-i18next'
 import { getVersion } from '@tauri-apps/api/app'
@@ -55,6 +59,9 @@ const LEGAL_NOTICE_CONTENT: Record<LegalNoticeId, string> = {
 }
 
 interface AppSettingsProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onManageModels?: (origin?: 'search' | 'settings') => void
   themeChoice: ThemeChoice
   onThemeChange: (choice: ThemeChoice) => void
   developerMode: boolean
@@ -67,6 +74,9 @@ interface AppSettingsProps {
 }
 
 export function AppSettings({
+  open,
+  onOpenChange: setOpen,
+  onManageModels,
   themeChoice,
   onThemeChange,
   developerMode,
@@ -79,21 +89,34 @@ export function AppSettings({
 }: AppSettingsProps) {
   const { t } = useTranslation()
   const tauriRuntime = isTauri()
-  const [open, setOpen] = useState(false)
   const [legalNoticesOpen, setLegalNoticesOpen] = useState(false)
   const [selectedLegalNotice, setSelectedLegalNotice] = useState<LegalNoticeId | null>(null)
   const [transferOpen, setTransferOpen] = useState(false)
   const [eraseOpen, setEraseOpen] = useState(false)
   const [version, setVersion] = useState<string | null>(() => tauriRuntime ? null : '')
   const settingsButton = useRef<HTMLButtonElement>(null)
+  const manageModelsButton = useRef<HTMLButtonElement>(null)
+  const returningFromModels = useRef(false)
+  const transferButton = useRef<HTMLButtonElement>(null)
+  const returningFromTransfer = useRef(false)
   const zoom = useAppZoom()
+  useEffect(() => {
+    if (open && returningFromModels.current && manageModelsButton.current) {
+      returningFromModels.current = false
+      manageModelsButton.current.focus()
+    }
+    if (open && returningFromTransfer.current && transferButton.current) {
+      returningFromTransfer.current = false
+      transferButton.current.focus()
+    }
+  }, [open])
   const closeSettings = useCallback(() => {
     setOpen(false)
     setSearchOpen(false)
     setLegalNoticesOpen(false)
     setSelectedLegalNotice(null)
     setEraseOpen(false)
-  }, [setSearchOpen])
+  }, [setOpen, setSearchOpen])
   const themeOption = {
     system: t('settings.themeSystem'),
     light: t('settings.themeLight'),
@@ -128,9 +151,19 @@ export function AppSettings({
   ]
   const selectedNotice = legalNotices.find(({ id }) => id === selectedLegalNotice)
 
+  function openSearchDownloads() {
+    setSearchOpen(false)
+    setOpen(false)
+    onManageModels?.('search')
+  }
+
   return (
     <div className="app-settings">
       {tauriRuntime && <SearchActivity semantic={semanticSearch} onManage={() => {
+        if (onManageModels && (semanticSearch.provider?.downloadingFormat || (!semanticSearch.busy && semanticSearch.activityNotice === 'downloadFailed'))) {
+          openSearchDownloads()
+          return
+        }
         setOpen(true)
         setSearchOpen(true)
         setLegalNoticesOpen(false)
@@ -143,7 +176,10 @@ export function AppSettings({
         aria-label={t('settings.button')}
         aria-haspopup="dialog"
         title={t('settings.button')}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          returningFromModels.current = false
+          setOpen(true)
+        }}
       >
         <SettingsIcon className="app-settings-icon" />
       </button>
@@ -154,7 +190,7 @@ export function AppSettings({
             setOpen(true)
             setSearchOpen(false)
           }}>
-          <SearchModelSetup semantic={semanticSearch} />
+          <SearchModelSetup semantic={semanticSearch} onManageModels={onManageModels && openSearchDownloads} />
         </AppDialog>
       )}
 
@@ -294,6 +330,21 @@ export function AppSettings({
                 </div>
               </div>
             )}
+            {onManageModels && (
+              <button
+                ref={manageModelsButton}
+                type="button"
+                className="app-settings-data-action app-settings-row"
+                onClick={() => {
+                  returningFromModels.current = true
+                  setOpen(false)
+                  onManageModels()
+                }}
+              >
+                <span className="app-settings-row-label"><ModelsIcon className="app-settings-data-icon" />{t('common.manageModels')}</span>
+                <ChevronIcon direction="end" />
+              </button>
+            )}
           </section>
 
           {tauriRuntime && (
@@ -307,7 +358,7 @@ export function AppSettings({
                 onClick={() => setSearchOpen(true)}
               >
                 <span className="app-settings-row-copy">
-                  <span id="app-settings-search-title">{t('settings.semantic.title')}</span>
+                  <span id="app-settings-search-title" className="app-settings-row-label"><ConceptualIcon className="app-settings-data-icon" />{t('settings.semantic.title')}</span>
                   <span id="app-settings-search-status" className="app-settings-search-summary">
                     {t(`settings.semantic.summary.${semanticSearchStatus(semanticSearch)}`)}
                   </span>
@@ -322,6 +373,7 @@ export function AppSettings({
               <h3 id="app-settings-data">{t('settings.data')}</h3>
               <button
                 type="button"
+                ref={transferButton}
                 className="app-settings-data-action app-settings-row"
                 onClick={() => {
                   setOpen(false)
@@ -379,11 +431,13 @@ export function AppSettings({
 
       {transferOpen && (
         <LibraryTransferDialog
+          fallbackFocusRef={settingsButton}
           onClose={() => {
             setTransferOpen(false)
             closeSettings()
           }}
           onBack={() => {
+            returningFromTransfer.current = true
             setTransferOpen(false)
             setOpen(true)
           }}

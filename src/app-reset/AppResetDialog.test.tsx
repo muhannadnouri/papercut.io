@@ -174,7 +174,7 @@ it.each(['frontend', 'native'] as const)('explains a job reported by the %s and 
   if (source === 'native') {
     mocks.getAppResetSummary.mockResolvedValue({
       ...SUMMARY,
-      blockedBy: 'transfer',
+      blockedBy: 'translation',
     })
   }
   await renderDialog({ blockedBy: source === 'frontend' ? 'transfer' : null })
@@ -182,7 +182,7 @@ it.each(['frontend', 'native'] as const)('explains a job reported by the %s and 
 
   expect(confirmButton().disabled).toBe(true)
   expect(container.querySelector('[role="status"]')?.textContent)
-    .toBe('settings.erase.blocked.transfer')
+    .toBe(source === 'frontend' ? 'settings.erase.blocked.transfer' : 'settings.erase.blocked.translation')
 })
 
 it('explains that a local Library write blocks erase', async () => {

@@ -133,12 +133,12 @@ export function useAudiobookManager({
   } = useTtsPlayer(ttsPlaybackRate)
   const {
     defaultThreadCount: ttsDefaultThreadCount,
-    installModel: handleInstallTtsModel,
+    downloads: voiceDownloads,
     maxThreadCount: ttsMaxThreadCount,
     modelId: ttsModelId,
-    modelProgress: ttsModelProgress,
     models: ttsModels,
     modelStatus: ttsModelStatus,
+    modelStatusError,
     onThreadCountChange: handleThreadCountChange,
     probeSilmaSidecar: handleProbeSilmaSidecar,
     setModelId: setTtsModelId,
@@ -211,7 +211,7 @@ export function useAudiobookManager({
     title: playbackTitle,
   }), [ttsModelId, ttsTextPreprocessor, ttsVoice, ttsSpeed, ttsDtype, ttsThreadCount, silmaNfeStep, selectedDoc, playbackTitle])
   /** Registry refreshes keep notices for the same save, but a new generation must be checked afresh. */
-  const refreshSavedAudiobooks = useCallback(async () => {
+  const refreshSavedAudiobooks = useCallback(async ({ throwOnError = false }: { throwOnError?: boolean } = {}) => {
     try {
       const records = await listNativeSavedAudiobooks()
       setSavedAudiobooks(previous => records.map(record => ({
@@ -222,6 +222,9 @@ export function useAudiobookManager({
       logTtsDiagnostic('[tts-native] saved audiobook registry failed', {
         error: nativeTtsErrorDetail(err),
       }, 'warn')
+      if (throwOnError) {
+        throw err
+      }
     }
   }, [])
 
@@ -773,7 +776,7 @@ export function useAudiobookManager({
     activeDownloadId !== selectedAudiobookId &&
     activeDownloadIsRunning,
   )
-  const canSaveAudiobook = Boolean(ttsModelStatus?.installed && ttsModelStatus.runtimeInstalled) &&
+  const canSaveAudiobook = Boolean(ttsModelStatus?.installed && ttsModelStatus.runtimeInstalled && !ttsModelStatus.installing) &&
     audioControlsAudiobookState.status !== 'checking' &&
     !isDifferentAudiobookSaving
   const modelSetupLabel = !ttsModelStatus
@@ -837,15 +840,21 @@ export function useAudiobookManager({
       ttsState,
       wordHighlightEnabled: ttsWordHighlightEnabled,
     },
+    voiceDownloadsProps: {
+      ...voiceDownloads,
+      inUseModelIds: [
+        ...(activeDownloadIsRunning && audiobookDownload ? [audiobookDownload.modelId] : []),
+        ...(ttsIsNavigable || silmaProbeRunning ? [ttsModelId] : []),
+      ],
+    },
     audioSetupProps: {
       appliedThreadCount: downloadAudiobookState.appliedThreadCount,
       defaultThreadCount: ttsDefaultThreadCount,
       maxThreadCount: ttsMaxThreadCount,
       modelId: ttsModelId,
       models: ttsModels,
-      modelInstallProgress: ttsModelProgress,
       modelStatus: ttsModelStatus,
-      onInstallModel: handleInstallTtsModel,
+      modelStatusError,
       onModelChange: handleModelChange,
       onProbeSilmaSidecar: handleProbeSilmaSidecar,
       onPreviewStart: stopTts,

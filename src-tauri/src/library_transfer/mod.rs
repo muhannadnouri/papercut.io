@@ -9,6 +9,8 @@ pub(crate) mod network;
 #[cfg(test)]
 mod outline_tests;
 mod package;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 pub use network::LibraryTransferState;
 
@@ -26,13 +28,14 @@ use tauri_plugin_fs::{FsExt, OpenOptions};
 use zip::ZipArchive;
 
 use crate::document_uploads::{
-    create_folder, list_organization, list_uploads, move_items, now_ms,
-    restore_transferred_document, restore_transferred_pdf, stored_reader_asset_paths, upload_dir,
-    upload_id_from_url, upload_source_path, ParsedDocumentAsset, StoredSourceKind,
-    UploadedDocument, UploadedLibraryCreateFolderRequest, UploadedLibraryFolder,
-    UploadedLibraryMoveItemsRequest,
+    create_folder, find_upload_by_id, list_organization, list_uploads, move_items, now_ms,
+    open_document_uploads_db, recover_derived_document_locked, restore_transferred_document,
+    restore_transferred_pdf, stored_reader_asset_paths, upload_dir, upload_id_from_url,
+    upload_source_path, ParsedDocumentAsset, StoredSourceKind, UploadedDocument,
+    UploadedLibraryCreateFolderRequest, UploadedLibraryFolder, UploadedLibraryMoveItemsRequest,
 };
 use crate::native_tts::lock_audiobook_directory;
+use crate::translation::library_transfer::{ready_draft, selected_drafts, DraftRecord};
 use package::{
     audiobook_file_path, copy_audiobook_file, document_asset_path, document_outline_path,
     document_source_path, open_archive, read_document_asset, read_document_source, read_manifest,
@@ -43,6 +46,7 @@ use package::{
 };
 
 const PACKAGE_EXTENSION: &str = "papercut-library";
+const IOS_EXPORT_DIRECTORY_PREFIX: &str = "library-transfer-ios-export-";
 pub(crate) const LIBRARY_TRANSFER_PROGRESS_EVENT: &str = "library-transfer-progress";
 const STORAGE_RESERVE_BYTES: u64 = 64 * 1024 * 1024;
 const DOCUMENT_STORAGE_MULTIPLIER: u64 = 3;
@@ -70,6 +74,13 @@ impl LibraryTransferError {
             message: message.into(),
             required_bytes: None,
             available_bytes: None,
+        }
+    }
+
+    fn with_code(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            ..Self::message(message)
         }
     }
 
@@ -138,6 +149,8 @@ pub struct LibraryTransferImportResult {
     skipped: usize,
     failed: usize,
     folders_created: usize,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    organization_failures: usize,
     audiobooks_selected: usize,
     audiobooks_imported: usize,
     audiobooks_skipped: usize,
@@ -146,11 +159,41 @@ pub struct LibraryTransferImportResult {
     failures: Vec<LibraryTransferFailure>,
 }
 
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ProgressOperation {
+    Export,
+    Import,
+    Send,
+    Receive,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ProgressPhase {
+    Connecting,
+    Receiving,
+    ChoosingSaveLocation,
+    ReadingFile,
+    PreparingFile,
+    Verifying,
+    ImportingDocuments,
+    RestoringAudiobooks,
+    #[serde(other)]
+    Unknown,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LibraryTransferProgress {
-    operation: String,
-    phase: String,
+    operation: ProgressOperation,
+    phase: ProgressPhase,
     #[serde(skip_serializing_if = "Option::is_none")]
     bytes_processed: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -167,15 +210,15 @@ pub(crate) struct LibraryTransferProgress {
 /// formatting while Rust remains the authority for bytes and restored items.
 pub(crate) fn emit_transfer_progress(
     app: &tauri::AppHandle,
-    operation: &str,
-    phase: &str,
+    operation: ProgressOperation,
+    phase: ProgressPhase,
     bytes: Option<(u64, u64)>,
     items: Option<(usize, usize)>,
     item: Option<String>,
 ) -> LibraryTransferProgress {
     let progress = LibraryTransferProgress {
-        operation: operation.into(),
-        phase: phase.into(),
+        operation,
+        phase,
         bytes_processed: bytes.map(|value| value.0),
         bytes_total: bytes.map(|value| value.1),
         items_processed: items.map(|value| value.0),
@@ -193,7 +236,7 @@ pub(crate) fn emit_transfer_progress(
         #[serde(skip_serializing_if = "Option::is_none")]
         session_id: Option<u64>,
     }
-    let session_id = if operation == "receive" {
+    let session_id = if operation == ProgressOperation::Receive {
         app.try_state::<LibraryTransferState>()
             .and_then(|state| state.receive_session_id())
     } else {
@@ -216,8 +259,8 @@ type TransferProgressForwarder<'a> = Option<&'a mut dyn FnMut(&LibraryTransferPr
 /// that exact value to the authenticated sender over the existing connection.
 fn report_transfer_progress(
     app: &tauri::AppHandle,
-    operation: &str,
-    phase: &str,
+    operation: ProgressOperation,
+    phase: ProgressPhase,
     bytes: Option<(u64, u64)>,
     items: Option<(usize, usize)>,
     item: Option<String>,
@@ -317,6 +360,8 @@ pub async fn library_transfer_import(
     result
 }
 
+/// On desktop and Android, choose the destination before doing expensive work.
+#[cfg(not(target_os = "ios"))]
 fn export_library(
     app: tauri::AppHandle,
     document_ids: Option<Vec<String>>,
@@ -332,6 +377,14 @@ fn export_library(
     let Some(destination) = destination else {
         return Ok(None);
     };
+    emit_transfer_progress(
+        &app,
+        ProgressOperation::Export,
+        ProgressPhase::PreparingFile,
+        None,
+        None,
+        None,
+    );
     let mut temp = create_transfer_temp(&app, "export")?;
     let temp_path = temp.path().to_path_buf();
     let result = build_library_package(
@@ -340,9 +393,60 @@ fn export_library(
         &temp_path,
         document_ids.as_deref(),
         &audiobook_ids,
+        &|| Ok(()),
     )?;
-    copy_temp_to_destination(&app, &temp_path, destination)?;
+    copy_temp_to_destination(&app, &temp_path, destination)
+        .map_err(|error| LibraryTransferError::with_code("export-location", error))?;
     Ok(Some(result))
+}
+
+/// The standard iOS save dialog exports an empty placeholder first. Export the
+/// completed package instead so a provider never replaces a backup with that placeholder.
+#[cfg(target_os = "ios")]
+fn export_library(
+    app: tauri::AppHandle,
+    document_ids: Option<Vec<String>>,
+    audiobook_ids: Vec<String>,
+) -> LibraryTransferResult<Option<LibraryTransferExportResult>> {
+    emit_transfer_progress(
+        &app,
+        ProgressOperation::Export,
+        ProgressPhase::PreparingFile,
+        None,
+        None,
+        None,
+    );
+    let directory = tempfile::Builder::new()
+        .prefix(IOS_EXPORT_DIRECTORY_PREFIX)
+        .tempdir_in(transfer_cache_dir(&app)?)
+        .map_err(|error| format!("Failed to stage library export: {error}"))?;
+    let path = directory
+        .path()
+        .join(format!("papercut-library.{PACKAGE_EXTENSION}"));
+    let mut file = File::create_new(&path)
+        .map_err(|error| format!("Failed to create temporary library export: {error}"))?;
+    let result = build_library_package(
+        &app,
+        &mut file,
+        &path,
+        document_ids.as_deref(),
+        &audiobook_ids,
+        &|| Ok(()),
+    )?;
+    file.sync_all()
+        .map_err(|error| format!("Failed to finish library export: {error}"))?;
+    drop(file);
+    emit_transfer_progress(
+        &app,
+        ProgressOperation::Export,
+        ProgressPhase::ChoosingSaveLocation,
+        None,
+        None,
+        None,
+    );
+    let exported = tauri_plugin_library_transfer::export_package(&app, &path)
+        .map_err(|error| LibraryTransferError::with_code("export-location", error))?;
+    Ok(exported.then_some(result))
 }
 
 /// Stage picker input into a seekable local file, validate the complete archive,
@@ -361,24 +465,42 @@ fn import_library(
         return Ok(None);
     };
 
+    emit_transfer_progress(
+        &app,
+        ProgressOperation::Import,
+        ProgressPhase::ReadingFile,
+        None,
+        None,
+        None,
+    );
     let mut temp = create_transfer_temp(&app, "import")?;
     let temp_path = temp.path().to_path_buf();
     copy_source_to_temp(&app, source, temp.file_mut(), &temp_path)?;
-    import_library_package(&app, &temp_path, "import", None).map(Some)
+    import_library_package(&app, &temp_path, ProgressOperation::Import, None).map(Some)
 }
 
 /// Build the canonical package at an app-owned path so file export and LAN
 /// transfer cannot drift into separate serialization or validation paths.
+/// Network workers check cancellation between chunks before any archive is advertised.
 fn build_library_package(
     app: &tauri::AppHandle,
     file: &mut File,
     path: &Path,
     document_ids: Option<&[String]>,
     audiobook_ids: &[String],
+    check: &dyn Fn() -> Result<(), String>,
 ) -> LibraryTransferResult<LibraryTransferExportResult> {
+    check()?;
     let documents = list_uploads(app)?;
     let organization = list_organization(app)?;
-    let prepared = prepare_manifest(app, &documents, organization, document_ids, audiobook_ids)?;
+    let prepared = prepare_manifest(
+        app,
+        &documents,
+        organization,
+        document_ids,
+        audiobook_ids,
+        check,
+    )?;
     if prepared.manifest.documents.is_empty() && prepared.manifest.audiobooks.is_empty() {
         return Err("There are no uploaded documents or saved audiobooks to export".into());
     }
@@ -404,7 +526,7 @@ fn build_library_package(
         )
     })?;
     let writer = BufWriter::new(file);
-    write_package(writer, &prepared.manifest, |archive_path| {
+    write_package(writer, &prepared.manifest, check, |archive_path| {
         let payload_path = prepared
             .payloads
             .get(archive_path)
@@ -425,13 +547,13 @@ fn build_library_package(
 fn import_library_package(
     app: &tauri::AppHandle,
     path: &Path,
-    operation: &str,
+    operation: ProgressOperation,
     mut forwarder: TransferProgressForwarder<'_>,
 ) -> LibraryTransferResult<LibraryTransferImportResult> {
     report_transfer_progress(
         app,
         operation,
-        "verifying",
+        ProgressPhase::Verifying,
         None,
         None,
         None,
@@ -443,25 +565,38 @@ fn import_library_package(
             path.display()
         )
     })?;
-    let mut archive = open_archive(BufReader::new(file))?;
-    let manifest = read_manifest(&mut archive)?;
+    let mut archive = open_archive(BufReader::new(file))
+        .map_err(|error| LibraryTransferError::with_code("invalid-transfer-file", error))?;
+    let manifest = read_manifest(&mut archive)
+        .map_err(|error| LibraryTransferError::with_code("invalid-transfer-file", error))?;
     restore_manifest(app, &mut archive, manifest, operation, &mut forwarder)
 }
 
 /// Build the manifest without loading every source into memory. Sources are
 /// opened again during ZIP writing and must retain the same size/checksum.
+/// A stale audiobook selection fails before any subset can be sent.
 fn prepare_manifest(
     app: &tauri::AppHandle,
     documents: &[UploadedDocument],
     organization: crate::document_uploads::UploadedLibraryOrganization,
     document_ids: Option<&[String]>,
     audiobook_ids: &[String],
-) -> Result<PreparedPackage, String> {
+    check: &dyn Fn() -> Result<(), String>,
+) -> LibraryTransferResult<PreparedPackage> {
     let selected_audiobook_ids = validate_audiobook_selection(audiobook_ids)?;
-    let selected_audiobooks = crate::native_tts::list_audiobook_transfer_payloads(app)?
-        .into_iter()
-        .filter(|audiobook| selected_audiobook_ids.contains(audiobook.record.id.as_str()))
-        .collect::<Vec<_>>();
+    let selected_audiobooks = if selected_audiobook_ids.is_empty() {
+        Vec::new()
+    } else {
+        let matches: Vec<_> = crate::native_tts::list_audiobook_transfer_payloads(app)?
+            .into_iter()
+            .filter(|audiobook| selected_audiobook_ids.contains(audiobook.record.id.as_str()))
+            .collect();
+        validate_audiobook_matches(
+            &selected_audiobook_ids,
+            matches.iter().map(|book| book.record.id.as_str()),
+        )?;
+        matches
+    };
     let required_document_ids = selected_audiobooks
         .iter()
         .filter_map(|audiobook| upload_id_from_url(&audiobook.record.document_url).ok())
@@ -469,25 +604,21 @@ fn prepare_manifest(
     let selected_document_ids =
         resolve_document_selection(documents, document_ids, &required_document_ids)?;
 
-    let mut transfer_documents = Vec::with_capacity(selected_document_ids.len());
     let mut payloads = HashMap::new();
-    for document in documents
-        .iter()
-        .filter(|document| selected_document_ids.contains(&document.id))
-    {
-        transfer_documents.push(prepare_document(app, document, &mut payloads)?);
-    }
+    let transfer_documents =
+        prepare_documents(app, documents, &selected_document_ids, &mut payloads, check)?;
 
     let mut transfer_audiobooks = Vec::with_capacity(selected_audiobooks.len());
     if !selected_audiobooks.is_empty() {
         for audiobook in selected_audiobooks {
             let mut files = Vec::with_capacity(audiobook.files.len());
             for file in audiobook.files {
+                check()?;
                 let mut reader = BufReader::new(
                     File::open(&file.source_path)
                         .map_err(|err| format!("Failed to open saved audiobook payload: {err}"))?,
                 );
-                let (sha256, bytes) = sha256_reader(&mut reader)?;
+                let (sha256, bytes) = sha256_reader(&mut reader, check)?;
                 let path = audiobook_file_path(&audiobook.storage_key, &file.relative_path);
                 payloads.insert(path.clone(), file.source_path);
                 files.push(TransferAudiobookFile {
@@ -518,9 +649,80 @@ fn prepare_manifest(
     Ok(PreparedPackage { manifest, payloads })
 }
 
-/// Only outline-bearing exports need v5. Preserve the previous v1/v4 selection otherwise.
+/// Include the exact import only when the sender selected both it and a derived
+/// draft. A draft-only transfer never silently sends the source document.
+fn prepare_documents<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    documents: &[UploadedDocument],
+    selected: &HashSet<String>,
+    payloads: &mut HashMap<String, PathBuf>,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<Vec<TransferDocument>, String> {
+    let mut drafts = selected_drafts(app, selected)?;
+    let sources = drafts
+        .values()
+        .map(|draft| draft.source_id())
+        .collect::<Result<HashSet<_>, _>>()?;
+    let db = open_document_uploads_db(app)?;
+    let mut result = Vec::new();
+    for document in documents.iter().filter(|d| selected.contains(&d.id)) {
+        check()?;
+        let include_original = sources.contains(&document.id);
+        let (committed, draft, reader) = capture_transfer_document(
+            app,
+            &db,
+            &document.id,
+            drafts.remove(&document.id).as_ref(),
+            include_original,
+        )?;
+        result.push(prepare_document(
+            &committed,
+            payloads,
+            draft,
+            include_original,
+            reader,
+            check,
+        )?);
+    }
+    result.sort_by_key(|d| d.translation.is_some());
+    Ok(result)
+}
+
+/// Capture the owned source and current provenance before hashing outside the
+/// reference lock. Reject changes to draft ownership or its source selection so
+/// a stale Library list cannot export an interrupted or newly published draft.
+fn capture_transfer_document<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    db: &rusqlite::Connection,
+    id: &str,
+    initial: Option<&DraftRecord>,
+    include_original: bool,
+) -> Result<(UploadedDocument, Option<DraftRecord>, TransferReader), String> {
+    crate::document_uploads::with_document_reference_lock(|| {
+        let draft = ready_draft(db, id)?;
+        if initial.map(|record| &record.source_url)
+            != draft.as_ref().map(|record| &record.source_url)
+        {
+            return Err("Saved draft source changed during export".into());
+        }
+        if draft.is_some() {
+            recover_derived_document_locked(app, db, id)?;
+        }
+        let committed =
+            find_upload_by_id(db, id)?.ok_or("Exported document metadata is missing")?;
+        let reader = open_transfer_reader(app, &committed, include_original, draft.is_some())?;
+        Ok((committed, draft, reader))
+    })
+}
+
+/// Select the oldest format that represents every selected payload.
 fn export_version(documents: &[TransferDocument], no_audiobooks: bool) -> u32 {
-    if documents.iter().any(|d| d.outline.is_some()) {
+    if documents
+        .iter()
+        .any(|d| d.translation.is_some() || d.original_size.is_some())
+    {
+        package::DRAFT_PACKAGE_VERSION
+    } else if documents.iter().any(|d| d.outline.is_some()) {
         OUTLINE_PACKAGE_VERSION
     } else if no_audiobooks
         && documents
@@ -533,24 +735,71 @@ fn export_version(documents: &[TransferDocument], no_audiobooks: bool) -> u32 {
     }
 }
 
-/// Hash the selected document's canonical files for both portable and nearby exports.
-fn prepare_document<R: Runtime>(
+struct TransferReader {
+    dir: PathBuf,
+    source_kind: StoredSourceKind,
+    path: PathBuf,
+    source: File,
+    assets: Vec<(String, String)>,
+}
+
+/// Pin the committed draft HTML and inventory its content-addressed assets under
+/// the reference lock. Hashing and ZIP writing can then run while Library writes proceed.
+fn open_transfer_reader<R: Runtime>(
     app: &tauri::AppHandle<R>,
     document: &UploadedDocument,
-    payloads: &mut HashMap<String, PathBuf>,
-) -> Result<TransferDocument, String> {
+    include_original: bool,
+    is_draft: bool,
+) -> Result<TransferReader, String> {
     let source_kind = StoredSourceKind::from_str(&document.source_kind)?;
-    let path = upload_source_path(app, &document.id, source_kind)?;
-    let mut reader =
-        BufReader::new(File::open(&path).map_err(|err| {
-            format!("Failed to open uploaded document {}: {err}", path.display())
-        })?);
-    let (source_sha256, source_bytes) = sha256_reader(&mut reader)?;
+    let dir = upload_dir(app, &document.id)?;
+    // Readers upgraded in place can have a newer snapshot than source.html.
+    let reader_path = dir.join("reader.html");
+    let path = if include_original && reader_path.is_file() {
+        reader_path
+    } else {
+        upload_source_path(app, &document.id, source_kind)?
+    };
+    let source = File::open(&path)
+        .map_err(|err| format!("Failed to open uploaded document {}: {err}", path.display()))?;
+    let mut assets = Vec::new();
+    if is_draft || document.format == "epub" {
+        assets.extend(stored_reader_asset_paths(&dir)?);
+        assets.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    }
+    Ok(TransferReader {
+        dir,
+        source_kind,
+        path,
+        source,
+        assets,
+    })
+}
+
+/// Hash the captured source and verify that each reopened draft image still
+/// matches its content-addressed name. ZIP writing independently checks the
+/// resulting digests if a file is replaced after this pass.
+fn prepare_document(
+    document: &UploadedDocument,
+    payloads: &mut HashMap<String, PathBuf>,
+    translation: Option<DraftRecord>,
+    include_original: bool,
+    captured: TransferReader,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<TransferDocument, String> {
+    let TransferReader {
+        dir,
+        source_kind,
+        path,
+        source,
+        assets: captured_assets,
+    } = captured;
+    let mut reader = BufReader::new(source);
+    let (source_sha256, source_bytes) = sha256_reader(&mut reader, check)?;
     let source_path = document_source_path(&document.id, source_kind.as_str());
     let mut assets = Vec::new();
     let mut outline = None;
     if document.format == "epub" {
-        let dir = upload_dir(app, &document.id)?;
         // Only outline-bearing books need a destination check. Hash the exact sidecar bytes we validate.
         let invalid_outline =
             |error: String| format!("Cannot export outline for {}: {error}", document.title);
@@ -578,32 +827,51 @@ fn prepare_document<R: Runtime>(
                 &crate::document_uploads::sanitize_html(&html),
             )
             .map_err(invalid_outline)?;
-            let (sha256, bytes) = sha256_reader(&mut bytes.as_slice())?;
+            let (sha256, bytes) = sha256_reader(&mut bytes.as_slice(), check)?;
             outline = Some(TransferOutline { bytes, sha256 });
             payloads.insert(
                 document_outline_path(&document.id),
                 dir.join(crate::document_uploads::OUTLINE_FILE_NAME),
             );
         }
-        let mut stored_assets: Vec<_> = stored_reader_asset_paths(&dir)?.into_iter().collect();
-        stored_assets.sort_unstable_by(|left, right| left.0.cmp(&right.0));
-        for (file_name, stored_path) in stored_assets {
-            let stored_path = PathBuf::from(stored_path);
-            let mut reader = BufReader::new(File::open(&stored_path).map_err(|err| {
-                format!(
-                    "Failed to open uploaded document reader image {}: {err}",
-                    stored_path.display()
-                )
-            })?);
-            let (sha256, bytes) = sha256_reader(&mut reader)?;
-            let path = document_asset_path(&document.id, &file_name);
-            payloads.insert(path.clone(), stored_path);
-            assets.push(TransferDocumentAsset {
-                file_name,
-                path,
-                bytes,
-                sha256,
-            });
+    }
+    for (file_name, stored_path) in captured_assets {
+        check()?;
+        let stored_path = PathBuf::from(stored_path);
+        let mut reader = BufReader::new(File::open(&stored_path).map_err(|err| {
+            format!(
+                "Failed to open uploaded document reader image {}: {err}",
+                stored_path.display()
+            )
+        })?);
+        let (sha256, bytes) = sha256_reader(&mut reader, check)?;
+        if translation.is_some()
+            && !file_name
+                .strip_prefix("image-")
+                .and_then(|name| name.split_once('.'))
+                .is_some_and(|(digest, _)| digest == sha256)
+        {
+            return Err("Saved draft image changed during export".into());
+        }
+        let path = document_asset_path(&document.id, &file_name);
+        payloads.insert(path.clone(), stored_path);
+        assets.push(TransferDocumentAsset {
+            file_name,
+            path,
+            bytes,
+            sha256,
+        });
+    }
+    let mut original_size = None;
+    if include_original {
+        let original = dir.join(crate::document_uploads::original::FILE);
+        match fs::symlink_metadata(&original) {
+            Ok(meta) if meta.is_file() => {
+                original_size = Some(meta.len());
+                payloads.insert(package::document_original_path(&document.id), original);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {} // Legacy imports can have only the reader.
+            _ => return Err("Cannot transfer the exact original file".into()),
         }
     }
     payloads.insert(source_path.clone(), path);
@@ -621,6 +889,8 @@ fn prepare_document<R: Runtime>(
         source_sha256,
         assets,
         outline,
+        translation,
+        original_size,
     })
 }
 
@@ -724,14 +994,61 @@ fn validate_audiobook_selection(audiobook_ids: &[String]) -> Result<HashSet<&str
     Ok(selected)
 }
 
-/// Skip existing IDs before reading any payload so duplicates keep local reader state.
+/// Compare IDs, not counts: duplicate catalogue entries cannot hide a missing selection.
+fn validate_audiobook_matches<'a>(
+    requested: &HashSet<&str>,
+    matched: impl IntoIterator<Item = &'a str>,
+) -> LibraryTransferResult<()> {
+    if &matched.into_iter().collect::<HashSet<_>>() != requested {
+        return Err(LibraryTransferError::with_code(
+            "audiobook-selection-changed",
+            "One or more selected audiobooks are no longer available",
+        ));
+    }
+    Ok(())
+}
+
+/// Existing readers keep their local state. A verified original can complete a prior reader-only import.
 fn restore_document<R: Runtime, T: Read + Seek>(
     app: &tauri::AppHandle<R>,
     archive: &mut ZipArchive<T>,
     document: &TransferDocument,
     existing_ids: &HashSet<String>,
 ) -> Result<bool, String> {
-    if existing_ids.contains(&document.id) {
+    let original = document
+        .original_size
+        .map(|size| {
+            read_payload(
+                archive,
+                &package::document_original_path(&document.id),
+                size,
+                &document.id,
+            )
+        })
+        .transpose()?;
+    if document.translation.is_none() && existing_ids.contains(&document.id) {
+        if let Some(bytes) = original {
+            // A previous reader-only transfer can lack the exact original.
+            // The payload just verified against the existing content-derived ID.
+            crate::document_uploads::with_document_reference_lock(|| {
+                let dir = upload_dir(app, &document.id)?;
+                let path = dir.join(crate::document_uploads::original::FILE);
+                if fs::symlink_metadata(&path)
+                    .is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
+                {
+                    let file = File::open(&path).map_err(|e| e.to_string())?;
+                    if sha256_reader(
+                        &mut BufReader::new(file).take(bytes.len() as u64 + 1),
+                        &|| Ok(()),
+                    )?
+                    .0 == document.id
+                    {
+                        return Ok(());
+                    }
+                }
+                crate::document_uploads::original::store(&dir, &bytes)
+            })?;
+        }
         return Ok(false);
     }
     let source = read_document_source(archive, document)?;
@@ -753,6 +1070,16 @@ fn restore_document<R: Runtime, T: Read + Seek>(
                     document.source_path
                 )
             })?;
+            if let Some(draft) = &document.translation {
+                return draft.restore(
+                    app,
+                    &document.id,
+                    &document.title,
+                    source_html,
+                    &assets,
+                    document.imported_at_ms,
+                );
+            }
             restore_transferred_document(
                 app,
                 document.id.clone(),
@@ -775,6 +1102,7 @@ fn restore_document<R: Runtime, T: Read + Seek>(
                         )
                     })
                     .transpose()?,
+                original.as_deref(),
             )
         }
         StoredSourceKind::Pdf => restore_transferred_pdf(
@@ -792,11 +1120,13 @@ fn restore_document<R: Runtime, T: Read + Seek>(
 
 /// Import documents independently so one damaged payload does not discard valid
 /// siblings. Organization is applied only to ids newly created by this import.
+/// Restore commits each payload independently. Keep folder placement best-effort
+/// so a folder error cannot hide already committed documents or block audiobooks.
 fn restore_manifest<T: Read + std::io::Seek>(
     app: &tauri::AppHandle,
     archive: &mut ZipArchive<T>,
     manifest: TransferManifest,
-    operation: &str,
+    operation: ProgressOperation,
     forwarder: &mut TransferProgressForwarder<'_>,
 ) -> LibraryTransferResult<LibraryTransferImportResult> {
     let existing_ids: HashSet<String> = list_uploads(app)?
@@ -813,18 +1143,22 @@ fn restore_manifest<T: Read + std::io::Seek>(
         report_transfer_progress(
             app,
             operation,
-            "importingDocuments",
+            ProgressPhase::ImportingDocuments,
             None,
             Some((0, document_total)),
             None,
             forwarder,
         );
     }
-    for (index, document) in manifest.documents.iter().enumerate() {
+    // Packages may list a draft before its source. Restore sources first so
+    // the foreign key is populated even on a recipient with an empty Library.
+    let mut documents: Vec<_> = manifest.documents.iter().collect();
+    documents.sort_by_key(|d| d.translation.is_some());
+    for (index, document) in documents.into_iter().enumerate() {
         report_transfer_progress(
             app,
             operation,
-            "importingDocuments",
+            ProgressPhase::ImportingDocuments,
             None,
             Some((index, document_total)),
             Some(document.title.clone()),
@@ -841,7 +1175,7 @@ fn restore_manifest<T: Read + std::io::Seek>(
         report_transfer_progress(
             app,
             operation,
-            "importingDocuments",
+            ProgressPhase::ImportingDocuments,
             None,
             Some((index + 1, document_total)),
             None,
@@ -849,10 +1183,11 @@ fn restore_manifest<T: Read + std::io::Seek>(
         );
     }
 
-    let (folders_created, mut organization_failures) =
-        merge_organization(app, &manifest.organization, &imported_ids)?;
-    failures.append(&mut organization_failures);
     let document_failures = failures.len();
+    let (folders_created, organization_failures) =
+        merge_organization(app, &manifest.organization, &imported_ids);
+    let organization_failure_count = organization_failures.len();
+    failures.extend(organization_failures);
     let mut audiobooks_imported = Vec::new();
     let mut audiobooks_skipped = 0;
     let mut audiobooks_failed = 0;
@@ -861,7 +1196,7 @@ fn restore_manifest<T: Read + std::io::Seek>(
         report_transfer_progress(
             app,
             operation,
-            "restoringAudiobooks",
+            ProgressPhase::RestoringAudiobooks,
             None,
             Some((0, audiobook_total)),
             None,
@@ -872,7 +1207,7 @@ fn restore_manifest<T: Read + std::io::Seek>(
         report_transfer_progress(
             app,
             operation,
-            "restoringAudiobooks",
+            ProgressPhase::RestoringAudiobooks,
             None,
             Some((index, audiobook_total)),
             Some(audiobook.title.clone()),
@@ -892,7 +1227,7 @@ fn restore_manifest<T: Read + std::io::Seek>(
         report_transfer_progress(
             app,
             operation,
-            "restoringAudiobooks",
+            ProgressPhase::RestoringAudiobooks,
             None,
             Some((index + 1, audiobook_total)),
             None,
@@ -905,6 +1240,7 @@ fn restore_manifest<T: Read + std::io::Seek>(
         skipped,
         failed: document_failures,
         folders_created,
+        organization_failures: organization_failure_count,
         audiobooks_selected: manifest.audiobooks.len(),
         audiobooks_imported: audiobooks_imported.len(),
         audiobooks_skipped,
@@ -1064,15 +1400,29 @@ fn restore_imported_audiobook_source(
     Ok(Some(destination))
 }
 
-/// Map source folders onto target siblings by parent/name, creating only missing
-/// folders. This preserves the target library and avoids duplicate folder trees.
+/// Reuse same-name target siblings and move only newly imported documents,
+/// so re-importing a package cannot reorganize existing copies.
 fn merge_organization<R: Runtime>(
     app: &tauri::AppHandle<R>,
     source: &TransferOrganization,
     imported_ids: &[String],
-) -> Result<(usize, Vec<LibraryTransferFailure>), String> {
+) -> (usize, Vec<LibraryTransferFailure>) {
+    if source.folders.is_empty() && source.document_locations.is_empty() {
+        return (0, Vec::new());
+    }
     let imported: HashSet<&str> = imported_ids.iter().map(String::as_str).collect();
-    let mut target_folders = list_organization(app)?.folders;
+    let mut target_folders = match list_organization(app) {
+        Ok(organization) => organization.folders,
+        Err(error) => {
+            return (
+                0,
+                vec![LibraryTransferFailure {
+                    item: "Library organization".into(),
+                    error,
+                }],
+            );
+        }
+    };
     let mut source_to_target: HashMap<String, String> = HashMap::new();
     let mut folders: Vec<_> = source.folders.iter().collect();
     folders.sort_by_key(|folder| (folder.depth, folder.sort_order));
@@ -1164,7 +1514,7 @@ fn merge_organization<R: Runtime>(
             });
         }
     }
-    Ok((created, failures))
+    (created, failures)
 }
 
 /// Match only siblings under the mapped parent; identical names in separate
@@ -1292,9 +1642,9 @@ pub(crate) fn cleanup_orphaned_transfer_files(cache: &Path) {
         if path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(is_transfer_file)
+            .is_some_and(is_transfer_temp_entry)
         {
-            let _ = fs::remove_file(path);
+            remove_transfer_temp_entry(&path);
         }
     }
 }
@@ -1319,13 +1669,32 @@ fn cleanup_stale_transfer_files(cache: &Path) {
             continue;
         };
         if is_stale_transfer_file(name, age) {
-            let _ = fs::remove_file(entry.path());
+            remove_transfer_temp_entry(&entry.path());
         }
     }
 }
 
 fn is_stale_transfer_file(name: &str, age: Duration) -> bool {
-    is_transfer_file(name) && age >= STALE_TRANSFER_FILE_AGE
+    is_transfer_temp_entry(name) && age >= STALE_TRANSFER_FILE_AGE
+}
+
+fn is_transfer_temp_entry(name: &str) -> bool {
+    is_transfer_file(name) || name.starts_with(IOS_EXPORT_DIRECTORY_PREFIX)
+}
+
+/// iOS needs a private directory to give the staged archive a friendly name.
+/// Only its dedicated prefix allows recursive cleanup in the app-owned cache.
+fn remove_transfer_temp_entry(path: &Path) {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with(IOS_EXPORT_DIRECTORY_PREFIX))
+        && fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+    {
+        let _ = fs::remove_dir_all(path);
+    } else {
+        let _ = fs::remove_file(path);
+    }
 }
 
 fn is_transfer_file(name: &str) -> bool {
@@ -1371,6 +1740,7 @@ fn document_storage_bytes(document: &TransferDocument, source_copies: u64) -> Re
         .iter()
         .map(|a| a.bytes)
         .chain(document.outline.iter().map(|o| o.bytes))
+        .chain(document.original_size)
     {
         total = total.checked_add(size).ok_or_else(overflow)?;
     }
@@ -1404,10 +1774,17 @@ fn ensure_restore_space(
 ) -> LibraryTransferResult<()> {
     let mut required = 0u64;
     for document in &manifest.documents {
-        if existing_document_ids.contains(&document.id) {
-            continue;
-        }
-        let document_bytes = document_storage_bytes(document, DOCUMENT_STORAGE_MULTIPLIER)?;
+        let document_bytes = if existing_document_ids.contains(&document.id) {
+            // Duplicate sources may need an original; a legacy draft can be
+            // missing its image files. Existing reader text needs no new space.
+            if document.translation.is_some() {
+                document_storage_bytes(document, 0)?
+            } else {
+                document.original_size.unwrap_or(0)
+            }
+        } else {
+            document_storage_bytes(document, DOCUMENT_STORAGE_MULTIPLIER)?
+        };
         required = required
             .checked_add(document_bytes)
             .ok_or_else(|| "Library transfer storage estimate is too large".to_string())?;
@@ -1435,24 +1812,30 @@ fn ensure_restore_space(
     ensure_available_space(&app_data, required)
 }
 
-/// Copy a completed local package through Tauri's filesystem handle so desktop
-/// paths and mobile document-provider URIs share one destination path.
-fn copy_temp_to_destination<R: Runtime>(
+/// Commit local paths by rename. Android's create-document picker returns a new
+/// provider document, so its URI must be written through the granted handle.
+pub(crate) fn copy_temp_to_destination<R: Runtime>(
     app: &tauri::AppHandle<R>,
     temp_path: &Path,
     destination: FilePath,
 ) -> Result<(), String> {
-    let scoped_path = destination.clone();
-    let copy_result: Result<(), String> = (|| {
-        let mut input = BufReader::new(
-            File::open(temp_path)
-                .map_err(|err| format!("Failed to open temporary package: {err}"))?,
-        );
+    let mut input = BufReader::new(
+        File::open(temp_path)
+            .map_err(|error| format!("Failed to open temporary package: {error}"))?,
+    );
+    #[cfg(not(target_os = "ios"))]
+    {
+        // A file URL is also a local destination. Content URIs cannot be renamed this way.
+        if let Ok(path) = destination.clone().into_path() {
+            return replace_export_file(&mut input, &path);
+        }
+    }
+    let copy_result = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(true);
         let output = app
             .fs()
-            .open(destination, options)
+            .open(destination.clone(), options)
             .map_err(|err| format!("Failed to open selected library export destination: {err}"))?;
         let mut output = BufWriter::new(output);
         std::io::copy(&mut input, &mut output)
@@ -1461,9 +1844,31 @@ fn copy_temp_to_destination<R: Runtime>(
             .flush()
             .map_err(|err| format!("Failed to finish selected library export: {err}"))
     })();
-    let release_result = release_picker_access(app, scoped_path);
-    copy_result?;
-    release_result
+    release_picker_access(app, destination);
+    copy_result
+}
+
+/// Stage in the destination directory so a failed write leaves the old backup
+/// intact and the final rename stays on the same filesystem.
+#[cfg(any(not(target_os = "ios"), test))]
+fn replace_export_file(input: &mut impl Read, destination: &Path) -> Result<(), String> {
+    let directory = destination
+        .parent()
+        .ok_or("Invalid library export destination")?;
+    let mut staged = tempfile::Builder::new()
+        .prefix(".papercut-export-")
+        .tempfile_in(directory)
+        .map_err(|error| format!("Failed to stage library export: {error}"))?;
+    std::io::copy(input, staged.as_file_mut())
+        .map_err(|error| format!("Failed to write selected library export: {error}"))?;
+    staged
+        .as_file()
+        .sync_all()
+        .map_err(|error| format!("Failed to finish selected library export: {error}"))?;
+    staged
+        .persist(destination)
+        .map_err(|error| format!("Failed to replace selected library export: {}", error.error))?;
+    Ok(())
 }
 
 /// Stage a picker-owned source into app cache because ZIP needs seekable input
@@ -1478,10 +1883,12 @@ fn copy_source_to_temp<R: Runtime>(
     let copy_result: LibraryTransferResult<()> = (|| {
         let mut options = OpenOptions::new();
         options.read(true);
-        let input = app
-            .fs()
-            .open(source, options)
-            .map_err(|err| format!("Failed to open selected library package: {err}"))?;
+        let input = app.fs().open(source, options).map_err(|err| {
+            LibraryTransferError::with_code(
+                "unreadable-transfer-file",
+                format!("Failed to open selected library package: {err}"),
+            )
+        })?;
         if let Ok(source_bytes) = input.metadata().map(|metadata| metadata.len()) {
             if source_bytes > MAX_PACKAGE_BYTES {
                 return Err("Selected library package is larger than the supported size".into());
@@ -1519,34 +1926,100 @@ fn copy_source_to_temp<R: Runtime>(
         }
         Ok(())
     })();
-    let release_result = release_picker_access(app, scoped_path);
-    copy_result?;
-    Ok(release_result?)
+    release_picker_access(app, scoped_path);
+    copy_result
 }
 
 /// Tauri starts iOS security-scoped access when a picker URL is opened; release
 /// it after staging so repeated transfers do not exhaust the process allowance.
+/// Cleanup cannot undo a completed copy. Keep its outcome separate and omit the private URL from logs.
 #[cfg(target_os = "ios")]
-fn release_picker_access<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    path: FilePath,
-) -> Result<(), String> {
-    app.fs()
+fn release_picker_access<R: Runtime>(app: &tauri::AppHandle<R>, path: FilePath) {
+    if app
+        .fs()
         .stop_accessing_security_scoped_resource(path)
-        .map_err(|err| format!("Failed to release selected library file: {err}"))
+        .is_err()
+    {
+        log::warn!("Could not release access to a selected library transfer file");
+    }
 }
 
 #[cfg(not(target_os = "ios"))]
-fn release_picker_access<R: Runtime>(
-    _app: &tauri::AppHandle<R>,
-    _path: FilePath,
-) -> Result<(), String> {
-    Ok(())
-}
+fn release_picker_access<R: Runtime>(_app: &tauri::AppHandle<R>, _path: FilePath) {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_export_copy_preserves_the_existing_backup() {
+        struct FailedRead;
+        impl Read for FailedRead {
+            fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("read interrupted"))
+            }
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let destination = directory.path().join("backup.papercut-library");
+        fs::write(&destination, b"previous backup").unwrap();
+        let mut partial = b"incomplete replacement".as_slice().chain(FailedRead);
+        assert!(replace_export_file(&mut partial, &destination).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"previous backup");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        replace_export_file(&mut b"new backup".as_slice(), &destination).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), b"new backup");
+    }
+
+    #[test]
+    fn unreadable_folder_metadata_returns_an_organization_issue() {
+        let directory = tempfile::tempdir().unwrap();
+        let app = test_support::library(directory.path());
+        let db = open_document_uploads_db(app.handle()).unwrap();
+        db.execute_batch(
+            "INSERT INTO uploaded_folders VALUES ('damaged', NULL, X'4142', 0, 0, 1, 1);",
+        )
+        .unwrap();
+        assert!(list_uploads(app.handle()).is_ok());
+        let source = TransferOrganization {
+            folders: vec![TransferFolder {
+                id: "folder".into(),
+                parent_id: None,
+                name: "Books".into(),
+                depth: 0,
+                sort_order: 0,
+            }],
+            ..TransferOrganization::default()
+        };
+        let (created, failures) = merge_organization(app.handle(), &source, &[]);
+        assert_eq!(created, 0);
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].item, "Library organization");
+        let (_, failures) = merge_organization(app.handle(), &TransferOrganization::default(), &[]);
+        assert!(failures.is_empty());
+    }
+
+    #[test]
+    fn stale_audiobook_selection_cannot_be_exported_partially() {
+        let requested = HashSet::from(["one", "two"]);
+        let error = validate_audiobook_matches(&requested, ["one", "one"]).unwrap_err();
+        assert_eq!(error.code, "audiobook-selection-changed");
+        assert!(validate_audiobook_matches(&requested, ["two", "one"]).is_ok());
+    }
+
+    #[test]
+    fn progress_names_stay_compatible_with_existing_peers() {
+        assert_eq!(
+            serde_json::to_value(ProgressPhase::ImportingDocuments).unwrap(),
+            "importingDocuments"
+        );
+        let progress: LibraryTransferProgress = serde_json::from_value(serde_json::json!({
+            "operation": "receive",
+            "phase": "aFuturePhase",
+        }))
+        .unwrap();
+        assert_eq!(progress.operation, ProgressOperation::Receive);
+        assert_eq!(progress.phase, ProgressPhase::Unknown);
+    }
 
     #[test]
     fn folder_matching_is_case_insensitive_and_scoped_to_the_parent() {
@@ -1740,6 +2213,7 @@ mod tests {
 
     fn test_document(id: &str) -> UploadedDocument {
         UploadedDocument {
+            source_formatting: None,
             import_image_warnings: Default::default(),
             id: id.into(),
             url: format!("/uploads/{id}.html"),

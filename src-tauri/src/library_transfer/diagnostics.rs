@@ -7,7 +7,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
-use super::{LibraryTransferError, LibraryTransferImportResult, LibraryTransferProgress};
+use super::{
+    LibraryTransferError, LibraryTransferImportResult, LibraryTransferProgress, ProgressOperation,
+    ProgressPhase,
+};
 
 const LIMIT: usize = 200;
 
@@ -54,6 +57,8 @@ pub struct DiagnosticEvent {
     imported: Option<usize>,
     skipped: Option<usize>,
     failed: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    organization_failures: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -128,10 +133,11 @@ impl Diagnostics {
     }
 
     pub fn progress(&self, progress: &LibraryTransferProgress) {
-        let role = match progress.operation.as_str() {
-            "receive" => "receive",
-            "import" => "import",
-            _ => return,
+        let role = match progress.operation {
+            ProgressOperation::Receive => "receive",
+            ProgressOperation::Import => "import",
+            ProgressOperation::Export => "export",
+            ProgressOperation::Send | ProgressOperation::Unknown => return,
         };
         let Ok(history) = self.0.lock() else { return };
         let Some(attempt) = history.attempts.get(role) else {
@@ -150,13 +156,15 @@ impl Diagnostics {
 
 impl Trace {
     pub fn progress(&self, progress: &LibraryTransferProgress) {
-        let phase = match progress.phase.as_str() {
-            "connecting" => return,
-            "receiving" => "package-transfer",
-            "verifying" => "verification",
-            "importingDocuments" => "document-import",
-            "restoringAudiobooks" => "audiobook-import",
-            _ => return,
+        let phase = match progress.phase {
+            ProgressPhase::Connecting | ProgressPhase::Unknown => return,
+            ProgressPhase::ChoosingSaveLocation => "file-picker",
+            ProgressPhase::ReadingFile => "file-read",
+            ProgressPhase::PreparingFile => "package-preparation",
+            ProgressPhase::Receiving => "package-transfer",
+            ProgressPhase::Verifying => "verification",
+            ProgressPhase::ImportingDocuments => "document-import",
+            ProgressPhase::RestoringAudiobooks => "audiobook-import",
         };
         self.record(phase, "info", "progress", Some(Facts::Progress(progress)));
     }
@@ -166,8 +174,12 @@ impl Trace {
             "info",
             "progress",
             Some(Facts::Progress(&LibraryTransferProgress {
-                operation: self.role.into(),
-                phase: "receiving".into(),
+                operation: if self.role == "send" {
+                    ProgressOperation::Send
+                } else {
+                    ProgressOperation::Receive
+                },
+                phase: ProgressPhase::Receiving,
                 bytes_processed: Some(bytes),
                 bytes_total: Some(total),
                 items_processed: None,
@@ -177,7 +189,8 @@ impl Trace {
         );
     }
     pub fn import_result(&self, result: &LibraryTransferImportResult) {
-        let partial = result.failed > 0 || result.audiobooks_failed > 0;
+        let partial =
+            result.failed > 0 || result.audiobooks_failed > 0 || result.organization_failures > 0;
         self.record(
             "restore-summary",
             if partial { "warning" } else { "info" },
@@ -345,6 +358,9 @@ impl Trace {
             imported: result.map(|result| result.imported + result.audiobooks_imported),
             skipped: result.map(|result| result.skipped + result.audiobooks_skipped),
             failed: result.map(|result| result.failed + result.audiobooks_failed),
+            organization_failures: result
+                .map(|result| result.organization_failures)
+                .filter(|count| *count > 0),
         };
         if history.events.len() == LIMIT {
             history.events.pop_front();
@@ -373,8 +389,8 @@ mod tests {
             "192.168.1.4:1234 ABCD-EFGH-JKLM /home/private/book.pdf secret title",
         ));
         let progress = LibraryTransferProgress {
-            operation: "receive".into(),
-            phase: "verifying".into(),
+            operation: ProgressOperation::Receive,
+            phase: ProgressPhase::Verifying,
             bytes_processed: Some(10),
             bytes_total: Some(20),
             items_processed: None,
@@ -409,8 +425,8 @@ mod tests {
         let before = diagnostics.snapshot().unwrap().events.len();
         old.failure("late");
         diagnostics.progress(&LibraryTransferProgress {
-            operation: "receive".into(),
-            phase: "secret phase".into(),
+            operation: ProgressOperation::Receive,
+            phase: ProgressPhase::Unknown,
             bytes_processed: None,
             bytes_total: None,
             items_processed: None,
@@ -484,6 +500,7 @@ mod tests {
             skipped: 1,
             failed: 1,
             folders_created: 1,
+            organization_failures: 0,
             audiobooks_selected: 0,
             audiobooks_imported: 0,
             audiobooks_skipped: 0,

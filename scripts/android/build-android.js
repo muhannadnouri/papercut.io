@@ -23,31 +23,47 @@ import {
   ensureAndroidSherpaLibs,
 } from "../lib/android/sherpa.js"
 
-const nativeTts = process.argv.includes("--native-tts")
-const production = process.argv.includes("--production")
-const extraArgs = process.argv.slice(2).filter((arg) => !["--native-tts", "--production"].includes(arg))
-
-if (production && (!nativeTts || extraArgs.length > 0)) {
+// Keep the separator with the runner arguments so Tauri does not parse them as build options.
+const rawArgs = process.argv.slice(2)
+const runnerIndex = rawArgs.indexOf("--")
+const buildArgs = runnerIndex < 0 ? rawArgs : rawArgs.slice(0, runnerIndex)
+const runnerArgs = runnerIndex < 0 ? [] : rawArgs.slice(runnerIndex)
+const nativeTts = buildArgs.includes("--native-tts")
+const production = buildArgs.includes("--production")
+const extraArgs = buildArgs.filter((arg) => arg !== "--native-tts" && arg !== "--production")
+if (production && (!nativeTts || extraArgs.length || runnerArgs.length)) {
   throw new Error("--production requires --native-tts and uses the fixed arm64 shipping features; use custom arguments without --production")
 }
 
+const features = nativeTts ? ["native-tts-shared", "experimental-search-embeddings"] : []
+features.push("native-translation-llama")
+const defaultArgs = [
+  "android", "build", "--apk",
+  ...(production ? [] : ["--debug"]),
+  "--target", SHERPA_DEFAULT_ANDROID_TAURI_TARGET, "--features", features.join(","),
+]
+const args = [...(extraArgs.length ? extraArgs : defaultArgs), ...runnerArgs]
+
+// NDK r30 headers require an API-versioned clang target, including during bindgen.
+if (!extraArgs.length) {
+  process.env.ANDROID_PLATFORM = "android-26"
+  const key = "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android"
+  process.env[key] = [process.env[key], "--target=aarch64-linux-android26"].filter(Boolean).join(" ")
+}
+
 if (nativeTts) {
-  await runNativeTtsAndroidBuild(extraArgs)
+  await runNativeTtsAndroidBuild(args)
 } else {
   await clearAndroidSherpaLibs()
-  const args = extraArgs.length > 0
-    ? extraArgs
-    : ["android", "build", "--apk", "--debug"]
   await runTauriAndroidBuild(args)
 }
 
 // Production uses fixed arm64/TTS/search arguments; custom Tauri args replace defaults and can otherwise drop features.
-async function runNativeTtsAndroidBuild(extraArgs) {
+async function runNativeTtsAndroidBuild(args) {
   process.env.SHERPA_ONNX_LIB_DIR ||= join(ROOT, ".cache/android-production/source-arm64")
   process.env.SHERPA_REQUIRE_SOURCE = "1"
   const abi = SHERPA_DEFAULT_ANDROID_ABI
   const rustTarget = SHERPA_DEFAULT_ANDROID_RUST_TARGET
-  const tauriTarget = SHERPA_DEFAULT_ANDROID_TAURI_TARGET
   const libDir = androidSherpaLibDir(abi)
 
   await ensureAndroidSherpaLibs()
@@ -71,10 +87,6 @@ async function runNativeTtsAndroidBuild(extraArgs) {
       sha256: createHash("sha256").update(binary).digest("hex"),
     }, "Pagefind binary differs from its receipt." + rebuild)
   }
-
-  const args = extraArgs.length > 0
-    ? extraArgs
-    : ["android", "build", "--apk", ...(production ? [] : ["--debug"]), "--target", tauriTarget, "--features", "native-tts-shared,experimental-search-embeddings"]
 
   console.log("[sherpa-android-build] SHERPA_ONNX_LIB_DIR=" + libDir)
   console.log("[sherpa-android-build] voice and embedding models are downloaded on demand; Arabic preprocessing is embedded")

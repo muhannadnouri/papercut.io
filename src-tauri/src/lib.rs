@@ -12,6 +12,7 @@ mod native_tts;
 mod onnx_runtime;
 mod open_documents;
 mod search_embeddings;
+mod translation;
 
 use tauri::Manager;
 
@@ -43,11 +44,14 @@ pub fn run() {
         .plugin(tauri_plugin_library_transfer::init(|app, backgrounded| {
             app.state::<library_transfer::LibraryTransferState>()
                 .set_backgrounded(backgrounded);
+            #[cfg(mobile)]
+            app.state::<translation::TranslationState>().set_backgrounded(backgrounded);
         }))
         .manage(open_documents::OpenDocumentState::default())
         .manage(document_uploads::DocumentUploadState::default())
         .manage(library_transfer::LibraryTransferState::default())
         .manage(native_tts::NativeTtsState::default())
+        .manage(translation::TranslationState::default())
         .manage(cast::CastState::default()) // cast: session and discovery state
         .manage(search_embeddings::SearchEmbeddingState::default())
         .manage(document_uploads::semantic::SemanticIndexState::default())
@@ -114,6 +118,7 @@ pub fn run() {
             native_tts::commands::tts_native_capabilities,
             native_tts::commands::tts_model_status,
             native_tts::commands::tts_install_model,
+            native_tts::commands::tts_remove_model,
             native_tts::commands::tts_native_audiobook_status,
             native_tts::commands::tts_list_saved_audiobooks,
             native_tts::commands::tts_get_native_audiobook_chunk,
@@ -128,6 +133,21 @@ pub fn run() {
             native_tts::commands::tts_get_imported_audiobook_metadata,
             native_tts::commands::tts_delete_audiobook_native,
             native_tts::commands::tts_probe_silma_sidecar,
+            translation::commands::translation_capabilities,
+            translation::commands::get_translation_hardware,
+            translation::commands::translation_model_status,
+            translation::commands::translation_install_model,
+            translation::commands::translation_remove_model,
+            translation::commands::list_translation_checkpoints,
+            translation::commands::discard_translation_checkpoint,
+            translation::commands::translation_start,
+            translation::commands::translation_cancel,
+            translation::commands::translation_live_draft_page,
+            translation::commands::translation_review_decide,
+            translation::commands::translation_list_documents,
+            translation::commands::translation_document_info,
+            translation::commands::translation_delete_document,
+            translation::commands::translation_export_pair,
             // cast: casting commands, see docs/chromecast-casting.md
             cast::commands::cast_discover_start,
             cast::commands::cast_discover_status,

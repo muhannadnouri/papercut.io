@@ -12,7 +12,7 @@ use tauri::Runtime;
 use super::parsed::ParsedDocument;
 use super::search_form;
 use super::spelling;
-use super::storage::{upload_id_from_url, uploads_root, StoredSourceKind};
+use super::storage::{upload_id_from_url, uploads_root, validate_upload_id, StoredSourceKind};
 use super::types::UploadedDocument;
 
 const MAX_TITLE_CHARS: usize = 512;
@@ -40,7 +40,7 @@ pub(crate) fn list_uploads<R: Runtime>(
     let db = open_db(app)?;
     let mut stmt = db
         .prepare(
-            "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status \
+            "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting \
              FROM uploaded_documents ORDER BY imported_at_ms DESC",
         )
         .map_err(db_err)?;
@@ -57,7 +57,7 @@ pub(crate) fn find_upload_by_id(
     id: &str,
 ) -> Result<Option<UploadedDocument>, String> {
     db.query_row(
-        "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status \
+        "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting \
          FROM uploaded_documents WHERE id = ?1",
         [id],
         uploaded_document_from_row,
@@ -68,6 +68,18 @@ pub(crate) fn find_upload_by_id(
 
 fn uploaded_document_from_row(row: &Row<'_>) -> rusqlite::Result<UploadedDocument> {
     Ok(UploadedDocument {
+        source_formatting: row
+            .get::<_, Option<String>>(11)?
+            .map(|value| {
+                serde_json::from_str(&value).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        11,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })
+            })
+            .transpose()?,
         import_image_warnings: Default::default(),
         id: row.get(0)?,
         url: row.get(1)?,
@@ -81,6 +93,23 @@ fn uploaded_document_from_row(row: &Row<'_>) -> rusqlite::Result<UploadedDocumen
         cover_media_type: row.get(9)?,
         text_status: row.get(10)?,
     })
+}
+
+/// Preserve exact legacy IDs; never let a case alias fall through to unowned-file cleanup.
+pub(super) fn validate_upload_deletion_id(db: &Connection, id: &str) -> Result<(), String> {
+    validate_upload_id(id)?;
+    let has_case_alias: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM uploaded_documents
+         WHERE id = ?1 COLLATE NOCASE AND id != ?1 COLLATE BINARY)",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if has_case_alias {
+        return Err("Uploaded document id has a conflicting stored letter case".into());
+    }
+    Ok(())
 }
 
 /// Open (creating if needed) the search database and ensure the schema exists.
@@ -121,7 +150,8 @@ pub(super) fn open_db_in(root: &std::path::Path) -> Result<Connection, String> {
            bytes INTEGER NOT NULL,
            sections INTEGER NOT NULL,
            cover_media_type TEXT,
-           text_status TEXT NOT NULL DEFAULT 'ready'
+           text_status TEXT NOT NULL DEFAULT 'ready',
+           source_formatting TEXT
          );
          CREATE TABLE IF NOT EXISTS uploaded_sections (
            id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -597,6 +627,13 @@ fn write_spelling_terms(
 /// Add metadata columns and the reading-order section index in place so
 /// existing documents and FTS rows survive upgrades without a rebuild.
 fn ensure_schema_columns(db: &Connection) -> Result<(), String> {
+    // Nullable import evidence preserves legacy sources/audio and needs no reparse or reindex.
+    ensure_column(
+        db,
+        "uploaded_documents",
+        "source_formatting",
+        "ALTER TABLE uploaded_documents ADD COLUMN source_formatting TEXT",
+    )?;
     ensure_column(
         db,
         "uploaded_sections",
@@ -694,6 +731,26 @@ fn has_column(db: &Connection, table: &str, column: &str) -> Result<bool, String
 /// the index and metadata can never drift out of sync.
 pub(crate) fn delete_document_rows(db: &mut Connection, id: &str) -> Result<(), String> {
     let tx = db.transaction().map_err(db_err)?;
+    delete_document_rows_in_transaction(&tx, id)?;
+    tx.commit().map_err(db_err)
+}
+
+/// Delete one document inside a caller-owned transaction.
+///
+/// Generated-document features use this to commit their provenance deletion
+/// with the shared upload, section, and FTS rows as one database operation.
+pub(super) fn delete_document_rows_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+) -> Result<(), String> {
+    // A variant can be deleted from the Library before the translation tab opens.
+    // Older libraries may have no translation table at all.
+    if tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='translated_documents')",
+        [], |row| row.get::<_, bool>(0),
+    ).map_err(db_err)? {
+        tx.execute("DELETE FROM translated_documents WHERE id = ?1", [id]).map_err(db_err)?;
+    }
     tx.execute(
         "DELETE FROM uploaded_document_search_fts WHERE document_id = ?1",
         [id],
@@ -708,7 +765,7 @@ pub(crate) fn delete_document_rows(db: &mut Connection, id: &str) -> Result<(), 
         .map_err(db_err)?;
     tx.execute("DELETE FROM uploaded_documents WHERE id = ?1", [id])
         .map_err(db_err)?;
-    tx.commit().map_err(db_err)
+    Ok(())
 }
 
 /// PDF readiness persisted after the frontend has inspected every page.
@@ -735,8 +792,8 @@ impl PdfTextStatus {
 ///
 /// This deliberately avoids `INSERT OR REPLACE` because SQLite implements that
 /// as delete-then-insert, which would cascade-delete the document's library
-/// location. The document row updates in place while section and FTS rows are
-/// rebuilt from the latest parsed content.
+/// location. Exact search projections keep their section/index identities; changed
+/// content rebuilds them from the latest parse.
 pub(crate) fn upsert_document(
     db: &mut Connection,
     id: &str,
@@ -749,32 +806,67 @@ pub(crate) fn upsert_document(
     pdf_text_status: PdfTextStatus,
 ) -> Result<(), String> {
     let tx = db.transaction().map_err(db_err)?;
-    tx.execute(
-        "DELETE FROM uploaded_spelling_terms WHERE document_id = ?1",
-        [id],
-    )
-    .map_err(db_err)?;
-    tx.execute(
-        "DELETE FROM uploaded_spelling_indexed WHERE document_id = ?1",
-        [id],
-    )
-    .map_err(db_err)?;
-    tx.execute(
-        "DELETE FROM uploaded_document_search_fts WHERE document_id = ?1",
-        [id],
-    )
-    .map_err(db_err)?;
-    tx.execute(
-        "DELETE FROM uploaded_document_fts WHERE document_id = ?1",
-        [id],
-    )
-    .map_err(db_err)?;
-    tx.execute("DELETE FROM uploaded_sections WHERE document_id = ?1", [id])
+    upsert_document_in_transaction(
+        &tx,
+        id,
+        url,
+        parsed,
+        original_file_name,
+        source_kind,
+        imported_at_ms,
+        bytes,
+        pdf_text_status,
+    )?;
+    tx.commit().map_err(db_err)
+}
+
+/// Upsert a parsed document inside a caller-owned transaction.
+///
+/// This is the same write path as `upsert_document`; the separate entry point
+/// lets generated features commit their own metadata beside the upload index.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn upsert_document_in_transaction(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    url: &str,
+    parsed: &ParsedDocument,
+    original_file_name: Option<&str>,
+    source_kind: StoredSourceKind,
+    imported_at_ms: u128,
+    bytes: u64,
+    pdf_text_status: PdfTextStatus,
+) -> Result<(), String> {
+    // B/I-only publication must not invalidate ready conceptual-search vectors or section links.
+    let preserve_projection =
+        same_search_projection(tx, id, url, parsed, source_kind, pdf_text_status)?;
+    if !preserve_projection {
+        tx.execute(
+            "DELETE FROM uploaded_spelling_terms WHERE document_id = ?1",
+            [id],
+        )
         .map_err(db_err)?;
+        tx.execute(
+            "DELETE FROM uploaded_spelling_indexed WHERE document_id = ?1",
+            [id],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "DELETE FROM uploaded_document_search_fts WHERE document_id = ?1",
+            [id],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "DELETE FROM uploaded_document_fts WHERE document_id = ?1",
+            [id],
+        )
+        .map_err(db_err)?;
+        tx.execute("DELETE FROM uploaded_sections WHERE document_id = ?1", [id])
+            .map_err(db_err)?;
+    }
     tx.execute(
         "INSERT INTO uploaded_documents \
-         (id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+         (id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
          ON CONFLICT(id) DO UPDATE SET \
            url = excluded.url, \
            title = excluded.title, \
@@ -785,7 +877,8 @@ pub(crate) fn upsert_document(
            bytes = excluded.bytes, \
            sections = excluded.sections, \
            cover_media_type = excluded.cover_media_type, \
-           text_status = excluded.text_status",
+           text_status = excluded.text_status, \
+           source_formatting = excluded.source_formatting",
         params![
             id,
             url,
@@ -798,6 +891,7 @@ pub(crate) fn upsert_document(
             parsed.sections.len() as i64,
             parsed.cover.as_ref().map(|cover| cover.media_type),
             document_text_status(source_kind, parsed, pdf_text_status),
+            parsed.source_formatting.as_ref().map(serde_json::to_string).transpose().map_err(|error| error.to_string())?,
         ],
     )
     .map_err(db_err)?;
@@ -807,6 +901,10 @@ pub(crate) fn upsert_document(
         params![id, -(imported_at_ms as i64)],
     )
     .map_err(db_err)?;
+
+    if preserve_projection {
+        return Ok(());
+    }
 
     for (index, section) in parsed.sections.iter().enumerate() {
         tx.execute(
@@ -849,7 +947,166 @@ pub(crate) fn upsert_document(
         write_spelling_terms(&tx, id, &parsed.title, body)?;
     }
 
-    tx.commit().map_err(db_err)
+    Ok(())
+}
+
+/// Compare every consumer field, streaming ordered rows without duplicating a book in memory.
+fn same_search_projection(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    url: &str,
+    parsed: &ParsedDocument,
+    source_kind: StoredSourceKind,
+    pdf_text_status: PdfTextStatus,
+) -> Result<bool, String> {
+    let metadata_matches: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM uploaded_documents
+         WHERE id=?1 AND url=?2 AND title=?3 AND format=?4 AND source_kind=?5
+           AND text_status=?6 AND sections=?7)",
+            params![
+                id,
+                url,
+                parsed.title,
+                parsed.format,
+                source_kind.as_str(),
+                document_text_status(source_kind, parsed, pdf_text_status),
+                parsed.sections.len() as i64
+            ],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if !metadata_matches {
+        return Ok(false);
+    }
+    let mut statement = tx
+        .prepare(
+            "SELECT ordinal,page_index,heading,text,body_ranges,id FROM uploaded_sections
+         WHERE document_id=?1 ORDER BY ordinal",
+        )
+        .map_err(db_err)?;
+    let mut rows = statement.query([id]).map_err(db_err)?;
+    let mut section_ids = Vec::with_capacity(parsed.sections.len());
+    for (ordinal, section) in parsed.sections.iter().enumerate() {
+        let Some(row) = rows.next().map_err(db_err)? else {
+            return Ok(false);
+        };
+        let ranges = section
+            .body_ranges
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|error| error.to_string())?;
+        if row.get::<_, i64>(0).map_err(db_err)? != ordinal as i64
+            || row.get::<_, Option<u32>>(1).map_err(db_err)? != section.page_index
+            || row.get::<_, Option<String>>(2).map_err(db_err)? != section.heading
+            || row.get::<_, String>(3).map_err(db_err)? != section.text
+            || row.get::<_, Option<String>>(4).map_err(db_err)? != ranges
+        {
+            return Ok(false);
+        }
+        section_ids.push(row.get::<_, i64>(5).map_err(db_err)?);
+    }
+    if rows.next().map_err(db_err)?.is_some() {
+        return Ok(false);
+    }
+    for (table, normalized) in [
+        ("uploaded_document_fts", false),
+        ("uploaded_document_search_fts", true),
+    ] {
+        if !same_fts_projection(tx, table, id, parsed, &section_ids, normalized)? {
+            return Ok(false);
+        }
+    }
+    let checkpoint: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM uploaded_spelling_indexed WHERE document_id=?1)",
+            [id],
+            |row| row.get(0),
+        )
+        .map_err(db_err)?;
+    if checkpoint != !parsed.sections.is_empty() {
+        return Ok(false);
+    }
+    let mut terms = std::collections::HashSet::new();
+    if !parsed.sections.is_empty() {
+        terms.extend(
+            spelling::words(&parsed.title)
+                .into_iter()
+                .map(|word| (word, 0i64)),
+        );
+        for section in &parsed.sections {
+            if let Some(heading) = &section.heading {
+                terms.extend(
+                    spelling::words(heading)
+                        .into_iter()
+                        .map(|word| (word, 1i64)),
+                );
+            }
+            terms.extend(
+                spelling::words(&section.text)
+                    .into_iter()
+                    .map(|word| (word, 1i64)),
+            );
+        }
+    }
+    let mut statement = tx
+        .prepare("SELECT term,source FROM uploaded_spelling_terms WHERE document_id=?1")
+        .map_err(db_err)?;
+    let mut rows = statement.query([id]).map_err(db_err)?;
+    while let Some(row) = rows.next().map_err(db_err)? {
+        if !terms.remove(&(
+            row.get::<_, String>(0).map_err(db_err)?,
+            row.get::<_, i64>(1).map_err(db_err)?,
+        )) {
+            return Ok(false);
+        }
+    }
+    Ok(terms.is_empty())
+}
+
+/// Reuse only complete current FTS projections; an identical import must still repair stale indexes.
+fn same_fts_projection(
+    tx: &rusqlite::Transaction<'_>,
+    table: &str,
+    id: &str,
+    parsed: &ParsedDocument,
+    section_ids: &[i64],
+    normalized: bool,
+) -> Result<bool, String> {
+    let mut statement = tx.prepare(&format!(
+        "SELECT rowid,section_id,title,heading,text FROM {table} WHERE document_id=?1 ORDER BY section_id"
+    )).map_err(db_err)?;
+    let mut rows = statement.query([id]).map_err(db_err)?;
+    let title = if normalized {
+        search_form::normalize(&parsed.title)
+    } else {
+        parsed.title.clone()
+    };
+    for (section, section_id) in parsed.sections.iter().zip(section_ids) {
+        let Some(row) = rows.next().map_err(db_err)? else {
+            return Ok(false);
+        };
+        let heading = if normalized {
+            section.heading.as_deref().map(search_form::normalize)
+        } else {
+            section.heading.clone()
+        };
+        let text = if normalized {
+            search_form::normalize(&section.text)
+        } else {
+            section.text.clone()
+        };
+        if (normalized && row.get::<_, i64>(0).map_err(db_err)? != *section_id)
+            || row.get::<_, i64>(1).map_err(db_err)? != *section_id
+            || row.get::<_, String>(2).map_err(db_err)? != title
+            || row.get::<_, Option<String>>(3).map_err(db_err)? != heading
+            || row.get::<_, String>(4).map_err(db_err)? != text
+        {
+            return Ok(false);
+        }
+    }
+    Ok(rows.next().map_err(db_err)?.is_none())
 }
 
 /// Store a canonical source whose derived sections are intentionally absent.
@@ -1232,6 +1489,310 @@ mod tests {
                 .as_deref(),
             Some("original.html")
         );
+    }
+
+    #[test]
+    fn emphasis_only_upsert_preserves_section_fts_and_spelling_identity_but_updates_metadata() {
+        let mut db = test_db();
+        let first = super::super::html::parsed_html_document(
+            "Saved title".into(),
+            "html",
+            "<h2>Chapter</h2><p>A red house.</p>".into(),
+        );
+        upsert_document(
+            &mut db,
+            "abc123",
+            "/uploads/abc123.html",
+            &first,
+            Some("original.html"),
+            StoredSourceKind::Html,
+            1,
+            100,
+            PdfTextStatus::Ready,
+        )
+        .unwrap();
+        let projection = |db: &Connection| {
+            [
+                "SELECT * FROM uploaded_sections ORDER BY id",
+                "SELECT rowid,* FROM uploaded_document_fts ORDER BY rowid",
+                "SELECT rowid,* FROM uploaded_document_search_fts ORDER BY rowid",
+                "SELECT * FROM uploaded_spelling_terms ORDER BY document_id,term,source",
+                "SELECT * FROM uploaded_spelling_indexed ORDER BY document_id",
+            ]
+            .map(|sql| {
+                let mut statement = db.prepare(sql).unwrap();
+                let columns = statement.column_count();
+                statement
+                    .query_map([], |row| {
+                        (0..columns)
+                            .map(|column| row.get::<_, rusqlite::types::Value>(column))
+                            .collect::<rusqlite::Result<Vec<_>>>()
+                    })
+                    .unwrap()
+                    .collect::<rusqlite::Result<Vec<_>>>()
+                    .unwrap()
+            })
+        };
+        let before = projection(&db);
+        // Fail loudly if an identical publication tries to rebuild an otherwise ready index.
+        db.execute_batch("CREATE TRIGGER unchanged_sections BEFORE DELETE ON uploaded_sections BEGIN SELECT RAISE(ABORT,'unnecessary section rebuild'); END;
+            CREATE TRIGGER unchanged_spelling BEFORE DELETE ON uploaded_spelling_terms BEGIN SELECT RAISE(ABORT,'unnecessary spelling rebuild'); END;").unwrap();
+        let mut styled = super::super::html::parsed_html_document(
+            "Saved title".into(),
+            "html",
+            "<h2>Chapter</h2><p>A <b>red <i>house</i></b>.</p>".into(),
+        );
+        styled.source_formatting = Some(super::super::parsed::SourceFormatting {
+            policy: "native-source-evidence".into(),
+            warnings: vec![],
+        });
+        upsert_document(
+            &mut db,
+            "abc123",
+            "/uploads/abc123.html",
+            &styled,
+            Some("updated.html"),
+            StoredSourceKind::Html,
+            2,
+            200,
+            PdfTextStatus::Ready,
+        )
+        .unwrap();
+        assert_eq!(projection(&db), before);
+        let stored = find_upload_by_id(&db, "abc123").unwrap().unwrap();
+        assert_eq!(stored.imported_at_ms, 2);
+        assert_eq!(stored.bytes, 200);
+        assert_eq!(stored.original_file_name.as_deref(), Some("updated.html"));
+        assert_eq!(
+            stored.source_formatting.unwrap().policy,
+            "native-source-evidence"
+        );
+        for table in ["uploaded_document_fts", "uploaded_document_search_fts"] {
+            assert_eq!(
+                db.query_row(
+                    &format!("SELECT count(*) FROM {table} WHERE {table} MATCH 'house'"),
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn any_changed_search_projection_rebuilds_sections_instead_of_reusing_stale_rows() {
+        for changed in [
+            "title", "text", "heading", "page", "ranges", "url", "format", "kind", "status",
+            "ordinal", "count",
+        ] {
+            let mut db = test_db();
+            let mut parsed = parsed_document("Old title", &["Previous English."]);
+            let initial_kind = if changed == "status" {
+                StoredSourceKind::Pdf
+            } else {
+                StoredSourceKind::Html
+            };
+            if changed == "status" {
+                parsed.format = "pdf".into();
+            }
+            upsert_document(
+                &mut db,
+                "abc123",
+                "/uploads/abc123.html",
+                &parsed,
+                None,
+                initial_kind,
+                1,
+                100,
+                PdfTextStatus::Ready,
+            )
+            .unwrap();
+            let old_id: i64 = db
+                .query_row("SELECT id FROM uploaded_sections", [], |row| row.get(0))
+                .unwrap();
+            let mut url = "/uploads/abc123.html";
+            let mut kind = initial_kind;
+            let mut status = PdfTextStatus::Ready;
+            match changed {
+                "title" => parsed.title = "New title".into(),
+                "text" => parsed.sections[0].text = "Replacement English.".into(),
+                "heading" => parsed.sections[0].heading = Some("Different chapter".into()),
+                "page" => parsed.sections[0].page_index = Some(1),
+                "ranges" => parsed.sections[0].body_ranges = Some(vec![0..8]),
+                "url" => url = "/uploads/abc123.pdf",
+                "format" => parsed.format = "epub".into(),
+                "kind" => kind = StoredSourceKind::Pdf,
+                "status" => status = PdfTextStatus::RecognitionAvailable,
+                "ordinal" => {
+                    db.execute("UPDATE uploaded_sections SET ordinal=7", [])
+                        .unwrap();
+                }
+                "count" => parsed.sections.push(ParsedSection {
+                    heading: None,
+                    text: "Another paragraph.".into(),
+                    page_index: None,
+                    body_ranges: Some(vec![0..18]),
+                }),
+                _ => unreachable!(),
+            }
+            upsert_document(&mut db, "abc123", url, &parsed, None, kind, 2, 200, status).unwrap();
+            let new_id: i64 = db
+                .query_row("SELECT min(id) FROM uploaded_sections", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_ne!(new_id, old_id, "{changed}");
+            assert_eq!(
+                db.query_row("SELECT count(*) FROM uploaded_sections", [], |row| row
+                    .get::<_, usize>(0))
+                    .unwrap(),
+                parsed.sections.len(),
+                "{changed}"
+            );
+            assert_eq!(
+                db.query_row(
+                    "SELECT text FROM uploaded_sections WHERE ordinal=0",
+                    [],
+                    |row| row.get::<_, String>(0)
+                )
+                .unwrap(),
+                parsed.sections[0].text,
+                "{changed}"
+            );
+            assert_eq!(
+                db.query_row(
+                    "SELECT title FROM uploaded_document_fts ORDER BY section_id LIMIT 1",
+                    [],
+                    |row| row.get::<_, String>(0)
+                )
+                .unwrap(),
+                parsed.title,
+                "{changed}"
+            );
+            assert_eq!(
+                db.query_row(
+                    "SELECT count(*) FROM uploaded_document_search_fts",
+                    [],
+                    |row| row.get::<_, usize>(0)
+                )
+                .unwrap(),
+                parsed.sections.len(),
+                "{changed}"
+            );
+        }
+    }
+
+    #[test]
+    fn identical_upsert_repairs_missing_or_changed_indexes_instead_of_freezing_them() {
+        for damage in [
+            "DELETE FROM uploaded_document_fts",
+            "UPDATE uploaded_document_fts SET text='stale words'",
+            "INSERT INTO uploaded_document_fts SELECT * FROM uploaded_document_fts",
+            "DELETE FROM uploaded_document_search_fts",
+            "UPDATE uploaded_document_search_fts SET title='stale title'",
+            "DELETE FROM uploaded_spelling_indexed",
+            "DELETE FROM uploaded_spelling_terms",
+            "INSERT INTO uploaded_spelling_terms VALUES('abc123','staleextra',1)",
+        ] {
+            let mut db = test_db();
+            let parsed = parsed_document("Saved title", &["English house."]);
+            upsert_document(
+                &mut db,
+                "abc123",
+                "/uploads/abc123.html",
+                &parsed,
+                None,
+                StoredSourceKind::Html,
+                1,
+                100,
+                PdfTextStatus::Ready,
+            )
+            .unwrap();
+            let old_id: i64 = db
+                .query_row("SELECT id FROM uploaded_sections", [], |row| row.get(0))
+                .unwrap();
+            db.execute_batch(damage).unwrap();
+            upsert_document(
+                &mut db,
+                "abc123",
+                "/uploads/abc123.html",
+                &parsed,
+                None,
+                StoredSourceKind::Html,
+                2,
+                200,
+                PdfTextStatus::Ready,
+            )
+            .unwrap();
+            assert_ne!(
+                db.query_row("SELECT id FROM uploaded_sections", [], |row| row
+                    .get::<_, i64>(0))
+                    .unwrap(),
+                old_id,
+                "{damage}"
+            );
+            for table in ["uploaded_document_fts", "uploaded_document_search_fts"] {
+                assert_eq!(
+                    db.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row
+                        .get::<_, i64>(0))
+                        .unwrap(),
+                    1,
+                    "{damage}"
+                );
+                assert_eq!(
+                    db.query_row(
+                        &format!("SELECT count(*) FROM {table} WHERE {table} MATCH 'house'"),
+                        [],
+                        |row| row.get::<_, i64>(0)
+                    )
+                    .unwrap(),
+                    1,
+                    "{damage}"
+                );
+                assert_eq!(
+                    db.query_row(&format!("SELECT title FROM {table}"), [], |row| row
+                        .get::<_, String>(0))
+                        .unwrap(),
+                    if table == "uploaded_document_search_fts" {
+                        super::search_form::normalize("Saved title")
+                    } else {
+                        "Saved title".into()
+                    },
+                    "{damage}"
+                );
+            }
+            assert_eq!(
+                db.query_row(
+                    "SELECT count(*) FROM uploaded_spelling_indexed",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                1,
+                "{damage}"
+            );
+            assert_eq!(
+                db.query_row(
+                    "SELECT count(*) FROM uploaded_spelling_terms WHERE term='house'",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                1,
+                "{damage}"
+            );
+            assert_eq!(
+                db.query_row(
+                    "SELECT count(*) FROM uploaded_spelling_terms WHERE term='staleextra'",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+                0,
+                "{damage}"
+            );
+        }
     }
 
     #[test]
@@ -1682,6 +2243,10 @@ mod tests {
             )
             .expect("original filename column");
         assert!(has_original_file_name);
+        assert!(db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('uploaded_documents') WHERE name='source_formatting' AND \"notnull\"=0)",
+            [], |row| row.get::<_, bool>(0),
+        ).unwrap());
         let has_section_lookup_index: bool = db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM pragma_index_list('uploaded_sections') \
@@ -1765,6 +2330,74 @@ mod tests {
         );
     }
 
+    #[test]
+    fn source_formatting_metadata_roundtrips_without_certifying_legacy_documents() {
+        let mut db = test_db();
+        let parsed = super::super::html::prepare_html_document("<head><style>@media print {p{font-weight:normal!important}}</style></head><body><p style='font-weight:bold'>Readable.</p></body>");
+        upsert_document(
+            &mut db,
+            "abc123",
+            "/uploads/abc123.html",
+            &parsed,
+            Some("fixture.html"),
+            StoredSourceKind::Html,
+            1,
+            100,
+            PdfTextStatus::Ready,
+        )
+        .unwrap();
+        let reloaded = find_upload_by_id(&db, "abc123").unwrap().unwrap();
+        assert_eq!(reloaded.source_formatting, parsed.source_formatting);
+        assert_eq!(
+            reloaded.source_formatting.unwrap().warnings,
+            ["unsupported-rule"]
+        );
+        let legacy = parsed_document("Legacy", &["Existing text"]);
+        upsert_document(
+            &mut db,
+            "def456",
+            "/uploads/def456.html",
+            &legacy,
+            None,
+            StoredSourceKind::Html,
+            2,
+            100,
+            PdfTextStatus::Ready,
+        )
+        .unwrap();
+        assert!(find_upload_by_id(&db, "def456")
+            .unwrap()
+            .unwrap()
+            .source_formatting
+            .is_none());
+        // Emulate the preceding installed schema, then exercise its idempotent additive upgrade.
+        db.execute(
+            "ALTER TABLE uploaded_documents DROP COLUMN source_formatting",
+            [],
+        )
+        .unwrap();
+        ensure_schema_columns(&db).unwrap();
+        ensure_schema_columns(&db).unwrap();
+        assert!(find_upload_by_id(&db, "abc123")
+            .unwrap()
+            .unwrap()
+            .source_formatting
+            .is_none());
+        let legacy = find_upload_by_id(&db, "def456").unwrap().unwrap();
+        assert_eq!(legacy.title, "Legacy");
+        assert_eq!(legacy.sections, 1);
+        assert!(legacy.source_formatting.is_none());
+        assert_eq!(
+            db.query_row(
+                "SELECT text FROM uploaded_sections WHERE document_id='def456'",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+            "Existing text"
+        );
+    }
+
     /// Minimal in-memory schema for `upsert_document` without booting a Tauri app.
     fn test_db() -> Connection {
         let db = Connection::open_in_memory().expect("open test db");
@@ -1781,7 +2414,8 @@ mod tests {
                bytes INTEGER NOT NULL,
                sections INTEGER NOT NULL,
                cover_media_type TEXT,
-               text_status TEXT NOT NULL DEFAULT 'ready'
+               text_status TEXT NOT NULL DEFAULT 'ready',
+               source_formatting TEXT
              );
              CREATE TABLE uploaded_sections (
                id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1843,6 +2477,7 @@ mod tests {
     /// Build small parsed documents whose section count/text can prove FTS rebuild behavior.
     fn parsed_document(title: &str, texts: &[&str]) -> ParsedDocument {
         ParsedDocument {
+            source_formatting: None,
             title: title.to_string(),
             format: "html".to_string(),
             view_html: format!("<html><body><h1>{title}</h1></body></html>"),

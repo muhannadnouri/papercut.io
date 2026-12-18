@@ -43,9 +43,8 @@ function panel(overrides: Partial<AudioSetupPanelProps> = {}) {
       maxThreadCount={8}
       modelId={model.id}
       models={[model]}
-      modelInstallProgress={null}
       modelStatus={null}
-      onInstallModel={() => undefined}
+      onOpenManageModels={() => undefined}
       onModelChange={() => undefined}
       onPreviewStart={() => undefined}
       onSilmaNfeStepChange={() => undefined}
@@ -145,8 +144,8 @@ describe('AudioSetupPanel Advanced disclosure', () => {
   it('starts collapsed while keeping the advanced controls in the document', () => {
     const html = renderPanel()
 
-    expect(html).toContain('<details class="audio-setup-group audio-setup-advanced">')
-    expect(html).toContain('<summary class="audio-setup-advanced-summary">')
+    expect(html).toContain('<details class="model-setup-group model-setup-advanced">')
+    expect(html).toContain('<summary class="setup-advanced-summary">')
     expect(html).toContain('<div class="audio-setup-advanced-grid">')
     expect(html).toContain('tts.setup.threads')
     expect(html).not.toContain('audio-setup-advanced-state')
@@ -161,7 +160,7 @@ describe('AudioSetupPanel Advanced disclosure', () => {
     expect(html).toContain('audio-setup-advanced-state')
     expect(html).toContain('⚠ tts.setup.threadCount')
     expect(html).toContain('tts.setup.diagnostics: tts.setup.on')
-    expect(html).not.toContain('<details class="audio-setup-group audio-setup-advanced" open="">')
+    expect(html).not.toContain('<details class="model-setup-group model-setup-advanced" open="">')
   })
 })
 
@@ -200,20 +199,69 @@ it('does not show a single-voice hint for the full Kokoro roster', () => {
   expect(renderPanel()).not.toContain('tts.setup.singleVoice')
 })
 
-// Keep the diagnostic available for retry/reporting, without presenting a failed download as progress.
-it('retains download errors without a percentage or progress meter', () => {
-  const message = 'Failed to download: https://example.com/model.tar.bz2 (404 Not Found)'
-  const markup = renderPanel({
-    modelInstallProgress: {
-      modelId: model.id,
-      status: 'error',
-      message,
-      downloadedBytes: 0,
-      totalBytes: 100,
-      percent: 0,
-    },
+it('opens the shared manager for a missing voice while keeping voice settings available', async () => {
+  const onOpenManageModels = vi.fn()
+  const element = document.createElement('div')
+  const root = createRoot(element)
+  try {
+    await act(async () => root.render(panel({ onOpenManageModels })))
+    expect(element.querySelector('.tts-save-btn')).toBeNull()
+    expect(element.querySelector('.audio-preview-button:disabled')).toBeTruthy()
+    const manage = Array.from(element.querySelectorAll('button')).find(button => button.textContent === 'common.manageModels')
+    await act(async () => manage?.click())
+    expect(onOpenManageModels).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+describe('selected model availability', () => {
+  const installed = {
+    modelId: model.id,
+    installed: true,
+    installing: false,
+    installSupported: true,
+    runtimeInstalled: true,
+    sourceUrl: '',
+    sourceLabel: '',
+    archiveBytes: 0,
+    installedBytes: 0,
+    sha256: '',
+    message: '',
+    runtimeMessage: '',
+  }
+
+  it.each([
+    [model.id, installed, undefined, 'tts.setup.installed', null],
+    [model.id, null, undefined, 'settings.searchModel.loading', 'settings.searchModel.loading'],
+    [model.id, null, 'Status lookup failed', 'library.documentInfo.unavailable', 'Status lookup failed'],
+    [model.id, {
+      ...installed,
+      installed: false,
+    }, undefined, 'tts.setup.notInstalled', 'tts.setup.previewModelRequired'],
+    [model.id, {
+      ...installed,
+      installing: true,
+    }, undefined, 'tts.setup.installing', 'tts.setup.installing'],
+    [SILMA_MODEL_ID, {
+      ...installed,
+      modelId: SILMA_MODEL_ID,
+      runtimeInstalled: false,
+    }, undefined,
+    'tts.audiobooks.runtimeMissing', 'tts.setup.runtimeMissing'],
+  ] as const)('shows %s model state and explains preview availability (%s)', (modelId, modelStatus, modelStatusError, state, reason) => {
+    const element = document.createElement('div')
+    element.innerHTML = renderPanel({
+      modelId,
+      models: FALLBACK_TTS_MODELS,
+      modelStatus,
+      modelStatusError,
+    })
+    expect(element.querySelector('.audio-field-model [role="status"]')?.textContent).toBe(state)
+    const button = element.querySelector<HTMLButtonElement>('.audio-preview-button')!
+    expect(button.disabled).toBe(Boolean(reason))
+    const descriptionId = button.getAttribute('aria-describedby')
+    const description = Array.from(element.querySelectorAll('[id]')).find(node => node.id === descriptionId)
+    expect(description?.textContent ?? null).toBe(reason)
   })
-  expect(markup).toContain(message)
-  expect(markup).not.toContain('0%')
-  expect(markup).not.toContain('role="progressbar"')
 })

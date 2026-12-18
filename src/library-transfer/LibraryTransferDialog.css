@@ -5,7 +5,7 @@
 }
 
 @media (max-width: 767px) {
-  /* Full height only once a task is chosen, so the Send/Receive choice stays compact. */
+  /* Full height once a task is chosen keeps navigation stable between steps. */
   .app-dialog.library-transfer-dialog-task {
     height: 100%;
   }
@@ -15,52 +15,15 @@
   }
 }
 
-.library-transfer-mode {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
-  overflow: hidden;
-}
-
-.library-transfer-mode button {
-  min-height: 2.35rem;
-  padding-inline: 0.75rem;
-  border: 0;
-  border-inline-end: 1px solid transparent;
-  background: var(--control-surface);
-  color: var(--text-body);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.library-transfer-mode button:last-child {
-  border-inline-end: 0;
-}
-
-.library-transfer-mode button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--text-inverse);
-}
-
-.library-transfer-mode button:focus-visible {
-  position: relative;
-  outline: 2px solid var(--accent-text);
-  outline-offset: -2px;
-}
-
-.library-transfer-mode button:disabled {
-  cursor: not-allowed;
-}
-
 .library-transfer-actions,
 .library-transfer-primary-section {
   display: grid;
   gap: 0.75rem;
   text-align: start;
+}
+
+.library-transfer-actions:empty {
+  display: none;
 }
 
 .library-transfer-nearby {
@@ -72,6 +35,12 @@
 .library-transfer-nearby h4,
 .library-transfer-nearby p {
   margin: 0;
+}
+
+.library-transfer-nearby-searching {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 .library-transfer-nearby ul {
@@ -87,6 +56,15 @@
   overflow-wrap: anywhere;
 }
 
+.library-transfer-nearby .library-transfer-secondary-action,
+.library-transfer-guided > .library-transfer-secondary-action,
+.library-transfer-primary-section > .library-transfer-secondary-action,
+.library-transfer-picker-footer > .library-transfer-secondary-action {
+  justify-self: start;
+  padding-inline: 0.5rem;
+  text-align: start;
+}
+
 .library-transfer-primary-section header {
   display: grid;
   gap: 0.2rem;
@@ -94,181 +72,358 @@
 
 .library-transfer-primary-section h3 {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   line-height: 1.3;
 }
 
-.library-transfer-guided ol {
-  display: grid;
-  gap: 0.4rem;
+.library-transfer-dialog h3[tabindex="-1"]:focus-visible {
+  outline: none;
+  text-decoration: underline 2px var(--accent-text);
+  text-underline-offset: 3px;
+}
+
+.library-transfer-primary-section p:not(.app-dialog-error),
+.library-transfer-alternate p:not(.app-dialog-error),
+.library-transfer-actions > p,
+.library-transfer-dialog .app-dialog-body > p:not(.app-dialog-error) {
   margin: 0;
-  padding-inline-start: 1.25rem;
-  color: var(--text-body);
+  color: var(--text-muted);
   font-size: 0.8rem;
   line-height: 1.4;
 }
 
-.library-transfer-primary-section p,
-.library-transfer-alternate p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
-.library-transfer-primary-section > button,
-.library-transfer-nearby button,
-.library-transfer-alternate button,
-.library-transfer-diagnostics button {
-  min-height: 2.35rem;
-  padding-inline: 0.8rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
-  color: var(--accent-text);
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.library-transfer-primary-section > .library-transfer-primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--text-inverse);
-}
-
-.library-transfer-primary-section > button:hover:not(:disabled),
-.library-transfer-primary-section > button:focus-visible,
-.library-transfer-nearby button:hover:not(:disabled),
-.library-transfer-nearby button:focus-visible,
-.library-transfer-alternate button:hover:not(:disabled),
-.library-transfer-alternate button:focus-visible,
-.library-transfer-diagnostics button:hover:not(:disabled),
-.library-transfer-diagnostics button:focus-visible {
-  border-color: transparent;
-  background: var(--surface-accent);
-  color: var(--accent-strong);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
-}
-
-.library-transfer-primary-section > .library-transfer-primary:hover:not(:disabled),
-.library-transfer-primary-section > .library-transfer-primary:focus-visible {
-  background: var(--accent-hover);
-  color: var(--text-inverse);
-}
-
-.library-transfer-primary-section > button:disabled,
-.library-transfer-nearby button:disabled,
-.library-transfer-alternate button:disabled,
-.library-transfer-diagnostics button:disabled {
-  border-color: transparent;
-  background: var(--surface-muted);
-  color: var(--text-soft);
-  cursor: not-allowed;
-}
-
-.library-transfer-primary-section > .library-transfer-stop {
-  border-color: transparent;
-  background: var(--surface-danger);
-  color: var(--danger-strong);
-}
-
-.library-transfer-primary-section > .library-transfer-stop:hover:not(:disabled),
-.library-transfer-primary-section > .library-transfer-stop:focus-visible {
-  border-color: transparent;
-  background: var(--surface-danger);
-  color: var(--danger-accent);
-}
-
-.library-transfer-content {
-  min-width: 0;
-}
-
-.library-transfer-content summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+/* Body actions use AppDialog's shared button variants, with transfer-sized targets. */
+.library-transfer-dialog .app-dialog-body :is(.app-dialog-cancel, .app-dialog-submit, .app-dialog-submit-danger) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 0.45rem;
-  align-items: start;
-  color: var(--text-body);
-  cursor: pointer;
-  list-style: none;
-}
-
-.library-transfer-content summary::-webkit-details-marker {
-  display: none;
-}
-
-.library-transfer-content > summary > .chevron-icon {
-  margin-block-start: 0.15rem;
-}
-
-.library-transfer-content[open] > summary > .chevron-icon {
-  transform: rotate(90deg);
-}
-
-.library-transfer-content summary > span {
-  display: grid;
-  min-width: 0;
-  gap: 0.1rem;
-}
-
-.library-transfer-content summary strong {
-  font-size: 0.8rem;
-}
-
-.library-transfer-content summary small {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 1.35;
-}
-
-.library-transfer-picker {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-
-.library-transfer-picker-actions {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.library-transfer-picker-actions button {
   min-height: 2.75rem;
-  padding-inline: 0.65rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-compact);
-  background: var(--control-surface);
-  color: var(--accent-text);
+  min-width: 0;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-control);
   font: inherit;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.library-transfer-picker-actions button:disabled {
+.library-transfer-dialog .app-dialog-body :is(.app-dialog-cancel, .app-dialog-submit, .app-dialog-submit-danger):disabled {
+  border-color: transparent;
   background: var(--surface-muted);
   color: var(--text-soft);
   cursor: not-allowed;
 }
 
-.library-transfer-picker-actions button:focus-visible {
-  border-color: transparent;
+.library-transfer-dialog .app-dialog-body :is(.app-dialog-cancel, .app-dialog-submit, .app-dialog-submit-danger) > svg:not(.chevron-icon) {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.library-transfer-destination {
+  background: transparent;
+}
+
+.library-transfer-dialog .app-dialog-body .library-transfer-destination {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 3rem;
+  text-align: start;
+}
+
+.library-transfer-dialog .app-dialog-body .library-transfer-peer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: start;
+  width: 100%;
+}
+
+/* Keep the list and footer reachable even when enlarged text exceeds the viewport. */
+@media (min-width: 768px) {
+  .library-transfer-dialog-picker {
+    height: 42rem;
+  }
+}
+
+.library-transfer-dialog-picker .app-dialog-body {
+  flex: 1;
+  container-type: size;
+}
+
+.library-transfer-dialog-picker .library-transfer-actions,
+.library-transfer-choose,
+.library-transfer-categories,
+.library-transfer-category-panel,
+.library-transfer-picker,
+.library-transfer-picker-footer,
+.library-transfer-panel-message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.library-transfer-category-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.library-transfer-category-tabs [role="tab"] {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  min-height: 2.75rem;
+  padding: 0.35rem;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-compact) var(--radius-compact) 0 0;
+  cursor: pointer;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+
+.library-transfer-category-tabs [aria-selected="true"] {
   background: var(--surface-accent);
-  color: var(--accent-strong);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
+  color: var(--accent-text);
+  border-bottom-color: var(--accent-text);
+}
+
+.library-transfer-category-tabs [role="tab"]:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.library-transfer-category-tabs small {
+  font-size: 0.72rem;
+}
+
+.library-transfer-category-panel:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.library-transfer-picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: var(--text-body);
+  font-size: 0.76rem;
+}
+
+.library-transfer-picker-toolbar label {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+}
+
+.library-transfer-picker-toolbar input {
+  flex-shrink: 0;
+}
+
+.library-transfer-picker-toolbar label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .library-transfer-picker-list {
-  display: block;
-  max-height: 13rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   border-radius: var(--radius-compact);
-  background: var(--control-surface);
+  background: var(--surface);
+  min-width: 0;
+  max-block-size: 18rem;
+  max-block-size: min(45dvh, 18rem);
   overflow-y: auto;
+}
+
+.library-transfer-picker-list label:focus-within {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.library-transfer-picker-footer {
+  border-top: 1px solid var(--border);
+  padding-block-start: 0.5rem;
+  gap: 0.4rem;
+}
+
+.library-transfer-picker-footer .library-transfer-selection-summary {
+  display: block;
+  background: transparent;
+  padding: 0;
+  font-weight: 600;
+}
+
+.library-transfer-selection-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.8rem;
+}
+
+.library-transfer-selection-counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-selection-counts svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.library-transfer-cancel {
+  justify-self: start;
+}
+
+.library-transfer-selection-summary small {
+  display: block;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.library-transfer-secondary-action,
+.library-transfer-picker-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  gap: 0.4rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-secondary-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+  padding-block: 0.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.library-transfer-secondary-actions .library-transfer-secondary-action,
+.library-transfer-network > .library-transfer-secondary-action {
+  justify-content: start;
+  text-align: start;
+  padding-inline: 0.5rem;
+}
+
+.library-transfer-network .library-transfer-pairing-selection {
+  background: transparent;
+  padding: 0;
+}
+
+.library-transfer-pairing-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.library-transfer-pairing-card .library-transfer-pairing-fields {
+  gap: 0.25rem;
+}
+
+.library-transfer-pairing-card .library-transfer-pairing-fields input {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.library-transfer-pairing-card .library-transfer-pairing-fields input[aria-invalid="true"] {
+  border-color: var(--danger-accent);
+}
+
+.library-transfer-selected-device p {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.library-transfer-selected-device small {
+  color: var(--text-muted);
+}
+
+.library-transfer-selected-device strong {
+  color: var(--text-heading);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-secondary-action svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.library-transfer-secondary-action:focus-visible,
+.library-transfer-picker-clear:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.library-transfer-secondary-action:disabled,
+.library-transfer-picker-clear:disabled {
+  color: var(--text-soft);
+  cursor: not-allowed;
+}
+
+@container (min-height: 26rem) {
+  .library-transfer-dialog-picker .library-transfer-actions,
+  .library-transfer-dialog-picker .library-transfer-choose,
+  .library-transfer-dialog-picker .library-transfer-categories,
+  .library-transfer-dialog-picker .library-transfer-category-panel,
+  .library-transfer-dialog-picker .library-transfer-picker {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .library-transfer-dialog-picker .library-transfer-picker-list {
+    flex: 1 1 6rem;
+    height: 6rem;
+    min-height: 6rem;
+    max-block-size: none;
+    overflow-y: auto;
+  }
+
+  .library-transfer-dialog-picker .library-transfer-picker-footer {
+    flex-shrink: 0;
+  }
 }
 
 .library-transfer-picker-list label {
@@ -334,106 +489,105 @@
 }
 
 .library-transfer-filter {
-  display: grid;
-  gap: 0.25rem;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  gap: 0.45rem;
+  padding-inline: 0.65rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
   color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
+}
+
+.library-transfer-filter > svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }
 
 .library-transfer-filter input {
-  box-sizing: border-box;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   min-height: 2.75rem;
-  padding-inline: 0.55rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--control-surface);
+  border: 0;
+  background: transparent;
   color: var(--text-body);
   font: inherit;
-}
-
-.library-transfer-filter input:focus-visible {
-  background: var(--surface-accent);
+  font-size: 0.85rem;
   outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
 }
 
-.library-transfer-filter-state {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.75rem;
-  align-items: center;
-  justify-content: space-between;
+.library-transfer-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.library-transfer-filter:focus-within {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 2px var(--shadow-focus);
+}
+
+.library-transfer-dialog .app-dialog-body .library-transfer-filter button {
+  width: 2.75rem;
+  padding: 0;
+  background: transparent;
+}
+
+.library-transfer-picker-results {
   color: var(--text-muted);
-  font-size: 0.72rem;
-}
-
-.library-transfer-filter-state label {
-  display: flex;
-  min-height: 2.75rem;
-  gap: 0.35rem;
-  align-items: center;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.library-transfer-filter-state input {
-  margin: 0;
 }
 
 .library-transfer-empty {
   padding: 0.65rem;
 }
 
+.library-transfer-empty p {
+  margin: 0;
+}
+
 .library-transfer-alternate {
-  padding-top: 0.8rem;
+  padding-block-start: 0.35rem;
   border-top: 1px solid var(--border);
 }
 
-.library-transfer-alternate summary {
-  width: fit-content;
+.library-transfer-disclosure-trigger {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
   color: var(--accent-text);
   font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
+  font-weight: 600;
 }
 
-.library-transfer-alternate summary:hover,
-.library-transfer-alternate summary:focus-visible {
-  color: var(--accent-hover);
+.library-transfer-disclosure-trigger[aria-expanded="true"] > .chevron-icon[data-direction="end"] {
+  transform: rotate(90deg);
 }
 
 .library-transfer-alternate-content {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.75rem;
-  margin-top: 0.65rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  margin-block-start: 0.35rem;
+  padding: 0.7rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
 }
 
-.library-transfer-method {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.library-transfer-method h4 {
-  margin: 0;
-  color: var(--text-heading);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.library-transfer-method button,
 .library-transfer-alternate-content button {
   justify-self: start;
 }
 
-.library-transfer-alternate p.library-transfer-privacy-note {
-  padding: 0.65rem;
-  border-radius: var(--radius-control);
-  background: var(--surface-muted);
-  color: var(--text-body);
-  font-weight: 600;
+.library-transfer-field-label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .library-transfer-pairing-fields {
@@ -445,19 +599,10 @@
   font-weight: 700;
 }
 
-.library-transfer-pairing-fields label {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
 .library-transfer-pairing-fields input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   padding-inline: 0.55rem;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -483,11 +628,50 @@
   line-height: 1.4;
 }
 
-.library-transfer-primary-section p.library-transfer-outcome-warning {
+.library-transfer-primary-section p.library-transfer-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   padding: 0.75rem;
   border-radius: var(--radius-control);
   background: var(--surface-warning);
   color: var(--warning-strong);
+}
+
+.library-transfer-primary-section p.library-transfer-info-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border-inline-start: 3px solid var(--accent-text);
+  border-radius: var(--radius-compact);
+  background: var(--surface);
+  color: var(--text-body);
+  font-weight: 600;
+}
+
+.library-transfer-info-note svg,
+.library-transfer-warning svg {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.library-transfer-info-note svg {
+  color: var(--accent-text);
+}
+
+.library-transfer-picker-footer p.library-transfer-info-note {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-body);
+  font-size: 0.8rem;
 }
 
 .library-transfer-session {
@@ -498,9 +682,9 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .library-transfer-mode button:hover:not(:disabled):not([aria-pressed="true"]),
-  .library-transfer-picker-actions button:hover:not(:disabled),
-  .library-transfer-picker-list label:hover {
+  .library-transfer-secondary-action:hover:not(:disabled),
+  .library-transfer-picker-list label:hover,
+  .library-transfer-selection-summary button:hover:not(:disabled) {
     background: var(--surface-accent);
     color: var(--accent-strong);
   }
@@ -511,29 +695,6 @@
   width: 100%;
   height: 0.55rem;
   accent-color: var(--accent);
-}
-
-.library-transfer-session dl {
-  display: grid;
-  gap: 0.4rem;
-  margin: 0;
-}
-
-.library-transfer-session dl > div {
-  display: grid;
-  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
-  gap: 0.6rem;
-  align-items: baseline;
-}
-
-.library-transfer-session dt {
-  color: var(--text-muted);
-  font-weight: 700;
-}
-
-.library-transfer-session dd {
-  min-width: 0;
-  margin: 0;
 }
 
 .library-transfer-session code {
@@ -561,21 +722,46 @@
 .library-transfer-completion {
   display: grid;
   gap: 0.65rem;
-  justify-items: center;
+  justify-items: start;
   padding-block: 0.35rem;
-  text-align: center;
+  text-align: start;
+}
+
+.library-transfer-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.library-transfer-completion-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .library-transfer-completion-icon {
   display: grid;
-  width: 2.5rem;
+  inline-size: 1.85rem;
   aspect-ratio: 1;
   place-items: center;
   border-radius: 50%;
   background: var(--surface-success);
   color: var(--success-strong);
-  font-size: 1.35rem;
+  font-size: 1rem;
   font-weight: 800;
+}
+
+.library-transfer-sent-counts {
+  color: var(--text-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.library-transfer-completion-icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .library-transfer-completion-issues .library-transfer-completion-icon {
@@ -612,12 +798,6 @@
   align-items: center;
 }
 
-.library-transfer-result details summary {
-  color: var(--accent-text);
-  cursor: pointer;
-  font-weight: 700;
-}
-
 .library-transfer-result ul {
   margin: 0.45rem 0 0;
   padding-inline-start: 1.25rem;
@@ -629,49 +809,89 @@
   }
 }
 
-/* Styled like the dialog's other disclosures; Copy sits across from the summary when open. */
+/* Keep the copy action in flow so it stays beneath the summary at enlarged text sizes. */
 .library-transfer-diagnostics {
-  position: relative;
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.library-transfer-diagnostics summary { line-height: 2.35rem; }
-.library-transfer-alternate .library-transfer-copy-report {
-  position: absolute;
-  top: 0.8rem;
-  inset-inline-end: 0;
-  width: auto;
+.library-transfer-diagnostics-content p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
 }
-.library-transfer-diagnostics summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-.library-transfer-diagnostics p { font-size: 0.8rem; }
+
+.library-transfer-diagnostics-content p.app-dialog-error {
+  color: var(--danger-strong);
+}
+
+.library-transfer-diagnostic-meta {
+  display: grid;
+  gap: 0.25rem;
+  padding-block-start: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
 .library-transfer-diagnostic-events {
   max-height: 16rem;
   overflow: auto;
-  /* Room for up to "200." markers in the list's monospace font. */
-  padding-inline-start: 5ch;
-  font-family: monospace;
-  font-size: 0.75rem;
-  line-height: 1.6;
-}
-.library-transfer-diagnostic-events li + li { margin-top: 0.4rem; }
-.library-transfer-copy-report { display: inline-flex; align-items: center; gap: 0.4rem; }
-.library-transfer-copy-report svg {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linejoin: round;
+  margin: 0;
+  padding: 0.35rem 0.45rem 0.35rem 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: 0.72rem;
+  line-height: 1.4;
 }
 
-.library-transfer-diagnostic-events:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-@media (pointer: coarse) {
-  .library-transfer-diagnostics button { min-height: 2.75rem; }
-  .library-transfer-alternate .library-transfer-network-row > button { min-width: 2.75rem; }
+.library-transfer-diagnostic-events li {
+  padding: 0.45rem 0;
 }
 
+.library-transfer-diagnostic-events li + li {
+  border-top: 1px solid var(--border);
+}
+
+.library-transfer-diagnostic-event-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin-block-end: 0.2rem;
+  color: var(--text-muted);
+}
+
+.library-transfer-diagnostic-event-header strong {
+  padding: 0.1rem 0.3rem;
+  border-radius: var(--radius-compact);
+  background: var(--surface-muted);
+  color: var(--text-body);
+}
+
+.library-transfer-diagnostic-event-header [data-level="warning"] {
+  background: var(--surface-warning);
+  color: var(--warning-strong);
+}
+
+.library-transfer-diagnostic-event-header [data-level="error"] {
+  background: var(--surface-danger);
+  color: var(--danger-strong);
+}
+
+.library-transfer-diagnostic-event-title,
+.library-transfer-diagnostic-event-meta {
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-diagnostic-event-meta {
+  color: var(--text-muted);
+}
+
+.library-transfer-diagnostic-events:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
 .library-transfer-network {
   display: grid;
   min-width: 0;
@@ -687,11 +907,15 @@
   gap: 0.5rem;
 }
 
-.library-transfer-alternate .library-transfer-network-row > button {
+.library-transfer-network-row .app-select-button {
+  min-height: 2.75rem;
+}
+
+.library-transfer-dialog .app-dialog-body .library-transfer-network-row > button {
   display: grid;
   place-items: center;
   width: auto;
-  min-width: 2.35rem;
+  min-width: 2.75rem;
   padding-inline: 0.6rem;
 }
 
@@ -709,23 +933,22 @@
   stroke-linejoin: round;
 }
 
-/* Label on top (scans fastest); the range hint sits beside the field instead of under it. */
 .library-transfer-port {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 0.75rem;
-}
-
-.library-transfer-port span {
-  grid-column: 1 / -1;
+  gap: 0.35rem;
 }
 
 .library-transfer-port input {
-  width: 8rem;
+  max-width: 100%;
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .library-transfer-port small {
   font-weight: 500;
+}
+
+.library-transfer-port input[aria-invalid="true"] {
+  border-color: var(--danger-accent);
 }
 
 .library-transfer-sr-only {
@@ -735,4 +958,140 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.library-transfer-home > h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.library-transfer-home > h3 > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.library-transfer-home > h3:not(:first-child) {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.library-transfer-selection-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+div.library-transfer-selection-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+}
+
+.library-transfer-selection-summary p {
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-selection-summary button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-pairing-selection button {
+  background: var(--control-surface);
+  padding-inline: 0.45rem;
+}
+
+.library-transfer-pairing-selection button > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.library-transfer-selection-summary button:disabled {
+  color: var(--text-soft);
+  cursor: not-allowed;
+}
+
+.library-transfer-selection-summary button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
+.library-transfer-primary-section p.library-transfer-privacy-note,
+.library-transfer-completion p.library-transfer-privacy-note {
+  padding: 0.65rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-warning);
+  color: var(--warning-strong);
+}
+
+.library-transfer-picker-footer p.library-transfer-privacy-note {
+  padding: 0.25rem 0.45rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.library-transfer-code {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  text-align: center;
+  border-radius: var(--radius-control);
+  background: var(--surface-accent);
+}
+
+@media (min-width: 768px) {
+  .library-transfer-dialog .app-dialog-body :is(.library-transfer-guided, .library-transfer-network, .library-transfer-nearby) > .library-transfer-primary {
+    justify-self: start;
+  }
+}
+
+.library-transfer-session .library-transfer-code code {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.library-transfer-session .library-transfer-disclosure-trigger,
+.library-transfer-result .library-transfer-disclosure-trigger {
+  color: var(--accent-text);
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  padding-block: 0.65rem;
+  cursor: pointer;
+}
+
+.library-transfer-step {
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }

@@ -471,7 +471,7 @@ The costs are material but bounded:
   MiB to the package and are fetched only when a PDF requires them.
 - The rejected `pdf_oxide` spike resolved 172 packages, produced about 3.0 GB
   of build artifacts, and yielded a 9,982,632-byte optimized probe. Removing it
-  avoids raising Papercut's Rust minimum and carrying a second PDF parser.
+  avoids carrying a second PDF parser.
 - At the time of the extraction spike, `pdf-extract` and its transitive
   dependency resolution did not compile with Papercut's then-current Rust
   1.77.2 minimum. Raising the minimum later did not change its RTL and

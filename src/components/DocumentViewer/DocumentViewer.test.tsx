@@ -12,6 +12,7 @@ import {
 } from 'vitest'
 import '../../i18n'
 import { DocumentViewer } from './DocumentViewer'
+import { findReaderTextMatches } from './readerTextRanges'
 
 vi.mock('../../viewers/registry', async () => {
   const { HtmlViewer } = await import('../../viewers/HtmlViewer')
@@ -312,6 +313,101 @@ it('shows every leaf in a long flat HTML outline without disclosure controls', a
     const nav = document.querySelector<HTMLElement>('[role="dialog"] nav')!
     expect(nav.querySelector('[aria-expanded]')).toBeNull()
     expect(Array.from(nav.querySelectorAll('button'), row => row.textContent)).toEqual(labels)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+it('focuses the corresponding source paragraph when it finishes loading', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const props = { url: '/source.html', onClose: () => {}, searchTarget: {
+    readerPassagePath: ':scope > p:nth-of-type(2)[data-papercut-section]',
+  } }
+  try {
+    await act(async () => root.render(<DocumentViewer {...props} loading content="" />))
+    await act(async () => root.render(<DocumentViewer {...props}
+      content='<p data-papercut-section="0">Uno</p><p data-papercut-section="1"><i>Dos</i></p>' />))
+    expect(document.activeElement).toBe(host.querySelector('p[data-papercut-section="1"]'))
+    expect(document.activeElement?.querySelector('i')?.textContent).toBe('Dos')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each([0, 820])('restores draft scroll offset %i after the reader finishes loading', async offset => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const props = {
+    url: '/draft.html',
+    onClose: () => {},
+    searchTarget: { readerScrollY: offset },
+  }
+  const content = '<figure><img alt="Illustration" width="800" height="1000"></figure>'
+  try {
+    await act(async () => root.render(<DocumentViewer {...props} loading content="" />))
+    expect(scroll).not.toHaveBeenCalled()
+    await act(async () => root.render(<DocumentViewer {...props} content={content} />))
+    expect(host.querySelector('figure')).not.toBeNull()
+    expect(scroll).toHaveBeenCalledWith({
+      top: offset,
+      behavior: 'instant',
+    })
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['p', 'blockquote'])('groups formatting feedback with its %s and opens that exact original passage', async tag => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const content = `<section><p data-papercut-section="0">First.</p><${tag} data-papercut-section="1" data-papercut-formatting-review="true"><em>Second.</em></${tag}><p data-papercut-section="2">Third.</p></section>`
+  const onViewOriginal = vi.fn()
+  try {
+    const props = { url: '/uploads/ab.html', format: 'html', content, onClose: () => {} }
+    await act(async () => root.render(<DocumentViewer {...props} isTranslationDraft onViewOriginal={onViewOriginal} />))
+    const body = host.querySelector<HTMLElement>('.document-html-content')!
+    const title = body.querySelector('.review-card-title')!
+    const reviewed = title.nextElementSibling
+    const footer = reviewed?.nextElementSibling
+    expect(footer?.classList.contains('review-card-footer')).toBe(true)
+    expect(reviewed?.outerHTML).toContain('<em>Second.</em>')
+    expect(reviewed?.textContent).toBe('Second.')
+    expect(findReaderTextMatches(body, 'Formatting Needs Review')).toHaveLength(0)
+    expect(findReaderTextMatches(body, 'Second.')).toHaveLength(1)
+    expect(title.textContent).toBe('Formatting Needs Review')
+    const button = footer!.querySelector('button')!
+    expect(button.textContent).toBe('View Original')
+    await act(async () => button.click())
+    const path = onViewOriginal.mock.calls[0][0]
+    expect(body.querySelector(path)).toBe(reviewed)
+    const source = document.createElement('div')
+    source.innerHTML = `<section><p data-papercut-section="0">Un.</p><${tag} data-papercut-section="1">Deux.</${tag}><p data-papercut-section="2">Trois.</p></section>`
+    expect(source.querySelector(path)?.textContent).toBe('Deux.')
+    await act(async () => root.render(<DocumentViewer {...props} isTranslationDraft />))
+    expect(body.querySelector('.review-card-title')?.nextElementSibling).toBe(reviewed)
+    expect(reviewed?.nextElementSibling?.classList.contains('review-card-footer')).toBe(true)
+    expect(body.querySelector('papercut-review-tools button')).toBeNull()
+    await act(async () => root.render(<DocumentViewer {...props} />))
+    expect(body.querySelector('papercut-review-tools')).toBeNull()
   } finally {
     await act(async () => root.unmount())
     host.remove()

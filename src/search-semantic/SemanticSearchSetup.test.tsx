@@ -24,6 +24,7 @@ function controller(overrides: Partial<SemanticSearchController> = {}): Semantic
     error: '',
     statusError: '',
     downloadFailure: null,
+    getDownloadProgress: () => null,
     provider: {
       compiled: true,
       activeFormat: null,

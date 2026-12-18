@@ -63,30 +63,28 @@ if (process.env.CI && !browser) {
   throw new Error('Layout tests require Chrome/Chromium; set CHROME_BIN if it is not on PATH.')
 }
 
-const css = ['src/components/AppDialog/AppDialog.css', 'src/library-transfer/LibraryTransferDialog.css']
+const css = ['src/components/AppDialog/AppDialog.css', 'src/components/ChevronIcon/ChevronIcon.css', 'src/library-transfer/LibraryTransferDialog.css']
   .map(path => readFileSync(path, 'utf8')).join('\n')
 
 // Real components/CSS in a browser: jsdom cannot detect grid tracks collapsing under overflow.
 function fixture(connector: boolean) {
   const dialog = renderToStaticMarkup(<LibraryTransferDialog onBack={() => {}} onClose={() => {}} onImported={() => {}} />)
   const content = renderToStaticMarkup(<>
-    <div className="library-transfer-mode" id="task-mode"><button>Send</button><button>Receive</button></div>
+    <div className="library-transfer-secondary-actions" id="task-mode"><button className="library-transfer-secondary-action">Show My Code Instead</button><button className="library-transfer-secondary-action">Use Transfer File Instead</button></div>
     <section className="library-transfer-primary-section">
       <header><h3>Connect Devices</h3><p>Choose the session on the other device and enter its pairing code.</p></header>
-      <button id="refresh">Refresh Networks</button>
+      <button id="refresh" className="app-dialog-submit library-transfer-primary">Find Nearby Devices</button>
       {connector ? <>
         <NearbySessions interfaceId="test-network" mode="push" disabled={false} onSelect={() => {}} />
-        <div className="library-transfer-pairing-fields">
-          <label>Device Address<input placeholder="192.168.1.20:53318" /></label>
-          <label>Pairing Code<input placeholder="ABCD-EFGH-JKLM" /></label>
-        </div>
-      </> : <details className="library-transfer-alternate"><summary>TCP Port (Advanced)</summary><input /></details>}
+        <label className="library-transfer-pairing-fields">Device Address<input placeholder="192.168.1.20:53318" /></label>
+        <label className="library-transfer-pairing-fields">Pairing Code<input placeholder="ABCD-EFGH-JKLM" /></label>
+      </> : <div className="library-transfer-alternate"><button className="setup-advanced-summary library-transfer-disclosure-trigger" aria-expanded={false}>TCP Port (Advanced)</button><div hidden><input /></div></div>}
     </section>
     <section className="library-transfer-primary-section">
-      <p>Keep both devices on the same local network.</p><button>Continue</button>
+      <p>Keep both devices on the same local network.</p><button className="app-dialog-submit">Continue</button>
     </section>
     <div id="expanding-content" />
-    <div className="library-transfer-primary-section"><button id="last-action">Last Action</button></div>
+    <div className="library-transfer-primary-section"><button className="app-dialog-cancel" id="last-action">Last Action</button></div>
   </>)
   return `${dialog}<template id="flow-content">${content}</template>`
 }
@@ -97,6 +95,7 @@ const rect = element => { const r = element.getBoundingClientRect(); return {top
 const dialog = document.querySelector('.app-dialog'), navigation = document.querySelector('.app-dialog-navigation');
 const bounds = () => ({dialog:rect(dialog),navigation:rect(navigation)});
 const entry = bounds();
+const entryActions = [...body.querySelectorAll('.library-transfer-home button')].map(button => rect(button));
 const entryOverflowing = body.scrollHeight > body.clientHeight;
 body.replaceChildren(document.querySelector('#flow-content').content.cloneNode(true));
 const content = [...body.children].filter(element => element.id !== 'task-mode');
@@ -135,7 +134,7 @@ const completion = bounds();
 content.forEach(element => element.style.display = 'none');
 dialog.classList.remove('library-transfer-dialog', 'library-transfer-dialog-task');
 const ordinaryDialog = rect(dialog);
-parent.postMessage({type:'papercut-layout',result:{width:innerWidth,height:innerHeight,entryOverflowing,compact,expanded,collapsed:modes(),header,overflowing,reachable,horizontalOverflow,buttons,entry,selection,connection,scrolled,completion,ordinaryDialog}},'*');
+parent.postMessage({type:'papercut-layout',result:{width:innerWidth,height:innerHeight,entryActions,entryOverflowing,compact,expanded,collapsed:modes(),header,overflowing,reachable,horizontalOverflow,buttons,entry,selection,connection,scrolled,completion,ordinaryDialog}},'*');
 `
 
 describe.skipIf(!browser)('transfer dialog browser layout', () => {
@@ -206,6 +205,10 @@ describe.skipIf(!browser)('transfer dialog browser layout', () => {
         const result = JSON.parse(html.match(/<output id="layout-result">([^<]+)<\/output>/)![1])
         expect(result.width).toBe(viewport.width)
         expect(result.height).toBe(viewport.height)
+        expect(result.entryActions).toHaveLength(4)
+        for (const action of result.entryActions) {
+          expect(action.height).toBeGreaterThanOrEqual(44)
+        }
         for (const phase of ['compact', 'expanded', 'collapsed']) {
           for (const mode of result[phase]) {
             expect(mode.group).toBeGreaterThanOrEqual(mode.button)
@@ -233,7 +236,7 @@ describe.skipIf(!browser)('transfer dialog browser layout', () => {
           expect(result.selection.dialog.top).toBeGreaterThanOrEqual(2.35 * viewport.font - 0.5)
           expect(result.selection.dialog.bottom).toBeLessThanOrEqual(viewport.height - viewport.font - 22 + 0.5)
         } else {
-          expect(result.entry.dialog.height).toBeLessThan(result.selection.dialog.height)
+          expect(result.entry.dialog.height).toBeLessThanOrEqual(result.connection.dialog.height)
           expect(result.selection.dialog.height).toBeLessThanOrEqual(result.connection.dialog.height)
           expect(result.connection.dialog.height).toBeCloseTo(viewport.height - 2 * viewport.font - 22, 0)
         }

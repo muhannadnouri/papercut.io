@@ -62,13 +62,7 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
                 args.port !in 1024..65535 || !label(args.name)))) return "unavailable"
         return try {
             if (NetworkInterface.getByName(args.interfaceName)?.index != args.interfaceIndex) return "unavailable"
-            val matches = connectivity.allNetworks.filter { candidate ->
-                connectivity.getLinkProperties(candidate)?.let { properties ->
-                    properties.interfaceName == args.interfaceName
-                } == true
-            }
-            if (matches.size != 1) return "unavailable"
-            network = matches.single()
+            network = networkForInterface(connectivity, args.interfaceName) ?: return "unavailable"
             if (args.browse) browse() else advertise()
             "starting"
         } catch (_: SecurityException) { stop(); "denied" }
@@ -179,3 +173,9 @@ class TransferDiscovery(private val context: Context, val args: DiscoveryArgs, p
         private const val TXT_BYTES = 1024
     }
 }
+
+/** The selected interface can keep its IP when Android assigns it a new Network. */
+internal fun networkForInterface(connectivity: ConnectivityManager, interfaceName: String): Network? =
+    connectivity.allNetworks.filter { candidate ->
+        connectivity.getLinkProperties(candidate)?.interfaceName == interfaceName
+    }.singleOrNull()

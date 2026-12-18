@@ -56,6 +56,15 @@ const unknown = values.case?.find(id => !cases.has(id))
 if (unknown !== undefined) {
   throw Error('Unknown desktop smoke case ' + unknown + '. Available: ' + [...cases.keys()].join(', '))
 }
+
+// Real inference stays opt-in so ordinary smoke runs never download model weights.
+const translationCase = 'DS-016'
+const translationInputs = ['PAPERCUT_SMOKE_LIBRARY', 'PAPERCUT_TRANSLATION_SMOKE_MODEL']
+const translationReady = linux && translationInputs.every(key => process.env[key] && existsSync(resolve(process.env[key])))
+if (values.case?.includes(translationCase) && !translationReady) {
+  throw Error('DS-016 requires Linux and existing paths in ' + translationInputs.join(' and '))
+}
+
 if (!linux && process.platform !== 'win32') {
   throw Error('Desktop smoke supports Linux and Windows.')
 }
@@ -146,12 +155,18 @@ async function runCase(id, caseFile) {
       delete env.WAYLAND_DISPLAY
       delete env.DBUS_SESSION_BUS_ADDRESS
       env.GDK_BACKEND = 'x11'
+      if (id === translationCase) {
+        // The scoped X11 file chooser has a predictable title and cannot reach the host desktop.
+        env.GTK_USE_PORTAL = '0'
+        for (const key of translationInputs) env[key] = resolve(env[key])
+      }
       execFileSync(artifact, ['--appimage-extract'], {
         cwd: profile,
         env,
         stdio: ['ignore', 'ignore', 'inherit'],
       })
-      execFileSync('dbus-run-session', ['--', 'xvfb-run', '-a', process.execPath, worker,
+      const screen = id === translationCase ? ['-s', '-screen 0 1280x900x24'] : []
+      execFileSync('dbus-run-session', ['--', 'xvfb-run', '-a', ...screen, process.execPath, worker,
         join(profile, 'squashfs-root/AppRun'), report, caseFile], {
         env,
         stdio: 'inherit',
@@ -181,6 +196,10 @@ function archiveWindowsCaseStores(id) {
 let previousCase
 for (const [id, file] of cases) {
   if (!values.case || values.case.includes(id)) {
+    if (id === translationCase && !translationReady) {
+      console.log(id, 'Skipped. Set the packaged translation smoke paths to run it on Linux.')
+      continue
+    }
     if (!linux && previousCase) {
       archiveWindowsCaseStores(previousCase)
     }

@@ -140,7 +140,8 @@ existing component modules.
 The package carries selected canonical user data:
 
 - sanitized, normalized `source.html` for each generic HTML, EPUB, TXT, or Markdown upload;
-- content-hashed reader-image assets referenced by transferred EPUB reading HTML;
+- content-hashed reader-image assets belonging to transferred EPUBs and saved translation drafts;
+- the translation record for each selected draft, and the available exact original HTML or EPUB when the source and draft are both selected;
 - publisher-provided EPUB outlines, when present beside the reading copy;
 - stable document ids, display titles, optional original filenames, and import metadata;
 - uploaded-library folders and document placement metadata;
@@ -485,7 +486,19 @@ outline payload fails its new document before storage, and valid sibling documen
 can still import. Existing document IDs keep their local files, including when
 the local outline is absent.
 
-All versions are limited to 500 documents. Versions 2 through 5 are also limited to 500
+Version 6 carries saved translation drafts. Each draft includes its language,
+model, coverage, settings, source reference and owned reader images. Selecting
+the draft alone leaves the source document on the sending device. When both
+are selected and exact import bytes are available, the package also includes
+`documents/<source-id>/original`. The receiver checks the bytes against the
+source document’s SHA-256 before storing them. This enables **Export**
+on the receiving device. The sender must have the original for this to work.
+Export uses the committed reader generation even after an interrupted save.
+An interrupted first import can be retried from the same package.
+Receivers that only understand versions 1–5 reject version 6. Transfers without
+drafts continue to use the earlier format appropriate to their contents.
+
+All versions are limited to 500 documents. Versions 2 through 6 are also limited to 500
 completed audiobooks and 100,000 audiobook files, with an 8 GiB expanded package
 limit. EPUB reader images retain the import limits of 5 MB per image and 100 MB
 per document. Before the library-package ZIP reader allocates entry metadata,
@@ -672,38 +685,51 @@ not a new CI or complete smoke result.
 
 App Settings owns the entry point because transfer is device-level data
 management rather than another document format. The **Library & Data** section has a
-**Transfer Library** destination row that opens a dedicated dialog organized by
-the user's role:
+**Transfer Library** destination row that opens a dialog with four visible actions:
 
-- **Send** presents content selection, then nearby-device selection and pairing,
-  and keeps **Save Transfer File** under an expandable fallback on selection;
-- **Receive** presents pairing details for the sender to use, with an explicit
-  alternate connector method and **Import Transfer File** as a secondary fallback.
+- Nearby devices: **Send to Another Device** and **Receive on This Device**.
+- Transfer file: **Save Transfer File** and **Import Transfer File**.
 
-The role control remains available in every task step, and the fixed header
-identifies the chosen task while the body scrolls. Local-network transfer is the
-default path, while the transfer-file disclosures explain that files can
-be copied through USB, shared storage, or another user-chosen method. The save
-action also states that the ZIP-based package is not encrypted, contains readable
-copies of the selection, and should be kept private and deleted when no longer
-needed. This notice remains visible beside the action without adding a blocking
-confirmation. The dialog consistently describes transfer as copying selected
-content; it does not imply that the source device loses its library.
+Nearby Send is a short two-step wizard: choose content, then pair the devices.
+Save leads directly to the shared content selection and file action. Receive opens
+pairing with **Show Pairing Code** as its primary action. Import offers **Choose
+File…** and shows progress after a file is picked. It works without a local network. There is no additional method-selection page.
+The home uses Settings-style destination rows with task icons and directional
+chevrons. Transfer actions share
+the app dialog button variants and accessible interaction states. English action
+labels use title case, while explanatory text and other locales retain their
+normal capitalization.
+The fixed header identifies the task as the body scrolls. The entry explains
+that originals, bookmarks and reading preferences remain on the source device.
+The import screen explains that new items join the existing library. The transfer-file route
+explains USB/shared-storage options, and the save action retains the unencrypted
+file privacy notice alongside its primary action.
 
-The send action offers separate collapsed checklists for uploaded books and
-documents and for completed audiobooks. Both lists start with nothing selected
-on a fresh dialog, including after a document-loading retry. Continue and file
-export require an explicit selection; moving between selection and pairing
-preserves the user's choices. Both lists support select-all and
-deselect-all, while document filtering appears only for larger libraries.
-When a document filter is active, its bulk actions apply only to matching
-results and preserve selections hidden by the filter. Larger libraries also
-show the visible and total document counts plus a **Show selected only** control.
-That view intersects with the text filter, and **Deselect Shown** changes only
-the documents currently visible so users can verify a large selection without
-silently changing hidden items. If the sendable document list cannot be loaded,
-the error offers **Retry** in place and returns to the same loading status while
-Papercut tries again; users do not need to close and reopen the dialog.
+Send and Save share a tabbed content picker with **Books & Documents** and
+**Audiobooks** visible throughout selection. Both tabs show selection totals,
+and the books and documents tab opens first. Neither category is preselected
+on a new task or after a document-loading retry. The tabs support keyboard
+navigation and preserve each category's search and selected-only view when
+switching between categories. Both categories have a search field, a
+select-all checkbox scoped to the visible, selectable results, and **Show
+Selected Only**. **Deselect Shown** clears only the visible selectable entries.
+Empty filters offer **Clear Search** or **Show All Items** in the results pane.
+A required source document is counted but cannot be deselected while its
+audiobook is selected. Audiobook rows prioritize duration, size and source
+document inclusion. The selection footer summarizes the chosen content or
+explains how to proceed when empty.
+
+An explicit selection is required before connecting or saving. Back from pairing
+and switching between nearby and file methods retain the selection and filters.
+Returning to the four-action home clears them. A new Send or Save loads a fresh
+catalogue. A failed book catalogue offers Retry without claiming an empty
+library; a failed optional audiobook catalogue offers Retry while allowing
+document transfer and retaining selected documents. Both routes use the same
+responsive dialog and list sizing, with a persistent continuation action when
+the viewport permits. On short or enlarged-text screens the body can also
+scroll. Changing categories eliminates the previous expanding/collapsing list
+layout. File privacy remains visible beside Save, and the handoff instructions
+appear after a successful export.
 
 Selecting an audiobook automatically includes its uploaded source document.
 The UI marks that source as required, and Rust enforces the dependency again
@@ -717,15 +743,44 @@ An omitted document selection retains compatibility with older callers by
 including every uploaded document. An explicit empty selection includes no
 ordinary documents unless selected audiobooks require one. This changes only
 package construction; the version 4 manifest already supports document subsets.
-The dialog reports document and audiobook counts plus failures. The transfer-file
-summary repeats both selected counts, and an empty selection gets one visible,
-shared explanation for the disabled local-network and file actions. The dialog
-also exposes explicit source and target roles for same-network transfer. The
-listening device displays its local address and pairing code; the connecting
-device enters both. By default the receiver listens and the sender connects.
-**Show a Pairing Code Instead** on Send pairs with **Use the Other Device's Code**
-on Receive when the receiver needs an outgoing connection. Neither choice is
-automatic; both are under **Other Connection Method**.
+The dialog summarizes selected document and audiobook counts, including required
+sources, on both the selection and pairing screens. The **Connect Device** step
+uses the normal direction for the current task: Send finds a receiving device
+and enters its code, while Receive shows its own pairing code. Either device can display the code. **Use This Device’s Code** and **Use the
+Other Device’s Code** change who displays it while preserving the direction of
+the content transfer.
+The alternative replaces the current pairing controls and clears previous
+addresses and codes. It never starts a connection automatically.
+
+Discovery requires the primary **Find Nearby Devices** action. A spinner
+accompanies the searching status and Search Again is secondary while discovery
+is running. When results appear, selecting a device replaces the search list
+with its name, **Change Device**, and the pairing code field. The code field receives keyboard focus.
+**Enter Address Manually** replaces discovery with a grouped address and code
+form, and **Use Nearby Devices** returns to discovery with cleared credentials.
+The manual form shows both fields and the transfer action together. A device
+address and a valid 12-symbol code enable the action. An empty search promotes
+**Search Again**. When discovery is unavailable, manual addressing is the
+primary recovery action.
+
+Network Settings and Transfer Report remain available below the primary task and
+fallbacks. The interface picker has an adjacent Refresh control; the port
+field uses a numeric keyboard and inline validation. Papercut opens Network
+Settings when the user needs to select an interface or correct a listener port.
+When no local network is available, the file route becomes the primary action. Transfer disclosures use buttons with explicit expanded states
+and controlled panels, including Device Address and import failure details.
+Diagnostics group the copy report action, privacy notice,
+environment and event count ahead of severity-labelled technical history.
+
+The listener groups its device name, code and expiry before the handoff
+instructions. Its address is available on demand, with guidance when discovery
+is unavailable. An information notice asks users to keep the screen open.
+Instructions name the actual controls on the other device across locales.
+The shared AppDialog uses a vertical flex layout and clamps obsolete scroll
+offsets after content or viewport changes, including after closing disclosures.
+It also reveals focused controls in the modal body and nested scroll areas.
+Step focus is established before paint, and the modal preserves its original
+opener and lets a child control consume Escape before closing the top dialog.
 
 While Papercut checks and packages the selected content, the initiating action
 stays disabled and an adjacent live status explains that large items can take
@@ -733,28 +788,148 @@ longer. Preparation remains indeterminate because hashing and ZIP construction
 do not expose a trustworthy total; pairing details appear only after the package
 is ready.
 
-After sending starts, the selection lists and transfer-file fallback are
-replaced in place by a compact guided state so current work remains above the
-fold. Preparation leads to two numbered pairing instructions, the address and
-one-use code, existing byte and receiver-import progress, and the final result.
-**Cancel Transfer** stops active network work; after native cleanup,
-**Change Selection** restores the retained choices. This uses the existing
-dialog and session state rather than introducing routes or a multi-page wizard.
+After sending starts, a guided state displays preparation, pairing information,
+transfer and receiver-import progress, and a final result. **Cancel Transfer**
+requests native cancellation. Once the session is terminal, **Back to Pairing**
+starts setup again with the retained selection, while the alternative pairing
+direction and file route are available directly after native dismissal. A cancelled session returns to pairing controls and clears
+obsolete credentials. Active work must finish or be cancelled before the route
+can change. An interrupted session explains that option. Switching to
+file or a new task uses the existing native dismissal boundary. An unknown outcome directs the user to check the receiving device’s library
+before returning to pairing.
+An absent native generation triggers an ownership recheck; a missing result
+reports an unknown outcome and clears pairing credentials. A late Retry or Cancel
+reply from a terminal session cannot overwrite its outcome. A native import's
+result is retained when the application view refresh fails, with a separate warning
+and a fresh catalogue on the next Send or Save task.
 
-The header has icon-only **Back** and **Close** controls on a separate row above
-the title. Back returns to Settings; Close dismisses the entire Settings flow.
-During export, import, preparation, receiving or waiting/sending, both controls
-are disabled and Escape/backdrop dismissal is blocked. Session cancellation
-remains an explicit **Cancel Transfer** action in the body. **Finishing Import**
-keeps navigation blocked and cannot be cancelled; network teardown still closes
-sockets without aborting admitted local restore.
+The header has icon-only **Back** and **Close** controls. Back returns to content
+selection or the four-action home; at home it returns to Settings and focuses the
+Library Transfer entry. Close dismisses the Settings flow and restores its opener.
+Step headings have keyboard focus, progress bars have accessible names, and the
+modal wraps Tab in both directions even from a programmatically focused heading. During export, import, preparation, waiting or sending, both
+controls remain disabled and Escape/backdrop dismissal is blocked. **Finishing
+Import** cannot be cancelled; closing sockets cannot abort admitted local restore.
 
-Completion also replaces the active controls in place and keeps the result open
-until the user chooses **Back** or **Close**. The source reports the document and audiobook
-counts sent because the protocol returns only a final receiver acknowledgement;
-the target shows imported, already-present, and failed counts plus expandable
-failure details. Partial completion uses a distinct warning state instead of
-presenting every completed operation as an unqualified success.
+Completion keeps the result open until the user chooses **Done**, **Back** or
+**Close**. A successful file export displays **Transfer File Saved** with the
+handoff instructions before the privacy notice and exported counts. The picker and Save
+action close. When native import has finished but the library view is still
+refreshing, a progress status explains why Done is temporarily disabled. The
+source shows a count and icon for each content type sent. The protocol returns
+a final receiver acknowledgement, and the target shows imported,
+already-present and failed counts plus expandable failure details. Folder
+placement issues are reported separately from failed items. File imports also
+offer **Choose Another File**.
+
+#### Maintaining the transfer UI
+
+- Start in [LibraryTransferDialog.tsx](../src/library-transfer/LibraryTransferDialog.tsx)
+  for task navigation, retained selection, file results and the native session.
+  `showPairingAction` controls when the action appears. `canStartPairing` also
+  checks readiness and is shared by the button and its handler. The device
+  that shows the code and the direction of the content transfer are separate.
+- [NearbySessions.tsx](../src/library-transfer/NearbySessions.tsx) owns discovery
+  and peer selection. The native session remains the authority for credentials,
+  cancellation, retries and confirmed outcomes. Keep the attempt and generation
+  checks when changing async handlers, especially when switching methods.
+- [TransferPickerList.tsx](../src/library-transfer/TransferPickerList.tsx) owns
+  the visible selection scope. The dialog owns the full selection and includes
+  any source documents required by selected audiobooks.
+- [libraryTransfer.ts](../src/library-transfer/libraryTransfer.ts) defines IPC
+  results and progress. The file commands live in
+  [library_transfer/mod.rs](../src-tauri/src/library_transfer/mod.rs). Cancelling
+  the picker returns no result. iOS builds the archive before opening the
+  export picker so the provider receives the complete file. Desktop export
+  stages beside the chosen destination before replacing an existing backup.
+  A successful import result can be shown while the library view refreshes.
+  Refresh failure belongs beside that result.
+- Use the redacted Transfer Report to inspect native activity. Test route and
+  recovery changes in [LibraryTransferDialog.navigation.test.tsx](../src/library-transfer/LibraryTransferDialog.navigation.test.tsx)
+  and sizing or keyboard changes in the [Chromium fixture](../src/library-transfer/LibraryTransferDialog.browser.test.ts).
+
+Run `npm test -- src/library-transfer` for the UI and
+`cargo test --manifest-path src-tauri/Cargo.toml --lib --no-default-features library_transfer`
+for native transfer behavior.
+
+**December 18, 2026 redesign and adversarial review.** The local frontend suite
+passed 1,201 tests with one existing skip. After the final visual refinement, all
+62 transfer navigation and Chromium layout/wizard regressions passed again. The
+hydrated Chromium wizard test checks content selection, discovery, focused code
+entry, alternative pairing, waiting and diagnostics on desktop, at 390px with
+its primary pairing action visible, and at 320px with Arabic/RTL and enlarged text. It uses mock native IPC; it does not establish real
+network reachability or screen-reader acceptance. The production frontend/Pagefind
+build, typecheck and all eight locale resources pass. ESLint on the changed
+source and tests passes without warnings; tracked source passes with existing
+style warnings elsewhere. Packaged-device pairing, discovery/permissions,
+mobile WebView accessibility and another unprompted usability round remain
+pending. The native session protocol and package format are unchanged.
+
+**December 18 follow-up audit.** The hydrated transfer fixture includes the
+production application stylesheet, the 187-document picker, enlarged Arabic
+RTL at 320px, 390px mobile sizing and 900px desktop sizing. With an intentionally
+short viewport, primary picker actions remain visible and secondary actions
+can scroll into view. A separate isolated WebKitGTK 2.54.5 run under Xvfb used
+the real React UI with deterministic mock IPC. It exercised both default
+sender and receiver journeys, reversed pairing, invalid codes, partial imports,
+expiry, insufficient storage, file cancellation/export/import, the network
+chooser's Escape behavior, and scroll recovery through representative shared
+confirmation, form, settings, outline and nested live-draft dialogs. Native
+WebKit exposed a late step-focus race at enlarged text, fixed with layout-time
+focus and shared scrolling focus recovery. The assistive technology registry
+was unavailable in the isolated display.
+
+**December 18 real native acceptance and branch review.** Two independent
+Linux Tauri processes used the current production frontend, real native IPC,
+separate private application-data roots and D-Bus sessions under Xvfb.
+WebKitGTK 2.54.5 exercised the default push with Avahi discovery and peer
+selection, as well as the reversed pull with manual address and pairing code.
+Both transfers completed and the recipient reopened each synthetic document
+and displayed its exact expected text. An invalid code was blocked before
+connection. The real native file chooser also saved a transfer package and
+cancelled an import picker without losing the import action; choosing the file
+on the next attempt restored the third document and its exact text. The Linux
+save picker adds the selected extension to a typed filename stem. Entering an
+already suffixed path through its location field produced a repeated suffix,
+but saving the stem produced the expected filename.
+The repository's synthetic Harbor Signals audiobook was imported through the
+native OS entry point, selected in the audiobook tab, transferred over the LAN
+and restored with its 36-second duration, voice and 576,132 audio bytes. The
+three stored WAV chunks and accompanying source HTML matched the sender's
+files byte-for-byte by SHA-256.
+All 100 focused Rust library-transfer tests passed, including
+actual TLS/PAKE sockets, partial/full resume and the production package and
+restore adapter in both modes.
+
+AT-SPI was enabled by launching its bus and registry explicitly in each private
+session. Native WebKit exposed HTML summary controls without an actionable
+role or expanded state, and reported physical Shift+Tab as an unidentified
+key with physical code `Tab`. The transfer disclosure buttons now expose
+accessible names, button roles, press actions and expansion states; activation
+via AT-SPI expanded and collapsed Network Settings. The shared dialog also
+excludes controls inside collapsed native details from its tab order, reveals
+initial focus and responds to viewport changes. Native Tab and Shift+Tab
+wrapped at both dialog boundaries. At 390×600 with 24px root font size, after
+opening network and diagnostic panels, scrolling to the bottom and closing
+both, the scroll offset clamped from the expanded range (838px) to the smaller
+range (173px), and the heading was reachable again at offset zero.
+
+The adversarial branch comparison against `main` also restored saved-audiobook
+model/voice metadata, fixed stale discovery feedback on Search Again, restored
+keyboard focus after peer-selection failure, made diagnostics available after
+an ownership lookup failure, and localized the complete count labels. The
+frontend suite passed 1,213 tests (one skipped), with the production build,
+scoped ESLint and translation validation passing. No physical Android device
+was connected.
+
+Remaining validation priorities:
+
+- High — physical cross-device transfers and discovery permissions across the
+  supported packaged desktop and mobile applications.
+- Medium — actual Android/iOS keyboard and touch scrolling behavior, and real
+  screen-reader acceptance.
+- Medium — a new unprompted usability round with people unfamiliar with the
+  alternative connection direction.
 
 ## Same-Network Transport
 
@@ -771,14 +946,15 @@ and existing libraries/audiobooks are unchanged.
 1. The sender prepares an app-owned temporary package, closes its writable
    handle and computes its SHA-256 using cancellable bounded reads before
    connecting or showing its own pairing details.
-2. In the normal flow, choose **Receive → Show Pairing Details** on the receiver.
-   On the sender choose **Send → select content → Continue**,
-   use **Find Nearby** and choose the name shown on the receiver, or enter its
-   address manually, then enter the code and choose **Start Sending**. Discovery
-   never chooses a peer or begins a transfer automatically. To receive
-   through an outgoing socket instead, use **Other Connection Method → Show a
-   Pairing Code Instead** on the sender and **Other Connection Method → Use the
-   Other Device's Code** on the receiver. The selected listener binds
+2. In the normal flow, choose **Receive on This Device → Show Pairing Code**
+   on the receiver. On the sender, choose **Send to Another Device**, select
+   content, choose **Choose Receiving Device**, then use **Find Nearby Devices**
+   or **Enter Address Manually**. Enter the code and choose **Start Sending**.
+   Discovery never selects a peer or begins a transfer automatically. For an
+   outgoing connection on the receiver, choose **Show My Code Instead → Show
+   Pairing Code** on the sender's pairing screen and **Enter Their Code
+   Instead → Connect and Receive** on the receiver (after choosing the sender
+   and entering its code). The selected listener binds
    TCP **53318**, or an explicit advanced port 1024–65535, on every eligible
    address of the selected interface. It alone displays a 12-symbol, 60-bit code.
    Partial bind failure closes the whole set; ports never change silently.
@@ -1109,11 +1285,11 @@ transfer; no LAN-only architecture can promise reachability under every policy.
 
 Use these bounded UI/session rules:
 
-1. Keep ordinary **Send** / **Receive** controls. Default Receive waits for the
-   sender. Offer **Use the Other Device's Code** under **Other Connection Method**
-   before an attempt or as explicit recovery; the other device selects content
-   and chooses **Show a Pairing Code Instead**. Explain
-   the two actions in place without requiring firewall diagnosis or port entry.
+1. The default Receive waits for the sender. Offer the alternative pairing
+   direction as an explicit secondary action before an attempt or as recovery. For
+   the reversed connection the sender selects content and shows its code while
+   the receiver enters it. Explain both actions in place without requiring
+   firewall diagnosis or port entry.
    This is a session choice, not a persistent setting or an OS-name heuristic.
 2. The chosen listener alone displays the ephemeral name and one-use code.
    The connecting device selects that nearby session and enters its code. In
@@ -2308,19 +2484,20 @@ type, wire version and result; these device checks remain deferred in this stage
 
 | Case | Action | Pass criteria |
 | --- | --- | --- |
-| Task-first entry and empty library | Open Transfer Library, choose Send with and without content, select items and Continue, then Change Selection. Switch to Receive. | Fresh Send starts with nothing selected and Continue/export disabled; explicit selection enables them. No address form precedes selection; empty Send explains the missing content; selections survive the step change; Receive needs no local content; no discovery or transfer starts merely by choosing a task. |
+| Four-action entry and empty library | Open each of the four tasks; choose Send with and without content, select items and choose receiving device, then Back. Switch to Save Transfer File. | Each action is visible at entry. Fresh Send/Save starts unselected; explicit selection enables its primary action. No address form precedes selection. Selections survive step or route changes, but reset at home. Receive/Import need no local content, and Import works without a network. |
+| Pairing and file recovery | Switch between Show My Code Instead and Enter Their Code Instead on both devices; simulate failed discovery, expired code, and a failed or cancelled network transfer. | The selected method, corresponding instructions and controls are grouped. The listener shows a code, the connector requires 12 valid symbols, and obsolete inputs are cleared. Back to pairing or the file route is available after cleanup; exporting uses the same selected content. |
 | Mobile step layout | On Android/iOS, walk task choice, content selection, pairing, progress and results; expand manual settings/diagnostics, rotate, enlarge text and open the keyboard in the pairing field. Repeat in RTL. | Dialog/navigation stay within usable safe-area bounds as steps change. The header identifies the task, controls do not collapse, focused inputs and lower actions can be reached, and no horizontal scrolling is needed. Record actual keyboard/WebView behavior separately from browser-fixture results. |
 | Normal transfer | Send selected documents with and without a saved audiobook between two current builds. | Only selected content arrives; required source documents, folders, EPUB images, PDF sources, and playable audio remain intact. |
 | Incorrect code | Enter a complete valid-format code that differs from the listening device's code. | Both devices report pairing failure, no package bytes move, and a new session and code are required. |
 | Unrelated traffic | While the listening device waits, connect to its displayed port with a browser or raw TCP client where available. | It stays waiting without showing an unrelated transfer failure. |
 | Resume | Interrupt a large authenticated transfer, restore the same connection path, and receive again with the same address and code. | Transfer resumes from retained bytes and the completed package passes full checksum and import validation. |
-| Cancel and recovery | Cancel while waiting and during transfer; retry after an insufficient-storage failure. Exercise cancellation near expiry/failure and switch from a terminal Send session to Receive. | Sockets close promptly, controls recover, partial files do not accumulate, and retry succeeds after storage is available. Change Selection stays usable after terminal failure; Receive retains its network controls and shows errors. |
+| Cancel and recovery | Cancel while waiting and during transfer; retry after an insufficient-storage failure. Exercise cancellation near expiry/failure and switch from a terminal Send session to Receive. | Sockets close promptly, controls recover, partial files do not accumulate, and retry succeeds after storage is available. Back to pairing and the file alternative remain usable after terminal failure; native cleanup precedes switching. |
 | Public network | Try a guest or public Wi-Fi network with client isolation, then one that permits device-to-device traffic. | Isolation produces a clear connection failure; when peer traffic is permitted, only the correct code authenticates and content remains encrypted in transit. |
 | Interface selection | Exercise representative Wi-Fi, Ethernet, hotspot, and explicitly selected advanced routes supported by the test devices, including an adapter with multiple local subnets where available. | The displayed address matches the listening interface; other interfaces are not exposed implicitly. The connecting side uses the peer's matching subnet, or reports an ambiguous source instead of choosing an unrelated address. |
 | Protocol mismatch | Connect current `PCLAN004` builds to released v3 peers in both directions. | Fail closed without downgrade or import; a different received marker proves incompatibility, while EOF only warrants connection/update/file guidance. |
 | New protocol cutover | Pair either v4 mode with v3 in both content directions; spoof compatibility/mode metadata. | Clear incompatible-peer/update/file recovery; no direction switch, authenticated-protocol downgrade or partial import. |
 | Linux sending to Android | Use incoming-deny Linux with no Papercut transfer rule; start Receive on Android and follow the new nearby-device/code flow. | Linux uses an outgoing connection; no Linux inbound transfer-TCP exception or terminal setup is required. Validate mDNS/discovery access separately. |
-| Linux receiving | Under Other Connection Method, use Use the Other Device's Code on receiving Linux/AppImage, and Show a Pairing Code Instead on Android after selecting content and Continue. Separately exercise default listening on OSes with supported grants. | Linux receives over an outgoing authenticated connection without a Linux incoming transfer-TCP rule, terminal or per-phone exceptions. Android must be reachable and foregrounded; discovery/permissions remain separate gates. Any OS grant explains scope/duration. |
+| Linux receiving | Use Enter Their Code Instead on receiving Linux/AppImage, and Show My Code Instead on Android after selecting content and choosing the receiving device. Separately exercise default listening on OSes with supported grants. | Linux receives over an outgoing authenticated connection without a Linux incoming transfer-TCP rule, terminal or per-phone exceptions. Android must be reachable and foregrounded; discovery/permissions remain separate gates. Any OS grant explains scope/duration. |
 | Explicit mode and role safety | Switch modes before pairing and near cancellation/expiry; tamper or reflect the advertised/authenticated mode and content roles. | Old listeners/codes/advertisements cannot survive or alter the new generation. Only complementary, mutually authenticated expected roles move metadata/data; no automatic fallback, callback connection or second listener. |
 | Resume in both modes | Interrupt an authenticated transfer in each connection direction; retry the same session, then offer a different prepared package or switch modes. | Same-session data resumes safely. Changed package/invalid offset is rejected before append; new mode/code/peer selection cannot reuse a prior partial. Import and acknowledgement behavior remain unchanged. |
 | Completed-byte/result ambiguity | Lose the last write/flush or final Status, inject invalid post-copy Status, and disconnect/background either device during admitted import. | Sender reports Outcome Unknown where delivery may be complete and never automatically resends. Receiver finishes admitted work safely while allowed by the OS; network teardown cannot cancel import or reopen the generation for replay. |

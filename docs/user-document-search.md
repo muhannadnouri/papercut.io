@@ -229,7 +229,7 @@ The shared indexed metadata should be boring and stable:
 
 `{ title, format, sections: [{ ordinal, heading?, text, page_index? }], cover? }`
 
-For reflowable formats, the persisted ordinal is the locator; for PDF, `page_index` is the locator. Keeping this shape stable lets the Library and SQLite indexing remain format-agnostic while each viewer loads its own stored source type. See [epub-implementation-plan.md](epub-implementation-plan.md) for the ordered EPUB task list and acceptance checks, and [pdf-ocr-scanning.md](pdf-ocr-scanning.md) for the PDF, OCR, and mobile scanning plan.
+For reflowable formats, the persisted ordinal is the locator; for PDF, `page_index` is the locator. Keeping this shape stable lets the Library and SQLite indexing remain format-agnostic while each viewer loads its own stored source type. See [epub-implementation-plan.md](epub-implementation-plan.md) for the ordered EPUB task list and acceptance checks, and [pdf-ocr-scanning.md](pdf-ocr-scanning.md) for the PDF, OCR, and mobile scanning plan. Translations reuse this contract as derived variants without mutating source uploads; see [offline-translation.md](offline-translation.md).
 
 ## Current Limitations
 
@@ -354,7 +354,7 @@ Saving must succeed before enabling; disabling still stops work if saving fails
 and warns that an old preference may return after restart. Saved opt-in reloads a
 cached verified model, never downloads or resumes indexing automatically.
 
-Download consent names Hugging Face and resets on selection changes and completed
+In **Settings → Manage Models → Search**, download consent names Hugging Face and resets on model changes and completed
 attempts. **Verify Cache** uses the installer too: intact files need no HTTP request,
 but missing files can be fetched, so consent is still required. Presence by regular
 file/size is not checksum verification. A successful explicit preparation shows
@@ -559,8 +559,7 @@ rings. The first card has one status/switch row, stably named by its Semantic Se
 heading; live status and conditional Model Download Required describe it. Opt-in alone
 never means ready. General Settings keeps its observed readiness summary.
 
-Manage Model owns loading/verification/download feedback and collapses stored/loaded
-summaries; current operations/errors remain discoverable. Library Index owns coverage,
+Search Setup selects the model and controls activation. **Manage Models** opens the Search downloads, where readers can prepare, verify or remove a model without changing their selection. Library Index owns coverage,
 processed counts, Build/Update/Stop and separate index removal. Empty libraries request
 imports, not 0/0 readiness. **How It Works** explains Matching, Device Resources and
 Saved Work. The 64 MiB reserve is grouped under Download Size; general information and
@@ -569,8 +568,7 @@ are neutral tonal actions; removals have red labels, standard hover/focus, inlin
 confirmation and current busy/empty-data guards. Confirmation cancel/restoration keeps
 focus on a surviving control if removal hides the original panel.
 
-Header activity remains reachable from reader/search while native work runs; it opens
-setup without starting work. It announces phases rather than every document tick,
+Header activity opens the Search downloads during a model transfer or after a failed download. Indexing and activation notices open Search Setup. It announces phases rather than every document tick,
 respects reduced motion and does not promise work after process exit/mobile suspension.
 Completed/cancelled indexing notices last eight seconds; failure/unavailable-final-state
 Review remains until opened or a new accepted action. Closing Settings detaches its

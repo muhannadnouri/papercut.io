@@ -1,4 +1,23 @@
+import { TrashIcon } from '../TrashIcon/TrashIcon'
+
 type IconProps = { className?: string }
+
+export function InfoIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v1" />
+    </svg>
+  )
+}
+
+export function EditIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+      <path d="m13.5 6.5 4 4" />
+    </svg>
+  )
+}
 
 export function SearchIcon({ className }: IconProps) {
   return (
@@ -27,6 +46,66 @@ export function OutlineIcon({ className }: IconProps) {
       <circle cx="4" cy="6" r="1" />
       <circle cx="4" cy="12" r="1" />
       <circle cx="4" cy="18" r="1" />
+    </svg>
+  )
+}
+
+export function ExportIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+    </svg>
+  )
+}
+
+/** Transfer a file into the library. */
+export function ImportIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5" />
+    </svg>
+  )
+}
+
+export function DevicesIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2M8 16v4m-3 0h7" />
+      <rect x="15" y="9" width="7" height="12" rx="1.5" />
+    </svg>
+  )
+}
+
+export function SendIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m3 11 18-8-8 18-3-7-7-3Zm7 3 5-5" />
+    </svg>
+  )
+}
+
+export function ReceiveIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="5" y="9" width="14" height="12" rx="2" />
+      <path d="M12 2v12m-4-4 4 4 4-4" />
+    </svg>
+  )
+}
+
+export function PairingCodeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="5" />
+      <path d="m12 12 9 9m-3-3 2-2m-5-1 2-2" />
+    </svg>
+  )
+}
+
+export function RetryIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />
     </svg>
   )
 }
@@ -81,13 +160,28 @@ export function HeadphonesIcon() {
   )
 }
 
-/** Circular arrow for "try again" actions. */
-export function RetryIcon({ className }: IconProps) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7" />
-    </svg>
-  )
+export function ModelsIcon({ className }: IconProps) {
+  return <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" />
+  </svg>
+}
+
+export function ModelActionIcon({ action }: { action: 'download' | 'remove' | 'verify' | 'cancel' | 'retry' | 'busy' }) {
+  if (action === 'busy') {
+    return <span className="spinner model-action-icon" aria-hidden="true" />
+  }
+  if (action === 'download') {
+    return <ExportIcon className="model-action-icon" />
+  }
+  if (action === 'retry') {
+    return <RetryIcon className="model-action-icon" />
+  }
+  if (action === 'remove') {
+    return <TrashIcon className="model-action-icon" />
+  }
+  return <svg className="model-action-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <path d={action === 'verify' ? 'm4 12 5 5L20 6' : 'm6 6 12 12M18 6 6 18'} />
+  </svg>
 }
 
 /** X mark for cancel, dismiss and close actions. */

@@ -5,7 +5,7 @@ import {
 import { NODE_VERSION } from "../constants.js"
 import {
   SHERPA_LINUX_SHARED_OUT_DIR,
-  SHERPA_LINUX_SHARED_SOURCE_DIR,
+  linuxSherpaSourceDir,
 } from "../linux/constants.js"
 import {
   runSync,
@@ -13,9 +13,9 @@ import {
   exitFromResult,
 } from "../process.js"
 
-export function prepareLinuxDesktopBuild({ isStatic }) {
+export function prepareLinuxDesktopBuild() {
   if (isFlatpak() && !process.env.PAPERCUT_HOST_BUILD) {
-    delegateToHost(isStatic)
+    delegateToHost()
   }
 
   ensurePatchelf()
@@ -26,8 +26,10 @@ export function prepareLinuxDesktopBuild({ isStatic }) {
 export function linuxDesktopEnv(baseEnv) {
   return {
     ...baseEnv,
+    // Fedora and Debian use different bzip2 sonames. Link the crate's bundled copy.
+    BZIP2_NO_PKG_CONFIG: "1",
     NO_STRIP: baseEnv.NO_STRIP ?? "1",
-    ORT_LIB_LOCATION: baseEnv.ORT_LIB_LOCATION ?? SHERPA_LINUX_SHARED_SOURCE_DIR,
+    ORT_LIB_LOCATION: baseEnv.ORT_LIB_LOCATION ?? linuxSherpaSourceDir(baseEnv),
   }
 }
 
@@ -36,9 +38,9 @@ function isFlatpak() {
   return existsSync("/.flatpak-info") || Boolean(process.env.FLATPAK_ID)
 }
 
-// Re-run desktop packaging on the host so linuxdeploy can resolve host libs.
-function delegateToHost(isStatic) {
-  const npmScript = isStatic ? "desktop:static" : "desktop"
+// linuxdeploy needs host libraries. Pass build switches as positional arguments so
+// Flatpak preserves the selected bundles and features without shell interpolation.
+function delegateToHost() {
   const command = `
 set -eu
 cd ${shQuote(process.cwd())}
@@ -56,11 +58,11 @@ if command -v nvm >/dev/null 2>&1; then
   nvm use ${NODE_VERSION} >/dev/null
 fi
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-npm run ${npmScript}
+npm run desktop -- "$@"
 `.trim()
 
   console.log("[desktop-build] Flatpak environment detected; running the desktop build on the host OS so linuxdeploy can resolve WebKitGTK.")
-  const result = runSync("flatpak-spawn", ["--host", "bash", "-lc", command])
+  const result = runSync("flatpak-spawn", ["--host", "bash", "-lc", command, "desktop", ...process.argv.slice(2)])
   exitFromResult(result, "[desktop-build] Failed to start host build: ")
 }
 

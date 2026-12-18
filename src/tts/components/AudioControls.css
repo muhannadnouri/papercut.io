@@ -71,7 +71,7 @@
   background: var(--surface-accent);
 }
 
-.audio-save-spinner {
+.audio-control-spinner {
   width: 1rem;
   height: 1rem;
 }
