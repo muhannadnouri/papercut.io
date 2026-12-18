@@ -51,8 +51,20 @@ interface CastButtonProps {
  * the network in the background.
  */
 export function CastButton({ canCast }: CastButtonProps) {
-  const { t } = useTranslation()
   const session = useCastSession()
+  useEffect(rejoinCast, [])
+
+  // Keep Stop and Cancel reachable if the reader changes while casting.
+  const hasActiveSession = session.phase === 'connecting' || session.phase === 'connected' || session.retrying
+  if (!canCast && !hasActiveSession) {
+    return null
+  }
+
+  return <CastButtonControl session={session} />
+}
+
+function CastButtonControl({ session }: { session: CastSessionState }) {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const headingId = useId()
 
@@ -63,8 +75,6 @@ export function CastButton({ canCast }: CastButtonProps) {
     startCastDiscovery()
     return stopCastDiscovery
   }, [open])
-
-  useEffect(rejoinCast, [])
 
   const device = session.device?.name ?? ''
   const label = buttonLabel(session, t)
@@ -88,7 +98,7 @@ export function CastButton({ canCast }: CastButtonProps) {
                 <Heading slot="title" id={headingId}>{t('cast.title')}</Heading>
               </header>
               <div className="cast-body">
-                <CastPickerBody session={session} canCast={canCast} close={close} />
+                <CastPickerBody session={session} close={close} />
               </div>
               <TvBackgroundSettings />
               <p className="cast-privacy">{t('cast.privacy')}</p>
@@ -130,11 +140,10 @@ function errorText(session: CastSessionState, t: TFunction): string {
 
 /**
  * What the picker shows, in priority order: the active session (with Stop), a
- * session error (with Try again), why casting is unavailable, or the device list.
+ * session error (with Try again), or the device list.
  */
-function CastPickerBody({ session, canCast, close }: {
+function CastPickerBody({ session, close }: {
   session: CastSessionState
-  canCast: boolean
   close: () => void
 }) {
   const { t } = useTranslation()
@@ -188,10 +197,6 @@ function CastPickerBody({ session, canCast, close }: {
         </div>
       </div>
     )
-  }
-
-  if (!canCast) {
-    return <p className="cast-hint">{t('cast.saveFirst')}</p>
   }
 
   const discovery = session.discovery

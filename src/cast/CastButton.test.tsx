@@ -47,8 +47,10 @@ async function render(canCast = true) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  await act(async () => root.render(<CastButton canCast={canCast} />))
+  const update = (ready: boolean) => act(async () => root.render(<CastButton canCast={ready} />))
+  await update(canCast)
   unmount = () => act(() => root.unmount())
+  return update
 }
 const button = () => document.querySelector<HTMLButtonElement>('.cast-button')!
 const dialog = () => document.querySelector<HTMLElement>('.cast-panel')
@@ -131,12 +133,42 @@ it('finds devices only while open, connects, announces progress and stops', asyn
   expect(button().getAttribute('aria-label')).toBe('cast.title')
 })
 
-it('explains why an unsaved audiobook cannot be cast', async () => {
-  await render(false)
+it('hides Cast until playable audio is available and closes discovery if it becomes unavailable', async () => {
+  const update = await render(false)
+  expect(button()).toBeNull()
+  expect(castApi.discoverStart).not.toHaveBeenCalled()
+
+  await update(true)
   await press(button())
   await tick(0)
-  expect(dialog()?.textContent).toContain('cast.saveFirst')
-  expect(document.querySelector('.cast-device')).toBeNull()
+  expect(document.querySelector('.cast-device')).not.toBeNull()
+
+  await update(false)
+  expect(button()).toBeNull()
+  expect(dialog()).toBeNull()
+  expect(castApi.discoverStop).toHaveBeenCalled()
+
+  await update(true)
+  expect(button()).not.toBeNull()
+  expect(dialog()).toBeNull()
+})
+
+it('keeps the existing Cast session controllable when the current document has no playable audio', async () => {
+  const update = await render()
+  await press(button())
+  await tick(0)
+  await press(document.querySelector<HTMLElement>('.cast-device')!)
+
+  await update(false)
+  expect(button().getAttribute('aria-label')).toBe('cast.connecting:Living Room TV')
+  connected = true
+  await tick(1000)
+  expect(button().getAttribute('aria-label')).toBe('cast.connected:Living Room TV')
+
+  await press(button())
+  await press(document.querySelector<HTMLElement>('.cast-action-stop')!)
+  expect(castApi.disconnect).toHaveBeenCalled()
+  expect(button()).toBeNull()
 })
 
 it('reports a lost session and offers to try again', async () => {
