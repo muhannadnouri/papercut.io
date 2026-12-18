@@ -360,36 +360,44 @@ function App() {
   })
   const { refresh: refreshTranslations } = translation
 
+  const modelsOpenedFromTranslationDialog = modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation'
+
+  function returnFromManageModels() {
+    switch (modelsOrigin) {
+      case 'search':
+        setSettingsOpen(true)
+        setSearchSettingsOpen(true)
+        break
+      case 'settings':
+        setSettingsOpen(true)
+        break
+      case 'audio':
+        if (selectedDoc) {
+          setReaderAudioSetupOpen(true)
+        } else {
+          setReopenAudioSetupRequest(value => value + 1)
+        }
+        break
+      case 'translation':
+        setReopenSetupRequest(value => value + 1)
+        break
+      case 'reader-translation':
+      case 'text-translation':
+        // Clearing the origin resumes the existing dialog and keeps its draft input.
+        break
+    }
+    setModelsOrigin(null)
+  }
+
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
       translation={translation}
       initialSection={modelsOrigin === 'settings' ? undefined
-        : modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation' ? 'translation' : modelsOrigin}
+        : modelsOpenedFromTranslationDialog ? 'translation' : modelsOrigin}
       searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
       voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
       onClose={() => setModelsOrigin(null)}
-      onBack={() => {
-        switch (modelsOrigin) {
-          case 'search':
-            setSettingsOpen(true)
-            setSearchSettingsOpen(true)
-            break
-          case 'settings':
-            setSettingsOpen(true)
-            break
-          case 'audio':
-            if (selectedDoc) {
-              setReaderAudioSetupOpen(true)
-            } else {
-              setReopenAudioSetupRequest(value => value + 1)
-            }
-            break
-          case 'translation':
-            setReopenSetupRequest(value => value + 1)
-            break
-        }
-        setModelsOrigin(null)
-      }}
+      onBack={returnFromManageModels}
     />
   )
 
