@@ -16,6 +16,7 @@ struct Document {
     id: String,
     domain: String,
     source: String,
+    language: Option<String>,
     html: String,
 }
 
@@ -105,12 +106,67 @@ fn evaluate_passage_map() {
     let sources: Vec<_> = corpus
         .documents
         .iter()
-        .map(|doc| json!({"id":doc.id, "source":doc.source, "domain":doc.domain}))
+        .map(|doc| {
+            let mut source = json!({"id":doc.id, "source":doc.source, "domain":doc.domain});
+            if let Some(language) = &doc.language {
+                source["language"] = json!(language);
+            }
+            source
+        })
         .collect();
+    let mut report = json!({"sources":sources,"queries":reports});
+    if std::env::var_os("PAPERCUT_EXPLORATION_EXPORT_BODY").is_some() {
+        report["bodyPassages"] = json!(export_body_passages(&mut db, &corpus.documents));
+    }
     let file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(output)
         .unwrap();
-    serde_json::to_writer_pretty(file, &json!({"sources":sources,"queries":reports})).unwrap();
+    serde_json::to_writer_pretty(file, &report).unwrap();
+}
+
+// Use the existing source reader and role ranges from the test's disposable index.
+fn export_body_passages(db: &mut Connection, documents: &[Document]) -> Vec<Value> {
+    let mut body = Vec::new();
+    for document in documents {
+        let snapshot = source(db, &document.id).unwrap().unwrap();
+        let mut statement = db
+            .prepare(
+                "SELECT section_ordinal,byte_start,byte_end,content_hash
+                 FROM upload_semantic_passages WHERE document_id=?1
+                 ORDER BY section_ordinal,byte_start,byte_end",
+            )
+            .unwrap();
+        let mut rows = statement.query([&document.id]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let ordinal: usize = row.get(0).unwrap();
+            let start: usize = row.get(1).unwrap();
+            let end: usize = row.get(2).unwrap();
+            let expected_hash: String = row.get(3).unwrap();
+            let section = snapshot
+                .sections
+                .iter()
+                .find(|s| s.ordinal == ordinal)
+                .unwrap();
+            if !section
+                .body_ranges
+                .iter()
+                .any(|range| range.start <= start && end <= range.end)
+            {
+                continue;
+            }
+            let text = section.text.get(start..end).unwrap();
+            let input = passage_input(&snapshot.title, section.heading.as_deref(), text);
+            assert_eq!(
+                format!("{:x}", Sha256::digest(input.as_bytes())),
+                expected_hash
+            );
+            body.push(json!({
+                "documentId": document.id, "sectionIndex": ordinal, "sectionTitle": section.heading,
+                "byteStart": start, "byteEnd": end, "contentHash": expected_hash, "text": text,
+            }));
+        }
+    }
+    body
 }

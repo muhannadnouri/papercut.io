@@ -723,6 +723,11 @@ tab labels, and progressive disclosure.
 [Tabs](https://www.nngroup.com/articles/tabs-used-right/) ·
 [Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/)
 
+## Follow-up research
+
+The [fixed-pool and knowledge-graph evaluation](search-exploration-research.md)
+records the same-start comparison, extraction failures, and resource measurements.
+
 ## Removal
 
 Delete the backend and frontend `exploration/` modules, map integration
