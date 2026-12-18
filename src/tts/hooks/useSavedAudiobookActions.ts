@@ -224,7 +224,6 @@ export function useSavedAudiobookActions({
       }
       const followUp = await Promise.allSettled([
         Promise.resolve().then(refreshSavedAudiobooks),
-        Promise.resolve().then(() => onImported(result)),
         ...(result.sourceKind === 'pdf' ? [Promise.resolve().then(onUploadedDocumentsChanged)] : []),
       ])
       const refreshFailed = followUp.some(update => update.status === 'rejected')
@@ -233,11 +232,12 @@ export function useSavedAudiobookActions({
         status: 'success',
         message: i18n.t(refreshFailed ? 'tts.audiobooks.importedRefreshFailed' : 'tts.audiobooks.imported', { title: result.title }),
       })
-      if (refreshFailed) {
+      if (refreshFailed || !openDocument) {
         return
       }
       try {
-        await openDocument?.(result.documentUrl)
+        await onImported(result)
+        await openDocument(result.documentUrl)
       } catch (error) {
         showNotice({
           status: 'error',

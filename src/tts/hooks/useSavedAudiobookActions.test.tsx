@@ -44,7 +44,7 @@ const installedAudio = {
   savedAt: 123,
 }
 
-it.each(['refresh', 'reused audio', 'new audio'] as const)('handles PDF audiobook import failure with %s', async scenario => {
+it.each(['success', 'refresh', 'reused audio', 'new audio'] as const)('handles PDF audiobook import with %s', async scenario => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.mocked(deleteNativeAudiobook).mockReset().mockResolvedValue({
     deletedAudio: true,
@@ -55,11 +55,14 @@ it.each(['refresh', 'reused audio', 'new audio'] as const)('handles PDF audioboo
     ...book,
     installedAudio,
   } : book)
-  const refreshLibrary = vi.fn().mockRejectedValue(new Error('Folder list unavailable'))
+  const refreshLibrary = vi.fn()
+  if (scenario === 'refresh') {
+    refreshLibrary.mockRejectedValue(new Error('Folder list unavailable'))
+  }
   const refreshAudio = vi.fn()
   const onImported = vi.fn()
   const openDocument = vi.fn()
-  if (scenario === 'refresh') {
+  if (scenario === 'refresh' || scenario === 'success') {
     vi.mocked(listUploadedDocuments).mockResolvedValue([{
       id: 'book',
       url: book.documentUrl,
@@ -90,9 +93,14 @@ it.each(['refresh', 'reused audio', 'new audio'] as const)('handles PDF audioboo
   try {
     await act(() => root.render(<Test />))
     await act(async () => actions.importSaved(openDocument, onImported))
-    if (scenario === 'refresh') {
-      expect(refreshAudio).toHaveBeenCalledOnce()
+    if (scenario === 'success') {
       expect(onImported).toHaveBeenCalledWith(book)
+      expect(onImported).toHaveBeenCalledBefore(openDocument)
+      expect(openDocument).toHaveBeenCalledWith(book.documentUrl)
+      expect(actions.noticeState?.status).toBe('success')
+    } else if (scenario === 'refresh') {
+      expect(refreshAudio).toHaveBeenCalledOnce()
+      expect(onImported).not.toHaveBeenCalled()
       expect(actions.noticeState).toMatchObject({
         status: 'success',
         message: expect.stringContaining('the Library view couldn’t refresh'),
