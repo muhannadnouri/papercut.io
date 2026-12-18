@@ -36,6 +36,7 @@ const ERASABLE_CHILDREN: &[&str] = &[
     "audiobook-exports",
     "audiobooks",
     "document-scanner",
+    "document-exports",
     "document_uploads",
     "model-installer",
     "models",
@@ -357,6 +358,7 @@ fn request_blocking(app: &tauri::AppHandle) -> Result<AppResetOutcome, String> {
     }
     resume_wipe(&data, &cache);
     crate::library_transfer::cleanup_orphaned_transfer_files(&cache);
+    crate::document_export::cleanup_orphaned_exports(&cache);
     app.state::<LibraryTransferState>().forget_finished();
     Ok(AppResetOutcome {
         blocked_by: None,

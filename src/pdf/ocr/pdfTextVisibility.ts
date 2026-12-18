@@ -1,3 +1,5 @@
+import type { TextContent } from 'pdfjs-dist/types/src/display/api'
+
 export type PdfTextVisibility = 'none' | 'visible' | 'hidden' | 'mixed'
 
 // PDF.js flattening preserves these painting and graphics-state operators.
@@ -8,21 +10,90 @@ type TextOperators = Record<
   number
 >
 
-export function pdfTextVisibility(
-  list: {
-    fnArray: number[]
-    argsArray: unknown[]
-  },
-  ops: TextOperators,
-): PdfTextVisibility {
+interface PaintOperations {
+  fnArray: number[]
+  argsArray: unknown[]
+}
+
+export function pdfTextVisibility(list: PaintOperations, ops: TextOperators): PdfTextVisibility {
+  let paints = false
+  let suppressed = false
+  visitTextPaint(list, ops, (visible) => {
+    paints ||= visible
+    suppressed ||= !visible
+  })
+  return suppressed ? (paints ? 'mixed' : 'hidden') : (paints ? 'visible' : 'none')
+}
+
+/** Match PDF.js extraction to the original painting order. When normalization,
+ * font mappings or reordered runs prevent an exact match, preserve the existing layer. */
+export function visiblePdfTextContent(list: PaintOperations, ops: TextOperators, content: TextContent): TextContent | null {
+  const glyphs: Array<{ char: string;
+    visible: boolean }> = []
+  visitTextPaint(list, ops, (visible, args) => {
+    for (const value of args.flat(Infinity)) {
+      if (value && typeof value === 'object' && 'unicode' in value && typeof value.unicode === 'string') {
+        for (const char of units(value.unicode)) {
+          glyphs.push({
+            char,
+            visible,
+          })
+        }
+      }
+    }
+  })
+  let offset = 0
+  const items: TextContent['items'] = []
+  let pendingSpace = false
+  for (const item of content.items) {
+    if (!('str' in item)) {
+      continue
+    }
+    const text = units(item.str)
+    if (text.length === 0) {
+      pendingSpace ||= Boolean(item.str)
+      continue
+    }
+    const visible = glyphs[offset]?.visible
+    if (text.some((char, index) => glyphs[offset + index]?.char !== char ||
+        glyphs[offset + index]?.visible !== visible)) {
+      return null
+    }
+    offset += text.length
+    if (visible) {
+      items.push(pendingSpace ? {
+        ...item,
+        str: ` ${item.str}`,
+      } : item)
+    } else if (item.hasEOL) {
+      const previous = items.at(-1)
+      if (previous && 'str' in previous) {
+        items[items.length - 1] = {
+          ...previous,
+          hasEOL: true,
+        }
+      }
+    }
+    pendingSpace = false
+  }
+  return offset === glyphs.length && items.length ? {
+    ...content,
+    items,
+  } : null
+}
+
+function units(value: string): string[] {
+  return [...value.normalize('NFKC').replace(/\s/gu, '')]
+}
+
+function visitTextPaint(list: PaintOperations, ops: TextOperators,
+  visit: (visible: boolean, args: unknown[]) => void): void {
   let state = {
     mode: 0,
     fill: 1,
     stroke: 1,
   }
   const stack: typeof state[] = []
-  let paints = false
-  let suppressed = false
   for (const [index, operation] of list.fnArray.entries()) {
     if (operation === ops.save || operation === ops.paintFormXObjectBegin) {
       stack.push({ ...state })
@@ -56,12 +127,7 @@ export function pdfTextVisibility(
       const style = state.mode & 3
       const fill = (style === 0 || style === 2) && state.fill > 0
       const stroke = (style === 1 || style === 2) && state.stroke > 0
-      if (!fill && !stroke) {
-        suppressed = true
-      } else {
-        paints = true
-      }
+      visit(fill || stroke, args)
     }
   }
-  return suppressed ? (paints ? 'mixed' : 'hidden') : (paints ? 'visible' : 'none')
 }

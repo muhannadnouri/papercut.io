@@ -93,6 +93,7 @@ interface DocumentViewerProps {
   onReaderBrowse?: () => void
   ttsHighlight?: TtsHighlightOptions
   searchTarget?: SearchOpenTarget | null
+  onOpenPdfSource?: (id: string, pageIndex: number) => void
   restoreBookmark?: boolean
   loading?: boolean
   /** Restore-flagged open: the viewer mounts hidden behind the restoring surface. */
@@ -122,6 +123,7 @@ export function DocumentViewer({
   onReaderBrowse,
   onSelectionIntent,
   searchTarget,
+  onOpenPdfSource,
   restoreBookmark = false,
   loading = false,
   restoringDocument = false,
@@ -554,6 +556,11 @@ export function DocumentViewer({
   }, [content, loadError, loading, onReaderBrowse, plugin.id, scrollToHash, searchTarget, url])
 
   const followReaderLink = useCallback((href: string) => {
+    const sourcePdf = /^#papercut-pdf-([a-f0-9]{64}):([1-9]\d{0,3})$/.exec(href)
+    if (sourcePdf) {
+      onOpenPdfSource?.(sourcePdf[1], Number(sourcePdf[2]) - 1)
+      return
+    }
     const internalHash = getInternalDocumentHash(href)
     if (internalHash) {
       scrollToHash(internalHash)
@@ -565,7 +572,7 @@ export function DocumentViewer({
 
     setExternalLinkError('')
     setPendingExternalUrl(externalUrl)
-  }, [scrollToHash])
+  }, [onOpenPdfSource, scrollToHash])
 
   // Direct rendering makes document links ordinary DOM events again. Internal
   // hash links scroll in-place; everything else asks before leaving the app.

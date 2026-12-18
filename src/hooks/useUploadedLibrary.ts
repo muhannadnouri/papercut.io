@@ -195,7 +195,8 @@ export function useUploadedLibrary() {
         return
       }
       const document = library.documents.find((candidate) => candidate.url === interrupted.documentUrl)
-      if (!document || document.sourceKind !== 'pdf') {
+      if (!document || document.sourceKind !== 'pdf' ||
+          (interrupted.attempt && interrupted.generation !== document.ocrGeneration)) {
         clearPdfRecognitionJob(interrupted.documentUrl)
         return
       }
@@ -243,7 +244,7 @@ export function useUploadedLibrary() {
     improveIssues?: PdfRecognitionIssues,
     recognitionEngine: PdfOcrEngineId = 'tesseract',
   ) => {
-    savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine)
+    const attempt = savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine, document.ocrGeneration)
     setDocumentImport({
       status: 'recognizing',
       format: 'pdf-ocr',
@@ -255,6 +256,7 @@ export function useUploadedLibrary() {
     try {
       const recognition = await recognizePdfDocument(document, recognitionLanguage, {
         signal,
+        attempt,
         improveIssues,
         engine: recognitionEngine === 'myna' ? createNativeMynaPdfOcrEngine() : undefined,
         onProgress: (recognitionProgress) => {

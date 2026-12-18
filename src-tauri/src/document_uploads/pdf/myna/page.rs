@@ -76,7 +76,8 @@ impl PageReader {
         gray: &GrayImage,
         native: &PageTextLayer,
         visibility: TextVisibility,
-    ) -> NativeResult<(Vec<Line>, u16, bool)> {
+        check: impl Fn() -> Result<(), String>,
+    ) -> NativeResult<(Vec<Line>, u16, bool, bool)> {
         if gray.is_empty() || gray.len() > MAX_DETECTOR_PIXELS {
             return Err("invalid Myna page raster size".into());
         }
@@ -84,9 +85,16 @@ impl PageReader {
         // mixed page needs per-run mapping before any native run can be trusted.
         let recovered = match visibility {
             TextVisibility::None | TextVisibility::Visible => ordered_native_lines(native),
-            TextVisibility::Hidden | TextVisibility::Mixed => Vec::new(),
+            TextVisibility::Hidden => Vec::new(),
+            TextVisibility::Mixed => {
+                return Err("Mixed PDF text must be mapped to visible runs first".into())
+            }
         };
+        let masked = (!recovered.is_empty()).then(|| mask_native_runs(gray, native));
+        let gray = masked.as_ref().unwrap_or(gray);
+        check()?;
         let initial = self.detect(gray)?;
+        check()?;
         let (rotation, rotated, (mut lines, scale)) = if recovered.is_empty() {
             self.orient(gray, initial)?
         } else {
@@ -109,7 +117,9 @@ impl PageReader {
             a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]))
         });
         let mut new = Vec::new();
+        let mut needs_review = false;
         for mut line in lines {
+            check()?;
             line.height /= scale;
             for point in &mut line.centre {
                 point[0] /= scale;
@@ -132,12 +142,7 @@ impl PageReader {
             bounds[2] = (bounds[2] * sx).clamp(0.0, native.width);
             bounds[1] = (bounds[1] * sy).clamp(0.0, native.height);
             bounds[3] = (bounds[3] * sy).clamp(0.0, native.height);
-            if bounds[2] <= bounds[0]
-                || bounds[3] <= bounds[1]
-                || recovered
-                    .iter()
-                    .any(|existing| overlaps(bounds, existing.bounds))
-            {
+            if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] {
                 continue;
             }
             refine(&mut self.refiner, gray, &mut line)?;
@@ -170,6 +175,8 @@ impl PageReader {
                     layout_bounds,
                     source: "ocr",
                 });
+            } else {
+                needs_review = true;
             }
         }
         let new = remove_contained_ltr_fragments(new);
@@ -187,7 +194,13 @@ impl PageReader {
             output.push(line);
         }
         output.extend(new);
-        Ok((output, u16::from((4 - rotation) % 4) * 90, slope != 0.0))
+        check()?;
+        Ok((
+            output,
+            u16::from((4 - rotation) % 4) * 90,
+            slope != 0.0,
+            needs_review,
+        ))
     }
 
     fn read_line(
@@ -505,8 +518,54 @@ fn line_bounds(line: &detector::DetectedLine, slope: f32) -> [f32; 4] {
     result
 }
 
-fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool {
-    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+// Mask each painted text run before detection. A merged PDF.js line can span
+// image text between its native runs, so its enclosing box is too broad.
+fn mask_native_runs(gray: &GrayImage, page: &PageTextLayer) -> GrayImage {
+    let mut masked = gray.clone();
+    let sx = gray.width() as f32 / page.width;
+    let sy = gray.height() as f32 / page.height;
+    let stride = gray.width() as usize;
+    for block in &page.blocks {
+        let [x, y, w, h] = block.bounds;
+        if block.text.trim().is_empty() || w <= 0.0 || h <= 0.0 {
+            continue;
+        }
+        let x0 = (x * sx).floor().clamp(0.0, gray.width() as f32) as usize;
+        let x1 = ((x + w) * sx).ceil().clamp(0.0, gray.width() as f32) as usize;
+        let y0 = (y * sy).floor().clamp(0.0, gray.height() as f32) as usize;
+        let y1 = ((y + 1.2 * h) * sy).ceil().clamp(0.0, gray.height() as f32) as usize;
+        for row in masked.chunks_exact_mut(stride).take(y1).skip(y0) {
+            row[x0..x1].fill(255);
+        }
+    }
+    masked
+}
+
+#[test]
+fn preserves_pixels_between_painted_runs_on_the_same_line() {
+    use crate::document_uploads::pdf::page_text::PageTextBlock;
+    let native = PageTextLayer {
+        schema_version: 1,
+        page_index: 0,
+        width: 10.0,
+        height: 10.0,
+        ocr: None,
+        blocks: [0.0, 7.0]
+            .into_iter()
+            .enumerate()
+            .map(|(index, x)| PageTextBlock {
+                text: "Painted".into(),
+                bounds: [x, 2.0, 3.0, 3.0],
+                order: index as u32,
+                confidence: None,
+            })
+            .collect(),
+    };
+    let original = GrayImage::from_pixel(20, 20, image::Luma([0]));
+    let masked = mask_native_runs(&original, &native);
+    assert_eq!(masked.get_pixel(0, 4).0, [255]);
+    assert_eq!(masked.get_pixel(9, 4).0, [0]);
+    assert_eq!(masked.get_pixel(18, 4).0, [255]);
 }
 
 fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {

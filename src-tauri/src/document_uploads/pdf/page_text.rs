@@ -5,7 +5,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::document_export::pdf::ReadingBlock;
 use serde::{Deserialize, Serialize};
 
 const SCHEMA_VERSION: u32 = 1;
@@ -16,6 +15,29 @@ const MAX_BLOCKS: usize = 50_000;
 const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 
 static NEXT_TEMP_FILE: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub(crate) enum ReadingBlock {
+    Paragraph(Vec<String>),
+    Heading {
+        text: String,
+        secondary: bool,
+    },
+    Figure {
+        caption: String,
+        jpeg: String,
+    },
+    List(Vec<String>),
+    Footnote {
+        number: u16,
+        text: String,
+    },
+    Table {
+        rows: Vec<Vec<Option<String>>>,
+        headers: usize,
+    },
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +58,8 @@ pub(crate) enum PageOcr {
     Myna {
         model_revision: String,
         text_rotation: u16,
+        #[serde(default)]
+        needs_review: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reading_layout: Option<Vec<ReadingBlock>>,
     },
@@ -64,13 +88,7 @@ pub(crate) fn write_page_text_layer(
     upload_dir: &Path,
     layer: &PageTextLayer,
 ) -> Result<(), String> {
-    validate(layer)?;
-    let bytes = serde_json::to_vec(layer)
-        .map_err(|err| format!("Failed to serialize PDF page text: {err}"))?;
-    if bytes.len() as u64 > MAX_LAYER_BYTES {
-        return Err("PDF page text layer exceeds the 4 MB storage limit".into());
-    }
-
+    let bytes = encode_layer(layer)?;
     let path = layer_path(upload_dir, layer.page_index);
     let parent = path
         .parent()
@@ -78,6 +96,17 @@ pub(crate) fn write_page_text_layer(
     fs::create_dir_all(parent)
         .map_err(|err| format!("Failed to create PDF page text directory: {err}"))?;
     write_atomically(&path, &bytes)
+}
+
+pub(crate) fn encode_layer(layer: &PageTextLayer) -> Result<Vec<u8>, String> {
+    validate(layer)?;
+    let bytes = serde_json::to_vec(layer)
+        .map_err(|err| format!("Failed to serialize PDF page text: {err}"))?;
+    if bytes.len() as u64 > MAX_LAYER_BYTES {
+        return Err("PDF page text layer exceeds the 4 MB storage limit".into());
+    }
+
+    Ok(bytes)
 }
 
 /// Read one page layer with a decompressed byte cap and revalidate every value;
@@ -94,10 +123,14 @@ pub(crate) fn read_page_text_layer(
         .take(MAX_LAYER_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|err| format!("Failed to read PDF page text: {err}"))?;
+    decode_layer(&bytes, page_index)
+}
+
+pub(crate) fn decode_layer(bytes: &[u8], page_index: u32) -> Result<PageTextLayer, String> {
     if bytes.len() as u64 > MAX_LAYER_BYTES {
         return Err("PDF page text layer exceeds the 4 MB storage limit".into());
     }
-    let layer: PageTextLayer = serde_json::from_slice(&bytes)
+    let layer: PageTextLayer = serde_json::from_slice(bytes)
         .map_err(|err| format!("Failed to parse PDF page text: {err}"))?;
     validate(&layer)?;
     if layer.page_index != page_index {
@@ -141,7 +174,8 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
 ///
 /// The viewer reads this tiny derived marker when choosing its Find adapter,
 /// avoiding an O(page count) sidecar scan every time a PDF is opened.
-pub(crate) fn sync_ocr_text_marker(upload_dir: &Path, present: bool) -> Result<(), String> {
+#[cfg(test)]
+fn sync_ocr_text_marker(upload_dir: &Path, present: bool) -> Result<(), String> {
     let path = upload_dir.join(PAGE_TEXT_DIR).join(OCR_TEXT_MARKER_FILE);
     if present {
         let parent = path
@@ -191,6 +225,7 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
         model_revision,
         text_rotation,
         reading_layout,
+        ..
     }) = &layer.ocr
     {
         if reading_layout.as_ref().is_some_and(|layout| {

@@ -1,22 +1,12 @@
 # Standalone Myna OCR experiment
 
-Stage 1 measures the upstream CPU parser on a small PDF. See the
-[feasibility report and Stage 1 results](../../docs/myna-ocr-feasibility.md#stage-1-results)
-for the scope and review gate.
+Use these tools to reproduce the [Myna benchmark](../../docs/myna-ocr-benchmark.md).
+Production uses the [shared native OCR engine](../../docs/myna-ocr-native.md).
 
-For Stage 2, use the [fixture corpus and build instructions](fixtures/README.md).
-It pins the prepared inputs and ground truth for a later fallback-only evaluation.
-
-For Stage 3, the [benchmark instructions](benchmark/README.md) reproduce
-the [OCR and reconstruction results](../../docs/myna-ocr-benchmark.md).
-
-Stages 4–6 cover [reading copies](reading-copy/README.md),
-[translation](translation/README.md), and [the shared OCR adapter](../../docs/myna-ocr-adapter.md).
-The [Stage 7 assessment](../../docs/myna-ocr-deployment.md) covers deployment
-and which parts of this experiment to retain.
-
-Use [native inference parity](../../docs/myna-ocr-native.md) to compare the
-app's Rust code against the pinned Python fallback on the same raster tensors.
+Start with the environment below and the [frozen corpus](fixtures/README.md).
+Then run the [benchmark](benchmark/README.md), [reading-copy prototype](reading-copy/README.md),
+or [translation comparison](translation/README.md). The [deployment measurements](deployment/README.md)
+record the cost of the earlier Python candidate.
 
 ## Prepare the environment
 

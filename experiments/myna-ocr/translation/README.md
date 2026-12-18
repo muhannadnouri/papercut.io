@@ -18,11 +18,14 @@ Use the generated [Stage 3](../benchmark/README.md) and
 [Stage 4](../reading-copy/README.md) artifacts.
 
 ```bash
-myna_panel="$PWD/.cache/myna-ocr/stage5"
+myna_cache="$PWD/.cache/myna-ocr"
+myna_panel="$myna_cache/stage5"
+# Set myna_stage3 to the benchmark output directory before running.
+myna_stage4="$myna_cache/stage4"
 myna_tools=experiments/myna-ocr/translation
 
-"$myna_python" "$myna_tools/prepare.py" --corpus .cache/myna-ocr/corpus-stage2 \
-  --stage3 .cache/myna-ocr/stage3 --stage4 .cache/myna-ocr/stage4 --out "$myna_panel"
+"$myna_python" "$myna_tools/prepare.py" --corpus "$myna_cache/corpus" \
+  --stage3 "$myna_stage3" --stage4 "$myna_stage4" --out "$myna_panel"
 mkdir -p "$myna_panel/tmp"
 
 unshare --user --map-root-user --net env TMPDIR="$myna_panel/tmp" \

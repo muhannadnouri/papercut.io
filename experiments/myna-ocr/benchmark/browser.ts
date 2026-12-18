@@ -26,6 +26,7 @@ async function papercutPdf(fixture: Fixture) {
     importedAtMs: 0, bytes: 0, sections: 0, textStatus: 'processing',
   }
   const pages: PdfPageTextLayer[] = []
+  const pending = new Map<number, PdfPageTextLayer>()
   Object.defineProperty(window, '__TAURI_INTERNALS__', {
     configurable: true,
     value: {
@@ -39,13 +40,23 @@ async function papercutPdf(fixture: Fixture) {
             return response.arrayBuffer()
           }
           case 'document_uploads_get_pdf_asset_path': return url
+          case 'document_uploads_begin_pdf_recognition':
+          case 'document_uploads_discard_pdf_recognition':
+            pending.clear()
+            return
           case 'document_uploads_store_pdf_page_text': {
             const layer = request.layer as PdfPageTextLayer
-            pages[layer.pageIndex] = layer
+            if (request.attempt) pending.set(layer.pageIndex, layer)
+            else pages[layer.pageIndex] = layer
             return
           }
-          case 'document_uploads_get_pdf_page_text': return pages[Number(request.pageIndex)]
+          case 'document_uploads_get_pdf_page_text': {
+            const pageIndex = Number(request.pageIndex)
+            return request.attempt ? pending.get(pageIndex) : pages[pageIndex]
+          }
           case 'document_uploads_finalize_pdf':
+            for (const [index, layer] of pending) pages[index] = layer
+            pending.clear()
             return {...staged, title: request.title || staged.title, sections: request.pageCount, textStatus: request.textStatus}
           case 'document_uploads_delete': return {id: staged.id, url, bytesFreed: 0}
           default: throw new Error('Unhandled benchmark IPC: ' + command)

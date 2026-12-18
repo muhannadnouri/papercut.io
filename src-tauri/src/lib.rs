@@ -5,7 +5,10 @@ mod document_scanner;
 mod document_uploads;
 mod lan;
 mod library_transfer;
-#[cfg(any(feature = "myna-ocr-linked", feature = "experimental-search-embeddings-core"))]
+#[cfg(any(
+    feature = "myna-ocr-linked",
+    feature = "experimental-search-embeddings-core"
+))]
 mod model_download;
 mod native_tts;
 #[cfg(any(
@@ -39,7 +42,17 @@ pub fn run() {
     }));
 
     #[cfg(feature = "myna-ocr-linked")]
-    let builder = builder.manage(document_uploads::pdf::myna::MynaState::default());
+    let builder = builder
+        .manage(document_uploads::pdf::myna::MynaState::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                webview
+                    .state::<document_uploads::pdf::myna::MynaState>()
+                    .page_reloading();
+            }
+        });
 
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -96,6 +109,8 @@ pub fn run() {
             document_uploads::commands::document_uploads_get_pdf_narration_segments,
             document_uploads::commands::document_uploads_get_pdf_page_text,
             document_uploads::commands::document_uploads_pdf_has_ocr_text,
+            document_uploads::commands::document_uploads_begin_pdf_recognition,
+            document_uploads::commands::document_uploads_discard_pdf_recognition,
             document_uploads::commands::document_uploads_store_pdf_page_text,
             document_uploads::commands::document_uploads_finalize_pdf,
             document_export::pdf::export_pdf_reading_copy,

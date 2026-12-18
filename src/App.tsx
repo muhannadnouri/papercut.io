@@ -266,6 +266,7 @@ function App() {
       sections: upload.sections,
       coverMediaType: upload.coverMediaType,
       textStatus: upload.textStatus,
+      ocrGeneration: upload.ocrGeneration,
     })),
     ...userUploads.map((upload) => ({
       title: upload.title,
@@ -423,6 +424,13 @@ function App() {
   const handleViewLibraryDocument = useCallback((url: string) => {
     return handleViewDocument(url, undefined, { restoreBookmark: true })
   }, [handleViewDocument])
+
+  const handleOpenPdfSource = useCallback((id: string, pageIndex: number) => {
+    const pdf = uploadedDocuments.find(document => document.sourceKind === 'pdf' && document.id === id)
+    if (pdf && pageIndex >= 0 && pageIndex < pdf.sections) {
+      void handleViewDocument(pdf.url, { pageIndex })
+    }
+  }, [handleViewDocument, uploadedDocuments])
 
   const handleCloseDocument = useCallback(() => {
     setTranslationSeedDocument(null)
@@ -653,7 +661,7 @@ function App() {
       <>
         <div ref={readerContainerRef} inert={audiobookActionBusy ? true : undefined}>
           <DocumentViewer
-            key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
+            key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${selectedDocument?.ocrGeneration ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
             url={selectedDoc}
             format={selectedFormat}
             isTranslationDraft={Boolean(draft)}
@@ -768,6 +776,7 @@ function App() {
             onSelectionIntent={audioControlsProps.canPlayAudiobook ? readerPlayback.selectionActions : undefined}
             onTextTargetApiChange={readerPlayback.register}
             searchTarget={searchOpenTarget}
+            onOpenPdfSource={handleOpenPdfSource}
             restoreBookmark={restoreBookmark}
             loading={documentLoad.status === 'loading' && documentLoad.url === selectedDoc}
             restoringDocument={documentLoad.status === 'restoring' && documentLoad.url === selectedDoc}

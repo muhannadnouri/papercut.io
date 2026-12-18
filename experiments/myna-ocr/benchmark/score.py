@@ -269,20 +269,22 @@ def table_rows(node):
     ]
 
 
-def structure(markup, blocks):
+def structure(markup, blocks, heading_offset=0, document_nodes=None):
     nodes = markup.nodes
+    document_nodes = nodes if document_nodes is None else document_nodes
     tables = [table_rows(node) for node in nodes if node["tag"] == "table"]
     expected_tables = [content for _, role, content, *_ in blocks if role == "table"]
     checks = {}
-    for key, role, content, *meta in blocks:
+    for index, (key, role, content, *meta) in enumerate(blocks):
         if role in ("h1", "h2", "p"):
-            tags = {"h1", "h2", "h3", "h4", "h5", "h6"} if role.startswith("h") else {"p"}
+            tag = f"h{int(role[1]) + heading_offset}" if role.startswith("h") else "p"
             checks[key] = {"role": role, "exact": any(
-                node["tag"] in tags and normalize(node["text"]) == normalize(content) for node in nodes
+                node["tag"] == tag and normalize(node["text"]) == normalize(content) for node in nodes
             )}
         elif role == "list":
-            items = [normalize(node["text"]).lstrip("• ").strip() for node in nodes if node["tag"] == "li"]
-            checks[key] = {"role": role, "exact": all(item in items for item in content)}
+            items = [[normalize(item["text"]).lstrip("• ").strip() for item in node["children"]
+                      if item["tag"] == "li"] for node in nodes if node["tag"] in {"ol", "ul"}]
+            checks[key] = {"role": role, "exact": [normalize(item) for item in content] in items}
         elif role == "table":
             cells = [[(tag, value, *(spans or [1, 1])) for tag, value, *spans in row] for row in content]
             grid = [[(tag, rowspan, colspan) for tag, _, rowspan, colspan in row] for row in cells]
@@ -301,10 +303,18 @@ def structure(markup, blocks):
             target_ids = {node["attrs"].get("id") for node in nodes
                           if normalize(node["text"]) == normalize(content)}
             linked = any(node["tag"] == "a" and node["attrs"].get("href", "")[1:] in target_ids
-                         and node["attrs"].get("href", "").startswith("#") for node in nodes)
+                         and node["attrs"].get("href", "").startswith("#") for node in document_nodes)
             checks[key] = {"role": role, "exact": text_present, "linked": linked}
         elif role == "figure":
-            checks[key] = {"role": role, "exact": any(node["tag"] == "img" for node in nodes)}
+            after = blocks[index + 1:index + 2]
+            expected = normalize(after[0][2]) if after and after[0][1] == "caption" else None
+            checks[key] = {"role": role, "exact": any(
+                node["tag"] == "figure"
+                and any(image["attrs"].get("src") for image in descendants(node, {"img"}))
+                and (expected is None or any(normalize(caption["text"]) == expected
+                                             for caption in descendants(node, {"figcaption"})))
+                for node in nodes
+            )}
         elif role == "caption":
             checks[key] = {"role": role, "exact": any(
                 node["tag"] == "figcaption" and normalize(node["text"]) == content for node in nodes

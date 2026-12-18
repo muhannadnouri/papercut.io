@@ -315,6 +315,7 @@ fn persist_document<R: Runtime>(
         sections: parsed.sections.len(),
         cover_media_type,
         text_status: "ready".into(),
+        ocr_generation: None,
     })
 }
 
@@ -412,6 +413,7 @@ pub(crate) fn restore_transferred_document<R: Runtime>(
         sections: parsed.sections.len(),
         cover_media_type,
         text_status: "ready".into(),
+        ocr_generation: None,
     })
 }
 

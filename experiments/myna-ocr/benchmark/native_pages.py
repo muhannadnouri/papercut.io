@@ -96,9 +96,14 @@ def main():
                     assert header == "data:image/jpeg;base64"
                     assert b64decode(jpeg, validate=True).startswith(b"\xff\xd8\xff")
                     assert node["attrs"]["alt"]
-            ids = {node["attrs"].get("id") for node in nodes}
+            ids = [node["attrs"]["id"] for node in markup.nodes if "id" in node["attrs"]]
+            assert len(set(ids)) == len(ids), "Duplicate reading-copy anchor"
             assert all(link[1:] in ids for link in links if link.startswith("#"))
-            row["native_layout"] = structure(SimpleNamespace(nodes=nodes, text=section["text"]), blocks)
+            for node in nodes:
+                if node["tag"] == "a" and node["attrs"]["href"].startswith("original.pdf"):
+                    assert node["attrs"]["data-papercut-pdf-link"] == f"{spec['sha256']}:{index+1}"
+            row["native_layout"] = structure(SimpleNamespace(nodes=nodes, text=section["text"]), blocks,
+                                             heading_offset=2, document_nodes=markup.nodes)
             row["python_layout"] = structure(Markup(reference_page["html"]), blocks)
         if name == "hybrid-cargo":
             row["image_text_recovered"] = "Delivery reference FP 2048".casefold() in text.casefold()

@@ -76,9 +76,9 @@ export function PdfRecognitionPrompt({
   const activeEngine = interrupted && status.recognitionEngine
     ? status.recognitionEngine
     : mynaInstalled ? engine : 'tesseract'
-  const showForm = (recognitionRequired || recognitionAvailable || (ready && mynaInstalled) || interrupted) &&
-    !recognizing && !issueAction
   const readingCopy = usePdfReadingCopyAvailability(documentUrl, textStatus, operationBusy)
+  const showForm = (recognitionRequired || recognitionAvailable || (ready && (mynaInstalled || readingCopy)) || interrupted) &&
+    !recognizing && !issueAction
 
   if (!recognitionRequired && !recognitionAvailable && !ownsStatus && !readingCopy && !showForm) {
     return null
@@ -164,7 +164,7 @@ export function PdfRecognitionPrompt({
                     }]}
                     onChange={(value) => setEngine(value as PdfOcrEngineId)} />
                 </div>}
-                {activeEngine === 'tesseract' && !ready && <div className="pdf-recognition-prompt-language">
+                {activeEngine === 'tesseract' && <div className="pdf-recognition-prompt-language">
                   <span id={languageLabelId}>{t('library.scanSetup.textLanguage')}</span>
                   <AppSelect
                     value={activeLanguage}
@@ -183,7 +183,7 @@ export function PdfRecognitionPrompt({
                     onChange={(value) => setLanguage(value as PdfOcrLanguage)}
                   />
                 </div>}
-                {(!ready || activeEngine === 'myna') && <div className="pdf-recognition-prompt-actions">
+                <div className="pdf-recognition-prompt-actions">
                   <button
                     type="button"
                     className="pdf-recognition-prompt-primary"
@@ -195,11 +195,13 @@ export function PdfRecognitionPrompt({
                       ? 'library.status.resumeRecognition'
                       : activeEngine === 'myna'
                         ? 'reader.pdf.recognizeWithMyna'
-                        : recognitionAvailable
-                          ? 'reader.pdf.improveSearchable'
-                          : 'reader.pdf.makeSearchable')}</span>
+                        : ready
+                          ? 'reader.pdf.recognizeWithTesseract'
+                          : recognitionAvailable
+                            ? 'reader.pdf.improveSearchable'
+                            : 'reader.pdf.makeSearchable')}</span>
                   </button>
-                </div>}
+                </div>
               </div>
             )}
           </Dialog>

@@ -121,7 +121,7 @@ export function PdfRecognitionStatus({
               )}
             </ul>
           </details>
-          {issueAction === 'accept' && !status.recognitionImprovementAttempted && (
+          {issueAction === 'accept' && !status.recognitionImprovementAttempted && status.recognitionEngine !== 'myna' && (
             <p className="pdf-recognition-review-help">
               {t('library.status.recognitionRetryHelp')}
             </p>
@@ -136,6 +136,15 @@ export function PdfRecognitionStatus({
                 >
                   <RetryIcon />
                   {t('library.status.retryRecognitionPages')}
+                </button>
+              )}
+              {status.recognitionEngine === 'myna' && (
+                <button type="button"
+                  className="document-batch-cancel pdf-recognition-action pdf-recognition-action-secondary"
+                  onClick={() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', issues, 'tesseract')}
+                >
+                  <RetryIcon />
+                  {t('library.status.retryWithTesseract')}
                 </button>
               )}
               {status.status === 'recognized' && issueAction === 'accept' && (

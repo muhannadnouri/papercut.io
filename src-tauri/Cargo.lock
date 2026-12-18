@@ -144,6 +144,7 @@ dependencies = [
  "misaki-rs",
  "num2words 1.2.0",
  "ort",
+ "ort-sys",
  "percent-encoding",
  "pulldown-cmark",
  "rcgen",

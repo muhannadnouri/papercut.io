@@ -26,6 +26,8 @@ pub(crate) struct UploadedDocument {
     pub(crate) sections: usize,
     pub(crate) cover_media_type: Option<String>,
     pub(crate) text_status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) ocr_generation: Option<u64>,
 }
 
 /// One file that could not be imported while the rest of its batch continued.

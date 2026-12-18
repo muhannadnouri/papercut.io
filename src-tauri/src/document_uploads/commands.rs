@@ -10,9 +10,10 @@ use tauri::{ipc::Channel, Runtime};
 use super::batch::{delete_batch, delete_folder, import_batch, import_folder, import_paths};
 use super::organization::{create_folder, list_organization, move_items, rename_folder, reorder};
 use super::pdf::{
-    finalize_pdf_index, get_pdf_narration_segments, get_pdf_page_text_layer, get_pdf_source_bytes,
-    get_pdf_source_path, pdf_has_ocr_text, store_pdf_page_text, PageTextLayer, PdfFinalizeRequest,
-    PdfNarrationSegment, PdfPageTextReadRequest, PdfPageTextRequest,
+    begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
+    get_pdf_page_text_layer, get_pdf_source_bytes, get_pdf_source_path, pdf_has_ocr_text,
+    store_pdf_page_text, PageTextLayer, PdfFinalizeRequest, PdfNarrationSegment,
+    PdfPageTextReadRequest, PdfPageTextRequest, PdfRecognitionRequest,
 };
 use super::pipeline::{delete_upload, get_cover, get_source, import_pasted_text};
 use super::search::{concordance_upload, find_pdf_text, search_uploads};
@@ -240,6 +241,26 @@ pub async fn document_uploads_pdf_has_ocr_text<R: Runtime>(
     tauri::async_runtime::spawn_blocking(move || pdf_has_ocr_text(&app, &request.document_url))
         .await
         .map_err(|err| format!("PDF OCR marker task failed: {err}"))?
+}
+
+#[tauri::command]
+pub async fn document_uploads_begin_pdf_recognition<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    request: PdfRecognitionRequest,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || begin_pdf_recognition(&app, request))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn document_uploads_discard_pdf_recognition<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    request: PdfRecognitionRequest,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || discard_pdf_recognition(&app, request))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 /// Persist one bounded page text layer emitted by PDF.js.

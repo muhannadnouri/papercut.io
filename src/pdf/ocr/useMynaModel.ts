@@ -1,4 +1,7 @@
-import { invoke } from '@tauri-apps/api/core'
+import {
+  Channel,
+  invoke,
+} from '@tauri-apps/api/core'
 import {
   useEffect,
   useState,
@@ -8,6 +11,14 @@ interface MynaModelStatus {
   installed: boolean
   hasFiles: boolean
   downloadBytes: number
+  downloadPending: boolean
+}
+
+interface MynaProgress {
+  status: 'downloading' | 'verifying'
+  downloadedBytes: number
+  totalBytes: number
+  percent: number
 }
 
 export function useMynaModel(enabled: boolean) {
@@ -15,6 +26,7 @@ export function useMynaModel(enabled: boolean) {
   const [busy, setBusy] = useState<'install' | 'remove'>()
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState('')
+  const [progress, setProgress] = useState<MynaProgress | null>(null)
 
   useEffect(() => {
     if (!enabled) {
@@ -39,7 +51,13 @@ export function useMynaModel(enabled: boolean) {
     setError('')
     setBusy(action)
     try {
-      await invoke('myna_ocr_' + action)
+      if (action === 'install') {
+        const channel = new Channel<MynaProgress>()
+        channel.onmessage = setProgress
+        await invoke('myna_ocr_install', { progress: channel })
+      } else {
+        await invoke('myna_ocr_remove')
+      }
     } catch (failure) {
       if (!String(failure).includes('Myna download cancelled')) {
         setError(String(failure))
@@ -50,6 +68,7 @@ export function useMynaModel(enabled: boolean) {
       } catch {
         setStatus(undefined)
       }
+      setProgress(null)
       setBusy(undefined)
       setStopping(false)
     }
@@ -70,6 +89,10 @@ export function useMynaModel(enabled: boolean) {
     busy,
     stopping,
     error,
+    progress: progress && {
+      ...progress,
+      message: '',
+    },
     mutate,
     cancel,
   }

@@ -6,13 +6,46 @@ use std::fs::File;
 use std::io::{self, Read, Seek};
 #[cfg(not(target_os = "ios"))]
 use std::io::{BufReader, BufWriter, Write};
-#[cfg(any(not(target_os = "ios"), test))]
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::{Manager, Runtime};
 #[cfg(not(target_os = "ios"))]
 use tauri_plugin_dialog::{DialogExt, FilePath};
 #[cfg(not(target_os = "ios"))]
 use tauri_plugin_fs::{FsExt, OpenOptions};
+
+const CACHE_DIR: &str = "document-exports";
+const IOS_STAGE_PREFIX: &str = "document-ios-export-";
+
+fn export_cache<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<PathBuf, String> {
+    let path = crate::library_transfer::transfer_cache_dir(app)?.join(CACHE_DIR);
+    crate::library_transfer::create_private_directory(&path)?;
+    Ok(path)
+}
+
+/// Only called at startup and by app reset once exports have stopped.
+pub(crate) fn cleanup_orphaned_exports(cache: &Path) {
+    let path = cache.join(CACHE_DIR);
+    if let Ok(metadata) = std::fs::symlink_metadata(&path) {
+        if metadata.is_dir() {
+            let _ = std::fs::remove_dir_all(path);
+        } else {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+    // Older iOS exports used named folders directly in the cache root.
+    if let Ok(entries) = std::fs::read_dir(cache) {
+        for entry in entries.flatten() {
+            if entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with(IOS_STAGE_PREFIX))
+                && entry.file_type().is_ok_and(|kind| kind.is_dir())
+            {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+}
 
 pub(crate) struct ZipExport {
     #[cfg_attr(target_os = "ios", allow(dead_code))]
@@ -25,13 +58,15 @@ pub(crate) fn save_zip<R: Runtime>(
     export: ZipExport,
     write: impl FnOnce(&mut File) -> Result<(), String>,
 ) -> Result<bool, String> {
+    // This is also the reservation held by Erase Everything during its wipe.
+    let _batch = app
+        .state::<crate::document_uploads::DocumentUploadState>()
+        .begin_batch()?;
     #[cfg(target_os = "ios")]
     {
-        let cache = app.path().app_cache_dir().map_err(save_error)?;
-        std::fs::create_dir_all(&cache).map_err(save_error)?;
         let stage = tempfile::Builder::new()
-            .prefix("document-ios-export-")
-            .tempdir_in(cache)
+            .prefix(IOS_STAGE_PREFIX)
+            .tempdir_in(export_cache(app)?)
             .map_err(save_error)?;
         let path = stage.path().join(export.file_name);
         let mut file = File::create_new(&path).map_err(save_error)?;
@@ -61,9 +96,8 @@ pub(crate) fn save_zip<R: Runtime>(
             }
             write_local_file(&path, write)?;
         } else {
-            let cache = app.path().app_cache_dir().map_err(save_error)?;
-            std::fs::create_dir_all(&cache).map_err(save_error)?;
-            let mut stage = tempfile::NamedTempFile::new_in(cache).map_err(save_error)?;
+            let mut stage =
+                tempfile::NamedTempFile::new_in(export_cache(app)?).map_err(save_error)?;
             write(stage.as_file_mut())?;
             stage.as_file().sync_all().map_err(save_error)?;
             copy_staged_file(app, stage.path(), destination)?;
@@ -127,4 +161,19 @@ pub(crate) fn write_local_file(
         .persist(destination)
         .map_err(|err| save_error(err.error))?;
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn removes_only_app_owned_export_staging() {
+    let cache = tempfile::tempdir().unwrap();
+    let path = cache.path();
+    for directory in [CACHE_DIR, "document-ios-export-legacy", "unrelated"] {
+        std::fs::create_dir(path.join(directory)).unwrap();
+        std::fs::write(path.join(directory).join("archive"), "private document").unwrap();
+    }
+    cleanup_orphaned_exports(path);
+    assert!(!path.join(CACHE_DIR).exists());
+    assert!(!path.join("document-ios-export-legacy").exists());
+    assert!(path.join("unrelated/archive").exists());
 }

@@ -228,7 +228,7 @@ def compare(title, pages):
     parts = [f'<h1>{escape(title)}</h1><main><section><h2>Original PDF</h2><div>{images}</div></section>']
     for label, filename in [
         ("Current Papercut extraction", "current.html"),
-        ("Raw Myna layout", "myna.html"),
+        ("Filtered Myna layout", "myna.html"),
         ("Papercut reading copy after import", "comparison-copy.html"),
     ]:
         parts.append(f'<section><h2>{label}</h2><iframe title="{label}" src="{filename}" sandbox></iframe></section>')

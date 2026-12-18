@@ -1,6 +1,6 @@
 # Myna reading-copy prototype
 
-The [Stage 4 report](../../../docs/myna-ocr-reading-copies.md) covers what the
+The [Stage 4 report](../../../docs/myna-ocr-benchmark.md#reading-copies-and-translation) covers what the
 five examples show. Start with the generated review index to open the four-way
 comparisons. To try an example in Papercut, use its ordinary HTML import on
 `reading.html`, then follow the “Source page” and “Back to reading page” links.
@@ -16,11 +16,13 @@ and assemble the four-way review ZIP.
 
 ```bash
 myna_copy=experiments/myna-ocr/reading-copy
-myna_output=.cache/myna-ocr/stage4-review-build
+myna_cache="$PWD/.cache/myna-ocr"
+myna_stage4="$myna_cache/stage4"
+# Set myna_stage3 to the benchmark output directory before running.
 # Set myna_python to the Stage 1 virtual environment's bin/python.
 unshare --user --map-root-user --net "$myna_python" "$myna_copy/make_examples.py" \
-  --corpus .cache/myna-ocr/corpus-stage2 --stage3 .cache/myna-ocr/stage3 \
-  --models .cache/myna-ocr/models --out "$myna_output"
+  --corpus "$myna_cache/corpus" --stage3 "$myna_stage3" \
+  --models "$myna_cache/repro/models" --out "$myna_stage4"
 ```
 
 Use a fresh output directory for generation. The partial control reruns Myna

@@ -12,16 +12,43 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard,
     },
 };
-use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+use tauri::{ipc::Channel, AppHandle, Manager, Runtime, WebviewWindow};
 
 #[derive(Default)]
 pub(crate) struct MynaState {
-    reader: Mutex<Option<(String, PageReader)>>,
+    active: Mutex<Option<Arc<Job>>>,
+    work: Mutex<()>,
     installing: Mutex<()>,
     cancel_install: AtomicBool,
+}
+
+impl MynaState {
+    pub(crate) fn page_reloading(&self) {
+        if let Ok(mut active) = self.active.lock() {
+            if let Some(job) = active.take() {
+                job.cancelled.store(true, Ordering::Relaxed);
+            }
+        }
+        self.cancel_install.store(true, Ordering::Relaxed);
+    }
+}
+
+struct Job {
+    key: String,
+    cancelled: AtomicBool,
+    reader: Mutex<Option<PageReader>>,
+}
+
+impl Job {
+    fn check(&self) -> Result<(), String> {
+        if self.cancelled.load(Ordering::Relaxed) {
+            return Err("Myna job is closed.".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Serialize)]
@@ -30,6 +57,16 @@ pub(crate) struct ModelStatus {
     installed: bool,
     has_files: bool,
     download_bytes: u64,
+    download_pending: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ModelProgress {
+    status: &'static str,
+    downloaded_bytes: u64,
+    total_bytes: u64,
+    percent: u64,
 }
 
 fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
@@ -64,23 +101,28 @@ async fn background<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub(crate) fn myna_ocr_status<R: Runtime>(
+pub(crate) async fn myna_ocr_status<R: Runtime>(
     window: WebviewWindow<R>,
     app: AppHandle<R>,
 ) -> Result<ModelStatus, String> {
     main_window(&window)?;
-    let dir = root(&app)?;
-    Ok(ModelStatus {
-        installed: models::present(&dir),
-        has_files: dir.exists(),
-        download_bytes: models::download_bytes(),
+    background(move || {
+        let dir = root(&app)?;
+        Ok(ModelStatus {
+            installed: models::verify(&dir, || Ok(())).is_ok(),
+            has_files: dir.exists() || dir.with_extension("installing").exists(),
+            download_bytes: models::download_bytes(),
+            download_pending: dir.with_extension("installing").exists(),
+        })
     })
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn myna_ocr_install<R: Runtime>(
     window: WebviewWindow<R>,
     app: AppHandle<R>,
+    progress: Channel<ModelProgress>,
 ) -> Result<(), String> {
     main_window(&window)?;
     background(move || {
@@ -90,11 +132,28 @@ pub(crate) async fn myna_ocr_install<R: Runtime>(
             .try_lock()
             .map_err(|_| "Myna is already downloading.")?;
         state.cancel_install.store(false, Ordering::Relaxed);
-        let reader = lock(&state.reader)?;
-        if reader.is_some() {
+        let _work = lock(&state.work)?;
+        if lock(&state.active)?.is_some() {
             return Err("Wait for text recognition to finish before installing Myna.".into());
         }
-        models::install(&root(&app)?, &state.cancel_install)
+        let total = models::download_bytes();
+        let mut last_percent = None;
+        models::install(&root(&app)?, &state.cancel_install, |bytes, verifying| {
+            let percent = bytes * 100 / total;
+            if last_percent != Some(percent) || verifying {
+                let _ = progress.send(ModelProgress {
+                    status: if verifying {
+                        "verifying"
+                    } else {
+                        "downloading"
+                    },
+                    downloaded_bytes: bytes,
+                    total_bytes: total,
+                    percent,
+                });
+                last_percent = Some(percent);
+            }
+        })
     })
     .await
 }
@@ -123,8 +182,8 @@ pub(crate) async fn myna_ocr_remove<R: Runtime>(
             .installing
             .try_lock()
             .map_err(|_| "Wait for the Myna download to finish.")?;
-        let reader = lock(&state.reader)?;
-        if reader.is_some() {
+        let _work = lock(&state.work)?;
+        if lock(&state.active)?.is_some() {
             return Err("Wait for text recognition to finish before removing Myna.".into());
         }
         let dir = root(&app)?;
@@ -139,43 +198,60 @@ pub(crate) async fn myna_ocr_start<R: Runtime>(
     window: WebviewWindow<R>,
     app: AppHandle<R>,
     job: String,
-) -> Result<(), String> {
+) -> Result<&'static str, String> {
     main_window(&window)?;
     if job.is_empty() || job.len() > 100 {
         return Err("Invalid Myna job.".into());
     }
+    let state = app.state::<MynaState>();
+    let job = Arc::new(Job {
+        key: job,
+        cancelled: AtomicBool::new(false),
+        reader: Mutex::new(None),
+    });
+    if let Some(previous) = lock(&state.active)?.replace(Arc::clone(&job)) {
+        previous.cancelled.store(true, Ordering::Relaxed);
+    }
     background(move || {
         let state = app.state::<MynaState>();
-        let _installing = state
-            .installing
-            .try_lock()
-            .map_err(|_| "Wait for the Myna download to finish.")?;
-        let mut reader = lock(&state.reader)?;
-        if reader.is_some() {
-            return Err("Another Myna job is in progress.".into());
+        let result = (|| {
+            let _installing = state
+                .installing
+                .try_lock()
+                .map_err(|_| "Wait for the Myna download to finish.")?;
+            let _work = lock(&state.work)?;
+            job.check()?;
+            let reader = models::load(&root(&app)?, || job.check())?;
+            job.check()?;
+            *lock(&job.reader)? = Some(reader);
+            Ok(models::REVISION)
+        })();
+        if result.is_err() {
+            close_job(&state, &job.key)?;
         }
-        *reader = Some((job, models::load(&root(&app)?, || Ok(()))?));
-        Ok(())
+        result
     })
     .await
 }
 
+fn close_job(state: &MynaState, key: &str) -> Result<(), String> {
+    let mut active = lock(&state.active)?;
+    if active.as_ref().is_some_and(|job| job.key == key) {
+        if let Some(job) = active.take() {
+            job.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub(crate) async fn myna_ocr_close<R: Runtime>(
+pub(crate) fn myna_ocr_close<R: Runtime>(
     window: WebviewWindow<R>,
     app: AppHandle<R>,
     job: String,
 ) -> Result<(), String> {
     main_window(&window)?;
-    background(move || {
-        let state = app.state::<MynaState>();
-        let mut reader = lock(&state.reader)?;
-        if reader.as_ref().is_some_and(|(key, _)| key == &job) {
-            *reader = None;
-        }
-        Ok(())
-    })
-    .await
+    close_job(&app.state::<MynaState>(), &job)
 }
 
 #[derive(Deserialize)]
@@ -196,18 +272,24 @@ pub(crate) async fn myna_ocr_recognize<R: Runtime>(
     main_window(&window)?;
     background(move || {
         let state = app.state::<MynaState>();
-        let mut active = lock(&state.reader)?;
-        let (_, reader) = active
-            .as_mut()
-            .filter(|(key, _)| *key == job)
+        let active = lock(&state.active)?
+            .as_ref()
+            .filter(|active| active.key == job)
+            .cloned()
             .ok_or("Myna job is closed.")?;
+        let _work = lock(&state.work)?;
+        active.check()?;
+        let mut handle = lock(&active.reader)?;
+        let reader = handle.as_mut().ok_or("Myna job is not ready.")?;
         validate(&page.native)?;
         if page.native.ocr.is_some() || page.native.page_index >= super::super::index::MAX_PDF_PAGES
         {
             return Err("Invalid source text for Myna OCR.".into());
         }
         let raster = decode_png(&page.png, &page.native)?;
-        recognize_layer(reader, &raster, &page.native, page.visibility)
+        recognize_layer_checked(reader, &raster, &page.native, page.visibility, || {
+            active.check()
+        })
     })
     .await
 }
@@ -243,20 +325,22 @@ fn decode_png(png: &str, layer: &PageTextLayer) -> Result<DynamicImage, String> 
     reader.decode().map_err(|error| error.to_string())
 }
 
-pub(super) fn recognize_layer(
+fn recognize_layer_checked(
     reader: &mut PageReader,
     raster: &DynamicImage,
     native: &PageTextLayer,
     visibility: TextVisibility,
+    check: impl Fn() -> Result<(), String>,
 ) -> Result<Option<PageTextLayer>, String> {
-    let (lines, rotation, deskewed) = reader
-        .recognize(&raster.to_luma8(), native, visibility)
+    let (lines, rotation, deskewed, needs_review) = reader
+        .recognize(&raster.to_luma8(), native, visibility, &check)
         .map_err(|error| error.to_string())?;
     let (ordered, reading_layout) = layout::analyze(
         &lines,
         deskewed,
         (rotation == 0).then_some((raster, native.width, native.height)),
     );
+    check()?;
     if ordered.is_empty() {
         return Ok(None);
     }
@@ -264,6 +348,7 @@ pub(super) fn recognize_layer(
     layer.ocr = Some(PageOcr::Myna {
         model_revision: models::REVISION.into(),
         text_rotation: rotation,
+        needs_review,
         reading_layout: Some(reading_layout),
     });
     layer.blocks = ordered

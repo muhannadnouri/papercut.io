@@ -1,6 +1,6 @@
 # Stage 7 measurements
 
-The [deployment report](../../../docs/myna-ocr-deployment.md) describes the
+The [deployment report](../../../docs/myna-ocr-native.md#model-distribution-and-maintenance) describes the
 decision. [Measured results](results.json) record the offline inputs and
 process bounds. Keep generated PDFs, weights and logs under the ignored
 experiment cache.
@@ -22,7 +22,7 @@ import pypdfium2 as pdfium
 
 root = Path(sys.argv[1])
 for pages in (100, 500):
-    with closing(pdfium.PdfDocument(".cache/myna-ocr/corpus-stage2/pdf/english-operations-scan.pdf")) as source, closing(pdfium.PdfDocument.new()) as repeated:
+    with closing(pdfium.PdfDocument(".cache/myna-ocr/corpus/pdf/english-operations-scan.pdf")) as source, closing(pdfium.PdfDocument.new()) as repeated:
         assert len(source) == 2
         repeated.import_pages(source, pages=[index % 2 for index in range(pages)])
         with (root / f"operations-{pages}.pdf").open("xb") as stream:
@@ -30,7 +30,7 @@ for pages in (100, 500):
 PY
 for count in 100 500; do
   unshare --user --map-root-user --net "$myna_python" experiments/myna-ocr/run.py \
-    "$myna_stage7/operations-$count.pdf" --models .cache/myna-ocr/models \
+    "$myna_stage7/operations-$count.pdf" --models .cache/myna-ocr/repro/models \
     --out "$myna_stage7/stress-$count" --pages "$count" --threads 1 --timeout 240 || exit
 done
 ```
@@ -42,7 +42,7 @@ wrapper. The installed estimate counts the Stage 0 fallback
 
 ```bash
 awk 'NR > 1 {print $2}' experiments/myna-ocr/models.sha256 |
-  tar --sort=name -C .cache/myna-ocr/models -cf - -T - | bzip2 -6 | wc -c
+  tar --sort=name -C .cache/myna-ocr/repro/models -cf - -T - | bzip2 -6 | wc -c
 ```
 
 To reproduce the reduced-model check, copy the Stage 1 runner and its model

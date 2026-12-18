@@ -3,7 +3,7 @@
 //! PDF.js extraction and rendering live in the frontend. Native PDF storage
 //! and OCR belong here so the HTML and EPUB paths stay independent.
 
-mod index;
+pub(super) mod index;
 #[cfg(feature = "myna-ocr-linked")]
 pub(crate) mod myna;
 pub(super) mod narration;
@@ -11,12 +11,13 @@ pub(super) mod page_text;
 mod source;
 
 pub(crate) use index::{
-    finalize_pdf_index, get_pdf_narration_segments, get_pdf_page_text_layer, pdf_has_ocr_text,
-    pdf_reading_text, store_pdf_page_text, PdfFinalizeRequest, PdfPageTextReadRequest,
-    PdfPageTextRequest, PdfReadingText,
+    begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
+    get_pdf_page_text_layer, pdf_has_ocr_text, pdf_reading_text, store_pdf_page_text,
+    PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
+    PdfRecognitionRequest,
 };
 pub(crate) use narration::PdfNarrationSegment;
-pub(crate) use page_text::PageTextLayer;
+pub(crate) use page_text::{PageTextLayer, ReadingBlock};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;
 pub(crate) use source::{

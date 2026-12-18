@@ -1546,6 +1546,7 @@ pub(crate) fn initialize_storage<R: Runtime>(app: &tauri::AppHandle<R>) -> Resul
         .map_err(|err| format!("Failed to resolve app cache directory: {err}"))?;
     create_private_directory(&cache)?;
     cleanup_orphaned_transfer_files(&cache);
+    crate::document_export::cleanup_orphaned_exports(&cache);
     Ok(())
 }
 
@@ -1611,7 +1612,7 @@ pub(crate) fn transfer_cache_dir<R: Runtime>(app: &tauri::AppHandle<R>) -> Resul
 /// App-owned roots are the local-user confidentiality boundary for document,
 /// audiobook, and transfer data. Mobile sandboxes and Windows ACLs remain
 /// platform-owned; Unix needs an explicit owner-only mode.
-fn create_private_directory(path: &Path) -> Result<(), String> {
+pub(crate) fn create_private_directory(path: &Path) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|err| {
         format!(
             "Failed to create private app directory {}: {err}",
@@ -2178,6 +2179,7 @@ mod tests {
             sections: 1,
             cover_media_type: None,
             text_status: "ready".into(),
+            ocr_generation: None,
         }
     }
 

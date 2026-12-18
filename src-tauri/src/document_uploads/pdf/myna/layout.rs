@@ -3,7 +3,7 @@
 //! repeated cell alignment and numeric rows before they receive table semantics.
 
 use super::page::Line;
-use crate::document_export::pdf::ReadingBlock;
+use crate::document_uploads::pdf::ReadingBlock;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
 use image::{DynamicImage, GenericImageView};
@@ -257,6 +257,7 @@ fn bullet(text: &str) -> Option<&str> {
 
 fn heading(line: &Line, unit: f32, above: &[&Line], below: Option<&Line>) -> Option<bool> {
     if line.text.split_whitespace().count() > 10
+        || line.text.starts_with(char::is_lowercase)
         || line.text.ends_with(['.', ';', '?', '!'])
         || !line.text.chars().any(char::is_alphabetic)
     {

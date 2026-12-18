@@ -259,15 +259,16 @@ fn recognize_full_corpus_pdfs() {
         let bytes = fs::read(input.join(&page.raster)).unwrap();
         assert_eq!(format!("{:x}", Sha256::digest(&bytes)), page.raster_sha256);
         let raster = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
-        let recognized = worker.recognize(&raster.to_luma8(), native, page.text_visibility);
+        let recognized =
+            worker.recognize(&raster.to_luma8(), native, page.text_visibility, || Ok(()));
         println!(
             "{} page {} lines {:?}",
             page.id,
             page.index + 1,
-            recognized.as_ref().map(|(lines, _, _)| lines.len())
+            recognized.as_ref().map(|(lines, _, _, _)| lines.len())
         );
         let (lines, structured, error) = match recognized {
-            Ok((lines, rotation, deskewed)) => {
+            Ok((lines, rotation, deskewed, _)) => {
                 assert!(lines
                     .iter()
                     .filter(|line| line.source == "ocr")
@@ -334,12 +335,12 @@ fn recognize_full_corpus_pdfs() {
                 .unwrap();
             match fixture.as_str() {
                 "academic-columns" => {
-                    assert!(html.contains(r#"<h4 dir="auto">1. Methods</h4>"#), "{html}");
+                    assert!(html.contains(r#"dir="auto">1. Methods</h4>"#), "{html}");
                     let methods_end = html
                         .find("equipment fault.")
                         .expect("complete first column");
                     let results = html
-                        .find(r#"<h4 dir="auto">2. Results</h4>"#)
+                        .find(r#"dir="auto">2. Results</h4>"#)
                         .expect("results heading");
                     assert!(methods_end < results, "{html}");
                     assert!(html[results..].contains("departure interval"));
@@ -356,16 +357,16 @@ fn recognize_full_corpus_pdfs() {
                     );
                 }
                 "east-pier" => assert!(
-                    html.contains(r#"<h4 dir="auto">East Pier at Dawn</h4>"#),
+                    html.contains(r#"dir="auto">East Pier at Dawn</h4>"#),
                     "{html}"
                 ),
                 _ => {
-                    assert!(html.contains(
-                        r#"<figure><a href="original.pdf#page=2"><img src="data:image/jpeg;base64,"#
-                    ));
+                    assert!(html.contains("<figure "));
+                    assert!(html.contains(r#"href="original.pdf#page=2" data-papercut-pdf-link="#));
+                    assert!(html.contains(r#"<img src="data:image/jpeg;base64,"#));
                     assert!(html.contains(r#"<figcaption dir="auto">Figure 1. Water rose across the shift.</figcaption>"#));
                     if fixture == "english-operations-scan" {
-                        assert!(html.contains(r#"<table dir="auto">"#), "{html}");
+                        assert!(html.contains("<table "), "{html}");
                         assert!(html.contains(r#"<th scope="col">Dawn</th>"#), "{html}");
                         assert!(html.contains(r#"rowspan="2">Site</th>"#));
                         assert!(html.contains(r#"colspan="2">Water level (cm)</th>"#));
@@ -444,11 +445,41 @@ fn check_native_command_flow(
         .join("models")
         .join("myna-ocr")
         .join(models::REVISION);
+    let staging = installed.with_extension("installing");
+    fs::create_dir_all(&staging).unwrap();
+    let checkpoint = staging.join("det.onnx");
+    fs::copy(models_path.join("det.onnx"), &checkpoint).unwrap();
+    fs::File::open(&checkpoint)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(60))
+        .unwrap();
+    let checkpoint_time = fs::metadata(checkpoint).unwrap().modified().unwrap();
+    let status = invoke("myna_ocr_status", json!({})).unwrap();
+    assert_eq!(status["downloadPending"], true);
     models::install_from_fixture(&installed, models_path).unwrap();
     assert_eq!(
         invoke("myna_ocr_status", json!({})).unwrap()["installed"],
         true
     );
+
+    assert_eq!(
+        fs::metadata(installed.join("det.onnx"))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        checkpoint_time,
+        "resume should retain verified files"
+    );
+
+    // Damage a file without changing its size. The model row must expose repair.
+    let path = installed.join("det.onnx");
+    let mut damaged = fs::read(&path).unwrap();
+    damaged[0] ^= 1;
+    fs::write(path, damaged).unwrap();
+    let status = invoke("myna_ocr_status", json!({})).unwrap();
+    assert_eq!(status["installed"], false);
+    assert_eq!(status["hasFiles"], true);
+    models::install_from_fixture(&installed, models_path).unwrap();
 
     let fixtures: BrowserPdfs =
         serde_json::from_slice(&fs::read(input.join("browser-pdf.json")).unwrap()).unwrap();
@@ -500,7 +531,13 @@ fn check_native_command_flow(
         }}),
     )
     .unwrap();
+    assert_eq!(
+        invoke("myna_ocr_start", json!({"job": "new-webview"})).unwrap(),
+        models::REVISION
+    );
     invoke("myna_ocr_close", json!({"job": "review"})).unwrap();
+    assert!(invoke("myna_ocr_remove", json!({})).is_err());
+    app.state::<MynaState>().page_reloading();
     invoke("myna_ocr_remove", json!({})).unwrap();
     assert_eq!(
         invoke("myna_ocr_status", json!({})).unwrap()["installed"],

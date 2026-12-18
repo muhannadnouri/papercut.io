@@ -17,7 +17,7 @@ myna_cache="$PWD/.cache/myna-ocr"
 myna_corpus="$myna_cache/corpus"
 myna_models="$myna_cache/repro/models"
 myna_python="$myna_cache/repro/venv/bin/python"
-myna_out=$(mktemp -d "$myna_cache/stage3.XXXXXX")
+myna_stage3=$(mktemp -d "$myna_cache/stage3.XXXXXX")
 
 env -u PAPERCUT_PDF_OCR_FROM_SOURCE npm run prepare:pdf-assets
 cargo build --locked --offline --manifest-path "$myna_bench/projector/Cargo.toml" \
@@ -25,19 +25,20 @@ cargo build --locked --offline --manifest-path "$myna_bench/projector/Cargo.toml
 export PYTHONDONTWRITEBYTECODE=1
 
 unshare --user --map-root-user --net "$myna_python" "$myna_bench/myna.py" pdf \
-  --corpus "$myna_corpus" --models "$myna_models" --out "$myna_out"
+  --corpus "$myna_corpus" --models "$myna_models" --out "$myna_stage3"
 unshare --user --map-root-user --net bash -c \
   'ip link set lo up && exec node "$@"' bash \
-  "$myna_bench/browser.mjs" "$myna_corpus" "$myna_out"
+  "$myna_bench/browser.mjs" "$myna_corpus" "$myna_stage3"
 unshare --user --map-root-user --net "$myna_python" "$myna_bench/myna.py" raster \
-  --corpus "$myna_corpus" --models "$myna_models" --out "$myna_out"
+  --corpus "$myna_corpus" --models "$myna_models" --out "$myna_stage3"
 
 "$myna_cache/projector-target/debug/papercut-pdf-projection-benchmark" \
-  "$myna_out/browser-pdf.json" > "$myna_out/papercut-projections.json"
+  "$myna_stage3/browser-pdf.json" > "$myna_stage3/papercut-projections.json"
 unshare --user --map-root-user --net bash -c \
   'ip link set lo up && exec node "$@"' bash \
-  "$myna_bench/browser.mjs" "$myna_corpus" "$myna_out" --retry
-"$myna_python" "$myna_bench/score.py" "$myna_out" "$myna_corpus"
+  "$myna_bench/browser.mjs" "$myna_corpus" "$myna_stage3" --retry
+"$myna_python" "$myna_bench/score.py" "$myna_stage3" "$myna_corpus"
+printf '%s\n' "$myna_stage3"
 ```
 
 Run the measured arms sequentially. The browser uses a fresh ChromeDriver

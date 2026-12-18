@@ -1,6 +1,6 @@
 //! PDF page-text sidecar and FTS indexing orchestration.
 
-use crate::document_export::pdf::ReadingBlock;
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use tauri::Runtime;
 
@@ -16,8 +16,8 @@ use super::super::store::{
 use super::super::types::UploadedDocument;
 use super::narration::{reconstruct_narration_segments, PdfNarrationSegment};
 use super::page_text::{
-    has_ocr_text_marker, read_page_text_layer, sync_ocr_text_marker, write_page_text_layer,
-    PageOcr, PageTextLayer,
+    decode_layer, encode_layer, has_ocr_text_marker, read_page_text_layer, write_page_text_layer,
+    PageOcr, PageTextLayer, ReadingBlock,
 };
 
 pub(crate) const MAX_PDF_PAGES: u32 = 2_000;
@@ -36,6 +36,7 @@ pub(crate) struct PdfReadingText {
 pub(crate) struct PdfPageTextRequest {
     document_url: String,
     layer: PageTextLayer,
+    attempt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -43,6 +44,7 @@ pub(crate) struct PdfPageTextRequest {
 pub(crate) struct PdfPageTextReadRequest {
     document_url: String,
     page_index: u32,
+    attempt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -54,6 +56,110 @@ pub(crate) struct PdfFinalizeRequest {
     thumbnail: Option<Vec<u8>>,
     #[serde(default)]
     text_status: PdfTextStatus,
+    attempt: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PdfRecognitionRequest {
+    document_url: String,
+    attempt: String,
+}
+
+pub(crate) fn begin_pdf_recognition<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: PdfRecognitionRequest,
+) -> Result<(), String> {
+    if request.attempt.is_empty() || request.attempt.len() > 100 {
+        return Err("Invalid PDF recognition attempt".into());
+    }
+    let (id, _) = validated_pdf_upload(app, &request.document_url)?;
+    let mut db = open_db(app)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(sql_error)?;
+    tx.execute(
+        "INSERT INTO uploaded_pdf_ocr_state (document_id, attempt) VALUES (?1, ?2)
+         ON CONFLICT(document_id) DO UPDATE SET attempt=excluded.attempt",
+        params![id, request.attempt],
+    )
+    .map_err(sql_error)?;
+    tx.execute(
+        "DELETE FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt NOT IN ('', ?2)",
+        params![id, request.attempt],
+    )
+    .map_err(sql_error)?;
+    tx.commit().map_err(sql_error)
+}
+
+pub(crate) fn discard_pdf_recognition<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    request: PdfRecognitionRequest,
+) -> Result<(), String> {
+    if request.attempt.is_empty() {
+        return Err("Invalid PDF recognition attempt".into());
+    }
+    let (id, _) = validated_pdf_upload(app, &request.document_url)?;
+    let mut db = open_db(app)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(sql_error)?;
+    tx.execute(
+        "DELETE FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt=?2",
+        params![id, request.attempt],
+    )
+    .map_err(sql_error)?;
+    tx.execute(
+        "UPDATE uploaded_pdf_ocr_state SET attempt=NULL WHERE document_id=?1 AND attempt=?2",
+        params![id, request.attempt],
+    )
+    .map_err(sql_error)?;
+    tx.commit().map_err(sql_error)
+}
+
+fn sql_error(error: rusqlite::Error) -> String {
+    error.to_string()
+}
+
+fn require_attempt(db: &Connection, id: &str, attempt: &str) -> Result<(), String> {
+    let active: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM uploaded_pdf_ocr_state WHERE document_id=?1 AND attempt=?2)",
+        params![id, attempt],
+        |row| row.get(0),
+    ).map_err(sql_error)?;
+    if !active {
+        return Err("PDF recognition attempt is no longer active".into());
+    }
+    Ok(())
+}
+
+fn stored_layer(
+    db: &Connection,
+    id: &str,
+    attempt: &str,
+    page: u32,
+) -> Result<Option<PageTextLayer>, String> {
+    let layer: Option<Vec<u8>> = db.query_row(
+        "SELECT layer FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt=?2 AND page_index=?3",
+        params![id, attempt, page],
+        |row| row.get(0),
+    ).optional().map_err(sql_error)?;
+    layer
+        .as_deref()
+        .map(|bytes| decode_layer(bytes, page))
+        .transpose()
+}
+
+pub(in crate::document_uploads) fn committed_layer(
+    db: &Connection,
+    id: &str,
+    dir: &std::path::Path,
+    page: u32,
+) -> Result<PageTextLayer, String> {
+    match stored_layer(db, id, "", page)? {
+        Some(layer) => Ok(layer),
+        None => read_page_text_layer(dir, page),
+    }
 }
 
 /// Validate and store one page at a time so extraction never sends a complete
@@ -66,7 +172,25 @@ pub(crate) fn store_pdf_page_text<R: Runtime>(
     if request.layer.page_index >= MAX_PDF_PAGES {
         return Err(format!("PDF exceeds the {MAX_PDF_PAGES}-page import limit"));
     }
-    write_page_text_layer(&upload_dir(app, &id)?, &request.layer)
+    let mut db = open_db(app)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(sql_error)?;
+    if let Some(attempt) = request.attempt {
+        require_attempt(&tx, &id, &attempt)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO uploaded_pdf_ocr_layers (document_id, attempt, page_index, layer)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![id, attempt, request.layer.page_index, encode_layer(&request.layer)?],
+        ).map_err(sql_error)?;
+    } else {
+        let document = find_upload_by_id(&tx, &id)?.ok_or("PDF upload metadata is missing")?;
+        if document.text_status != "processing" {
+            return Err("Finalized PDFs require a recognition attempt".into());
+        }
+        write_page_text_layer(&upload_dir(app, &id)?, &request.layer)?;
+    }
+    tx.commit().map_err(sql_error)
 }
 
 /// Return one validated derived page layer for viewer integrations without
@@ -79,7 +203,13 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
     if request.page_index >= MAX_PDF_PAGES {
         return Err(format!("PDF exceeds the {MAX_PDF_PAGES}-page limit"));
     }
-    let mut layer = read_page_text_layer(&upload_dir(app, &id)?, request.page_index)?;
+    let db = open_db(app)?;
+    let mut layer = if let Some(attempt) = request.attempt.as_deref() {
+        stored_layer(&db, &id, attempt, request.page_index)?
+            .ok_or("No staged recognition for this page")?
+    } else {
+        committed_layer(&db, &id, &upload_dir(app, &id)?, request.page_index)?
+    };
     if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
         *reading_layout = None;
     }
@@ -92,21 +222,45 @@ pub(crate) fn pdf_has_ocr_text<R: Runtime>(
     document_url: &str,
 ) -> Result<bool, String> {
     let (id, _) = validated_pdf_upload(app, document_url)?;
-    Ok(has_ocr_text_marker(&upload_dir(app, &id)?))
+    committed_has_ocr(&open_db(app)?, &id, &upload_dir(app, &id)?)
 }
 
-/// Read one committed FTS projection. During recognition, page sidecars can
-/// contain newer text than the Library is ready to present.
+fn committed_has_ocr(db: &Connection, id: &str, dir: &std::path::Path) -> Result<bool, String> {
+    let stored: Option<bool> = db
+        .query_row(
+            "SELECT has_ocr FROM uploaded_pdf_ocr_state WHERE document_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(sql_error)?
+        .flatten();
+    Ok(stored.unwrap_or_else(|| has_ocr_text_marker(dir)))
+}
+
+fn committed_incomplete(db: &Connection, id: &str) -> Result<Option<bool>, String> {
+    Ok(db
+        .query_row(
+            "SELECT incomplete FROM uploaded_pdf_ocr_state WHERE document_id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(sql_error)?
+        .flatten())
+}
+
+/// Read the committed text, layout and coverage from one SQLite snapshot.
 pub(crate) fn pdf_reading_text<R: Runtime>(
     app: &tauri::AppHandle<R>,
     document_url: &str,
 ) -> Result<PdfReadingText, String> {
     let (id, _) = validated_pdf_upload(app, document_url)?;
-    if !has_ocr_text_marker(&upload_dir(app, &id)?) {
+    let mut db = open_db(app)?;
+    let tx = db.transaction().map_err(sql_error)?;
+    if !committed_has_ocr(&tx, &id, &upload_dir(app, &id)?)? {
         return Err("Recognize text in this PDF before exporting a reading copy.".into());
     }
-    let mut db = open_db(app)?;
-    let tx = db.transaction().map_err(|err| err.to_string())?;
     let document = find_upload_by_id(&tx, &id)?.ok_or("PDF upload metadata is missing")?;
     let count = usize::try_from(document.sections).map_err(|_| "PDF page count is invalid")?;
     if !matches!(
@@ -145,7 +299,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     let mut query = tx
         .prepare("SELECT page_index, layout FROM uploaded_pdf_reading_layout WHERE document_id=?1")
         .map_err(|error| error.to_string())?;
-    let mut rows = query.query([id]).map_err(|error| error.to_string())?;
+    let mut rows = query.query([&id]).map_err(|error| error.to_string())?;
     let mut bytes = 0usize;
     while let Some(row) = rows.next().map_err(|error| error.to_string())? {
         let page: usize = row.get(0).map_err(|error| error.to_string())?;
@@ -158,7 +312,8 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     }
     Ok(PdfReadingText {
         title: document.title,
-        partial: document.text_status == "recognition-available",
+        partial: committed_incomplete(&tx, &id)?
+            .unwrap_or(document.text_status == "recognition-available"),
         pages,
         layouts,
     })
@@ -175,9 +330,10 @@ pub(crate) fn get_pdf_narration_segments<R: Runtime>(
     document_url: &str,
 ) -> Result<Vec<PdfNarrationSegment>, String> {
     let (id, _) = validated_pdf_upload(app, document_url)?;
-    let db = open_db(app)?;
+    let mut db = open_db(app)?;
+    let tx = db.transaction().map_err(sql_error)?;
     let document =
-        find_upload_by_id(&db, &id)?.ok_or_else(|| "PDF upload metadata is missing".to_string())?;
+        find_upload_by_id(&tx, &id)?.ok_or_else(|| "PDF upload metadata is missing".to_string())?;
     if StoredSourceKind::from_str(&document.source_kind)? != StoredSourceKind::Pdf {
         return Err("Uploaded PDF source metadata does not match its URL".into());
     }
@@ -192,7 +348,7 @@ pub(crate) fn get_pdf_narration_segments<R: Runtime>(
 
     let dir = upload_dir(app, &id)?;
     reconstruct_narration_segments(page_count, |page_index| {
-        read_page_text_layer(&dir, page_index)
+        committed_layer(&tx, &id, &dir, page_index)
     })
 }
 
@@ -210,8 +366,24 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
     }
     let (id, source_kind) = validated_pdf_upload(app, &request.document_url)?;
     let mut db = open_db(app)?;
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(sql_error)?;
+    if let Some(attempt) = request.attempt.as_deref() {
+        require_attempt(&tx, &id, attempt)?;
+        tx.execute(
+            "DELETE FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt=''
+             AND page_index IN (SELECT page_index FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt=?2)",
+            params![id, attempt],
+        ).map_err(sql_error)?;
+        tx.execute(
+            "UPDATE uploaded_pdf_ocr_layers SET attempt='' WHERE document_id=?1 AND attempt=?2",
+            params![id, attempt],
+        )
+        .map_err(sql_error)?;
+    }
     let existing =
-        find_upload_by_id(&db, &id)?.ok_or_else(|| "PDF upload metadata is missing".to_string())?;
+        find_upload_by_id(&tx, &id)?.ok_or_else(|| "PDF upload metadata is missing".to_string())?;
     let title = normalized_title(request.title.as_deref(), &existing.title);
     let dir = upload_dir(app, &id)?;
     let mut sections = Vec::with_capacity(request.page_count as usize);
@@ -219,7 +391,7 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
 
     let mut counts = std::collections::HashMap::new();
     for page_index in 0..request.page_count {
-        for key in super::narration::edge_keys(read_page_text_layer(&dir, page_index)?) {
+        for key in super::narration::edge_keys(committed_layer(&tx, &id, &dir, page_index)?) {
             *counts.entry(key).or_insert(0usize) += 1;
         }
     }
@@ -227,14 +399,13 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         .into_iter()
         .filter_map(|(key, count)| (count >= 3).then_some(key))
         .collect();
-    let tx = db.transaction().map_err(|error| error.to_string())?;
     tx.execute(
         "DELETE FROM uploaded_pdf_reading_layout WHERE document_id=?1",
         [&id],
     )
     .map_err(|error| error.to_string())?;
     for page_index in 0..request.page_count {
-        let mut layer = read_page_text_layer(&dir, page_index)?;
+        let mut layer = committed_layer(&tx, &id, &dir, page_index)?;
         has_ocr_text |= layer.has_ocr_text();
         if let Some(PageOcr::Myna {
             reading_layout: Some(layout),
@@ -301,8 +472,23 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         existing.bytes,
         request.text_status,
     )?;
-    tx.commit().map_err(|error| error.to_string())?;
-    sync_ocr_text_marker(&dir, has_ocr_text)?;
+    let incomplete = if request.attempt.is_some() || existing.text_status == "processing" {
+        matches!(request.text_status, PdfTextStatus::RecognitionAvailable)
+    } else {
+        committed_incomplete(&tx, &id)?.unwrap_or(existing.text_status == "recognition-available")
+    };
+    tx.execute(
+        "INSERT INTO uploaded_pdf_ocr_state (document_id, generation, has_ocr, incomplete)
+         VALUES (?1, 1, ?2, ?3) ON CONFLICT(document_id) DO UPDATE SET
+         generation=generation+1, attempt=NULL, has_ocr=excluded.has_ocr, incomplete=excluded.incomplete",
+        params![id, has_ocr_text, incomplete],
+    ).map_err(sql_error)?;
+    tx.execute(
+        "DELETE FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt<>''",
+        [&id],
+    )
+    .map_err(sql_error)?;
+    tx.commit().map_err(sql_error)?;
 
     find_upload_by_id(&db, &id)?.ok_or_else(|| "Indexed PDF metadata is missing".to_string())
 }
@@ -365,7 +551,7 @@ mod tests {
             &mut |_| {},
         )
         .unwrap();
-        let layer = |page_index, text: &str| {
+        let layer = |page_index, text: &str, attempt: Option<&str>| {
             let blocks = if text.is_empty() {
                 Vec::new()
             } else {
@@ -380,6 +566,7 @@ mod tests {
                 app.handle(),
                 PdfPageTextRequest {
                     document_url: doc.url.clone(),
+                    attempt: attempt.map(str::to_owned),
                     layer: PageTextLayer {
                         schema_version: 1,
                         page_index,
@@ -388,6 +575,7 @@ mod tests {
                         ocr: (!text.is_empty()).then(|| PageOcr::Myna {
                             model_revision: "cb972d4a26b23913321752586b580e673c678feb".into(),
                             text_rotation: 0,
+                            needs_review: false,
                             reading_layout: Some(vec![ReadingBlock::Heading {
                                 text: text.into(),
                                 secondary: false,
@@ -400,8 +588,8 @@ mod tests {
             .unwrap();
         };
         assert!(pdf_reading_text(app.handle(), &doc.url).is_err());
-        layer(0, "Finalized text");
-        layer(1, "");
+        layer(0, "Finalized text", None);
+        layer(1, "", None);
         finalize_pdf_index(
             app.handle(),
             PdfFinalizeRequest {
@@ -410,10 +598,33 @@ mod tests {
                 page_count: 2,
                 thumbnail: None,
                 text_status: PdfTextStatus::RecognitionAvailable,
+                attempt: None,
             },
         )
         .unwrap();
-        layer(0, "Uncommitted retry");
+        begin_pdf_recognition(
+            app.handle(),
+            PdfRecognitionRequest {
+                document_url: doc.url.clone(),
+                attempt: "retry".into(),
+            },
+        )
+        .unwrap();
+        layer(0, "Uncommitted retry", Some("retry"));
+        assert_eq!(
+            get_pdf_page_text_layer(
+                app.handle(),
+                PdfPageTextReadRequest {
+                    document_url: doc.url.clone(),
+                    page_index: 0,
+                    attempt: None,
+                }
+            )
+            .unwrap()
+            .blocks[0]
+                .text,
+            "Finalized text"
+        );
         let snapshot = pdf_reading_text(app.handle(), &doc.url).unwrap();
         assert_eq!(snapshot.title, "Test copy");
         assert!(snapshot.partial);
@@ -427,6 +638,86 @@ mod tests {
                 }]),
                 None,
             ]
+        );
+
+        let find = |query: &str| {
+            crate::document_uploads::search::find_pdf_text(
+                app.handle(),
+                crate::document_uploads::types::UploadedPdfFindRequest {
+                    document_url: doc.url.clone(),
+                    query: query.into(),
+                },
+            )
+            .unwrap()
+            .match_count
+        };
+        let finalize = |attempt: Option<&str>, text_status| {
+            finalize_pdf_index(
+                app.handle(),
+                PdfFinalizeRequest {
+                    document_url: doc.url.clone(),
+                    title: None,
+                    page_count: 2,
+                    thumbnail: None,
+                    text_status,
+                    attempt: attempt.map(str::to_owned),
+                },
+            )
+        };
+        let old_generation = find_upload_by_id(&open_db(app.handle()).unwrap(), &doc.id)
+            .unwrap()
+            .unwrap()
+            .ocr_generation
+            .unwrap();
+        assert_eq!(find("Finalized text"), 1);
+        assert_eq!(find("Uncommitted retry"), 0);
+        discard_pdf_recognition(
+            app.handle(),
+            PdfRecognitionRequest {
+                document_url: doc.url.clone(),
+                attempt: "retry".into(),
+            },
+        )
+        .unwrap();
+        assert!(finalize(Some("retry"), PdfTextStatus::Ready).is_err());
+        let accepted = finalize(None, PdfTextStatus::Ready).unwrap();
+        assert_eq!(accepted.ocr_generation, Some(old_generation + 1));
+        assert!(pdf_reading_text(app.handle(), &doc.url).unwrap().partial);
+        assert_eq!(find("Finalized text"), 1);
+
+        begin_pdf_recognition(
+            app.handle(),
+            PdfRecognitionRequest {
+                document_url: doc.url.clone(),
+                attempt: "replacement".into(),
+            },
+        )
+        .unwrap();
+        layer(0, "Published replacement", Some("replacement"));
+        let updated = finalize(Some("replacement"), PdfTextStatus::Ready).unwrap();
+        assert_eq!(updated.ocr_generation, Some(old_generation + 2));
+        assert_eq!(find("Published replacement"), 1);
+        assert_eq!(find("Finalized text"), 0);
+        let snapshot = pdf_reading_text(app.handle(), &doc.url).unwrap();
+        assert!(!snapshot.partial);
+        assert_eq!(snapshot.pages, ["Published replacement", ""]);
+        assert_eq!(
+            get_pdf_narration_segments(app.handle(), &doc.url).unwrap()[0].text,
+            "Published replacement"
+        );
+        assert_eq!(
+            get_pdf_page_text_layer(
+                app.handle(),
+                PdfPageTextReadRequest {
+                    document_url: doc.url.clone(),
+                    page_index: 0,
+                    attempt: None,
+                }
+            )
+            .unwrap()
+            .blocks[0]
+                .text,
+            "Published replacement"
         );
     }
 }
