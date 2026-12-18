@@ -132,9 +132,9 @@ export function PdfRecognitionPrompt({
           <Dialog className="pdf-recognition-prompt" aria-labelledby={titleId}>
             <div className="pdf-recognition-prompt-copy">
               <h2 id={titleId}>{t('reader.pdf.textRecognition')}</h2>
-              {!ownsStatus && showForm && (
-                <p>{t(ready || activeEngine === 'myna'
-                  ? 'common.mynaModelDescription'
+              {!ownsStatus && showForm && (!ready || activeEngine === 'myna') && (
+                <p>{t(activeEngine === 'myna'
+                  ? 'reader.pdf.mynaRecognitionDescription'
                   : recognitionAvailable
                     ? 'reader.pdf.improveSearchableDescription'
                     : 'reader.pdf.makeSearchableDescription')}</p>
@@ -155,7 +155,7 @@ export function PdfRecognitionPrompt({
             }} />}
             {onManageOcr && !operationBusy && <div className="pdf-recognition-actions">
               <button type="button" className="pdf-recognition-action" onClick={onManageOcr}>
-                {t('reader.pdf.getMyna')}
+                {t('reader.pdf.manageOcrModels')}
               </button>
             </div>}
             {showForm && (

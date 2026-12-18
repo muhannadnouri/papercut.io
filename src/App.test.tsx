@@ -307,6 +307,7 @@ it('closes the OCR popover and shows a dismissible app toast after exporting', a
     await act(async () => root.render(<App />))
     await act(async () => document.querySelector<HTMLButtonElement>('.pdf-recognition-trigger')!.click())
     expect(document.querySelector('.pdf-recognition-popover')).not.toBeNull()
+    expect(document.querySelector('.pdf-recognition-prompt-copy p')).toBeNull()
     await act(async () => document.querySelector<HTMLButtonElement>('.pdf-recognition-prompt-export')!.click())
     expect(document.querySelector('.pdf-recognition-popover')).toBeNull()
     const toast = document.querySelector('.app-action-toast')

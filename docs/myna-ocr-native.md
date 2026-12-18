@@ -14,11 +14,12 @@ Myna improves recognition and where the existing paths perform better.
    chooses script readers automatically. Review any pages Papercut flags.
    Tesseract is available in the engine selector and as a retry after a Myna
    job flags pages. With Tesseract, choose the document language, then use
-   **Make Searchable** for a scan or **Recognize Missing Text** for a hybrid.
-3. Use **Export HTML** in the same menu. The ZIP contains `reading.html` and
-   the original `original.pdf`. Extract both files together to open source
-   page links in a browser. When the HTML is imported or translated in
-   Papercut, those links open the matching PDF if it is in the Library.
+   **Make Searchable** for a scan or **Recognize More Text** for a hybrid.
+3. Use **Export Reading Copy** in the same menu. The ZIP contains
+   `reading.html` and the original `original.pdf`. Extract both files together
+   to open source page links in a browser. When the HTML is imported or
+   translated in Papercut, those links open the matching PDF if it is in the
+   Library.
 
 A reading copy can include headings, lists, tables, figures, and notes. Papercut
 keeps a source anchor for each page and block, links note references when their

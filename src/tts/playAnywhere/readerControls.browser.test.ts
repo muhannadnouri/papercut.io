@@ -266,7 +266,9 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
           sideBySide:first.top===second.top,
           compact:Math.max(first.width,second.width)<row.clientWidth,
           fits:dialog.scrollWidth<=dialog.clientWidth+1,
-          exportHasDescription:!!document.getElementById(exportButton.getAttribute('aria-describedby'))
+          acceptLabel:buttons[0].textContent.trim(),
+          exportLabel:exportButton.textContent.trim(),
+          exportDescription:document.getElementById(exportButton.getAttribute('aria-describedby'))?.textContent.trim()
         }},'*');
       })();</script>`)
     const result = await runBrowserFixture(directory, frame, {
@@ -287,12 +289,15 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
       actionCount: 2,
       compact: true,
       fits: true,
-      exportHasDescription: true,
+      exportDescription: expect.any(String),
     })
     if (locale === 'en') {
       expect(result).toMatchObject({
         sideBySide: true,
         reviewLabel: 'Pages to Review: 6',
+        acceptLabel: 'Keep This Text',
+        exportLabel: 'Export Reading Copy',
+        exportDescription: 'The ZIP includes the HTML file and original PDF.',
       })
     }
   })
