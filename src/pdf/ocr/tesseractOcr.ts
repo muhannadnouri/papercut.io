@@ -29,23 +29,44 @@ export async function createPdfOcrWorker(
   return worker
 }
 
-/** Recognize one rendered page and normalize it into Papercut's shared sidecar. */
+/** Recognize one rendered page and normalize it into Papercut's shared sidecar.
+ * Tesseract's terminate() stops the worker without settling its pending jobs.
+ * Abort the caller's wait separately so cancellation can release the import
+ * operation and resume from previously saved pages. */
 export async function recognizePdfPage(
   worker: Worker,
   canvas: HTMLCanvasElement,
   pageIndex: number,
   pageWidth: number,
   pageHeight: number,
+  signal?: AbortSignal,
 ): Promise<PdfPageTextLayer> {
-  const result = await worker.recognize(canvas, {}, { blocks: true })
-  return ocrPageTextLayer(
-    result.data,
-    pageIndex,
-    pageWidth,
-    pageHeight,
-    canvas.width,
-    canvas.height,
-  )
+  signal?.throwIfAborted()
+  let cancel: (() => void) | undefined
+  try {
+    const recognition = worker.recognize(canvas, {}, { blocks: true })
+    const result = signal
+      ? await Promise.race([
+        recognition,
+        new Promise<never>((_, reject) => {
+          cancel = () => reject(signal.reason)
+          signal.addEventListener('abort', cancel, { once: true })
+        }),
+      ])
+      : await recognition
+    return ocrPageTextLayer(
+      result.data,
+      pageIndex,
+      pageWidth,
+      pageHeight,
+      canvas.width,
+      canvas.height,
+    )
+  } finally {
+    if (cancel) {
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
 }
 
 /** Preserve Tesseract reading order while converting image pixels to page coordinates. */
