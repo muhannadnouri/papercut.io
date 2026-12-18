@@ -29,7 +29,6 @@ it.each(Object.entries(locales))('uses the actual pairing-action labels in %s in
   const copy = locale.libraryTransfer
   for (const [instruction, labels] of [
     ['sendDescription', ['modeReceive', 'showCodeHere', 'showPairingDetails']],
-    ['senderListensDescription', ['modeReceive', 'enterTheirCode']],
     ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'showCodeHere', 'showPairingDetails']],
     ['receiverPairingStep', ['modeSend', 'continueToConnection', 'enterTheirCode']],
     ['senderPairingStep', ['modeReceive', 'enterTheirCode']],

@@ -76,7 +76,7 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
 
   return <details className="library-transfer-alternate library-transfer-diagnostics">
     <summary>{t('libraryTransfer.diagnostics.showDetails')}</summary>
-    {/* Sits across from the summary (CSS), so copying needs no scroll past the events. */}
+    {/* Keep the copy action ahead of the event list. */}
     <button type="button" className="library-transfer-copy-report" disabled={!snapshot || unavailable}
       aria-label={t('libraryTransfer.diagnostics.copy')} title={t('libraryTransfer.diagnostics.copy')} onClick={() => {
         void copyReport()

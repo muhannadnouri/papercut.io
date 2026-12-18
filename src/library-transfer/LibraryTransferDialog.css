@@ -53,6 +53,10 @@
   outline-offset: -2px;
 }
 
+.library-transfer-mode button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--text-inverse);
+}
+
 .library-transfer-mode button:disabled {
   cursor: not-allowed;
 }
@@ -121,7 +125,7 @@
 .library-transfer-nearby button,
 .library-transfer-alternate button,
 .library-transfer-diagnostics button {
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   padding-inline: 0.8rem;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -133,7 +137,8 @@
   cursor: pointer;
 }
 
-.library-transfer-primary-section > .library-transfer-primary {
+.library-transfer-primary-section > .library-transfer-primary,
+.library-transfer-nearby > .library-transfer-primary {
   border-color: transparent;
   background: var(--accent);
   color: var(--text-inverse);
@@ -155,7 +160,9 @@
 }
 
 .library-transfer-primary-section > .library-transfer-primary:hover:not(:disabled),
-.library-transfer-primary-section > .library-transfer-primary:focus-visible {
+.library-transfer-primary-section > .library-transfer-primary:focus-visible,
+.library-transfer-nearby > .library-transfer-primary:hover:not(:disabled),
+.library-transfer-nearby > .library-transfer-primary:focus-visible {
   background: var(--accent-hover);
   color: var(--text-inverse);
 }
@@ -189,6 +196,7 @@
 
 .library-transfer-content summary {
   display: grid;
+  min-block-size: 2.75rem;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.45rem;
   align-items: start;
@@ -233,6 +241,7 @@
 
 .library-transfer-picker-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
 }
 
@@ -394,6 +403,9 @@
 
 .library-transfer-alternate summary {
   width: fit-content;
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  padding-block: 0.65rem;
   color: var(--accent-text);
   font-size: 0.82rem;
   font-weight: 700;
@@ -437,7 +449,7 @@
 .library-transfer-pairing-fields input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   padding-inline: 0.55rem;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -609,20 +621,12 @@
   }
 }
 
-/* Styled like the dialog's other disclosures; Copy sits across from the summary when open. */
+/* Keep the copy action in flow so it stays beneath the summary at enlarged text sizes. */
 .library-transfer-diagnostics {
-  position: relative;
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-.library-transfer-diagnostics summary { line-height: 2.35rem; }
-.library-transfer-alternate .library-transfer-copy-report {
-  position: absolute;
-  top: 0.8rem;
-  inset-inline-end: 0;
-  width: auto;
-}
 .library-transfer-diagnostics summary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
 .library-transfer-diagnostics p { font-size: 0.8rem; }
 .library-transfer-diagnostic-events {
@@ -729,22 +733,41 @@
 }
 
 .library-transfer-selection-summary {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.65rem;
+  padding: 0.4rem 0.55rem;
   border-radius: var(--radius-control);
   background: var(--surface-muted);
+}
+
+div.library-transfer-selection-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+}
+
+.library-transfer-selection-summary p {
+  overflow-wrap: anywhere;
 }
 
 .library-transfer-selection-summary button {
   min-height: 2.75rem;
   font: inherit;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--accent-text);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: transparent;
   cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.library-transfer-selection-summary button:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
 }
 
 .library-transfer-primary-section p.library-transfer-privacy-note {
@@ -769,8 +792,16 @@
   letter-spacing: 0.04em;
 }
 
-.library-transfer-session details summary {
+.library-transfer-session details summary,
+.library-transfer-result details summary {
   color: var(--accent-text);
-  padding-block: 0.5rem;
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  padding-block: 0.65rem;
   cursor: pointer;
+}
+
+.library-transfer-step {
+  color: var(--text-muted);
+  font-size: 0.75rem;
 }

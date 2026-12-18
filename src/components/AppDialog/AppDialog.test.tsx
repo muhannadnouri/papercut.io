@@ -164,3 +164,18 @@ it('keeps header navigation non-submitting while Save submits the form and Cance
   await click('.app-dialog-actions [type="button"]')
   expect(close).toHaveBeenCalledTimes(2)
 })
+
+it('wraps keyboard focus from a step heading before or after the remaining enabled controls', async () => {
+  await render(<AppDialog title="Transfer" onBack={vi.fn()} showCloseButton navigationDisabled onCancel={vi.fn()}>
+    <h3 id="before" tabIndex={-1}>Preparing</h3>
+    <button disabled tabIndex={0}>Unavailable</button>
+    <button id="cancel">Cancel transfer</button>
+    <h3 id="after" tabIndex={-1}>Details</h3>
+  </AppDialog>)
+  container.querySelector<HTMLElement>('#before')!.focus()
+  expect((await key('Tab', true)).defaultPrevented).toBe(true)
+  expect(document.activeElement).toBe(container.querySelector('#cancel'))
+  container.querySelector<HTMLElement>('#after')!.focus()
+  expect((await key('Tab')).defaultPrevented).toBe(true)
+  expect(document.activeElement).toBe(container.querySelector('#cancel'))
+})

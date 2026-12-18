@@ -13,11 +13,12 @@ import {
   type TransferDiscoverySnapshot,
 } from './libraryTransfer'
 
-export function NearbySessions({ interfaceId, mode, disabled, onSelect }: {
+export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelectionPending }: {
   interfaceId: string;
   mode: TransferConnectionMode;
   disabled: boolean;
-  onSelect: (address: string, name: string) => void
+  onSelect: (address: string, name: string) => void;
+  onSelectionPending?: (pending: boolean) => void
 }) {
   const { t } = useTranslation()
   const [snapshot, setSnapshot] = useState<TransferDiscoverySnapshot | null>(null)
@@ -30,11 +31,12 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect }: {
     alive.current = true
     return () => {
       alive.current = false
+      onSelectionPending?.(false)
       if (session.current !== null) {
         void stopTransferDiscovery(session.current).catch(() => {})
       }
     }
-  }, [])
+  }, [onSelectionPending])
   const id = snapshot?.id
   const watching = snapshot?.state === 'starting' || snapshot?.state === 'searching'
     || (snapshot?.state === 'finished' && snapshot.peers.length > 0)
@@ -99,6 +101,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect }: {
     }
     setPending(true)
     setFailed(false)
+    onSelectionPending?.(true)
     const name = snapshot.peers.find(candidate => candidate.id === peer)?.name ?? ''
     try {
       const address = await selectTransferPeer(snapshot.id, peer)
@@ -112,6 +115,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect }: {
     } finally {
       if (alive.current) {
         setPending(false)
+        onSelectionPending?.(false)
       }
     }
   }
@@ -119,7 +123,7 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect }: {
   return <section className="library-transfer-nearby" aria-label={t('libraryTransfer.nearby.title')}>
     <h4>{t('libraryTransfer.nearby.title')}</h4>
     <p>{t('libraryTransfer.nearby.help')}</p>
-    <button type="button" disabled={disabled || pending || !interfaceId} onClick={() => {
+    <button type="button" className="library-transfer-primary" disabled={disabled || pending || !interfaceId} onClick={() => {
       void browse()
     }}>
       {t(snapshot ? 'libraryTransfer.nearby.refresh' : 'libraryTransfer.nearby.find')}

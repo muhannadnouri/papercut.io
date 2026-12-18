@@ -690,8 +690,10 @@ management rather than another document format. The **Library & Data** section h
 - Nearby devices: **Send to another device** and **Receive on this device**.
 - Transfer file: **Save Transfer File** and **Import Transfer File**.
 
-Send and Save lead to the shared content selection. Receive opens pairing setup;
-Import opens the native file picker action without requiring a local network.
+Nearby Send is a short two-step wizard: choose content, then pair the devices.
+Save leads directly to the shared content selection and file action. Receive opens
+pairing with Show my code selected; Import opens the native file picker action
+without requiring a local network. There is no additional method-selection page.
 The fixed header identifies the task as the body scrolls. The entry explains
 that imports merge into the existing library, originals remain on the source,
 and bookmarks and reading preferences are excluded. The transfer-file route
@@ -703,8 +705,13 @@ Completed audiobooks have their own disclosure. Neither category is preselected
 on a new task or after a document-loading retry. An explicit selection is required
 before connecting or saving. Back from pairing, changing pairing method, and
 switching between nearby and file methods within the task retain the selection.
-Returning to the four-action home clears the task's selections. Both lists support select-all and
-deselect-all, while document filtering appears only for larger libraries.
+Returning to the four-action home clears the task's selections. A new Send or Save
+loads a fresh book and audiobook catalogue so content imported during the same
+dialog opening is immediately selectable. A failed book catalogue offers Retry
+instead of reporting an empty library. A failed optional audiobook catalogue
+shows its own warning and Retry while permitting book/document transfer and keeping
+selected documents. Both lists support
+select-all and deselect-all, while document filtering appears only for larger libraries.
 When a document filter is active, its bulk actions apply only to matching
 results and preserve selections hidden by the filter. Larger libraries also
 show the visible and total document counts plus a **Show selected only** control.
@@ -733,10 +740,17 @@ instructions and controls for the selected method. The normal defaults are Send
 enters the other device's code and Receive shows its own code. The reversed
 connection uses Show my code on Send and Enter their code on Receive. The
 listener's primary action is **Show pairing code** in either content direction.
-The connector selects a nearby session or enters its address, then enters all
-12 symbols of its pairing code. Network interface and port are advanced settings;
-when no automatic network is available the network control opens with guidance.
-The listener displays the code prominently and exposes its address on demand.
+The connector initially sees Find nearby devices and manual addressing. Once the
+user selects a discovered device, its name replaces the results list and the
+pairing code field and transfer action appear. The code field receives keyboard
+focus. Choose another device clears the previous endpoint and code before returning
+to discovery. Manual addressing remains available, and an incomplete or invalid
+12-symbol code prevents connection. The network interface and port are advanced
+settings below the primary action and file alternative. When no automatic network
+is available, discovery and the pairing action wait for explicit network selection.
+The listener displays the code before the short handoff instructions and exposes
+its address on demand. The expiry time is shown during pairing rather than repeated
+while content is transferring.
 
 While Papercut checks and packages the selected content, the initiating action
 stays disabled and an adjacent live status explains that large items can take
@@ -753,10 +767,17 @@ obsolete credentials. Active work must finish or be cancelled before the route
 can change; an interrupted or waiting session explains that option. Switching to
 file or a new task uses the existing native dismissal boundary. The unknown
 outcome warning remains visible before the user chooses a recovery action.
+An absent native generation triggers an ownership recheck; a missing result
+reports an unknown outcome and clears pairing credentials. A late Retry or Cancel
+reply from a terminal session cannot overwrite its outcome. A native import's
+result is retained when the application view refresh fails, with a separate warning
+and a fresh catalogue on the next Send or Save task.
 
 The header has icon-only **Back** and **Close** controls. Back returns to content
-selection or the four-action home; at home it returns to Settings. Close dismisses
-the Settings flow. During export, import, preparation, waiting or sending, both
+selection or the four-action home; at home it returns to Settings and focuses the
+Library Transfer entry. Close dismisses the Settings flow and restores its opener.
+Step headings have keyboard focus, progress bars have accessible names, and the
+modal wraps Tab in both directions even from a programmatically focused heading. During export, import, preparation, waiting or sending, both
 controls remain disabled and Escape/backdrop dismissal is blocked. **Finishing
 Import** cannot be cancelled; closing sockets cannot abort admitted local restore.
 
@@ -767,9 +788,13 @@ the target shows imported, already-present, and failed counts plus expandable
 failure details. Partial completion uses a distinct warning state instead of
 presenting every completed operation as an unqualified success.
 
-**December 18, 2026 redesign validation.** The local full frontend suite passes
-1,191 tests with one existing skip, including the transfer navigation, cancellation,
-file recovery and Chromium layout regressions. The production frontend/Pagefind
+**December 18, 2026 redesign and adversarial review.** The local frontend suite
+passed 1,201 tests with one existing skip. After the final visual refinement, all
+62 transfer navigation and Chromium layout/wizard regressions passed again. The
+hydrated Chromium wizard test checks content selection, discovery, focused code
+entry, alternative pairing, waiting and diagnostics on desktop, at 390px with
+its primary pairing action visible, and at 320px with Arabic/RTL and enlarged text. It uses mock native IPC; it does not establish real
+network reachability or screen-reader acceptance. The production frontend/Pagefind
 build, typecheck and all eight locale resources pass. ESLint on the changed
 source and tests passes without warnings; tracked source passes with existing
 style warnings elsewhere. Packaged-device pairing, discovery/permissions,

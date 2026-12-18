@@ -97,10 +97,10 @@ export function AppDialog({ title, description, children, actions, className, sh
       if (!activeInside || active === dialogElement) {
         event.preventDefault()
         ;(event.shiftKey ? last : first).focus()
-      } else if (event.shiftKey && active === first) {
+      } else if (event.shiftKey && (active === first || Boolean(active && (active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)))) {
         event.preventDefault()
         last.focus()
-      } else if (!event.shiftKey && active === last) {
+      } else if (!event.shiftKey && (active === last || Boolean(active && (active.compareDocumentPosition(last) & Node.DOCUMENT_POSITION_PRECEDING)))) {
         event.preventDefault()
         first.focus()
       }
@@ -174,5 +174,5 @@ export function AppDialog({ title, description, children, actions, className, sh
 
 function getFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-    .filter((element) => element.getClientRects().length > 0)
+    .filter((element) => !element.matches(':disabled') && element.getClientRects().length > 0)
 }

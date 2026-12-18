@@ -97,11 +97,17 @@ export function AppSettings({
   const settingsButton = useRef<HTMLButtonElement>(null)
   const manageModelsButton = useRef<HTMLButtonElement>(null)
   const returningFromModels = useRef(false)
+  const transferButton = useRef<HTMLButtonElement>(null)
+  const returningFromTransfer = useRef(false)
   const zoom = useAppZoom()
   useEffect(() => {
     if (open && returningFromModels.current && manageModelsButton.current) {
       returningFromModels.current = false
       manageModelsButton.current.focus()
+    }
+    if (open && returningFromTransfer.current && transferButton.current) {
+      returningFromTransfer.current = false
+      transferButton.current.focus()
     }
   }, [open])
   const closeSettings = useCallback(() => {
@@ -367,6 +373,7 @@ export function AppSettings({
               <h3 id="app-settings-data">{t('settings.data')}</h3>
               <button
                 type="button"
+                ref={transferButton}
                 className="app-settings-data-action app-settings-row"
                 onClick={() => {
                   setOpen(false)
@@ -424,11 +431,13 @@ export function AppSettings({
 
       {transferOpen && (
         <LibraryTransferDialog
+          fallbackFocusRef={settingsButton}
           onClose={() => {
             setTransferOpen(false)
             closeSettings()
           }}
           onBack={() => {
+            returningFromTransfer.current = true
             setTransferOpen(false)
             setOpen(true)
           }}

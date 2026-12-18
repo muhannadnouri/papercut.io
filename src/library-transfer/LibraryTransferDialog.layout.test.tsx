@@ -73,7 +73,7 @@ function fixture(connector: boolean) {
     <div className="library-transfer-mode" id="task-mode"><button>Show my code</button><button>Enter their code</button></div>
     <section className="library-transfer-primary-section">
       <header><h3>Connect Devices</h3><p>Choose the session on the other device and enter its pairing code.</p></header>
-      <button id="refresh">Refresh Networks</button>
+      <button id="refresh" className="library-transfer-primary">Find nearby devices</button>
       {connector ? <>
         <NearbySessions interfaceId="test-network" mode="push" disabled={false} onSelect={() => {}} />
         <div className="library-transfer-pairing-fields">
