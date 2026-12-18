@@ -1,36 +1,48 @@
 import {
+  useId,
   useState,
 } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useTranslation } from 'react-i18next'
 import { ExportIcon } from '../components/icons'
+import type { ActionNoticeState } from '../hooks/useActionNotice'
 import './PdfReadingCopyExport.css'
 
-export function PdfReadingCopyExport({ documentUrl }: { documentUrl: string }) {
+export function PdfReadingCopyExport({ documentUrl, onNotice }: {
+  documentUrl: string
+  onNotice: (notice: ActionNoticeState) => void
+}) {
   const { t } = useTranslation()
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const descriptionId = useId()
+  const [saving, setSaving] = useState(false)
+
   async function exportCopy() {
-    setState('saving')
+    setSaving(true)
     try {
-      const saved = await invoke<boolean>('export_pdf_reading_copy', { documentUrl })
-      setState(saved ? 'saved' : 'idle')
+      if (await invoke<boolean>('export_pdf_reading_copy', { documentUrl })) {
+        onNotice({
+          status: 'success',
+          message: t('reader.pdf.readingCopyExported'),
+        })
+      }
     } catch {
-      setState('failed')
+      onNotice({
+        status: 'error',
+        message: t('reader.pdf.readingCopyExportFailed'),
+      })
+    } finally {
+      setSaving(false)
     }
   }
 
   return (
     <div className="pdf-recognition-reading-copy">
-      <p>{t('reader.pdf.readingCopyExportDescription')}</p>
-      <div className="pdf-recognition-prompt-actions">
-        <button type="button" className="pdf-recognition-prompt-export"
-          disabled={state === 'saving'} onClick={() => void exportCopy()}>
-          <ExportIcon className="pdf-recognition-icon" />
-          {t(state === 'saving' ? 'common.exporting' : 'reader.pdf.exportReadingCopy')}
-        </button>
-      </div>
-      {state === 'saved' && <p role="status">{t('reader.pdf.readingCopyExported')}</p>}
-      {state === 'failed' && <p role="alert">{t('reader.pdf.readingCopyExportFailed')}</p>}
+      <button type="button" className="pdf-recognition-action pdf-recognition-prompt-export"
+        aria-describedby={descriptionId} disabled={saving} onClick={() => void exportCopy()}>
+        <ExportIcon className="pdf-recognition-icon" />
+        {t(saving ? 'common.exporting' : 'reader.pdf.exportReadingCopy')}
+      </button>
+      <p id={descriptionId}>{t('reader.pdf.readingCopyExportDescription')}</p>
     </div>
   )
 }

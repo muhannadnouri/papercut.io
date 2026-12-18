@@ -91,8 +91,8 @@
   line-height: 1.35;
 }
 
-.pdf-recognition-prompt .document-batch-status {
-  margin-top: 0.65rem;
+.pdf-recognition-prompt > :is(.pdf-recognition-status, .pdf-recognition-actions) {
+  margin-block-start: 0.65rem;
 }
 
 .pdf-recognition-prompt-form {
@@ -112,61 +112,10 @@
   font-weight: 600;
 }
 
-.pdf-recognition-prompt-actions {
-  display: flex;
-}
-
-.pdf-recognition-prompt-actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  min-height: 2.2rem;
-  max-width: 100%;
-  padding: 0.3rem 0.85rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  font: inherit;
-  font-weight: 700;
-  white-space: normal;
-  cursor: pointer;
-}
-
-.pdf-recognition-prompt-actions .pdf-recognition-icon {
-  flex: none;
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
-.pdf-recognition-prompt-primary {
-  background: var(--accent);
-  color: var(--text-inverse);
-}
-
-.pdf-recognition-prompt-actions button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
-}
-
-.pdf-recognition-prompt-actions button:disabled {
-  color: var(--text-soft);
-  cursor: not-allowed;
-}
-
 @media (hover: hover) and (pointer: fine) {
   .pdf-recognition-trigger:hover {
     background: var(--surface-hover);
     color: var(--accent-strong);
-  }
-
-  .pdf-recognition-prompt-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-}
-
-@media (pointer: coarse) {
-  .pdf-recognition-prompt-actions button {
-    min-height: 2.75rem;
   }
 }
 

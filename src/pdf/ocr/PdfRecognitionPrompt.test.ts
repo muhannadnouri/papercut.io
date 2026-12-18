@@ -5,7 +5,6 @@ import {
 } from 'vitest'
 import {
   isPdfRecognitionStatusForDocument,
-  pdfRecognitionActionPageCount,
   pdfRecognitionIndicatorState,
   pdfRecognitionIssueAction,
 } from './pdfRecognitionPromptState'
@@ -32,23 +31,16 @@ describe('isPdfRecognitionStatusForDocument', () => {
     }
 
     expect(pdfRecognitionIssueAction(mixedIssues)).toBe('retry')
-    expect(pdfRecognitionActionPageCount(mixedIssues)).toBe(1)
     expect(pdfRecognitionIssueAction({
       failedPages: [],
       unrecognizedPages: [2],
       lowConfidencePages: [1],
     })).toBe('accept')
-    expect(pdfRecognitionActionPageCount({
-      failedPages: [],
-      unrecognizedPages: [2],
-      lowConfidencePages: [1],
-    })).toBe(2)
     expect(pdfRecognitionIssueAction({
       failedPages: [],
       unrecognizedPages: [],
       lowConfidencePages: [],
     })).toBeNull()
-    expect(pdfRecognitionActionPageCount()).toBe(0)
   })
 
   it('distinguishes OCR activity, attention, and failure without flagging optional cleanup', () => {

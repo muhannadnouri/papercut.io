@@ -42,7 +42,7 @@ function Reader({ status, busy = false }: {
   busy?: boolean
 }) {
   const available = usePdfReadingCopyAvailability(documentUrl, status, busy)
-  return available ? <PdfReadingCopyExport documentUrl={documentUrl} /> : null
+  return available ? <PdfReadingCopyExport documentUrl={documentUrl} onNotice={() => {}} /> : null
 }
 
 it('offers export when a previously recognized PDF is reopened', async () => {
@@ -56,15 +56,23 @@ it('offers export when a previously recognized PDF is reopened', async () => {
   expect(container.querySelector('button')).toBeNull()
 })
 
-it('keeps cancellation quiet and retryable and announces the completed export', async () => {
+it('sends save outcomes to the app and keeps picker cancellation quiet', async () => {
   vi.mocked(invoke).mockResolvedValueOnce(false).mockRejectedValueOnce('disk error').mockResolvedValueOnce(true)
-  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} />))
+  const onNotice = vi.fn()
+  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} onNotice={onNotice} />))
   const click = () => act(async () => container.querySelector('button')!.click())
   await click()
-  expect(container.querySelector('[role="status"], [role="alert"]')).toBeNull()
+  expect(onNotice).not.toHaveBeenCalled()
   await click()
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain('reader.pdf.readingCopyExportFailed')
+  expect(onNotice).toHaveBeenLastCalledWith({
+    status: 'error',
+    message: 'reader.pdf.readingCopyExportFailed',
+  })
   await click()
   expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', { documentUrl })
-  expect(container.querySelector('[role="status"]')?.textContent).toContain('reader.pdf.readingCopyExported')
+  expect(onNotice).toHaveBeenLastCalledWith({
+    status: 'success',
+    message: 'reader.pdf.readingCopyExported',
+  })
+  expect(container.querySelector('[role="status"], [role="alert"]')).toBeNull()
 })

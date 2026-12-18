@@ -8,7 +8,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import { isTauri } from '@tauri-apps/api/core'
 import './App.css'
-import type { ActionNoticeState } from './hooks/useActionNotice'
+import {
+  type ActionNoticeState,
+  useActionNotice,
+} from './hooks/useActionNotice'
 import { usePagefind } from './hooks/usePagefind'
 import { useSearch } from './hooks/useSearch'
 import { semanticSearchStatus } from './search-semantic/semanticSearchStatus'
@@ -390,15 +393,18 @@ function App() {
     />
   )
 
-  const notice = audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
+  const readingCopyNotice = useActionNotice()
+  const notice = readingCopyNotice.noticeState ?? audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
     status: 'success' as const,
     message: t('translation.status.modelInstalledMessage'),
   } : null)
   const actionNotice = notice && <ActionNotice
     notice={notice}
-    dismissLabel={audiobookNotice ? t('tts.audiobooks.dismissNotice')
+    dismissLabel={readingCopyNotice.noticeState ? t('common.close')
+      : audiobookNotice ? t('tts.audiobooks.dismissNotice')
       : translation.actionNotice ? t('common.close') : t('translation.status.dismissModelInstall')}
-    onDismiss={audiobookNotice ? dismissAudiobookNotice
+    onDismiss={readingCopyNotice.noticeState ? readingCopyNotice.dismissNotice
+      : audiobookNotice ? dismissAudiobookNotice
       : translation.actionNotice ? translation.dismissActionNotice : translation.dismissModelInstalledNotice}
   />
 
@@ -740,6 +746,7 @@ function App() {
                     onManageOcr={mynaModel.status && !mynaModel.status.installed
                       ? () => setModelsOrigin('ocr') : undefined}
                     onAccept={acceptRecognizedDocumentText}
+                    onExportNotice={readingCopyNotice.showNotice}
                   />
                 )}
                 <AudioControls

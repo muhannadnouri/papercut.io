@@ -224,7 +224,7 @@ export function TranslationPanel({
                 {startState.checking && (
                   <button
                     type="button"
-                    className="translation-cancel-btn"
+                    className="job-cancel-button"
                     disabled={startState.cancelling}
                     onClick={() => { void onCancelTranslation() }}
                   >

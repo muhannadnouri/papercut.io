@@ -1,16 +1,21 @@
 .pdf-recognition-reading-copy {
-  display: grid;
-  gap: 0.45rem;
-  margin-top: 0.75rem;
-  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  margin-block-start: 0.65rem;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--border);
 }
 
 .pdf-recognition-reading-copy p {
+  flex: 1 1 9rem;
   margin: 0;
-  color: var(--text-body);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
 }
 
 .pdf-recognition-prompt-export {
   background: var(--surface-accent-strong);
-  color: var(--accent-text);
 }
