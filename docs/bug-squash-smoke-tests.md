@@ -92,6 +92,28 @@ A passing DS-011 covers two distinct bundle paths forwarded together to the runn
    errors or stuck import. This smoke check can reveal provider failures; it does
    not prove balanced security-scope accounting by itself.
 
+### PR 124 device regression evidence (2026-12-18)
+
+Android: Pixel 10 Pro, PR 124 CI build at `22bdfa95`, signed with the existing
+developer key and installed in place. Used synthetic PDFs and the repository's
+Harbor Signals audiobook fixture.
+
+| Check | Observation |
+| --- | --- |
+| Native file picker cancellation | Library displayed Import Cancelled and could reopen the picker. |
+| PDF import and cancellation | A 180-page text PDF imported. Cancelling a separate 1,800-page PDF displayed Import Stopped (0 added, 0 failed); the next scanned PDF imported successfully. |
+| Android Files handoff | Open with Papercut on the imported PDF identified the duplicate once. Open with Papercut on Harbor Signals imported the audiobook and opened its reader. |
+| Interrupted OCR | Force-stopping Papercut during recognition retained the PDF and showed an interrupted recognition notice after launch. Resume continued from page 2 and reached page 7. |
+| OCR cancellation | The candidate twice stayed on Stopping text recognition. Tesseract terminates its worker without settling pending job promises. The fix now aborts the page wait; regression tests and an isolated Linux WebView run verified cancellation, retry and cancellation again. Recheck on Android with the fixed APK. |
+| Physical Cast | Linux and Android discovered and connected to the same Chromecast. Android entered playback, reconnected, and returned to the local controls after Stop; local playback requested notification permission. Desktop remained at Loading on three attempts, and the Android probe to the desktop's temporary LAN media port timed out. Verify network reachability before diagnosing the desktop load as an application regression. |
+
+Remaining owner checks: confirm the fixed Android OCR cancellation settles and
+the same document can resume or complete without restarting; repeat installed
+file handoffs while busy and with invalid files; verify actual receiver playback
+position and audible output, mid-track Cast handoff, and recovery from physical
+receiver/network loss. Repeat the corresponding provider and lifecycle cases on
+iOS. The fixture's silent audio cannot demonstrate audible output.
+
 ## Keyboard and screen reader
 
 Use the keyboard to open a book, invoke passage playback/Return, and dismiss an
