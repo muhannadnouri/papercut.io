@@ -12,15 +12,18 @@ import {remote} from 'webdriverio'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const manifest = JSON.parse(await readFile(new URL('../fixtures/manifest.json', import.meta.url), 'utf8'))
 const [, , corpus, output, selection] = process.argv
-assert(corpus && output, 'usage: node browser.mjs <corpus directory> <output directory> [--retry or fixture ID]')
+assert(corpus && output, 'usage: node browser.mjs <corpus directory> <output directory> [--retry, --pdf-parity or fixture ID]')
 const out = resolve(output)
 const retry = selection === '--retry'
-const fixtures = manifest.fixtures.filter((fixture) => !selection || retry || fixture.id === selection)
+const parity = selection === '--pdf-parity'
+const fixtures = manifest.fixtures.filter((fixture) => !selection || retry || parity || fixture.id === selection)
 assert(fixtures.length)
 const withoutSharedRaster = new Set([
   'blank', 'malformed', 'encrypted', 'native-unicode', 'corrupt-tounicode', 'misleading-text',
 ])
-const matched = fixtures.filter((fixture) => !withoutSharedRaster.has(fixture.id))
+const matched = fixtures.filter((fixture) => parity
+  ? !['malformed', 'encrypted'].includes(fixture.id)
+  : !withoutSharedRaster.has(fixture.id))
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const paths = new Map(fixtures.map((spec) => ['/corpus/' + spec.id + '.pdf', join(corpus, spec.path)]))
 

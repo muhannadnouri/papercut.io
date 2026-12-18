@@ -8,6 +8,7 @@ use std::{error::Error, path::Path};
 
 mod crop;
 mod detector;
+mod page;
 
 type NativeResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 

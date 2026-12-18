@@ -10,6 +10,8 @@ import {
 } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
 import { AppSelect } from '../../components/AppSelect/AppSelect'
+import { PdfReadingCopyExport } from '../../document-export/PdfReadingCopyExport'
+import { usePdfReadingCopyAvailability } from '../../document-export/usePdfReadingCopyAvailability'
 import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
 import type { UploadedDocumentTextStatus } from '../../uploads/DocumentUploads'
 import { PdfRecognitionStatus } from './PdfRecognitionStatus'
@@ -62,7 +64,9 @@ export function PdfRecognitionPrompt({
   const indicator = pdfRecognitionIndicatorState(status, documentUrl, textStatus)
   const interrupted = ownsStatus && status.message === PDF_OCR_INTERRUPTED
 
-  if (!recognitionRequired && !recognitionAvailable && !ownsStatus) {
+  const readingCopy = usePdfReadingCopyAvailability(documentUrl, textStatus, operationBusy)
+
+  if (!recognitionRequired && !recognitionAvailable && !ownsStatus && !readingCopy) {
     return null
   }
 
@@ -109,7 +113,7 @@ export function PdfRecognitionPrompt({
           <Dialog className="pdf-recognition-prompt" aria-labelledby={titleId}>
             <div className="pdf-recognition-prompt-copy">
               <h2 id={titleId}>{t('reader.pdf.textRecognition')}</h2>
-              {!ownsStatus && (
+              {!ownsStatus && (recognitionRequired || recognitionAvailable) && (
                 <p>{t(recognitionAvailable
                   ? 'reader.pdf.improveSearchableDescription'
                   : 'reader.pdf.makeSearchableDescription')}</p>
@@ -124,6 +128,7 @@ export function PdfRecognitionPrompt({
                 onAccept={onAccept}
               />
             )}
+            {readingCopy && <PdfReadingCopyExport documentUrl={documentUrl} />}
             {(recognitionRequired || recognitionAvailable) && !recognizing && !issueAction && (
               <div className="pdf-recognition-prompt-form">
                 <div className="pdf-recognition-prompt-language">

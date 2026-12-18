@@ -1,0 +1,16 @@
+.pdf-recognition-reading-copy {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.pdf-recognition-reading-copy p {
+  margin: 0;
+  color: var(--text-body);
+}
+
+.pdf-recognition-prompt-export {
+  background: var(--surface-accent-strong);
+  color: var(--accent-text);
+}

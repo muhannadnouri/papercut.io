@@ -1,5 +1,6 @@
 mod app_reset;
 mod cast; // cast: casting feature module, see docs/chromecast-casting.md
+mod document_export;
 mod document_scanner;
 mod document_uploads;
 mod lan;
@@ -92,6 +93,7 @@ pub fn run() {
             document_uploads::commands::document_uploads_pdf_has_ocr_text,
             document_uploads::commands::document_uploads_store_pdf_page_text,
             document_uploads::commands::document_uploads_finalize_pdf,
+            document_export::pdf::export_pdf_reading_copy,
             document_uploads::commands::document_uploads_delete,
             document_uploads::commands::document_uploads_delete_batch,
             document_uploads::commands::document_uploads_library_organization,

@@ -190,3 +190,100 @@ fn matches_python_detector_and_all_line_readers() {
         );
     }
 }
+
+#[derive(Deserialize)]
+struct BrowserPdfs {
+    documents: Vec<BrowserPdf>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserPdf {
+    id: String,
+    native_pages: Vec<super::super::PageTextLayer>,
+}
+
+#[derive(Deserialize)]
+struct BrowserRasters {
+    pages: Vec<RasterPage>,
+}
+
+#[derive(Deserialize)]
+struct RasterPage {
+    id: String,
+    index: usize,
+    raster: PathBuf,
+    raster_sha256: String,
+}
+
+#[test]
+#[ignore = "requires the pinned local Myna models and full PDF.js corpus capture"]
+fn recognize_full_corpus_pdfs() {
+    use sha2::{Digest, Sha256};
+    let models = PathBuf::from(std::env::var_os("PAPERCUT_MYNA_MODELS").unwrap());
+    let input = PathBuf::from(std::env::var_os("PAPERCUT_MYNA_PDF_CAPTURE").unwrap());
+    let pdfs: BrowserPdfs =
+        serde_json::from_slice(&fs::read(input.join("browser-pdf.json")).unwrap()).unwrap();
+    let rasters: BrowserRasters =
+        serde_json::from_slice(&fs::read(input.join("browser-rasters.json")).unwrap()).unwrap();
+    assert_eq!(
+        rasters.pages.len(),
+        pdfs.documents
+            .iter()
+            .map(|pdf| pdf.native_pages.len())
+            .sum::<usize>(),
+        "full-PDF comparison requires every page with an imported text layer"
+    );
+    let mut worker = page::PageReader::new(&models).unwrap();
+    let started = std::time::Instant::now();
+    let mut results = Vec::new();
+    for page in rasters.pages {
+        let native = &pdfs
+            .documents
+            .iter()
+            .find(|doc| doc.id == page.id)
+            .unwrap()
+            .native_pages[page.index];
+        assert_eq!(native.page_index as usize, page.index);
+        assert!(page.raster.starts_with("rasters"));
+        let bytes = fs::read(input.join(&page.raster)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(&bytes)), page.raster_sha256);
+        let raster = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+            .unwrap()
+            .to_luma8();
+        let recognized = worker.recognize(&raster, native);
+        println!(
+            "{} page {} lines {:?}",
+            page.id,
+            page.index + 1,
+            recognized.as_ref().map(Vec::len)
+        );
+        let (lines, error) = match recognized {
+            Ok(lines) => {
+                assert!(lines
+                    .iter()
+                    .filter(|line| line.source == "ocr")
+                    .all(|line| {
+                        let [x0, y0, x1, y1] = line.bounds;
+                        0.0 <= x0
+                            && x0 < x1
+                            && x1 <= native.width
+                            && 0.0 <= y0
+                            && y0 < y1
+                            && y1 <= native.height
+                    }));
+                (Some(lines), None)
+            }
+            Err(error) => (None, Some(error.to_string())),
+        };
+        results.push(
+            serde_json::json!({"id": page.id, "index": page.index, "lines": lines, "error": error}),
+        );
+    }
+    let summary = serde_json::json!({"pages": results, "seconds": started.elapsed().as_secs_f64()});
+    fs::write(
+        input.join("native-pdf-pages.json"),
+        serde_json::to_vec_pretty(&summary).unwrap(),
+    )
+    .unwrap();
+}

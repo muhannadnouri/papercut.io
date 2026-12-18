@@ -12,7 +12,8 @@ mod source;
 
 pub(crate) use index::{
     finalize_pdf_index, get_pdf_narration_segments, get_pdf_page_text_layer, pdf_has_ocr_text,
-    store_pdf_page_text, PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest,
+    pdf_reading_text, store_pdf_page_text, PdfFinalizeRequest, PdfPageTextReadRequest,
+    PdfPageTextRequest, PdfReadingText,
 };
 pub(crate) use narration::PdfNarrationSegment;
 pub(crate) use page_text::PageTextLayer;

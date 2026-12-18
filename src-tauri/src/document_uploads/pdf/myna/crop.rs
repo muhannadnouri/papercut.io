@@ -114,6 +114,14 @@ impl InkStrip {
         let rows = self.pixels.len() / self.width;
         let width = ((self.width as f64 * height as f64 / rows as f64).round_ties_even() as usize)
             .clamp(8, 4096 * height / 32);
+        super::LineCrop {
+            width,
+            ink: self.resample(width, height),
+        }
+    }
+
+    pub(super) fn resample(&self, width: usize, height: usize) -> Vec<f32> {
+        let rows = self.pixels.len() / self.width;
         let x_scale = self.width as f64 / width as f64;
         let y_scale = rows as f64 / height as f64;
         let mut ink = Vec::with_capacity(width * height);
@@ -131,7 +139,7 @@ impl InkStrip {
                 ink.push(sample);
             }
         }
-        super::LineCrop { width, ink }
+        ink
     }
 
     fn bilinear(&self, x: f64, y: f64, rows: usize) -> f32 {
