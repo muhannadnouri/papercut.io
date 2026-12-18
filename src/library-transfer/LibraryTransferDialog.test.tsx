@@ -28,11 +28,11 @@ const locales = import.meta.glob<{ libraryTransfer: Record<string, unknown> }>('
 it.each(Object.entries(locales))('uses the actual pairing-action labels in %s instructions', (_path, locale) => {
   const copy = locale.libraryTransfer
   for (const [instruction, labels] of [
-    ['sendDescription', ['modeReceive', 'showPairingDetails']],
-    ['senderListensDescription', ['modeReceive', 'otherConnectionMethod', 'useSenderCode']],
-    ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'otherConnectionMethod', 'showCodeHere']],
-    ['receiverPairingStep', ['modeSend', 'continueToConnection']],
-    ['senderPairingStep', ['modeReceive', 'otherConnectionMethod', 'useSenderCode']],
+    ['sendDescription', ['modeReceive', 'showCodeHere', 'showPairingDetails']],
+    ['senderListensDescription', ['modeReceive', 'enterTheirCode']],
+    ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'showCodeHere', 'showPairingDetails']],
+    ['receiverPairingStep', ['modeSend', 'continueToConnection', 'enterTheirCode']],
+    ['senderPairingStep', ['modeReceive', 'enterTheirCode']],
   ] as const) {
     for (const label of labels) {
       expect(copy[instruction]).toContain(copy[label])
@@ -80,9 +80,9 @@ describe('library transfer send flow', () => {
       />,
     )
 
-    expect(html).toContain('<ol>')
+    expect(html).toContain('library-transfer-code')
     expect(html).toContain('libraryTransfer.senderPairingStep')
-    expect(html).toContain('libraryTransfer.connectStepEnter')
+    expect(html).toContain('libraryTransfer.peerAddress')
     expect(html).toContain('192.168.1.20:49152')
     expect(html).toContain('ABCD-EFGH-JKLM')
     expect(html).toContain('libraryTransfer.cancelTransfer')

@@ -5,7 +5,7 @@
 }
 
 @media (max-width: 767px) {
-  /* Full height only once a task is chosen, so the Send/Receive choice stays compact. */
+  /* Full height once a task is chosen keeps navigation stable between steps. */
   .app-dialog.library-transfer-dialog-task {
     height: 100%;
   }
@@ -25,7 +25,8 @@
 }
 
 .library-transfer-mode button {
-  min-height: 2.35rem;
+  min-height: 2.75rem;
+  overflow-wrap: anywhere;
   padding-inline: 0.75rem;
   border: 0;
   border-inline-end: 1px solid transparent;
@@ -411,29 +412,8 @@
   margin-top: 0.65rem;
 }
 
-.library-transfer-method {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.library-transfer-method h4 {
-  margin: 0;
-  color: var(--text-heading);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.library-transfer-method button,
 .library-transfer-alternate-content button {
   justify-self: start;
-}
-
-.library-transfer-alternate p.library-transfer-privacy-note {
-  padding: 0.65rem;
-  border-radius: var(--radius-control);
-  background: var(--surface-muted);
-  color: var(--text-body);
-  font-weight: 600;
 }
 
 .library-transfer-pairing-fields {
@@ -735,4 +715,62 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.library-transfer-home > h3:not(:first-child) {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.library-transfer-home > button {
+  text-align: start;
+  min-height: 2.75rem;
+}
+
+.library-transfer-selection-summary {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.library-transfer-selection-summary button {
+  min-height: 2.75rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.library-transfer-primary-section p.library-transfer-privacy-note {
+  padding: 0.65rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-warning);
+  color: var(--warning-strong);
+}
+
+.library-transfer-code {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  text-align: center;
+  border-radius: var(--radius-control);
+  background: var(--surface-accent);
+}
+
+.library-transfer-session .library-transfer-code code {
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.library-transfer-session details summary {
+  color: var(--accent-text);
+  padding-block: 0.5rem;
+  cursor: pointer;
 }

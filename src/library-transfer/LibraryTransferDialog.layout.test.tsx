@@ -70,7 +70,7 @@ const css = ['src/components/AppDialog/AppDialog.css', 'src/library-transfer/Lib
 function fixture(connector: boolean) {
   const dialog = renderToStaticMarkup(<LibraryTransferDialog onBack={() => {}} onClose={() => {}} onImported={() => {}} />)
   const content = renderToStaticMarkup(<>
-    <div className="library-transfer-mode" id="task-mode"><button>Send</button><button>Receive</button></div>
+    <div className="library-transfer-mode" id="task-mode"><button>Show my code</button><button>Enter their code</button></div>
     <section className="library-transfer-primary-section">
       <header><h3>Connect Devices</h3><p>Choose the session on the other device and enter its pairing code.</p></header>
       <button id="refresh">Refresh Networks</button>
@@ -97,6 +97,7 @@ const rect = element => { const r = element.getBoundingClientRect(); return {top
 const dialog = document.querySelector('.app-dialog'), navigation = document.querySelector('.app-dialog-navigation');
 const bounds = () => ({dialog:rect(dialog),navigation:rect(navigation)});
 const entry = bounds();
+const entryActions = [...body.querySelectorAll('.library-transfer-home button')].map(button => rect(button));
 const entryOverflowing = body.scrollHeight > body.clientHeight;
 body.replaceChildren(document.querySelector('#flow-content').content.cloneNode(true));
 const content = [...body.children].filter(element => element.id !== 'task-mode');
@@ -135,7 +136,7 @@ const completion = bounds();
 content.forEach(element => element.style.display = 'none');
 dialog.classList.remove('library-transfer-dialog', 'library-transfer-dialog-task');
 const ordinaryDialog = rect(dialog);
-parent.postMessage({type:'papercut-layout',result:{width:innerWidth,height:innerHeight,entryOverflowing,compact,expanded,collapsed:modes(),header,overflowing,reachable,horizontalOverflow,buttons,entry,selection,connection,scrolled,completion,ordinaryDialog}},'*');
+parent.postMessage({type:'papercut-layout',result:{width:innerWidth,height:innerHeight,entryActions,entryOverflowing,compact,expanded,collapsed:modes(),header,overflowing,reachable,horizontalOverflow,buttons,entry,selection,connection,scrolled,completion,ordinaryDialog}},'*');
 `
 
 describe.skipIf(!browser)('transfer dialog browser layout', () => {
@@ -206,6 +207,10 @@ describe.skipIf(!browser)('transfer dialog browser layout', () => {
         const result = JSON.parse(html.match(/<output id="layout-result">([^<]+)<\/output>/)![1])
         expect(result.width).toBe(viewport.width)
         expect(result.height).toBe(viewport.height)
+        expect(result.entryActions).toHaveLength(4)
+        for (const action of result.entryActions) {
+          expect(action.height).toBeGreaterThanOrEqual(44)
+        }
         for (const phase of ['compact', 'expanded', 'collapsed']) {
           for (const mode of result[phase]) {
             expect(mode.group).toBeGreaterThanOrEqual(mode.button)
@@ -233,7 +238,7 @@ describe.skipIf(!browser)('transfer dialog browser layout', () => {
           expect(result.selection.dialog.top).toBeGreaterThanOrEqual(2.35 * viewport.font - 0.5)
           expect(result.selection.dialog.bottom).toBeLessThanOrEqual(viewport.height - viewport.font - 22 + 0.5)
         } else {
-          expect(result.entry.dialog.height).toBeLessThan(result.selection.dialog.height)
+          expect(result.entry.dialog.height).toBeLessThanOrEqual(result.connection.dialog.height)
           expect(result.selection.dialog.height).toBeLessThanOrEqual(result.connection.dialog.height)
           expect(result.connection.dialog.height).toBeCloseTo(viewport.height - 2 * viewport.font - 22, 0)
         }
