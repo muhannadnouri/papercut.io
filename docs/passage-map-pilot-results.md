@@ -10,6 +10,14 @@ The starting passage was the fictional **Harbor Research Lab** founding note. I 
 
 From the second document I used **Back** and reopened the original founding card. Its highlighted passage and viewport matched the initial screenshot. The sampled document is short. The walkthrough establishes that the route works and takes two returns through search. It leaves open whether a new reader would look for **Back**, expect related material in the reader, or hesitate once in search.
 
+## Unaided Task 1 attempt · Stopped
+
+The reader started in the packaged Linux app with a fresh fictional accession note open and no submitted search. The isolated profile contained the earlier test library plus five new documents for the task. The prompt asked the reader to find another document establishing where the organization currently operates and return to the starting note.
+
+The reader shared a screenshot of the query `awaits approval` in Conceptual Passage Map. The selected result was `pg_dump`, whose excerpt concerned a database option. The reader then chose to stop and said the uploaded documents felt random and unfamiliar. The first action, any evidence the reader relied on, and the return to the starting note were unreported. The screenshot captures one off-topic result state. It cannot establish the route the reader took or the reason that result appeared.
+
+For the next attempt, have the reader choose a familiar set of related documents, a passage they were already reading, and a follow-up question they actually want to answer. Start in the reader with no query submitted. Ask for a different supporting source, then ask the reader to return to their starting passage. Collect their first action before discussing the interface. The [real-reading task in the pilot packet](passage-map-reader-evaluation.md#tasks) provides the basis for this setup.
+
 ## Same-start comparisons
 
 | Task and view order | List | Passage Map |
@@ -31,4 +39,4 @@ For the Sherlock Holmes authorship query, I inspected `pg_dump` and **Logical Re
 3. **Language and reading value.** Ask a reader who can judge the relevant languages to distinguish a translated repeat from genuinely new evidence. Include a fresh task from the reader's real library where a different author contributes a mechanism, exception, or counterargument. Keep the material and notes local. This is the test of whether the workflow helps with actual reading.
 4. **Trust in a weak result set.** Observe whether a fresh reader recognizes the lack of support without relying on fixture knowledge or treating a related-looking line as confirmation.
 
-Start with one unfamiliar reader on Task 1, then run the paired tasks. Repeat on fresh topics before choosing a product direction. If readers repeatedly discover complementary evidence and look for a way to start from a result or passage, use their actions to choose the smallest entry point. Keep Stage 8 at the review gate. See the [usability review](passage-map-ux-review.md) for the issues to watch during the session.
+Repeat Task 1 with a familiar collection before running the paired tasks. Repeat on fresh topics before choosing a product direction. If readers repeatedly discover complementary evidence and look for a way to start from a result or passage, use their actions to choose the smallest entry point. Keep Stage 8 at the review gate. See the [usability review](passage-map-ux-review.md) for the issues to watch during the session.
