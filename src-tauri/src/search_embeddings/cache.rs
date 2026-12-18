@@ -1,10 +1,12 @@
 //! Explicit, pinned model-cache downloads. No inference, indexing or implicit network work.
 use super::{ModelSelection, ProviderStatus, SearchEmbeddingState};
+use crate::model_download::copy_verified;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
+#[cfg(test)]
+use std::io::Write;
 use std::{
     fs::{self, File},
-    io::{BufReader, Read, Write},
+    io::BufReader,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
     sync::{
@@ -28,44 +30,6 @@ fn check_cancel(cancel: &AtomicBool) -> Result<(), String> {
     }
 }
 
-/// Shared integrity boundary for downloaded streams, cached files and loader bytes.
-pub(super) fn copy_verified(
-    reader: &mut impl Read,
-    writer: &mut impl Write,
-    bytes: u64,
-    sha256: &str,
-    cancel: &AtomicBool,
-    mut progress: impl FnMut(u64),
-) -> Result<(), String> {
-    let mut hash = Sha256::new();
-    let mut count = 0u64;
-    let mut buffer = [0; 64 * 1024];
-    loop {
-        check_cancel(cancel)?;
-        let read = reader.read(&mut buffer).map_err(|err| err.to_string())?;
-        if read == 0 {
-            break;
-        }
-        count += read as u64;
-        if count > bytes {
-            return Err("Incorrect embedding asset size".into());
-        }
-        writer
-            .write_all(&buffer[..read])
-            .map_err(|err| err.to_string())?;
-        hash.update(&buffer[..read]);
-        progress(count);
-    }
-    check_cancel(cancel)?;
-    if count != bytes {
-        return Err("Incorrect embedding asset size".into());
-    }
-    if format!("{:x}", hash.finalize()) != sha256 {
-        return Err("Incorrect embedding asset checksum".into());
-    }
-    Ok(())
-}
-
 pub(super) fn files_present(dir: &Path, assets: &[Asset]) -> bool {
     fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir())
         && assets.iter().all(|asset| {
@@ -86,7 +50,7 @@ fn verify_cache(dir: &Path, assets: &[Asset], cancel: &AtomicBool) -> Result<(),
             &mut std::io::sink(),
             asset.bytes,
             asset.sha256,
-            cancel,
+            || check_cancel(cancel),
             |_| {},
         )?;
     }
@@ -205,7 +169,7 @@ fn fetch_asset(
         file,
         asset.bytes,
         asset.sha256,
-        cancel,
+        || check_cancel(cancel),
         progress,
     )
 }
@@ -413,7 +377,7 @@ mod tests {
             &mut Vec::new(),
             SMALL.bytes,
             SMALL.sha256,
-            &cancel,
+            || check_cancel(&cancel),
             |_| cancel.store(true, Ordering::Relaxed),
         )
         .unwrap_err()
@@ -440,7 +404,7 @@ mod tests {
                         file,
                         asset.bytes,
                         asset.sha256,
-                        cancel,
+                        || check_cancel(cancel),
                         |_| {},
                     )
                 },
@@ -456,7 +420,7 @@ mod tests {
                 file,
                 asset.bytes,
                 asset.sha256,
-                cancel,
+                || check_cancel(cancel),
                 |_| {},
             )
         };

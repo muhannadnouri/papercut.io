@@ -33,7 +33,7 @@ mod html;
 mod organization;
 pub(crate) mod original;
 mod parsed;
-mod pdf;
+pub(crate) mod pdf;
 mod pipeline;
 mod reader_assets;
 mod search;

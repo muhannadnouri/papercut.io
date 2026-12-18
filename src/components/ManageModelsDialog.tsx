@@ -13,6 +13,8 @@ import { formatLanguageLabel } from '../translation/utils/presentation'
 import { ModelActionIcon } from './icons'
 import { AppDialog } from './AppDialog/AppDialog'
 import { ModelSetupStatus } from './AppDialog/ModelSetupField'
+import { MynaModelRow } from '../pdf/ocr/MynaModelRow'
+import type { useMynaModel } from '../pdf/ocr/useMynaModel'
 import './ManageModelsDialog.css'
 
 const modelSections = ['search', 'translation', 'audio', 'ocr'] as const
@@ -29,6 +31,7 @@ interface ManageModelsDialogProps {
   searchDownloads?: ReactNode
   voiceDownloads?: ReactNode
   showOcr?: boolean
+  mynaModel?: ReturnType<typeof useMynaModel>
   translation: ReturnType<typeof useTranslationManager>
   onClose: () => void
   onBack?: () => void
@@ -49,7 +52,7 @@ function modelSize(status: TranslationModelStatus | undefined, locale: string) {
   return bytes > 0 ? formatDownloadSize(bytes, locale) : ''
 }
 
-export function ManageModelsDialog({ translation, initialSection, searchDownloads, voiceDownloads, showOcr, onClose, onBack }: ManageModelsDialogProps) {
+export function ManageModelsDialog({ translation, initialSection, searchDownloads, voiceDownloads, showOcr, mynaModel, onClose, onBack }: ManageModelsDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.resolvedLanguage ?? i18n.language
   const { capabilities, loading, error, modelStatuses, modelInstallState: install, modelRemoveState: removal } = translation
@@ -134,6 +137,7 @@ export function ManageModelsDialog({ translation, initialSection, searchDownload
             <small>{t('common.tesseractModelDescription')}</small>
           </div>
         </div>
+        {mynaModel && <MynaModelRow model={mynaModel} />}
       </section>}
       <section ref={section} tabIndex={-1} className="manage-models-group" hidden={confirming || activeSection !== 'translation'}
         aria-label={t('translation.models.title')}>

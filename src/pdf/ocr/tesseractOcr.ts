@@ -4,7 +4,7 @@ import type {
 } from 'tesseract.js'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 import {
-  throwIfPdfOcrAborted,
+  withPdfOcrCanvas,
   type PdfOcrEngine,
 } from './pdfOcrEngine'
 
@@ -25,24 +25,9 @@ export function createTesseractPdfOcrEngine(language: PdfOcrLanguage, automaticL
     },
     async recognize(page, pageIndex, signal) {
       const active = await getWorker()
-      throwIfPdfOcrAborted(signal)
       const source = page.getViewport({ scale: 1 })
-      const viewport = page.getViewport({ scale: pdfOcrRenderScale(source.width, source.height) })
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.max(1, Math.round(viewport.width))
-      canvas.height = Math.max(1, Math.round(viewport.height))
-      try {
-        await page.render({
-          canvas,
-          viewport,
-          background: '#ffffff',
-        }).promise
-        throwIfPdfOcrAborted(signal)
-        return await recognizePdfPage(active, canvas, pageIndex, source.width, source.height)
-      } finally {
-        canvas.width = 0
-        canvas.height = 0
-      }
+      return withPdfOcrCanvas(page, pdfOcrRenderScale(source.width, source.height), signal,
+        (canvas) => recognizePdfPage(active, canvas, pageIndex, source.width, source.height))
     },
     async close() {
       if (worker) {

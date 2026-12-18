@@ -1,3 +1,4 @@
+import type { PdfOcrEngineId } from './pdfOcrEngine'
 import type { PdfRecognitionIssues } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { isUploadedPdfDocumentUrl } from '../../uploads/DocumentUploads'
@@ -12,6 +13,7 @@ export interface PdfRecognitionJob {
   documentUrl: string
   language: PdfOcrLanguage
   improveIssues?: PdfRecognitionIssues
+  engine?: PdfOcrEngineId
   sessionId: string
 }
 
@@ -36,12 +38,14 @@ export function savePdfRecognitionJob(
   documentUrl: string,
   language: PdfOcrLanguage,
   improveIssues?: PdfRecognitionIssues,
+  engine?: PdfOcrEngineId,
 ): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       documentUrl,
       language,
       improveIssues,
+      engine,
       sessionId: SESSION_ID,
     } satisfies PdfRecognitionJob))
   } catch {
@@ -67,6 +71,7 @@ export function parsePdfRecognitionJob(value: unknown): PdfRecognitionJob | null
   const job = value as Partial<PdfRecognitionJob>
   if (typeof job.documentUrl !== 'string' || !isUploadedPdfDocumentUrl(job.documentUrl) ||
       (job.language !== 'eng' && job.language !== 'ara') ||
+      (job.engine !== undefined && job.engine !== 'tesseract' && job.engine !== 'myna') ||
       typeof job.sessionId !== 'string' ||
       !isRecognitionIssues(job.improveIssues)) {
     return null

@@ -1,6 +1,8 @@
+import { invoke } from '@tauri-apps/api/core'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 import {
   throwIfPdfOcrAborted,
+  withPdfOcrCanvas,
   type PdfOcrEngine,
 } from './pdfOcrEngine'
 
@@ -27,6 +29,45 @@ interface MynaPage {
 type Geometry = Pick<PdfPageTextLayer, 'pageIndex' | 'width' | 'height'> & { rotation: number }
 type Bounds = PdfPageTextLayer['blocks'][number]['bounds']
 type TextRotation = NonNullable<PdfPageTextLayer['ocr']>['textRotation']
+
+/** Run the app's optional Myna model through the shared OCR job. */
+export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
+  const job = globalThis.crypto?.randomUUID?.() ?? String(Date.now())
+  let opening: Promise<void> | undefined
+  let closing: Promise<void> | undefined
+  const start = () => opening ??= invoke('myna_ocr_start', { job })
+  return {
+    id: 'myna',
+    start,
+    async recognize(page, pageIndex, signal, native, visibility = 'none') {
+      const { width, height } = page.getViewport({ scale: 1 })
+      // Match the 200 DPI corpus capture, and stay below decoder canvas limits.
+      const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
+      const png = await withPdfOcrCanvas(page, scale, signal, (canvas) =>
+        canvas.toDataURL('image/png').slice('data:image/png;base64,'.length))
+      throwIfPdfOcrAborted(signal)
+      return invoke<PdfPageTextLayer | null>('myna_ocr_recognize', {
+        job,
+        page: {
+          native: native ?? {
+            schemaVersion: 1,
+            pageIndex,
+            width,
+            height,
+            blocks: [],
+          },
+          png,
+          visibility,
+        },
+      })
+    },
+    async close() {
+      if (opening) {
+        await (closing ??= opening.then(() => invoke('myna_ocr_close', { job })))
+      }
+    },
+  }
+}
 
 /** The caller supplies page results from a verified conversion of this exact PDF. */
 export function createMynaPdfOcrEngine(

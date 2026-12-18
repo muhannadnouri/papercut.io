@@ -163,6 +163,13 @@ pub(super) fn open_db_in(root: &std::path::Path) -> Result<Connection, String> {
            body_ranges TEXT,
            FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
          );
+         CREATE TABLE IF NOT EXISTS uploaded_pdf_reading_layout (
+           document_id TEXT NOT NULL,
+           page_index INTEGER NOT NULL,
+           layout TEXT NOT NULL,
+           PRIMARY KEY(document_id, page_index),
+           FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
+         );
          CREATE VIRTUAL TABLE IF NOT EXISTS uploaded_document_fts USING fts5(
            document_id UNINDEXED,
            section_id UNINDEXED,

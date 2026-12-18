@@ -36,20 +36,25 @@ pub async fn export_pdf_reading_copy<R: Runtime>(
     .map_err(save_error)?
 }
 
-pub(crate) enum ReadingBlock<'a> {
-    Paragraph(Vec<&'a str>),
-    #[cfg(all(test, feature = "myna-ocr-linked"))]
-    Heading(&'a str),
-    #[cfg(all(test, feature = "myna-ocr-linked"))]
-    List(Vec<&'a str>),
-    #[cfg(all(test, feature = "myna-ocr-linked"))]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub(crate) enum ReadingBlock {
+    Paragraph(Vec<String>),
+    Heading {
+        text: String,
+        secondary: bool,
+    },
+    Figure {
+        caption: String,
+        jpeg: String,
+    },
+    List(Vec<String>),
     Footnote {
         number: u16,
-        text: &'a str,
+        text: String,
     },
-    #[cfg(all(test, feature = "myna-ocr-linked"))]
     Table {
-        rows: Vec<Vec<Option<&'a str>>>,
+        rows: Vec<Vec<Option<String>>>,
         headers: usize,
     },
 }
@@ -59,21 +64,24 @@ fn write_copy<W: Write + Seek>(
     text: &PdfReadingText,
     source: &mut impl Read,
 ) -> Result<(), String> {
-    let pages = text.pages.iter().map(|page| {
+    let pages = text.pages.iter().zip(&text.layouts).map(|(page, layout)| {
+        if let Some(layout) = layout {
+            return layout.clone();
+        }
         page.lines()
             .map(str::trim)
             .filter(|line| !line.is_empty())
-            .map(|line| ReadingBlock::Paragraph(vec![line]))
+            .map(|line| ReadingBlock::Paragraph(vec![line.to_owned()]))
             .collect()
     });
     write_reading_copy(file, &text.title, text.partial, pages, source)
 }
 
-pub(crate) fn write_reading_copy<'a, W: Write + Seek>(
+pub(crate) fn write_reading_copy<W: Write + Seek>(
     file: W,
     title: &str,
     partial: bool,
-    pages: impl IntoIterator<Item = Vec<ReadingBlock<'a>>>,
+    pages: impl IntoIterator<Item = Vec<ReadingBlock>>,
     source: &mut impl Read,
 ) -> Result<(), String> {
     let mut zip = zip::ZipWriter::new(file);
@@ -96,11 +104,11 @@ pub(crate) fn write_reading_copy<'a, W: Write + Seek>(
     Ok(())
 }
 
-fn write_html<'a>(
+fn write_html(
     writer: &mut impl Write,
     title: &str,
     partial: bool,
-    pages: impl IntoIterator<Item = Vec<ReadingBlock<'a>>>,
+    pages: impl IntoIterator<Item = Vec<ReadingBlock>>,
 ) -> std::io::Result<()> {
     let title = escape_html_text(title);
     writeln!(
@@ -114,6 +122,8 @@ body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-f
 section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
 p {{ overflow-wrap: anywhere }}
 .table-scroll {{ overflow-x: auto }}
+figure {{ margin-inline: 0 }}
+figure img {{ max-width: 100%; height: auto }}
 table {{ border-collapse: collapse }}
 th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
@@ -127,7 +137,6 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
     }
     for (index, blocks) in pages.into_iter().enumerate() {
         let page = index + 1;
-        #[cfg(all(test, feature = "myna-ocr-linked"))]
         let footnotes: Vec<_> = blocks
             .iter()
             .filter_map(|block| match block {
@@ -148,31 +157,35 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 ReadingBlock::Paragraph(lines) => {
                     let text = lines.join(" ");
                     write!(writer, r#"<p dir="auto">"#)?;
-                    #[cfg(all(test, feature = "myna-ocr-linked"))]
                     write_references(writer, &text, page, &footnotes)?;
-                    #[cfg(not(all(test, feature = "myna-ocr-linked")))]
-                    write!(writer, "{}", escape_html_text(&text))?;
                     writeln!(writer, "</p>")?;
                 }
-                #[cfg(all(test, feature = "myna-ocr-linked"))]
-                ReadingBlock::Heading(text) => {
-                    writeln!(writer, r#"<h3 dir="auto">{}</h3>"#, escape_html_text(text))?
+                ReadingBlock::Heading { text, secondary } => {
+                    let tag = if secondary { "h4" } else { "h3" };
+                    writeln!(
+                        writer,
+                        r#"<{tag} dir="auto">{}</{tag}>"#,
+                        escape_html_text(&text)
+                    )?
                 }
-                #[cfg(all(test, feature = "myna-ocr-linked"))]
+                ReadingBlock::Figure { caption, jpeg } => writeln!(
+                    writer,
+                    r#"<figure><a href="original.pdf#page={page}"><img src="data:image/jpeg;base64,{}" alt="Figure from source page {page}"></a><figcaption dir="auto">{}</figcaption></figure>"#,
+                    escape_html_text(&jpeg),
+                    escape_html_text(&caption),
+                )?,
                 ReadingBlock::List(items) => {
                     writeln!(writer, r#"<ul dir="auto">"#)?;
                     for item in items {
-                        writeln!(writer, "<li>{}</li>", escape_html_text(item))?;
+                        writeln!(writer, "<li>{}</li>", escape_html_text(&item))?;
                     }
                     writeln!(writer, "</ul>")?;
                 }
-                #[cfg(all(test, feature = "myna-ocr-linked"))]
                 ReadingBlock::Footnote { number, text } => writeln!(
                     writer,
                     r#"<aside id="page-{page}-note-{number}" role="doc-footnote" dir="auto">{}</aside>"#,
-                    escape_html_text(text)
+                    escape_html_text(&text)
                 )?,
-                #[cfg(all(test, feature = "myna-ocr-linked"))]
                 ReadingBlock::Table { rows, headers } => write_table(writer, rows, headers)?,
             }
         }
@@ -181,7 +194,6 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
     writeln!(writer, "</main></body></html>")
 }
 
-#[cfg(all(test, feature = "myna-ocr-linked"))]
 fn write_references(
     writer: &mut impl Write,
     mut text: &str,
@@ -208,17 +220,17 @@ fn write_references(
     write!(writer, "{}", escape_html_text(text))
 }
 
-#[cfg(all(test, feature = "myna-ocr-linked"))]
 fn write_table(
     writer: &mut impl Write,
-    rows: Vec<Vec<Option<&str>>>,
+    rows: Vec<Vec<Option<String>>>,
     headers: usize,
 ) -> std::io::Result<()> {
-    let spans = if headers == 2 {
-        two_tier_headers(&rows[0], &rows[1])
-    } else {
-        None
-    };
+    let spans =
+        if headers == 2 && rows.len() > 2 && rows.iter().all(|row| row.len() == rows[0].len()) {
+            two_tier_headers(&rows[0], &rows[1])
+        } else {
+            None
+        };
     writeln!(writer, r#"<div class="table-scroll"><table dir="auto">"#)?;
     for (index, cells) in rows.into_iter().enumerate() {
         if index == 0 && headers > 0 {
@@ -232,7 +244,7 @@ fn write_table(
         }
         writeln!(writer, "<tr>")?;
         for (column, cell) in cells.into_iter().enumerate() {
-            let text = escape_html_text(cell.unwrap_or(""));
+            let text = escape_html_text(cell.as_deref().unwrap_or(""));
             let (rowspan, colspan) = spans.as_ref().map_or((1, 1), |values| values[column]);
             if index == 0 && colspan == 0 || index == 1 && rowspan == 2 {
                 continue;
@@ -255,8 +267,10 @@ fn write_table(
     writeln!(writer, "</tbody></table></div>")
 }
 
-#[cfg(all(test, feature = "myna-ocr-linked"))]
-fn two_tier_headers(top: &[Option<&str>], lower: &[Option<&str>]) -> Option<Vec<(usize, usize)>> {
+fn two_tier_headers(
+    top: &[Option<String>],
+    lower: &[Option<String>],
+) -> Option<Vec<(usize, usize)>> {
     if top.len() != lower.len() {
         return None;
     }
@@ -291,6 +305,7 @@ mod tests {
         let copy = PdfReadingText {
             title: "Example <title>".into(),
             partial: true,
+            layouts: vec![None; 3],
             pages: vec![
                 "Recognized <script> & مرحبا".into(),
                 String::new(),

@@ -1,5 +1,6 @@
 //! PDF page-text sidecar and FTS indexing orchestration.
 
+use crate::document_export::pdf::ReadingBlock;
 use serde::Deserialize;
 use tauri::Runtime;
 
@@ -9,12 +10,14 @@ use super::super::parsed::{ParsedDocument, ParsedSection};
 use super::super::storage::{
     upload_dir, upload_reference_from_url, upload_source_path, StoredSourceKind,
 };
-use super::super::store::{find_upload_by_id, open_db, upsert_document, PdfTextStatus};
+use super::super::store::{
+    find_upload_by_id, open_db, upsert_document_in_transaction, PdfTextStatus,
+};
 use super::super::types::UploadedDocument;
 use super::narration::{reconstruct_narration_segments, PdfNarrationSegment};
 use super::page_text::{
     has_ocr_text_marker, read_page_text_layer, sync_ocr_text_marker, write_page_text_layer,
-    PageTextLayer,
+    PageOcr, PageTextLayer,
 };
 
 pub(crate) const MAX_PDF_PAGES: u32 = 2_000;
@@ -25,6 +28,7 @@ pub(crate) struct PdfReadingText {
     pub(crate) title: String,
     pub(crate) partial: bool,
     pub(crate) pages: Vec<String>,
+    pub(crate) layouts: Vec<Option<Vec<ReadingBlock>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,7 +79,11 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
     if request.page_index >= MAX_PDF_PAGES {
         return Err(format!("PDF exceeds the {MAX_PDF_PAGES}-page limit"));
     }
-    read_page_text_layer(&upload_dir(app, &id)?, request.page_index)
+    let mut layer = read_page_text_layer(&upload_dir(app, &id)?, request.page_index)?;
+    if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
+        *reading_layout = None;
+    }
+    Ok(layer)
 }
 
 /// Tell the viewer whether finalized sidecars require indexed OCR-aware Find.
@@ -113,7 +121,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
         let mut query = tx.prepare(
             "SELECT page_index, text FROM uploaded_sections WHERE document_id=?1 ORDER BY ordinal",
         )?;
-        let mut rows = query.query([id])?;
+        let mut rows = query.query([&id])?;
         let mut pages = Vec::with_capacity(count);
         let mut bytes = 0usize;
         while let Some(row) = rows.next()? {
@@ -133,10 +141,26 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     if pages.len() != count || pages.iter().all(|page| page.trim().is_empty()) {
         return Err("No finalized text is available for this PDF.".into());
     }
+    let mut layouts = vec![None; count];
+    let mut query = tx
+        .prepare("SELECT page_index, layout FROM uploaded_pdf_reading_layout WHERE document_id=?1")
+        .map_err(|error| error.to_string())?;
+    let mut rows = query.query([id]).map_err(|error| error.to_string())?;
+    let mut bytes = 0usize;
+    while let Some(row) = rows.next().map_err(|error| error.to_string())? {
+        let page: usize = row.get(0).map_err(|error| error.to_string())?;
+        let json: String = row.get(1).map_err(|error| error.to_string())?;
+        bytes = bytes.saturating_add(json.len());
+        if page >= count || bytes > 64 * 1024 * 1024 {
+            return Err("PDF reading layout exceeds the export limit.".into());
+        }
+        layouts[page] = Some(serde_json::from_str(&json).map_err(|error| error.to_string())?);
+    }
     Ok(PdfReadingText {
         title: document.title,
         partial: document.text_status == "recognition-available",
         pages,
+        layouts,
     })
 }
 
@@ -203,9 +227,26 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         .into_iter()
         .filter_map(|(key, count)| (count >= 3).then_some(key))
         .collect();
+    let tx = db.transaction().map_err(|error| error.to_string())?;
+    tx.execute(
+        "DELETE FROM uploaded_pdf_reading_layout WHERE document_id=?1",
+        [&id],
+    )
+    .map_err(|error| error.to_string())?;
     for page_index in 0..request.page_count {
-        let layer = read_page_text_layer(&dir, page_index)?;
+        let mut layer = read_page_text_layer(&dir, page_index)?;
         has_ocr_text |= layer.has_ocr_text();
+        if let Some(PageOcr::Myna {
+            reading_layout: Some(layout),
+            ..
+        }) = &mut layer.ocr
+        {
+            let json = serde_json::to_string(layout).map_err(|error| error.to_string())?;
+            tx.execute(
+                "INSERT INTO uploaded_pdf_reading_layout (document_id, page_index, layout) VALUES (?1, ?2, ?3)",
+                rusqlite::params![id, page_index, json],
+            ).map_err(|error| error.to_string())?;
+        }
         let (text, body_ranges) = super::narration::search_content(layer, &repeated);
         sections.push(ParsedSection {
             heading: None,
@@ -214,7 +255,6 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
             body_ranges: Some(body_ranges),
         });
     }
-    sync_ocr_text_marker(&dir, has_ocr_text)?;
 
     let cover = match request.thumbnail {
         Some(bytes) => {
@@ -250,8 +290,8 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         outline: Vec::new(),
         assets: Vec::new(),
     };
-    upsert_document(
-        &mut db,
+    upsert_document_in_transaction(
+        &tx,
         &id,
         &request.document_url,
         &parsed,
@@ -261,6 +301,8 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         existing.bytes,
         request.text_status,
     )?;
+    tx.commit().map_err(|error| error.to_string())?;
+    sync_ocr_text_marker(&dir, has_ocr_text)?;
 
     find_upload_by_id(&db, &id)?.ok_or_else(|| "Indexed PDF metadata is missing".to_string())
 }
@@ -331,7 +373,7 @@ mod tests {
                     text: text.into(),
                     bounds: [1.0, 1.0, 4.0, 3.0],
                     order: 0,
-                    confidence: Some(0.9),
+                    confidence: None,
                 }]
             };
             store_pdf_page_text(
@@ -343,7 +385,14 @@ mod tests {
                         page_index,
                         width: 100.0,
                         height: 100.0,
-                        ocr: None,
+                        ocr: (!text.is_empty()).then(|| PageOcr::Myna {
+                            model_revision: "cb972d4a26b23913321752586b580e673c678feb".into(),
+                            text_rotation: 0,
+                            reading_layout: Some(vec![ReadingBlock::Heading {
+                                text: text.into(),
+                                secondary: false,
+                            }]),
+                        }),
                         blocks,
                     },
                 },
@@ -369,5 +418,15 @@ mod tests {
         assert_eq!(snapshot.title, "Test copy");
         assert!(snapshot.partial);
         assert_eq!(snapshot.pages, ["Finalized text", ""]);
+        assert_eq!(
+            snapshot.layouts,
+            vec![
+                Some(vec![ReadingBlock::Heading {
+                    text: "Finalized text".into(),
+                    secondary: false
+                }]),
+                None,
+            ]
+        );
     }
 }

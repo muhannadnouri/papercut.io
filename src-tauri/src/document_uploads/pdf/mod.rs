@@ -4,8 +4,8 @@
 //! and OCR belong here so the HTML and EPUB paths stay independent.
 
 mod index;
-#[cfg(all(test, feature = "myna-ocr-linked"))]
-mod myna;
+#[cfg(feature = "myna-ocr-linked")]
+pub(crate) mod myna;
 pub(super) mod narration;
 pub(super) mod page_text;
 mod source;

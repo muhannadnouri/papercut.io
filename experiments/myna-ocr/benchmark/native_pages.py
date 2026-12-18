@@ -1,5 +1,6 @@
 """Score the native full-page candidate against the pinned Python PDF worker."""
 
+from base64 import b64decode
 import argparse
 from contextlib import closing
 from hashlib import sha256
@@ -83,12 +84,18 @@ def main():
                 assert set(archive.namelist()) == {"reading.html", "original.pdf"}
                 assert sha256(archive.read("original.pdf")).hexdigest() == spec["sha256"]
                 markup = Markup(archive.read("reading.html").decode("utf-8"))
-            assert not any(node["tag"] in {"script", "img", "iframe", "form"} for node in markup.nodes)
+            assert not any(node["tag"] in {"script", "iframe", "form"} for node in markup.nodes)
             section = next(node for node in markup.nodes if node["tag"] == "section"
                            and node["attrs"].get("id") == f"page-{index+1}")
             nodes = list(descendants(section, {node["tag"] for node in markup.nodes}))
             links = [node["attrs"]["href"] for node in nodes if node["tag"] == "a"]
-            assert [link for link in links if not link.startswith("#")] == [f"original.pdf#page={index+1}"]
+            assert set(link for link in links if not link.startswith("#")) == {f"original.pdf#page={index+1}"}
+            for node in nodes:
+                if node["tag"] == "img":
+                    header, jpeg = node["attrs"]["src"].split(",", 1)
+                    assert header == "data:image/jpeg;base64"
+                    assert b64decode(jpeg, validate=True).startswith(b"\xff\xd8\xff")
+                    assert node["attrs"]["alt"]
             ids = {node["attrs"].get("id") for node in nodes}
             assert all(link[1:] in ids for link in links if link.startswith("#"))
             row["native_layout"] = structure(SimpleNamespace(nodes=nodes, text=section["text"]), blocks)

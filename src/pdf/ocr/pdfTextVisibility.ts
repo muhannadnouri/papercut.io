@@ -1,3 +1,5 @@
+export type PdfTextVisibility = 'none' | 'visible' | 'hidden' | 'mixed'
+
 // PDF.js flattening preserves these painting and graphics-state operators.
 type TextOperators = Record<
   'save' | 'restore' | 'paintFormXObjectBegin' | 'paintFormXObjectEnd' |
@@ -12,7 +14,7 @@ export function pdfTextVisibility(
     argsArray: unknown[]
   },
   ops: TextOperators,
-): 'none' | 'visible' | 'hidden' | 'mixed' {
+): PdfTextVisibility {
   let state = {
     mode: 0,
     fill: 1,

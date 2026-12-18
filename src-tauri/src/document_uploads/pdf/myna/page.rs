@@ -62,12 +62,21 @@ impl PageReader {
         })
     }
 
+    pub(super) fn verify_models(&mut self) -> NativeResult<()> {
+        self.detector.infer(64, 64, vec![0.0; 64 * 64])?;
+        for stem in ["", "_C", "_W_wina", "_W_winb", "_W_woth", "_W_wsea"] {
+            load_reader(&mut self.readers, &self.models, stem)?;
+            self.readers.clear();
+        }
+        Ok(())
+    }
+
     pub(super) fn recognize(
         &mut self,
         gray: &GrayImage,
         native: &PageTextLayer,
         visibility: TextVisibility,
-    ) -> NativeResult<Vec<Line>> {
+    ) -> NativeResult<(Vec<Line>, u16)> {
         if gray.is_empty() || gray.len() > MAX_DETECTOR_PIXELS {
             return Err("invalid Myna page raster size".into());
         }
@@ -166,7 +175,7 @@ impl PageReader {
             output.push(line);
         }
         output.extend(new);
-        Ok(output)
+        Ok((output, u16::from((4 - rotation) % 4) * 90))
     }
 
     fn read_line(

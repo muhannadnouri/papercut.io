@@ -1,15 +1,16 @@
-//! Myna's pinned CPU detector and line-reader inference.
-//!
-//! The parity test supplies upstream raster tensors. Page preprocessing,
-//! reading order and language decoding enter at this boundary as they are ported.
+//! Myna's pinned native OCR, using the app's ONNX Runtime and PDF text layer.
 
 use ort::{session::Session, value::Tensor};
 use std::{error::Error, path::Path};
 
+mod commands;
 mod crop;
 mod detector;
 mod layout;
+mod models;
 mod page;
+
+pub(crate) use commands::*;
 
 type NativeResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -70,6 +71,7 @@ impl Detector {
 struct Glyph {
     class_id: i64,
     confidence: f32,
+    #[cfg(test)]
     x: f64,
 }
 
@@ -199,7 +201,7 @@ fn valid_ink(values: &[f32]) -> bool {
     values.iter().all(|value| (0.0..=1.0).contains(value))
 }
 
-fn collapse(ids: &[i64], confidence: &[f32], frame_width: f64) -> Vec<Glyph> {
+fn collapse(ids: &[i64], confidence: &[f32], _frame_width: f64) -> Vec<Glyph> {
     ids.iter()
         .enumerate()
         .filter_map(|(frame, &class_id)| {
@@ -207,7 +209,8 @@ fn collapse(ids: &[i64], confidence: &[f32], frame_width: f64) -> Vec<Glyph> {
             (class_id != 0 && (frame == 0 || ids[frame - 1] != class_id)).then(|| Glyph {
                 class_id,
                 confidence: confidence[frame],
-                x: (frame as f64 + 0.5) * frame_width,
+                #[cfg(test)]
+                x: (frame as f64 + 0.5) * _frame_width,
             })
         })
         .collect()

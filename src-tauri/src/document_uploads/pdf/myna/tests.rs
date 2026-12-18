@@ -239,7 +239,11 @@ fn recognize_full_corpus_pdfs() {
             .sum::<usize>(),
         "full-PDF comparison requires every page with an imported text layer"
     );
-    let mut worker = page::PageReader::new(&models).unwrap();
+    let model_cache = tempfile::tempdir().unwrap();
+    let installed = model_cache.path().join("installed");
+    models::install_from_fixture(&installed, &models).unwrap();
+    let mut worker = models::load(&installed, || Ok(())).unwrap();
+    check_native_command_flow(&models, &input, &corpus);
     let started = std::time::Instant::now();
     let mut results = Vec::new();
     let mut documents = BTreeMap::<String, Vec<_>>::new();
@@ -254,18 +258,16 @@ fn recognize_full_corpus_pdfs() {
         assert!(page.raster.starts_with("rasters"));
         let bytes = fs::read(input.join(&page.raster)).unwrap();
         assert_eq!(format!("{:x}", Sha256::digest(&bytes)), page.raster_sha256);
-        let raster = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-            .unwrap()
-            .to_luma8();
-        let recognized = worker.recognize(&raster, native, page.text_visibility);
+        let raster = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).unwrap();
+        let recognized = worker.recognize(&raster.to_luma8(), native, page.text_visibility);
         println!(
             "{} page {} lines {:?}",
             page.id,
             page.index + 1,
-            recognized.as_ref().map(Vec::len)
+            recognized.as_ref().map(|(lines, _)| lines.len())
         );
-        let (lines, error) = match recognized {
-            Ok(lines) => {
+        let (lines, structured, error) = match recognized {
+            Ok((lines, rotation)) => {
                 assert!(lines
                     .iter()
                     .filter(|line| line.source == "ocr")
@@ -278,15 +280,19 @@ fn recognize_full_corpus_pdfs() {
                             && y0 < y1
                             && y1 <= native.height
                     }));
-                (Some(lines), None)
+                let (ordered, structured) = layout::analyze(
+                    &lines,
+                    (rotation == 0).then_some((&raster, native.width, native.height)),
+                );
+                (serde_json::to_value(ordered).unwrap(), structured, None)
             }
-            Err(error) => (None, Some(error.to_string())),
+            Err(error) => (serde_json::Value::Null, Vec::new(), Some(error.to_string())),
         };
-        documents
-            .entry(page.id.clone())
-            .or_default()
-            .push((page.index, lines, error.is_some()));
-        let lines = &documents[&page.id].last().unwrap().1;
+        documents.entry(page.id.clone()).or_default().push((
+            page.index,
+            structured,
+            error.is_some(),
+        ));
         results.push(
             serde_json::json!({"id": page.id, "index": page.index, "lines": lines, "error": error, "text_visibility": page.text_visibility}),
         );
@@ -300,31 +306,57 @@ fn recognize_full_corpus_pdfs() {
         let path = exports.join(format!("{fixture}.zip"));
         let mut original =
             fs::File::open(corpus.join("pdf").join(format!("{fixture}.pdf"))).unwrap();
-        let structured = pages
-            .iter()
-            .map(|(_, lines, _)| layout::blocks(lines.as_deref().unwrap_or(&[])));
+        let partial = pages.iter().any(|(_, _, error)| *error);
+        let structured = pages.into_iter().map(|(_, layout, _)| layout);
         write_reading_copy(
             fs::File::create(&path).unwrap(),
             &fixture,
-            pages.iter().any(|(_, _, error)| *error),
+            partial,
             structured,
             &mut original,
         )
         .unwrap();
-        if fixture == "english-operations-scan" {
-            let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        if matches!(
+            fixture.as_str(),
+            "academic-columns" | "east-pier" | "english-operations-scan" | "english-operations"
+        ) {
+            let mut archive = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
             let mut html = String::new();
             archive
                 .by_name("reading.html")
                 .unwrap()
                 .read_to_string(&mut html)
                 .unwrap();
-            assert!(html.contains("<table dir=\"auto\">"), "{html}");
-            assert!(html.contains("<th scope=\"col\">Dawn</th>"), "{html}");
-            assert!(html.contains("rowspan=\"2\">Site</th>"));
-            assert!(html.contains("colspan=\"2\">Water level (cm)</th>"));
-            assert!(html.contains("<li>Record the seal number.</li>"));
-            assert!(html.contains("original.pdf#page=2"));
+            match fixture.as_str() {
+                "academic-columns" => {
+                    assert!(html.contains(r#"<h4 dir="auto">1. Methods</h4>"#), "{html}");
+                    let methods_end = html
+                        .find("equipment fault.")
+                        .expect("complete first column");
+                    let results = html
+                        .find(r#"<h4 dir="auto">2. Results</h4>"#)
+                        .expect("results heading");
+                    assert!(methods_end < results, "{html}");
+                    assert!(html[results..].contains("departure interval"));
+                }
+                "east-pier" => assert!(
+                    html.contains(r#"<h4 dir="auto">East Pier at Dawn</h4>"#),
+                    "{html}"
+                ),
+                _ => {
+                    assert!(html.contains(
+                        r#"<figure><a href="original.pdf#page=2"><img src="data:image/jpeg;base64,"#
+                    ));
+                    assert!(html.contains(r#"<figcaption dir="auto">Figure 1. Water rose across the shift.</figcaption>"#));
+                    if fixture == "english-operations-scan" {
+                        assert!(html.contains(r#"<table dir="auto">"#), "{html}");
+                        assert!(html.contains(r#"<th scope="col">Dawn</th>"#), "{html}");
+                        assert!(html.contains(r#"rowspan="2">Site</th>"#));
+                        assert!(html.contains(r#"colspan="2">Water level (cm)</th>"#));
+                        assert!(html.contains("<li>Record the seal number.</li>"));
+                    }
+                }
+            }
         }
     }
     let summary = serde_json::json!({"pages": results, "seconds": recognition_seconds});
@@ -333,4 +365,132 @@ fn recognize_full_corpus_pdfs() {
         serde_json::to_vec_pretty(&summary).unwrap(),
     )
     .unwrap();
+}
+
+fn check_native_command_flow(
+    models_path: &std::path::Path,
+    input: &std::path::Path,
+    corpus: &std::path::Path,
+) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use serde_json::{json, Value};
+    use tauri::Manager;
+    use tauri_plugin_fs::FilePath;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+    context.config_mut().identifier = dir.path().join("profile").to_str().unwrap().into();
+    let app = tauri::test::mock_builder()
+        .manage(MynaState::default())
+        .plugin(tauri_plugin_fs::init())
+        .invoke_handler(tauri::generate_handler![
+            myna_ocr_status,
+            myna_ocr_start,
+            myna_ocr_recognize,
+            myna_ocr_close,
+            myna_ocr_remove,
+            crate::document_uploads::commands::document_uploads_store_pdf_page_text,
+            crate::document_uploads::commands::document_uploads_finalize_pdf,
+        ])
+        .build(context)
+        .unwrap();
+    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .data_directory(dir.path().to_owned())
+        .build()
+        .unwrap();
+    let invoke = |cmd: &str, body: Value| -> Result<Value, Value> {
+        tauri::test::get_ipc_response(
+            &window,
+            tauri::webview::InvokeRequest {
+                cmd: cmd.into(),
+                callback: tauri::ipc::CallbackFn(0),
+                error: tauri::ipc::CallbackFn(1),
+                url: if cfg!(any(windows, target_os = "android")) {
+                    "http://tauri.localhost"
+                } else {
+                    "tauri://localhost"
+                }
+                .parse()
+                .unwrap(),
+                body: tauri::ipc::InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: tauri::test::INVOKE_KEY.into(),
+            },
+        )
+        .map(|body| body.deserialize().unwrap())
+    };
+    let status = invoke("myna_ocr_status", json!({})).unwrap();
+    assert_eq!(status["installed"], false);
+    let installed = app
+        .path()
+        .app_local_data_dir()
+        .unwrap()
+        .join("models")
+        .join("myna-ocr")
+        .join(models::REVISION);
+    models::install_from_fixture(&installed, models_path).unwrap();
+    assert_eq!(
+        invoke("myna_ocr_status", json!({})).unwrap()["installed"],
+        true
+    );
+
+    let fixtures: BrowserPdfs =
+        serde_json::from_slice(&fs::read(input.join("browser-pdf.json")).unwrap()).unwrap();
+    let rasters: BrowserRasters =
+        serde_json::from_slice(&fs::read(input.join("browser-rasters.json")).unwrap()).unwrap();
+    let native = &fixtures
+        .documents
+        .iter()
+        .find(|pdf| pdf.id == "hybrid-cargo")
+        .unwrap()
+        .native_pages[0];
+    let page = rasters
+        .pages
+        .iter()
+        .find(|page| page.id == "hybrid-cargo")
+        .unwrap();
+    let png = STANDARD.encode(fs::read(input.join(&page.raster)).unwrap());
+
+    let document = crate::document_uploads::pdf::import_pdf_source(
+        app.handle(),
+        FilePath::Path(corpus.join("pdf/hybrid-cargo.pdf")),
+        "Cargo copy".into(),
+        None,
+        &mut |_| {},
+    )
+    .unwrap();
+    invoke("myna_ocr_start", json!({"job": "review"})).unwrap();
+    assert!(invoke("myna_ocr_remove", json!({})).is_err());
+    let layer = invoke(
+        "myna_ocr_recognize",
+        json!({"job": "review", "page": {
+            "native": native, "png": png, "visibility": page.text_visibility,
+        }}),
+    )
+    .unwrap();
+    assert_eq!(layer["ocr"]["engine"], "myna");
+    assert!(layer["ocr"]["readingLayout"].is_array());
+    invoke(
+        "document_uploads_store_pdf_page_text",
+        json!({"request": {
+            "documentUrl": document.url, "layer": layer,
+        }}),
+    )
+    .unwrap();
+    invoke(
+        "document_uploads_finalize_pdf",
+        json!({"request": {
+            "documentUrl": document.url, "pageCount": 1, "textStatus": "ready",
+        }}),
+    )
+    .unwrap();
+    invoke("myna_ocr_close", json!({"job": "review"})).unwrap();
+    invoke("myna_ocr_remove", json!({})).unwrap();
+    assert_eq!(
+        invoke("myna_ocr_status", json!({})).unwrap()["installed"],
+        false
+    );
+    let snapshot = crate::document_uploads::pdf_reading_text(app.handle(), &document.url).unwrap();
+    assert!(snapshot.pages[0].contains("Delivery reference FP 2048"));
+    assert!(snapshot.layouts[0].is_some());
 }

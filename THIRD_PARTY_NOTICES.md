@@ -4,10 +4,13 @@ Papercut includes third-party software under licenses separate from Papercut's M
 
 ## Myna OCR 1.0.0 detector and line crop
 
-The opt-in native PDF parity code ports the geometry decoding and grayscale
+Papercut’s optional native PDF OCR ports geometry decoding and grayscale
 crop algorithms from Myna OCR 1.0.0. The port uses Rust and Papercut’s
 existing ONNX Runtime. The source license and notice accompany the port in
-`src-tauri/licensing/myna-ocr-1.0.0/`.
+`src-tauri/licensing/myna-ocr-1.0.0/`. Manage Models downloads the pinned
+ONNX graphs and vocabularies directly from the upstream Apache-2.0 model
+snapshot. The downloadable subset excludes the upstream lexicons.
+[Upstream model snapshot](https://huggingface.co/greasebird/myna-ocr/tree/cb972d4a26b23913321752586b580e673c678feb).
 
 [Myna OCR source release](https://github.com/BevinV/myna-ocr/releases/tag/v1.0.0)
 

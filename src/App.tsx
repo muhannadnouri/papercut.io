@@ -24,6 +24,7 @@ import { useDocumentScanner } from './document-scanner/useDocumentScanner'
 import { ScanSetupDialog } from './document-scanner/ScanSetupDialog'
 import type { DocumentScanSetup } from './document-scanner/documentScanner'
 import { PdfRecognitionPrompt } from './pdf/ocr/PdfRecognitionPrompt'
+import { useMynaModel } from './pdf/ocr/useMynaModel'
 import { AudiobooksTab } from './components/AudiobooksTab/AudiobooksTab'
 import type { ReaderDocument } from './viewers/types'
 import { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
@@ -143,7 +144,7 @@ function App() {
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'reader-translation' | 'text-translation' | 'audio' | null>(null)
+  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'reader-translation' | 'text-translation' | 'audio' | 'ocr' | null>(null)
   const [reopenSetupRequest, setReopenSetupRequest] = useState(0)
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
   const [userUploads, setUserUploads] = useState<UserUploadDocument[]>(() => getUserUploads())
@@ -352,6 +353,7 @@ function App() {
   })
   const { refresh: refreshTranslations } = translation
 
+  const mynaModel = useMynaModel(isTauri())
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
       translation={translation}
@@ -360,6 +362,7 @@ function App() {
       searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
       voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
       showOcr={isTauri()}
+      mynaModel={mynaModel}
       onClose={() => setModelsOrigin(null)}
       onBack={() => {
         switch (modelsOrigin) {
@@ -487,7 +490,7 @@ function App() {
     await finishDocumentFileImport(await importDocumentPaths(paths))
   }, [finishDocumentFileImport, importDocumentPaths])
 
-  const eraseBlockedBy = libraryOperationBusy ? 'library' : audiobookActionBusy ? 'audio' : null
+  const eraseBlockedBy = libraryOperationBusy || mynaModel.busy ? 'library' : audiobookActionBusy ? 'audio' : null
 
   useOpenDocumentRequests({
     busy: libraryOperationBusy || audiobookActionBusy,
@@ -725,6 +728,9 @@ function App() {
                     status={documentImport}
                     onCancel={cancelDocumentBatch}
                     onRecognize={recognizeDocumentText}
+                    mynaInstalled={mynaModel.status?.installed}
+                    onManageOcr={mynaModel.status && !mynaModel.status.installed
+                      ? () => setModelsOrigin('ocr') : undefined}
                     onAccept={acceptRecognizedDocumentText}
                   />
                 )}

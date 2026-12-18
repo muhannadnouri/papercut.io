@@ -1,21 +1,36 @@
 # Native Myna OCR review
 
-Papercut’s target is a single local Myna engine across Linux, Windows, macOS,
-Android, and iOS/iPadOS. The desktop pilot proposal in the
-[Stage 7 assessment](myna-ocr-deployment.md) is historical. Manage Models
-now has an OCR section on those app platforms. It identifies Tesseract as
-built in and the default. The native Myna work is opt-in for parity testing
-while the full page engine and installable model are under development.
+Papercut uses one native Myna engine in desktop and mobile builds that include
+ONNX Runtime. **Manage Models → OCR** offers Myna as an optional model.
+Tesseract remains the built-in default, including for automatic scan OCR.
+The [Stage 7 assessment](myna-ocr-deployment.md) records the earlier desktop
+pilot and provenance review.
+
+## Using Myna
+
+1. Open **Manage Models → OCR** and download Myna.
+2. In a Library PDF, open **Text Recognition** and select **Myna** as the
+   recognition engine. Myna routes scripts automatically.
+3. Run recognition and use **Export HTML** to save a reading copy. That same
+   job publishes the ordered text and source boxes used by Find, Library
+   search, and text-to-speech.
+
+The [model file inventory](../src-tauri/src/document_uploads/pdf/myna/model-files.txt)
+pins 17 ONNX and vocabulary files totalling 24,492,000 bytes (23.36 MiB).
+Downloads go directly to the pinned upstream Hugging Face snapshot. The
+installer verifies each file’s byte count and SHA-256 before publishing
+the model and runs a local detector and graph-load check. The app verifies
+the model files again when a recognition job starts. Model removal preserves
+PDFs, accepted text, and their reading layouts. An interrupted job retains
+its selected engine when resumed.
 
 ## Verified boundary
 
 The [native PDF module](../src-tauri/src/document_uploads/pdf/myna.rs) uses
-Papercut’s existing ONNX Runtime initialization. It runs the pinned
-LineNet2 detector, decodes line geometry, straightens and normalizes grayscale
-line crops, and calls the eight script and handwriting reader graphs. It
-collapses repeat and blank frames while retaining class coordinates and
-confidence for the next decoding step. Only the test references use Python.
-The ordinary app build has no Myna runtime dependency.
+Papercut’s existing ONNX Runtime. It runs the pinned LineNet2 detector,
+normalizes grayscale crops, and invokes the applicable script reader graphs.
+Python is used for the reference run. The parity tests also check the two
+additional upstream reader graphs that the app does not download.
 
 The inputs come from the frozen Stage 3 raster captures for English operations,
 mixed Arabic and English, and hybrid cargo. The Python fallback verifies
@@ -33,9 +48,9 @@ readers matched all 1,235 emitted class IDs and positions. Maximum
 confidence difference was 0.000044. These checks used three reference line
 strips and exclude full-page text quality.
 
-The same Rust module type-checked in isolation for Windows x64, macOS
-arm64, Android arm64, and iOS arm64. This checks the native Rust and ORT
-API surface. Package startup and on-device inference still need verification.
+An earlier isolation check type-checked the Rust recognition and ORT calls
+for Windows x64, macOS arm64, Android arm64, and iOS arm64. See the package
+checks below for app-level validation.
 
 ### Reproduce on Linux
 
@@ -89,13 +104,13 @@ It used the saved PDF.js rasters for 23 pages and PDFium rasters for the
 six remaining controls after the fresh Chromium capture failed to start.
 PDF.js supplied the frozen native text layers for all pages.
 
-| Measure | Previous native | Current native | Pinned Python |
-| --- | --- | --- | --- |
-| Pages completed | 29 of 29 | 29 of 29 | 29 of 29 |
-| Exact normalized ordered-text matches with Python | 8 of 29 | 9 of 29 | Reference |
-| Pooled character error against frozen gold | 12.54% | 5.94% | 13.56% |
-| Arabic fixtures, including the historical Basmala | 440 edits / 877 chars | 233 / 877 | 241 / 877 |
-| Misleading invisible text fixture | 200 edits / 387 chars | 17 / 387 | 54 / 387 |
+| Measure | Initial native | Arabic and visibility pass | Current native | Pinned Python |
+| --- | --- | --- | --- | --- |
+| Pages completed | 29 of 29 | 29 of 29 | 29 of 29 | 29 of 29 |
+| Exact normalized ordered-text matches with Python | 8 of 29 | 9 of 29 | 9 of 29 | Reference |
+| Pooled character error against frozen gold | 12.54% | 5.94% | 5.12% | 13.56% |
+| Arabic fixtures, including the historical Basmala | 440 edits / 877 chars | 233 / 877 | 233 / 877 | 241 / 877 |
+| Misleading invisible text fixture | 200 edits / 387 chars | 17 / 387 | 9 / 387 | 54 / 387 |
 
 The native candidate uses Myna’s font-box refiner and its two script routers
 before retrying uncertain reads. It recovered the Arabic control exactly.
@@ -144,14 +159,17 @@ for partial recognition and marks pages with no recognized text.
 The [document export module](../src-tauri/src/document_export/mod.rs) owns
 ZIP and file-destination handling. Translation uses the same writer and
 Library Transfer uses the same local/Android file commit. iOS hands the
-completed archive to the existing system picker. The current PDF copy uses
-page text.
+completed archive to the existing system picker. Tesseract and older OCR
+layers use plain reflowed text. Myna commits typed reading layout in the same
+SQLite transaction as the document’s search text.
 
 The native test harness sends its structured layouts through the same PDF
-writer. It derives reading order, headings, paragraphs, bullet lists, simple
-tables, and numbered footnotes from line geometry. It produced 23 ZIP files
-for 29 pages. Every archive included the checksum-identical original PDF,
-valid per-page source links, and valid internal links. Open `reading.html`
+writer. The layout pass finds column gutters, distinguishes subheadings,
+and crops figures from the page raster when it finds a numbered caption
+under a clear block of artwork. It also produces paragraphs, bullet lists,
+simple tables, and numbered footnotes. The corpus run produced 23 ZIP files
+for 29 pages. Every archive included the checksum-identical original PDF
+and valid source-page and internal links. Open `reading.html`
 after extracting the ZIP to inspect the reading copy alongside its source.
 The harness writes examples under `"$myna_capture/structured"`.
 
@@ -162,37 +180,46 @@ The harness writes examples under `"$myna_capture/structured"`.
 | Spurious tables | 0 | 1 |
 | Exact lists | 4 of 5 | 5 of 5 |
 | Exact first-level headings | 13 of 20 | 13 of 20 |
-| Exact subheadings | 0 of 3 | 3 of 3 |
+| Exact subheadings | 3 of 3 | 3 of 3 |
+| Recovered figures and captions | 2 of 2 | 0 of 2 |
 | Linked footnotes | 4 | 0 |
 
-Figure and caption reconstruction remains open in both engines. Structured
-Myna export currently runs in the parity harness. See the
+The academic fixture reads both Methods paragraphs before the Results
+subheading and preserves the complete text of both columns. Figure crops
+link to the original page, and their adjacent captions remain selectable.
+Floating, uncaptioned and rotated figures fall back to the source PDF.
+The simulated skewed phone fixture remains difficult for table layout and
+its ordered text moved from 8 to 22 edits. See the
 [Stage 4 examples](myna-ocr-reading-copies.md) for the earlier prototype.
 
 ## Package checks
 
-The Linux amd64 debug Debian package built and started with a disposable
-profile. The final archive contains the exact compiled export UI and its
-native command. The Android arm64 debug APK built with the pinned r30 NDK,
-verified with APK Signature Scheme v2, and contains the corresponding UI
-and command. No Android test device was connected. Windows, macOS and iOS
-package execution still needs those platforms.
+The Linux amd64 debug Debian package and Android arm64 debug APK both include
+Manage Models, Myna’s recognition and install commands, and the shared HTML
+export command. The Android APK built with NDK r30 and passed APK Signature
+Scheme v2 verification. It bundles its arm64 ONNX Runtime. Myna’s weights
+are an on-demand download in both builds. On Linux, a disposable packaged
+app started offline with a verified local model, showed Tesseract as the
+default, recognized both pages of the operations scan with Myna, and saved
+a structured ZIP through the native picker. The ZIP contained the same
+source PDF, the table, the figure and its caption, and links to both pages.
 
-These packages exercise the app’s export path with Tesseract as the default.
-Myna inference stays in the parity harness. Automated tests covered
-snapshot isolation, page links, HTML escaping, translation archive
-regressions and preservation of an existing local export after a failed write.
+The offline command test stages the pinned model in a disposable app
+profile, runs Myna on the hybrid cargo fixture through the normal Tauri
+commands, finalizes the Library entry, and removes the model. The committed
+text and reading layout remain available after removal. A separate
+regression verifies that an uncommitted retry leaves the accepted export
+snapshot intact. Android device execution and Windows, macOS and iOS
+packaged tests still require those platforms.
 
 ## Review gate
 
-Review the remaining Arabic and layout misses, the raster fallback on
-mixed-visibility pages, and the structured ZIP examples before connecting
-Myna to job finalization and exposing a download.
-Exercise installation, interruption, retry and
-removal after the model profile is chosen. Validate quality and whole-app
-peak memory on desktop and supported low-memory mobile devices before
-enabling the choice. iOS, Android and store-specific distribution require
-their normal packaged acceptance.
+Review the column and figure reading copies, including the text-only fallback
+for pages without a recognized layout. Historical Arabic calligraphy and
+mixed-visibility page replacement remain quality limits. Validate whole-app
+peak memory and interrupted download and recognition on supported devices.
+Review upstream notices and platform acceptance before releasing the optional
+download.
 
 The active experiment tree keeps the corpus manifest, ground truth, checksums,
 Python reference, benchmark and reading-copy/translation generators. The

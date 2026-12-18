@@ -1,3 +1,4 @@
+import type { PdfOcrEngineId } from './pdfOcrEngine'
 import { RetryIcon } from '../../components/icons'
 import { Trans } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -28,6 +29,7 @@ export function PdfRecognitionStatus({
     documentUrl: string,
     language: PdfOcrLanguage,
     issues?: NonNullable<DocumentImportStatus['recognitionIssues']>,
+    engine?: PdfOcrEngineId,
   ) => void | Promise<boolean>
   onAccept: (documentUrl: string) => void | Promise<boolean>
   showDocumentTitle?: boolean
@@ -130,7 +132,7 @@ export function PdfRecognitionStatus({
                 <button
                   type="button"
                   className="document-batch-cancel pdf-recognition-action pdf-recognition-action-secondary"
-                  onClick={() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng')}
+                  onClick={() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', undefined, status.recognitionEngine)}
                 >
                   <RetryIcon />
                   {t('library.status.retryRecognitionPages')}
@@ -146,6 +148,7 @@ export function PdfRecognitionStatus({
                         retryDocumentUrl,
                         status.recognitionLanguage ?? 'eng',
                         issues,
+                        status.recognitionEngine,
                       )}
                     >
                       <RetryIcon />

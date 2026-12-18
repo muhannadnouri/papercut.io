@@ -1,3 +1,4 @@
+import type { PdfOcrEngineId } from './pdfOcrEngine'
 import {
   useId,
   useState,
@@ -33,6 +34,8 @@ export function PdfRecognitionPrompt({
   onCancel,
   onRecognize,
   onAccept,
+  mynaInstalled,
+  onManageOcr,
 }: {
   documentUrl: string
   textStatus?: UploadedDocumentTextStatus
@@ -42,12 +45,17 @@ export function PdfRecognitionPrompt({
     documentUrl: string,
     language: PdfOcrLanguage,
     improveIssues?: DocumentImportStatus['recognitionIssues'],
+    engine?: PdfOcrEngineId,
   ) => void | Promise<boolean>
   onAccept: (documentUrl: string) => void | Promise<boolean>
+  mynaInstalled?: boolean
+  onManageOcr?: () => void
 }) {
   const { t } = useTranslation()
   const titleId = useId()
   const languageLabelId = useId()
+  const engineLabelId = useId()
+  const [engine, setEngine] = useState<PdfOcrEngineId>('tesseract')
   const [language, setLanguage] = useState<PdfOcrLanguage>()
   const recognitionRequired = textStatus === 'recognition-required'
   const recognitionAvailable = textStatus === 'recognition-available'
@@ -64,9 +72,15 @@ export function PdfRecognitionPrompt({
   const indicator = pdfRecognitionIndicatorState(status, documentUrl, textStatus)
   const interrupted = ownsStatus && status.message === PDF_OCR_INTERRUPTED
 
+  const ready = textStatus === 'ready'
+  const activeEngine = interrupted && status.recognitionEngine
+    ? status.recognitionEngine
+    : mynaInstalled ? engine : 'tesseract'
+  const showForm = (recognitionRequired || recognitionAvailable || (ready && mynaInstalled) || interrupted) &&
+    !recognizing && !issueAction
   const readingCopy = usePdfReadingCopyAvailability(documentUrl, textStatus, operationBusy)
 
-  if (!recognitionRequired && !recognitionAvailable && !ownsStatus && !readingCopy) {
+  if (!recognitionRequired && !recognitionAvailable && !ownsStatus && !readingCopy && !showForm) {
     return null
   }
 
@@ -113,10 +127,12 @@ export function PdfRecognitionPrompt({
           <Dialog className="pdf-recognition-prompt" aria-labelledby={titleId}>
             <div className="pdf-recognition-prompt-copy">
               <h2 id={titleId}>{t('reader.pdf.textRecognition')}</h2>
-              {!ownsStatus && (recognitionRequired || recognitionAvailable) && (
-                <p>{t(recognitionAvailable
-                  ? 'reader.pdf.improveSearchableDescription'
-                  : 'reader.pdf.makeSearchableDescription')}</p>
+              {!ownsStatus && showForm && (
+                <p>{t(ready || activeEngine === 'myna'
+                  ? 'common.mynaModelDescription'
+                  : recognitionAvailable
+                    ? 'reader.pdf.improveSearchableDescription'
+                    : 'reader.pdf.makeSearchableDescription')}</p>
               )}
             </div>
             {ownsStatus && status.status !== 'idle' && (
@@ -129,9 +145,26 @@ export function PdfRecognitionPrompt({
               />
             )}
             {readingCopy && <PdfReadingCopyExport documentUrl={documentUrl} />}
-            {(recognitionRequired || recognitionAvailable) && !recognizing && !issueAction && (
+            {onManageOcr && !operationBusy && <div className="pdf-recognition-prompt-actions">
+              <button type="button" className="document-batch-cancel" onClick={onManageOcr}>
+                {t('reader.pdf.getMyna')}
+              </button>
+            </div>}
+            {showForm && (
               <div className="pdf-recognition-prompt-form">
-                <div className="pdf-recognition-prompt-language">
+                {mynaInstalled && <div className="pdf-recognition-prompt-language">
+                  <span id={engineLabelId}>{t('reader.pdf.recognitionEngine')}</span>
+                  <AppSelect value={activeEngine} ariaLabelledBy={engineLabelId} disabled={interrupted || operationBusy}
+                    options={[{
+                      value: 'tesseract',
+                      label: 'Tesseract',
+                    }, {
+                      value: 'myna',
+                      label: 'Myna',
+                    }]}
+                    onChange={(value) => setEngine(value as PdfOcrEngineId)} />
+                </div>}
+                {activeEngine === 'tesseract' && !ready && <div className="pdf-recognition-prompt-language">
                   <span id={languageLabelId}>{t('library.scanSetup.textLanguage')}</span>
                   <AppSelect
                     value={activeLanguage}
@@ -149,22 +182,24 @@ export function PdfRecognitionPrompt({
                     ]}
                     onChange={(value) => setLanguage(value as PdfOcrLanguage)}
                   />
-                </div>
-                <div className="pdf-recognition-prompt-actions">
+                </div>}
+                {(!ready || activeEngine === 'myna') && <div className="pdf-recognition-prompt-actions">
                   <button
                     type="button"
                     className="pdf-recognition-prompt-primary"
-                    disabled={operationBusy}
-                    onClick={() => void onRecognize(documentUrl, activeLanguage)}
+                    disabled={operationBusy || (activeEngine === 'myna' && !mynaInstalled)}
+                    onClick={() => void onRecognize(documentUrl, activeLanguage, undefined, activeEngine)}
                   >
                     <TextRecognitionIcon />
                     <span>{t(interrupted
                       ? 'library.status.resumeRecognition'
-                      : recognitionAvailable
-                        ? 'reader.pdf.improveSearchable'
-                        : 'reader.pdf.makeSearchable')}</span>
+                      : activeEngine === 'myna'
+                        ? 'reader.pdf.recognizeWithMyna'
+                        : recognitionAvailable
+                          ? 'reader.pdf.improveSearchable'
+                          : 'reader.pdf.makeSearchable')}</span>
                   </button>
-                </div>
+                </div>}
               </div>
             )}
           </Dialog>

@@ -5,6 +5,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::document_export::pdf::ReadingBlock;
 use serde::{Deserialize, Serialize};
 
 const SCHEMA_VERSION: u32 = 1;
@@ -35,6 +36,8 @@ pub(crate) enum PageOcr {
     Myna {
         model_revision: String,
         text_rotation: u16,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reading_layout: Option<Vec<ReadingBlock>>,
     },
 }
 
@@ -167,7 +170,7 @@ pub(crate) fn has_ocr_text_marker(upload_dir: &Path) -> bool {
 /// Enforce the sidecar trust boundary on both writes and reads. Derived files
 /// may be stale or damaged, so a successful write in an older app version is
 /// not treated as proof that the data remains valid.
-fn validate(layer: &PageTextLayer) -> Result<(), String> {
+pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if layer.schema_version != SCHEMA_VERSION {
         return Err(format!(
             "Unsupported PDF page text schema version {}",
@@ -187,8 +190,31 @@ fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if let Some(PageOcr::Myna {
         model_revision,
         text_rotation,
+        reading_layout,
     }) = &layer.ocr
     {
+        if reading_layout.as_ref().is_some_and(|layout| {
+            layout.len() > layer.blocks.len()
+                || layout.iter().any(|block| match block {
+                    ReadingBlock::Figure { jpeg, .. } => {
+                        jpeg.len() > 250_000
+                            || !jpeg.starts_with("/9j/")
+                            || !jpeg
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
+                    }
+                    ReadingBlock::Table { rows, headers } => {
+                        rows.len() < 3
+                            || *headers >= rows.len()
+                            || rows[0].len() < 2
+                            || rows[0].len() > 8
+                            || rows.iter().any(|row| row.len() != rows[0].len())
+                    }
+                    _ => false,
+                })
+        }) {
+            return Err("PDF reading copy layout is invalid".into());
+        }
         if model_revision.len() != 40
             || !model_revision.bytes().all(|byte| byte.is_ascii_hexdigit())
             || !matches!(text_rotation, 0 | 90 | 180 | 270)
