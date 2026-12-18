@@ -21,17 +21,30 @@ const ROUTER_WIDTH: usize = 320;
 const MAX_DETECTED_LINES: usize = 2_000;
 type Detection = (Vec<detector::DetectedLine>, f32);
 
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum TextVisibility {
+    None,
+    Visible,
+    Hidden,
+    Mixed,
+}
+
 #[derive(Serialize)]
 pub(super) struct Line {
     pub(super) text: String,
     pub(super) bounds: [f32; 4],
+    #[serde(skip)]
+    pub(super) layout_bounds: [f32; 4],
     pub(super) source: &'static str,
 }
 
 pub(super) struct PageReader {
     detector: Detector,
     orientation: Session,
+    refiner: Session,
     router: Session,
+    experts: Session,
     models: PathBuf,
     readers: HashMap<&'static str, (LineReader, Vec<char>)>,
 }
@@ -41,7 +54,9 @@ impl PageReader {
         Ok(Self {
             detector: Detector::load(models)?,
             orientation: cpu_session(&models.join("orient.onnx"))?,
-            router: cpu_session(&models.join("router6.onnx"))?,
+            refiner: cpu_session(&models.join("refine.onnx"))?,
+            router: cpu_session(&models.join("router.onnx"))?,
+            experts: cpu_session(&models.join("router6.onnx"))?,
             models: models.to_owned(),
             readers: HashMap::new(),
         })
@@ -51,11 +66,17 @@ impl PageReader {
         &mut self,
         gray: &GrayImage,
         native: &PageTextLayer,
+        visibility: TextVisibility,
     ) -> NativeResult<Vec<Line>> {
         if gray.is_empty() || gray.len() > MAX_DETECTOR_PIXELS {
             return Err("invalid Myna page raster size".into());
         }
-        let recovered = ordered_native_lines(native);
+        // PDF.js text extraction includes suppressed drawing operations. A
+        // mixed page needs per-run mapping before any native run can be trusted.
+        let recovered = match visibility {
+            TextVisibility::None | TextVisibility::Visible => ordered_native_lines(native),
+            TextVisibility::Hidden | TextVisibility::Mixed => Vec::new(),
+        };
         let initial = self.detect(gray)?;
         let (rotation, rotated, (mut lines, scale)) = if recovered.is_empty() {
             self.orient(gray, initial)?
@@ -78,7 +99,14 @@ impl PageReader {
                 point[0] /= scale;
                 point[1] /= scale;
             }
-            let mut bounds = restore_bounds(line_bounds(&line), rotation, original);
+            let upright = line_bounds(&line);
+            let layout_bounds = [
+                upright[0] * sx,
+                upright[1] * sy,
+                upright[2] * sx,
+                upright[3] * sy,
+            ];
+            let mut bounds = restore_bounds(upright, rotation, original);
             bounds[0] = (bounds[0] * sx).clamp(0.0, native.width);
             bounds[2] = (bounds[2] * sx).clamp(0.0, native.width);
             bounds[1] = (bounds[1] * sy).clamp(0.0, native.height);
@@ -91,46 +119,39 @@ impl PageReader {
             {
                 continue;
             }
+            refine(&mut self.refiner, gray, &mut line)?;
             let strip = crop::line_ink(gray, &line.centre, line.height)?;
             let low = strip.resize(32);
-            let probabilities = classify::<6>(&mut self.router, &low, ROUTER_WIDTH, true)?;
-            let group = probabilities
-                .iter()
-                .enumerate()
-                .max_by(|a, b| a.1.total_cmp(b.1))
-                .map(|(index, _)| index)
-                .ok_or("Myna router returned no classes")?;
-            let stems = ["", "_C", "_W_wina", "_W_winb", "_W_woth", "_W_wsea"];
-            let stem = stems[group];
-            let (reader, alphabet) = load_reader(&mut self.readers, &self.models, stem)?;
-            let high = (reader.height == 48).then(|| strip.resize(48));
-            let crop = high.unwrap_or(low);
-            // Upstream may re-read uncertain lines with other specialists. The
-            // first native pass keeps one routed reader until that parity is measured.
-            let glyphs = reader
-                .infer(&[crop], &[])?
-                .pop()
-                .ok_or("Missing Myna reading")?;
-            let logical: String = glyphs
-                .iter()
-                .map(|glyph| {
-                    alphabet
-                        .get(glyph.class_id as usize - 1)
-                        .copied()
-                        .ok_or("Myna class outside vocabulary")
-                })
-                .collect::<Result<String, _>>()?;
-            let text = logical_text(&logical);
-            let confidence = glyphs.iter().map(|glyph| glyph.confidence).sum::<f32>()
-                / glyphs.len().max(1) as f32;
+            let probabilities = classify::<3>(&mut self.router, &low, ROUTER_WIDTH, true)?;
+            let mut groups = [0, 1, 2];
+            groups.sort_by(|&a, &b| probabilities[b].total_cmp(&probabilities[a]));
+            let mut stems = ["", "_C", "_W_woth"];
+            if groups[0] == 2 || (groups[1] == 2 && probabilities[groups[0]] < 0.9) {
+                let experts = classify::<6>(&mut self.experts, &low, ROUTER_WIDTH, true)?;
+                let options = ["_W_wina", "_W_winb", "_W_woth", "_W_wsea"];
+                let expert = (2..6)
+                    .max_by(|&a, &b| experts[a].total_cmp(&experts[b]))
+                    .unwrap();
+                stems[2] = options[expert - 2];
+            }
+            let mut result = self.read_line(stems[groups[0]], &low, &strip)?;
+            if probabilities[groups[0]] < 0.9 {
+                let alternate = self.read_line(stems[groups[1]], &low, &strip)?;
+                if alternate.1 > result.1 {
+                    result = alternate;
+                }
+            }
+            let (text, confidence) = result;
             if !text.trim().is_empty() && confidence >= 0.3 {
                 new.push(Line {
                     text: text.trim().into(),
                     bounds,
+                    layout_bounds,
                     source: "ocr",
                 });
             }
         }
+        let new = remove_contained_ltr_fragments(new);
         // Preserve the original ordering of native text. Insert recovered OCR
         // before the next native line vertically following its source region.
         let mut output = Vec::with_capacity(recovered.len() + new.len());
@@ -146,6 +167,33 @@ impl PageReader {
         }
         output.extend(new);
         Ok(output)
+    }
+
+    fn read_line(
+        &mut self,
+        stem: &'static str,
+        low: &LineCrop,
+        strip: &crop::InkStrip,
+    ) -> NativeResult<(String, f32)> {
+        let (reader, alphabet) = load_reader(&mut self.readers, &self.models, stem)?;
+        let high = (reader.height == 48).then(|| strip.resize(48));
+        let crop = high.as_ref().unwrap_or(low);
+        let glyphs = reader
+            .infer(std::slice::from_ref(crop), &[])?
+            .pop()
+            .ok_or("Missing Myna reading")?;
+        let logical: String = glyphs
+            .iter()
+            .map(|glyph| {
+                alphabet
+                    .get(glyph.class_id as usize - 1)
+                    .copied()
+                    .ok_or("Myna class outside vocabulary")
+            })
+            .collect::<Result<String, _>>()?;
+        let confidence =
+            glyphs.iter().map(|glyph| glyph.confidence).sum::<f32>() / glyphs.len().max(1) as f32;
+        Ok((logical_text(&logical), confidence))
     }
 
     fn orient(
@@ -271,6 +319,43 @@ fn load_reader<'a>(
     })
 }
 
+fn refine(
+    session: &mut Session,
+    gray: &GrayImage,
+    line: &mut detector::DetectedLine,
+) -> NativeResult<()> {
+    let strip = crop::line_ink(gray, &line.centre, line.height * 1.6)?;
+    let patch = strip.resize(48);
+    let width = patch.width.min(320);
+    let start = (patch.width - width) / 2;
+    let input: Vec<_> = patch
+        .ink
+        .chunks_exact(patch.width)
+        .flat_map(|row| {
+            row[start..start + width]
+                .iter()
+                .map(|value| (value.clamp(0.0, 1.0) * 255.0).round_ties_even() / 255.0)
+        })
+        .collect();
+    let out = session.run(ort::inputs![
+        "x" => Tensor::from_array(([1, 1, 48, width], input))?,
+        "w" => Tensor::from_array(([1], vec![width as i64]))?,
+    ])?;
+    let (shape, values) = out
+        .get("out")
+        .ok_or("Missing Myna font geometry")?
+        .try_extract_tensor::<f32>()?;
+    if shape.as_ref() != [1, 2] || !values.iter().all(|value| value.is_finite()) {
+        return Err("Invalid Myna font geometry".into());
+    }
+    let dy = values[1].clamp(-0.5, 0.5) * line.height;
+    for point in &mut line.centre {
+        point[1] += dy;
+    }
+    line.height *= values[0].clamp(-0.7, 0.7).exp();
+    Ok(())
+}
+
 fn classify<const N: usize>(
     session: &mut Session,
     line: &LineCrop,
@@ -377,11 +462,60 @@ fn overlaps(a: [f32; 4], b: [f32; 4]) -> bool {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 }
 
+fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {
+    let bidi = CodePointMapData::<BidiClass>::new();
+    let rtl: Vec<_> = lines
+        .iter()
+        .map(|line| {
+            line.text
+                .chars()
+                .filter(|&c| {
+                    matches!(
+                        bidi.get(c),
+                        BidiClass::RightToLeft | BidiClass::ArabicLetter
+                    )
+                })
+                .count()
+        })
+        .collect();
+    let keep: Vec<_> = lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            if rtl[index] != 0
+                || line.text.chars().count() > 8
+                || line.text.chars().any(char::is_numeric)
+            {
+                return true;
+            }
+            let [x0, y0, x1, y1] = line.layout_bounds;
+            !lines.iter().zip(&rtl).any(|(other, &letters)| {
+                let [a, b, c, d] = other.layout_bounds;
+                letters >= 4
+                    && c - a >= 3.0 * (x1 - x0)
+                    && a <= x0
+                    && c >= x1
+                    && d.min(y1) - b.max(y0) >= 0.8 * (y1 - y0)
+            })
+        })
+        .collect();
+    lines
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(line, keep)| keep.then_some(line))
+        .collect()
+}
+
 fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
     let mut continues = false;
     for block in &page.blocks {
         let [x, y, w, h] = block.bounds;
+        if block.text.trim().is_empty() && (block.text.contains('\n') || w > 1.5 * h) {
+            // PDF.js supplies wide blank runs between positioned table cells.
+            continues = false;
+            continue;
+        }
         let bounds = [x, y, x + w, y + h];
         if block.text.trim().is_empty() && !continues {
             continue;
@@ -395,11 +529,13 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
                     last.bounds[2].max(x + w),
                     last.bounds[3].max(y + h),
                 ];
+                last.layout_bounds = last.bounds;
             }
         } else {
             lines.push(Line {
                 text: block.text.clone(),
                 bounds,
+                layout_bounds: bounds,
                 source: "text",
             });
         }

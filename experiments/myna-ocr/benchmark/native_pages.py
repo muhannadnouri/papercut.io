@@ -5,8 +5,10 @@ from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 import shutil
+from types import SimpleNamespace
+import zipfile
 
-from score import FIXTURES, distance, dump, gold_units, myna_order, normalize, read
+from score import FIXTURES, Markup, descendants, distance, dump, gold_units, myna_order, normalize, read, structure
 
 
 def prepare(capture, stage3, corpus, manifest):
@@ -60,7 +62,8 @@ def main():
     for page in native["pages"]:
         name, index = page["id"], page["index"]
         source = args.reference / "myna-pdf" / name / f"page-{index+1:04}" / "page.json"
-        expected, _, _ = myna_order(read(source))
+        reference_page = read(source)
+        expected, _, _ = myna_order(reference_page)
         reference_text = normalize(" ".join(line["text"] for line in expected))
         lines = page["lines"] or []
         text = normalize(" ".join(line["text"] for line in lines))
@@ -76,6 +79,20 @@ def main():
             target = normalize(" ".join(piece for block in blocks for piece in gold_units(block)))
             row.update(gold_chars=len(target), native_edits=distance(text, target),
                        python_edits=distance(reference_text, target))
+            with zipfile.ZipFile(args.capture / "structured" / (name + ".zip")) as archive:
+                assert set(archive.namelist()) == {"reading.html", "original.pdf"}
+                assert sha256(archive.read("original.pdf")).hexdigest() == spec["sha256"]
+                markup = Markup(archive.read("reading.html").decode("utf-8"))
+            assert not any(node["tag"] in {"script", "img", "iframe", "form"} for node in markup.nodes)
+            section = next(node for node in markup.nodes if node["tag"] == "section"
+                           and node["attrs"].get("id") == f"page-{index+1}")
+            nodes = list(descendants(section, {node["tag"] for node in markup.nodes}))
+            links = [node["attrs"]["href"] for node in nodes if node["tag"] == "a"]
+            assert [link for link in links if not link.startswith("#")] == [f"original.pdf#page={index+1}"]
+            ids = {node["attrs"].get("id") for node in nodes}
+            assert all(link[1:] in ids for link in links if link.startswith("#"))
+            row["native_layout"] = structure(SimpleNamespace(nodes=nodes, text=section["text"]), blocks)
+            row["python_layout"] = structure(Markup(reference_page["html"]), blocks)
         if name == "hybrid-cargo":
             row["image_text_recovered"] = "Delivery reference FP 2048".casefold() in text.casefold()
         rows.append(row)

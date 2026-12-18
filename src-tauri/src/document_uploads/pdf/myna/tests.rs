@@ -214,14 +214,19 @@ struct RasterPage {
     index: usize,
     raster: PathBuf,
     raster_sha256: String,
+    text_visibility: page::TextVisibility,
 }
 
 #[test]
 #[ignore = "requires the pinned local Myna models and full PDF.js corpus capture"]
 fn recognize_full_corpus_pdfs() {
+    use crate::document_export::pdf::write_reading_copy;
     use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
+    use std::io::Read;
     let models = PathBuf::from(std::env::var_os("PAPERCUT_MYNA_MODELS").unwrap());
     let input = PathBuf::from(std::env::var_os("PAPERCUT_MYNA_PDF_CAPTURE").unwrap());
+    let corpus = PathBuf::from(std::env::var_os("PAPERCUT_MYNA_PDF_CORPUS").unwrap());
     let pdfs: BrowserPdfs =
         serde_json::from_slice(&fs::read(input.join("browser-pdf.json")).unwrap()).unwrap();
     let rasters: BrowserRasters =
@@ -237,6 +242,7 @@ fn recognize_full_corpus_pdfs() {
     let mut worker = page::PageReader::new(&models).unwrap();
     let started = std::time::Instant::now();
     let mut results = Vec::new();
+    let mut documents = BTreeMap::<String, Vec<_>>::new();
     for page in rasters.pages {
         let native = &pdfs
             .documents
@@ -251,7 +257,7 @@ fn recognize_full_corpus_pdfs() {
         let raster = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
             .unwrap()
             .to_luma8();
-        let recognized = worker.recognize(&raster, native);
+        let recognized = worker.recognize(&raster, native, page.text_visibility);
         println!(
             "{} page {} lines {:?}",
             page.id,
@@ -276,11 +282,52 @@ fn recognize_full_corpus_pdfs() {
             }
             Err(error) => (None, Some(error.to_string())),
         };
+        documents
+            .entry(page.id.clone())
+            .or_default()
+            .push((page.index, lines, error.is_some()));
+        let lines = &documents[&page.id].last().unwrap().1;
         results.push(
-            serde_json::json!({"id": page.id, "index": page.index, "lines": lines, "error": error}),
+            serde_json::json!({"id": page.id, "index": page.index, "lines": lines, "error": error, "text_visibility": page.text_visibility}),
         );
     }
-    let summary = serde_json::json!({"pages": results, "seconds": started.elapsed().as_secs_f64()});
+    let recognition_seconds = started.elapsed().as_secs_f64();
+    let exports = input.join("structured");
+    fs::create_dir_all(&exports).unwrap();
+    for (fixture, mut pages) in documents {
+        assert!(fixture.bytes().all(|c| c.is_ascii_lowercase() || c == b'-'));
+        pages.sort_by_key(|(index, _, _)| *index);
+        let path = exports.join(format!("{fixture}.zip"));
+        let mut original =
+            fs::File::open(corpus.join("pdf").join(format!("{fixture}.pdf"))).unwrap();
+        let structured = pages
+            .iter()
+            .map(|(_, lines, _)| layout::blocks(lines.as_deref().unwrap_or(&[])));
+        write_reading_copy(
+            fs::File::create(&path).unwrap(),
+            &fixture,
+            pages.iter().any(|(_, _, error)| *error),
+            structured,
+            &mut original,
+        )
+        .unwrap();
+        if fixture == "english-operations-scan" {
+            let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+            let mut html = String::new();
+            archive
+                .by_name("reading.html")
+                .unwrap()
+                .read_to_string(&mut html)
+                .unwrap();
+            assert!(html.contains("<table dir=\"auto\">"), "{html}");
+            assert!(html.contains("<th scope=\"col\">Dawn</th>"), "{html}");
+            assert!(html.contains("rowspan=\"2\">Site</th>"));
+            assert!(html.contains("colspan=\"2\">Water level (cm)</th>"));
+            assert!(html.contains("<li>Record the seal number.</li>"));
+            assert!(html.contains("original.pdf#page=2"));
+        }
+    }
+    let summary = serde_json::json!({"pages": results, "seconds": recognition_seconds});
     fs::write(
         input.join("native-pdf-pages.json"),
         serde_json::to_vec_pretty(&summary).unwrap(),

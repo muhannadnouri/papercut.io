@@ -89,20 +89,26 @@ It used the saved PDF.js rasters for 23 pages and PDFium rasters for the
 six remaining controls after the fresh Chromium capture failed to start.
 PDF.js supplied the frozen native text layers for all pages.
 
-| Measure | Result |
-| --- | --- |
-| Native pages completed | 29 of 29 |
-| Exact normalized ordered-text matches with Python | 8 of 29 |
-| Character error against the frozen gold | Native 12.54%, Python 13.56% |
-| Hybrid cargo | Both recovered the exact delivery reference and retained the native text |
-| Sideways scan | Native error fell from 333 edits to 25 after the orientation pass, against 387 reference characters |
+| Measure | Previous native | Current native | Pinned Python |
+| --- | --- | --- | --- |
+| Pages completed | 29 of 29 | 29 of 29 | 29 of 29 |
+| Exact normalized ordered-text matches with Python | 8 of 29 | 9 of 29 | Reference |
+| Pooled character error against frozen gold | 12.54% | 5.94% | 13.56% |
+| Arabic fixtures, including the historical Basmala | 440 edits / 877 chars | 233 / 877 | 241 / 877 |
+| Misleading invisible text fixture | 200 edits / 387 chars | 17 / 387 | 54 / 387 |
 
-The lower aggregate error includes pages where keeping PDF.js’s native
-order helped, such as academic columns. It masks worse Arabic results
-and a page where the native candidate retained a misleading invisible text
-layer. The native candidate uses one reader per detected line. Specialist
-retries, language-specific repairs, hidden-text handling and structured
-reading order still need parity work. Layout and HTML parity remain open.
+The native candidate uses Myna’s font-box refiner and its two script routers
+before retrying uncertain reads. It recovered the Arabic control exactly.
+Both engines missed the historical Basmala. The mixed Arabic and English
+fixture still had 50 character edits against gold. The hybrid cargo reference
+and its visible native text were recovered together. The rotated scan retained
+its full table grid and contents after orientation.
+
+The rerun used PDF.js paint operators from all original PDFs, including the
+six PDFium raster controls, to detect invisible text. The misleading layer
+is discarded and the visible bulletin is recovered by OCR. Pages mixing
+visible and invisible text runs also take the raster path until the extracted
+runs can be matched individually to the paint operators.
 
 Use the [Stage 3 instructions](../experiments/myna-ocr/benchmark/README.md)
 to recreate the pinned Python PDF results. Then run the page comparison.
@@ -114,8 +120,11 @@ myna_stage3="$PWD/.cache/myna-ocr/stage3"
 myna_corpus="$PWD/.cache/myna-ocr/corpus-stage2"
 unshare --user --map-root-user --net "$myna_python" \
   experiments/myna-ocr/benchmark/native_pages.py "$myna_capture" "$myna_stage3" --corpus "$myna_corpus"
+unshare --user --map-root-user --net node \
+  experiments/myna-ocr/benchmark/native_visibility.mjs "$myna_capture" "$myna_corpus"
 unshare --user --map-root-user --net env LD_LIBRARY_PATH="$myna_library" \
   PAPERCUT_MYNA_MODELS="$PWD/.cache/myna-ocr/models" PAPERCUT_MYNA_PDF_CAPTURE="$myna_capture" \
+  PAPERCUT_MYNA_PDF_CORPUS="$myna_corpus" \
   cargo test --manifest-path src-tauri/Cargo.toml --lib --locked --offline \
   --features myna-ocr-dynamic recognize_full_corpus_pdfs -- --ignored --nocapture
 "$myna_python" experiments/myna-ocr/benchmark/native_pages.py "$myna_capture" "$myna_stage3"
@@ -135,10 +144,30 @@ for partial recognition and marks pages with no recognized text.
 The [document export module](../src-tauri/src/document_export/mod.rs) owns
 ZIP and file-destination handling. Translation uses the same writer and
 Library Transfer uses the same local/Android file commit. iOS hands the
-completed archive to the existing system picker. The current PDF copy
-uses page text. The structured Stage 4 reading copy needs native layout
-output before it can be generated in the app.
-[Stage 4 examples](myna-ocr-reading-copies.md).
+completed archive to the existing system picker. The current PDF copy uses
+page text.
+
+The native test harness sends its structured layouts through the same PDF
+writer. It derives reading order, headings, paragraphs, bullet lists, simple
+tables, and numbered footnotes from line geometry. It produced 23 ZIP files
+for 29 pages. Every archive included the checksum-identical original PDF,
+valid per-page source links, and valid internal links. Open `reading.html`
+after extracting the ZIP to inspect the reading copy alongside its source.
+The harness writes examples under `"$myna_capture/structured"`.
+
+| Frozen layout checks | Current native | Pinned Python |
+| --- | --- | --- |
+| Exact table grids | 8 of 9 | 8 of 9 |
+| Tables with exact contents | 6 of 9 | 7 of 9 |
+| Spurious tables | 0 | 1 |
+| Exact lists | 4 of 5 | 5 of 5 |
+| Exact first-level headings | 13 of 20 | 13 of 20 |
+| Exact subheadings | 0 of 3 | 3 of 3 |
+| Linked footnotes | 4 | 0 |
+
+Figure and caption reconstruction remains open in both engines. Structured
+Myna export currently runs in the parity harness. See the
+[Stage 4 examples](myna-ocr-reading-copies.md) for the earlier prototype.
 
 ## Package checks
 
@@ -156,9 +185,9 @@ regressions and preservation of an existing local export after a failed write.
 
 ## Review gate
 
-The full-PDF run found gaps in Arabic, invisible-text handling and structure.
-Resolve those and verify ordered text, source geometry and HTML before
-connecting Myna to job finalization and exposing a download.
+Review the remaining Arabic and layout misses, the raster fallback on
+mixed-visibility pages, and the structured ZIP examples before connecting
+Myna to job finalization and exposing a download.
 Exercise installation, interruption, retry and
 removal after the model profile is chosen. Validate quality and whole-app
 peak memory on desktop and supported low-memory mobile devices before

@@ -36,9 +36,44 @@ pub async fn export_pdf_reading_copy<R: Runtime>(
     .map_err(save_error)?
 }
 
+pub(crate) enum ReadingBlock<'a> {
+    Paragraph(Vec<&'a str>),
+    #[cfg(all(test, feature = "myna-ocr-linked"))]
+    Heading(&'a str),
+    #[cfg(all(test, feature = "myna-ocr-linked"))]
+    List(Vec<&'a str>),
+    #[cfg(all(test, feature = "myna-ocr-linked"))]
+    Footnote {
+        number: u16,
+        text: &'a str,
+    },
+    #[cfg(all(test, feature = "myna-ocr-linked"))]
+    Table {
+        rows: Vec<Vec<Option<&'a str>>>,
+        headers: usize,
+    },
+}
+
 fn write_copy<W: Write + Seek>(
     file: W,
     text: &PdfReadingText,
+    source: &mut impl Read,
+) -> Result<(), String> {
+    let pages = text.pages.iter().map(|page| {
+        page.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(|line| ReadingBlock::Paragraph(vec![line]))
+            .collect()
+    });
+    write_reading_copy(file, &text.title, text.partial, pages, source)
+}
+
+pub(crate) fn write_reading_copy<'a, W: Write + Seek>(
+    file: W,
+    title: &str,
+    partial: bool,
+    pages: impl IntoIterator<Item = Vec<ReadingBlock<'a>>>,
     source: &mut impl Read,
 ) -> Result<(), String> {
     let mut zip = zip::ZipWriter::new(file);
@@ -56,13 +91,18 @@ fn write_copy<W: Write + Seek>(
             .compression_method(zip::CompressionMethod::Deflated),
     )
     .map_err(save_error)?;
-    write_html(&mut zip, text).map_err(save_error)?;
+    write_html(&mut zip, title, partial, pages).map_err(save_error)?;
     zip.finish().map_err(save_error)?;
     Ok(())
 }
 
-fn write_html(writer: &mut impl Write, copy: &PdfReadingText) -> std::io::Result<()> {
-    let title = escape_html_text(&copy.title);
+fn write_html<'a>(
+    writer: &mut impl Write,
+    title: &str,
+    partial: bool,
+    pages: impl IntoIterator<Item = Vec<ReadingBlock<'a>>>,
+) -> std::io::Result<()> {
+    let title = escape_html_text(title);
     writeln!(
         writer,
         r#"<!doctype html>
@@ -73,39 +113,170 @@ html {{ color-scheme: light dark }}
 body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-family: system-ui, sans-serif }}
 section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
 p {{ overflow-wrap: anywhere }}
+.table-scroll {{ overflow-x: auto }}
+table {{ border-collapse: collapse }}
+th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
 <p><a href="original.pdf">Open the source PDF</a></p>"#
     )?;
-    if copy.partial {
+    if partial {
         writeln!(
             writer,
             "<p>Some text may be missing or inaccurate. Check the source PDF.</p>"
         )?;
     }
-    for (index, text) in copy.pages.iter().enumerate() {
+    for (index, blocks) in pages.into_iter().enumerate() {
         let page = index + 1;
+        #[cfg(all(test, feature = "myna-ocr-linked"))]
+        let footnotes: Vec<_> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                ReadingBlock::Footnote { number, .. } => Some(*number),
+                _ => None,
+            })
+            .collect();
         writeln!(
             writer,
             r#"<section id="page-{page}"><h2>Page {page}</h2>
 <p><a href="original.pdf#page={page}">Open source page {page}</a></p>"#
         )?;
-        if text.trim().is_empty() {
+        if blocks.is_empty() {
             writeln!(writer, "<p>No text was recognized on this page.</p>")?;
         }
-        for paragraph in text
-            .split('\n')
-            .map(str::trim)
-            .filter(|paragraph| !paragraph.is_empty())
-        {
-            writeln!(
-                writer,
-                r#"<p dir="auto">{}</p>"#,
-                escape_html_text(paragraph)
-            )?;
+        for block in blocks {
+            match block {
+                ReadingBlock::Paragraph(lines) => {
+                    let text = lines.join(" ");
+                    write!(writer, r#"<p dir="auto">"#)?;
+                    #[cfg(all(test, feature = "myna-ocr-linked"))]
+                    write_references(writer, &text, page, &footnotes)?;
+                    #[cfg(not(all(test, feature = "myna-ocr-linked")))]
+                    write!(writer, "{}", escape_html_text(&text))?;
+                    writeln!(writer, "</p>")?;
+                }
+                #[cfg(all(test, feature = "myna-ocr-linked"))]
+                ReadingBlock::Heading(text) => {
+                    writeln!(writer, r#"<h3 dir="auto">{}</h3>"#, escape_html_text(text))?
+                }
+                #[cfg(all(test, feature = "myna-ocr-linked"))]
+                ReadingBlock::List(items) => {
+                    writeln!(writer, r#"<ul dir="auto">"#)?;
+                    for item in items {
+                        writeln!(writer, "<li>{}</li>", escape_html_text(item))?;
+                    }
+                    writeln!(writer, "</ul>")?;
+                }
+                #[cfg(all(test, feature = "myna-ocr-linked"))]
+                ReadingBlock::Footnote { number, text } => writeln!(
+                    writer,
+                    r#"<aside id="page-{page}-note-{number}" role="doc-footnote" dir="auto">{}</aside>"#,
+                    escape_html_text(text)
+                )?,
+                #[cfg(all(test, feature = "myna-ocr-linked"))]
+                ReadingBlock::Table { rows, headers } => write_table(writer, rows, headers)?,
+            }
         }
         writeln!(writer, "</section>")?;
     }
     writeln!(writer, "</main></body></html>")
+}
+
+#[cfg(all(test, feature = "myna-ocr-linked"))]
+fn write_references(
+    writer: &mut impl Write,
+    mut text: &str,
+    page: usize,
+    notes: &[u16],
+) -> std::io::Result<()> {
+    while let Some((prefix, tail)) = text.split_once('[') {
+        write!(writer, "{}", escape_html_text(prefix))?;
+        if let Some((label, number, rest)) = tail.split_once(']').and_then(|(label, rest)| {
+            let number = label.parse::<u16>().ok()?;
+            (notes.contains(&number) && label.bytes().all(|c| c.is_ascii_digit()))
+                .then_some((label, number, rest))
+        }) {
+            write!(
+                writer,
+                r##"<a href="#page-{page}-note-{number}" role="doc-noteref">[{label}]</a>"##
+            )?;
+            text = rest;
+        } else {
+            write!(writer, "[")?;
+            text = tail;
+        }
+    }
+    write!(writer, "{}", escape_html_text(text))
+}
+
+#[cfg(all(test, feature = "myna-ocr-linked"))]
+fn write_table(
+    writer: &mut impl Write,
+    rows: Vec<Vec<Option<&str>>>,
+    headers: usize,
+) -> std::io::Result<()> {
+    let spans = if headers == 2 {
+        two_tier_headers(&rows[0], &rows[1])
+    } else {
+        None
+    };
+    writeln!(writer, r#"<div class="table-scroll"><table dir="auto">"#)?;
+    for (index, cells) in rows.into_iter().enumerate() {
+        if index == 0 && headers > 0 {
+            writeln!(writer, "<thead>")?;
+        }
+        if index == headers {
+            if headers > 0 {
+                writeln!(writer, "</thead>")?;
+            }
+            writeln!(writer, "<tbody>")?;
+        }
+        writeln!(writer, "<tr>")?;
+        for (column, cell) in cells.into_iter().enumerate() {
+            let text = escape_html_text(cell.unwrap_or(""));
+            let (rowspan, colspan) = spans.as_ref().map_or((1, 1), |values| values[column]);
+            if index == 0 && colspan == 0 || index == 1 && rowspan == 2 {
+                continue;
+            }
+            if index == 0 && rowspan == 2 {
+                writeln!(writer, r#"<th scope="col" rowspan="2">{text}</th>"#)?;
+            } else if index == 0 && colspan > 1 {
+                writeln!(
+                    writer,
+                    r#"<th scope="colgroup" colspan="{colspan}">{text}</th>"#
+                )?;
+            } else if index < headers {
+                writeln!(writer, r#"<th scope="col">{text}</th>"#)?;
+            } else {
+                writeln!(writer, "<td>{text}</td>")?;
+            }
+        }
+        writeln!(writer, "</tr>")?;
+    }
+    writeln!(writer, "</tbody></table></div>")
+}
+
+#[cfg(all(test, feature = "myna-ocr-linked"))]
+fn two_tier_headers(top: &[Option<&str>], lower: &[Option<&str>]) -> Option<Vec<(usize, usize)>> {
+    if top.len() != lower.len() {
+        return None;
+    }
+    let mut spans = vec![(1, 1); top.len()];
+    let mut group: Option<usize> = None;
+    for (i, (above, below)) in top.iter().zip(lower).enumerate() {
+        match (above, below) {
+            (Some(_), Some(_)) => group = Some(i),
+            (Some(_), None) => {
+                spans[i].0 = 2;
+                group = None;
+            }
+            (None, Some(_)) => {
+                spans[group?].1 += 1;
+                spans[i].1 = 0;
+            }
+            (None, None) => return None,
+        }
+    }
+    Some(spans)
 }
 
 #[cfg(test)]
