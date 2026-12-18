@@ -685,15 +685,20 @@ not a new CI or complete smoke result.
 
 App Settings owns the entry point because transfer is device-level data
 management rather than another document format. The **Library & Data** section has a
-**Transfer Library** destination row opens a dialog with four visible actions:
+**Transfer Library** destination row that opens a dialog with four visible actions:
 
-- Nearby devices: **Send to another device** and **Receive on this device**.
+- Nearby devices: **Send to Another Device** and **Receive on This Device**.
 - Transfer file: **Save Transfer File** and **Import Transfer File**.
 
 Nearby Send is a short two-step wizard: choose content, then pair the devices.
 Save leads directly to the shared content selection and file action. Receive opens
-pairing with Show my code selected; Import opens the native file picker action
+pairing with Show My Code selected; Import opens the native file picker action
 without requiring a local network. There is no additional method-selection page.
+The home uses Settings-style destination rows with task icons and directional
+chevrons. Transfer actions share
+the app dialog button variants and accessible interaction states. English action
+labels use title case, while explanatory text and other locales retain their
+normal capitalization.
 The fixed header identifies the task as the body scrolls. The entry explains
 that imports merge into the existing library, originals remain on the source,
 and bookmarks and reading preferences are excluded. The transfer-file route
@@ -714,7 +719,7 @@ selected documents. Both lists support
 select-all and deselect-all, while document filtering appears only for larger libraries.
 When a document filter is active, its bulk actions apply only to matching
 results and preserve selections hidden by the filter. Larger libraries also
-show the visible and total document counts plus a **Show selected only** control.
+show the visible and total document counts plus a **Show Selected Only** control.
 That view intersects with the text filter, and **Deselect Shown** changes only
 the documents currently visible so users can verify a large selection without
 silently changing hidden items. If the sendable document list cannot be loaded,
@@ -735,15 +740,15 @@ ordinary documents unless selected audiobooks require one. This changes only
 package construction; the version 4 manifest already supports document subsets.
 The dialog summarizes selected document and audiobook counts, including required
 sources, on both the selection and pairing screens. Pairing starts with two
-explicit choices, **Show my code** and **Enter their code**, followed by the
+explicit choices, **Show My Code** and **Enter Their Code**, followed by the
 instructions and controls for the selected method. The normal defaults are Send
 enters the other device's code and Receive shows its own code. The reversed
-connection uses Show my code on Send and Enter their code on Receive. The
-listener's primary action is **Show pairing code** in either content direction.
-The connector initially sees Find nearby devices and manual addressing. Once the
+connection uses Show My Code on Send and Enter Their Code on Receive. The
+listener's primary action is **Show Pairing Code** in either content direction.
+The connector initially sees Find Nearby Devices and manual addressing. Once the
 user selects a discovered device, its name replaces the results list and the
 pairing code field and transfer action appear. The code field receives keyboard
-focus. Choose another device clears the previous endpoint and code before returning
+focus. Change Device clears the previous endpoint and code before returning
 to discovery. Manual addressing remains available, and an incomplete or invalid
 12-symbol code prevents connection. The network interface and port are advanced
 settings below the primary action and file alternative. When no automatic network
@@ -760,7 +765,7 @@ is ready.
 
 After sending starts, a guided state displays preparation, pairing information,
 transfer and receiver-import progress, and a final result. **Cancel Transfer**
-requests native cancellation. Once the session is terminal, **Back to pairing**
+requests native cancellation. Once the session is terminal, **Back to Pairing**
 starts setup again with the retained selection, while the file alternative is
 available directly. A cancelled session returns to pairing controls and clears
 obsolete credentials. Active work must finish or be cancelled before the route
@@ -816,14 +821,14 @@ and existing libraries/audiobooks are unchanged.
 1. The sender prepares an app-owned temporary package, closes its writable
    handle and computes its SHA-256 using cancellable bounded reads before
    connecting or showing its own pairing details.
-2. In the normal flow, choose **Receive on this device → Show my code → Show
-   pairing code** on the receiver. On the sender choose **Send to another device**,
-   select content, choose **Choose receiving device → Enter their code**, use
-   **Find Nearby** or enter the address manually, then enter the code and choose
+2. In the normal flow, choose **Receive on This Device → Show My Code → Show
+   Pairing Code** on the receiver. On the sender choose **Send to Another Device**,
+   select content, choose **Choose Receiving Device → Enter Their Code**, use
+   **Find Nearby Devices** or enter the address manually, then enter the code and choose
    **Start Sending**. Discovery never chooses a peer or begins a transfer
-   automatically. For an outgoing connection on the receiver, choose **Show my
-   code → Show pairing code** on the sender and **Enter their code → Connect and
-   receive** on the receiver (after selecting the sender and entering its code). The selected listener binds
+   automatically. For an outgoing connection on the receiver, choose **Show My
+   Code → Show Pairing Code** on the sender and **Enter Their Code → Connect and
+   Receive** on the receiver (after selecting the sender and entering its code). The selected listener binds
    TCP **53318**, or an explicit advanced port 1024–65535, on every eligible
    address of the selected interface. It alone displays a 12-symbol, 60-bit code.
    Partial bind failure closes the whole set; ports never change silently.

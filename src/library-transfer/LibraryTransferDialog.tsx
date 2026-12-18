@@ -14,6 +14,16 @@ import { AppSelect } from '../components/AppSelect/AppSelect'
 import { AppDialog } from '../components/AppDialog/AppDialog'
 import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
 import {
+  CloseIcon,
+  ExportIcon,
+  ImportIcon,
+  PairingCodeIcon,
+  ReceiveIcon,
+  RetryIcon,
+  SearchIcon,
+  SendIcon,
+} from '../components/icons'
+import {
   cancelNetworkTransfer,
   dismissNetworkTransfer,
   getNetworkTransferStatus,
@@ -694,9 +704,12 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
         ? !validPort ? t('libraryTransfer.invalidPort') : null
         : !sourceAddress.trim() ? t('libraryTransfer.receiveNeedsPeer')
           : !validConnection ? t('libraryTransfer.codeRequired') : null
-  const switchToFile = mode && <button type="button" disabled={busy} onClick={() => {
+  const switchToFile = mode && <button type="button" className="app-dialog-cancel" disabled={busy} onClick={() => {
     void selectMode(mode, true)
-  }}>{t(mode === 'send' ? 'libraryTransfer.saveInstead' : 'libraryTransfer.importInstead')}</button>
+  }}>
+    {mode === 'send' ? <ExportIcon /> : <ImportIcon />}
+    {t(mode === 'send' ? 'libraryTransfer.saveInstead' : 'libraryTransfer.importInstead')}
+  </button>
 
   return (
     <AppDialog
@@ -718,26 +731,34 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       {!mode && <div className="library-transfer-primary-section library-transfer-home">
         <h3 ref={stepHeading} tabIndex={-1}>{t('libraryTransfer.nearbyTitle')}</h3>
         <p>{t('libraryTransfer.nearbyMethodHelp')}</p>
-        <button type="button" onClick={() => void selectMode('send')} disabled={busy}>
-          {t('libraryTransfer.modeSend')}
+        <button type="button" className="app-dialog-cancel library-transfer-destination" onClick={() => void selectMode('send')} disabled={busy}>
+          <SendIcon />
+          <span>{t('libraryTransfer.modeSend')}</span>
+          <ChevronIcon direction="end" />
         </button>
-        <button type="button" onClick={() => void selectMode('receive')} disabled={busy}>
-          {t('libraryTransfer.modeReceive')}
+        <button type="button" className="app-dialog-cancel library-transfer-destination" onClick={() => void selectMode('receive')} disabled={busy}>
+          <ReceiveIcon />
+          <span>{t('libraryTransfer.modeReceive')}</span>
+          <ChevronIcon direction="end" />
         </button>
         <h3>{t('libraryTransfer.fileMethod')}</h3>
         <p>{t('libraryTransfer.fileMethodHelp')}</p>
-        <button type="button" onClick={() => void selectMode('send', true)} disabled={busy}>
-          {t('libraryTransfer.exportTitle')}
+        <button type="button" className="app-dialog-cancel library-transfer-destination" onClick={() => void selectMode('send', true)} disabled={busy}>
+          <ExportIcon />
+          <span>{t('libraryTransfer.exportTitle')}</span>
+          <ChevronIcon direction="end" />
         </button>
-        <button type="button" onClick={() => void selectMode('receive', true)} disabled={busy}>
-          {t('libraryTransfer.importTitle')}
+        <button type="button" className="app-dialog-cancel library-transfer-destination" onClick={() => void selectMode('receive', true)} disabled={busy}>
+          <ImportIcon />
+          <span>{t('libraryTransfer.importTitle')}</span>
+          <ChevronIcon direction="end" />
         </button>
       </div>}
 
       {ownershipState === 'loading' && <p role="status" aria-live="polite">{t('libraryTransfer.diagnostics.loading')}</p>}
-      {ownershipState === 'failed' && <div role="alert">
-        <p>{t('libraryTransfer.statusUnavailable')}</p>
-        <button type="button" onClick={() => setOwnershipState('loading')}>{t('common.retry')}</button>
+      {ownershipState === 'failed' && <div className="library-transfer-primary-section" role="alert">
+        <p className="app-dialog-error">{t('libraryTransfer.statusUnavailable')}</p>
+        <button type="button" className="app-dialog-cancel" onClick={() => setOwnershipState('loading')}><RetryIcon />{t('common.retry')}</button>
       </div>}
 
       {mode && !fileMode && showConnection && !networkFlowVisible && !completed && <section className="library-transfer-primary-section library-transfer-network">
@@ -801,10 +822,11 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
         </>}
         {connectionHelp && <p id={connectionHelpId} role="status">{connectionHelp}</p>}
         {mode === 'send' && selectionEmpty && <p id={selectionHelpId} role="status">{t('libraryTransfer.selectAtLeastOne')}</p>}
-        {networkId && (listening || sourceAddress.trim()) && <button type="button" className="library-transfer-primary"
+        {networkId && (listening || sourceAddress.trim()) && <button type="button" className="app-dialog-submit library-transfer-primary"
           disabled={busy || !validConnection || (mode === 'send' && (!sendSelectionReady || !hasContent))}
           aria-describedby={[connectionHelp ? connectionHelpId : '', mode === 'send' && selectionEmpty ? selectionHelpId : ''].filter(Boolean).join(' ') || undefined}
           onClick={() => void handleStartNetwork()}>
+          {listening ? <PairingCodeIcon /> : mode === 'send' ? <SendIcon /> : <ReceiveIcon />}
           {t(listening ? 'libraryTransfer.showPairingDetails' : mode === 'send' ? 'libraryTransfer.startSending' : 'libraryTransfer.receive')}
         </button>}
         <TransferStatusMessage status={status} />
@@ -833,16 +855,13 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                   setPeerName('')
                 }}
               />
-              <button type="button" aria-label={t('libraryTransfer.refreshNetworks')} title={t('libraryTransfer.refreshNetworks')}
+              <button type="button" className="app-dialog-cancel" aria-label={t('libraryTransfer.refreshNetworks')} title={t('libraryTransfer.refreshNetworks')}
                 aria-busy={networksLoading || undefined} disabled={busy || networksLoading} onClick={() => {
                   void loadNetworks()
                 }}>
                 {networksLoading
                   ? <span className="spinner" aria-hidden="true" />
-                  : <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
-                    <path d="M21 3v5h-5" />
-                  </svg>}
+                  : <RetryIcon />}
               </button>
             </div>
             {networkError && <p role="alert">{t('libraryTransfer.networkUnavailable')}</p>}
@@ -895,10 +914,10 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                         <p className="app-dialog-error" role="alert">
                           {t('libraryTransfer.documentsLoadFailed')}
                         </p>
-                        <button type="button" onClick={() => {
+                        <button type="button" className="app-dialog-cancel" onClick={() => {
                           void loadContent()
                         }}>
-                          {t('common.retry')}
+                          <RetryIcon />{t('common.retry')}
                         </button>
                       </>
                     )}
@@ -951,6 +970,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                             {!showSelectedDocuments && (
                               <button
                                 type="button"
+                                className="app-dialog-cancel"
                                 disabled={busy || allScopedDocumentsSelected || scopedDocumentIds.length === 0}
                                 onClick={() => setSelectedDocumentIds((current) => (
                                   updateScopedSelection(current, scopedDocumentIds, true)
@@ -963,6 +983,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                             )}
                             <button
                               type="button"
+                              className="app-dialog-cancel"
                               disabled={busy || !anyScopedDocumentsSelected}
                               onClick={() => setSelectedDocumentIds((current) => (
                                 updateScopedSelection(current, scopedDocumentIds, false)
@@ -1014,7 +1035,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                     {sendSelectionReady && audiobooksState === 'loading' && <p role="status">{t('libraryTransfer.loadingAudiobooks')}</p>}
                     {sendSelectionReady && audiobooksState === 'failed' && <>
                       <p role="alert">{t('libraryTransfer.audiobooksLoadFailed')}</p>
-                      <button type="button" disabled={busy} onClick={() => void loadAudiobooks()}>{t('common.retry')}</button>
+                      <button type="button" className="app-dialog-cancel" disabled={busy} onClick={() => void loadAudiobooks()}><RetryIcon />{t('common.retry')}</button>
                     </>}
                     {sendSelectionReady && savedAudiobooks.length > 0 && (
                       <details className="library-transfer-content">
@@ -1034,6 +1055,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                           <div className="library-transfer-picker-actions">
                             <button
                               type="button"
+                              className="app-dialog-cancel"
                               disabled={busy || selectedAudiobookIds.length === savedAudiobooks.length}
                               onClick={() => setSelectedAudiobookIds(savedAudiobooks.map((record) => record.id))}
                             >
@@ -1041,6 +1063,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                             </button>
                             <button
                               type="button"
+                              className="app-dialog-cancel"
                               disabled={busy || selectedAudiobookIds.length === 0}
                               onClick={() => setSelectedAudiobookIds([])}
                             >
@@ -1090,7 +1113,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                     {fileMode ? <>
                       <p>{t('libraryTransfer.exportDescription')}</p>
                       <p id={exportPrivacyId} className="library-transfer-privacy-note">{t('libraryTransfer.exportPrivacy')}</p>
-                      <button type="button" className="library-transfer-primary"
+                      <button type="button" className="app-dialog-submit library-transfer-primary"
                         disabled={busy || !sendSelectionReady || !hasContent}
                         aria-busy={status.state === 'exporting' || undefined}
                         aria-describedby={selectionEmpty ? `${selectionHelpId} ${exportPrivacyId}` : exportPrivacyId}
@@ -1099,9 +1122,9 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                       </button>
                       {status.state === 'exporting' && <TransferPreparationMessage />}
                       <TransferStatusMessage status={status} />
-                      <button type="button" disabled={busy} onClick={() => void selectMode('send')}>{t('libraryTransfer.nearbyInstead')}</button>
+                      <button type="button" className="app-dialog-cancel" disabled={busy} onClick={() => void selectMode('send')}><SearchIcon />{t('libraryTransfer.nearbyInstead')}</button>
                     </> : <>
-                      <button type="button" className="library-transfer-primary" disabled={busy || !sendSelectionReady || !hasContent}
+                      <button type="button" className="app-dialog-submit library-transfer-primary" disabled={busy || !sendSelectionReady || !hasContent}
                         aria-describedby={selectionEmpty ? selectionHelpId : undefined}
                         onClick={() => {
                           setStatus({ state: 'idle' })
@@ -1117,18 +1140,18 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                   <section className="library-transfer-primary-section">
                     <header><h3 ref={stepHeading} tabIndex={-1}>{t('libraryTransfer.importTitle')}</h3></header>
                     <p>{t('libraryTransfer.importDescription')}</p>
-                    <button type="button" className="library-transfer-primary" disabled={busy} onClick={() => void handleImport()}>
-                      {t(status.state === 'importing' ? 'libraryTransfer.importing' : 'libraryTransfer.import')}
+                    <button type="button" className="app-dialog-submit library-transfer-primary" disabled={busy} onClick={() => void handleImport()}>
+                      <ImportIcon />{t(status.state === 'importing' ? 'libraryTransfer.importing' : 'libraryTransfer.import')}
                     </button>
                     {status.state === 'importing' && (progress?.operation === 'import'
                       ? <TransferProgressMessage progress={progress} locale={locale} />
                       : <div role="status">{t('libraryTransfer.importing')}</div>)}
                     <TransferStatusMessage status={status} />
-                    <button type="button" disabled={busy} onClick={() => void selectMode('receive')}>{t('libraryTransfer.nearbyInstead')}</button>
+                    <button type="button" className="app-dialog-cancel" disabled={busy} onClick={() => void selectMode('receive')}><SearchIcon />{t('libraryTransfer.nearbyInstead')}</button>
                   </section>
                 ) : null}
         {(completed || status.state === 'exported') && <section className="library-transfer-primary-section">
-          <button type="button" className="library-transfer-primary" disabled={busy} onClick={() => void selectMode(null)}>{t('common.done')}</button>
+          <button type="button" className="app-dialog-submit library-transfer-primary" disabled={busy} onClick={() => void selectMode(null)}>{t('common.done')}</button>
         </section>}
       </div>}
 
@@ -1194,9 +1217,10 @@ export function LibraryNetworkFlow({ role, starting, status, locale, onExit, onR
     <header><h3 ref={headingRef} tabIndex={-1}>{t(role === 'receiver' ? 'libraryTransfer.receiveTitle' : 'libraryTransfer.sendTitle')}</h3></header>
     {starting || status?.state === 'preparing' || status?.state === 'binding' ? <TransferPreparationMessage receiving={role === 'receiver'} />
       : <LibraryNetworkStatusMessage status={status} locale={locale} />}
-    {status?.canRetry && <button type="button" disabled={cancelling || dismissing || retrying} onClick={onRetry}>{t('common.retry')}</button>}
+    {status?.canRetry && <button type="button" className="app-dialog-cancel" disabled={cancelling || dismissing || retrying} onClick={onRetry}><RetryIcon />{t('common.retry')}</button>}
     <button type="button" disabled={starting || cancelling || dismissing || (active && !status?.cancellable)} onClick={onExit}
-      className={active ? 'library-transfer-stop' : undefined}>
+      className={active ? 'app-dialog-submit-danger' : 'app-dialog-cancel'}>
+      {active || starting ? <CloseIcon /> : <RetryIcon />}
       {t(cancelling ? 'libraryTransfer.cancelling' : (active || starting) ? 'libraryTransfer.cancelTransfer' : 'libraryTransfer.tryPairingAgain')}
     </button>
   </section>

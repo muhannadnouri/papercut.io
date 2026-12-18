@@ -41,6 +41,41 @@ export function ExportIcon({ className }: IconProps) {
   )
 }
 
+/** Transfer a file into the library. */
+export function ImportIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 15V3m-5 5 5-5 5 5M4 16v5h16v-5" />
+    </svg>
+  )
+}
+
+export function SendIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m3 11 18-8-8 18-3-7-7-3Zm7 3 5-5" />
+    </svg>
+  )
+}
+
+export function ReceiveIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect x="5" y="9" width="14" height="12" rx="2" />
+      <path d="M12 2v12m-4-4 4 4 4-4" />
+    </svg>
+  )
+}
+
+export function PairingCodeIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="5" />
+      <path d="m12 12 9 9m-3-3 2-2m-5-1 2-2" />
+    </svg>
+  )
+}
+
 export function RetryIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">

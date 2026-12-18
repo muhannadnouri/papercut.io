@@ -18,7 +18,6 @@
 .library-transfer-mode {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--control-surface);
   overflow: hidden;
@@ -27,19 +26,14 @@
 .library-transfer-mode button {
   min-height: 2.75rem;
   overflow-wrap: anywhere;
-  padding-inline: 0.75rem;
+  padding: 0.35rem 0.7rem;
   border: 0;
-  border-inline-end: 1px solid transparent;
-  background: var(--control-surface);
+  background: transparent;
   color: var(--text-body);
   font: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.8rem;
+  font-weight: 600;
   cursor: pointer;
-}
-
-.library-transfer-mode button:last-child {
-  border-inline-end: 0;
 }
 
 .library-transfer-mode button[aria-pressed="true"] {
@@ -61,11 +55,20 @@
   cursor: not-allowed;
 }
 
+.library-transfer-mode button:disabled:not([aria-pressed="true"]) {
+  background: var(--surface-muted);
+  color: var(--text-soft);
+}
+
 .library-transfer-actions,
 .library-transfer-primary-section {
   display: grid;
   gap: 0.75rem;
   text-align: start;
+}
+
+.library-transfer-actions:empty {
+  display: none;
 }
 
 .library-transfer-nearby {
@@ -99,95 +102,78 @@
 
 .library-transfer-primary-section h3 {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   line-height: 1.3;
 }
 
-.library-transfer-guided ol {
-  display: grid;
-  gap: 0.4rem;
+.library-transfer-dialog h3[tabindex="-1"]:focus-visible {
+  outline: none;
+  text-decoration: underline 2px var(--accent-text);
+  text-underline-offset: 3px;
+}
+
+.library-transfer-primary-section p:not(.app-dialog-error),
+.library-transfer-alternate p:not(.app-dialog-error),
+.library-transfer-actions > p,
+.library-transfer-dialog .app-dialog-body > p:not(.app-dialog-error) {
   margin: 0;
-  padding-inline-start: 1.25rem;
-  color: var(--text-body);
+  color: var(--text-muted);
   font-size: 0.8rem;
   line-height: 1.4;
 }
 
-.library-transfer-primary-section p,
-.library-transfer-alternate p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
-.library-transfer-primary-section > button,
-.library-transfer-nearby button,
-.library-transfer-alternate button,
-.library-transfer-diagnostics button {
+/* Body actions use AppDialog's shared button variants, with transfer-sized targets. */
+.library-transfer-dialog .app-dialog-body :is(.app-dialog-cancel, .app-dialog-submit, .app-dialog-submit-danger) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   min-height: 2.75rem;
-  padding-inline: 0.8rem;
-  border: 1px solid transparent;
+  min-width: 0;
+  padding: 0.4rem 0.75rem;
   border-radius: var(--radius-control);
-  background: var(--control-surface);
-  color: var(--accent-text);
   font: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.library-transfer-primary-section > .library-transfer-primary,
-.library-transfer-nearby > .library-transfer-primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--text-inverse);
-}
-
-.library-transfer-primary-section > button:hover:not(:disabled),
-.library-transfer-primary-section > button:focus-visible,
-.library-transfer-nearby button:hover:not(:disabled),
-.library-transfer-nearby button:focus-visible,
-.library-transfer-alternate button:hover:not(:disabled),
-.library-transfer-alternate button:focus-visible,
-.library-transfer-diagnostics button:hover:not(:disabled),
-.library-transfer-diagnostics button:focus-visible {
-  border-color: transparent;
-  background: var(--surface-accent);
-  color: var(--accent-strong);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
-}
-
-.library-transfer-primary-section > .library-transfer-primary:hover:not(:disabled),
-.library-transfer-primary-section > .library-transfer-primary:focus-visible,
-.library-transfer-nearby > .library-transfer-primary:hover:not(:disabled),
-.library-transfer-nearby > .library-transfer-primary:focus-visible {
-  background: var(--accent-hover);
-  color: var(--text-inverse);
-}
-
-.library-transfer-primary-section > button:disabled,
-.library-transfer-nearby button:disabled,
-.library-transfer-alternate button:disabled,
-.library-transfer-diagnostics button:disabled {
+.library-transfer-dialog .app-dialog-body :is(.app-dialog-cancel, .app-dialog-submit, .app-dialog-submit-danger):disabled {
   border-color: transparent;
   background: var(--surface-muted);
   color: var(--text-soft);
   cursor: not-allowed;
 }
 
-.library-transfer-primary-section > .library-transfer-stop {
-  border-color: transparent;
-  background: var(--surface-danger);
-  color: var(--danger-strong);
+.library-transfer-dialog .app-dialog-body :is(.app-dialog-cancel, .app-dialog-submit, .app-dialog-submit-danger) > svg:not(.chevron-icon) {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.library-transfer-primary-section > .library-transfer-stop:hover:not(:disabled),
-.library-transfer-primary-section > .library-transfer-stop:focus-visible {
-  border-color: transparent;
-  background: var(--surface-danger);
-  color: var(--danger-accent);
+.library-transfer-destination {
+  background: transparent;
+}
+
+.library-transfer-dialog .app-dialog-body .library-transfer-destination {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 3rem;
+  text-align: start;
+}
+
+.library-transfer-dialog .app-dialog-body .library-transfer-peer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  text-align: start;
+  width: 100%;
 }
 
 .library-transfer-content {
@@ -245,31 +231,10 @@
   gap: 0.4rem;
 }
 
-.library-transfer-picker-actions button {
-  min-height: 2.75rem;
+.library-transfer-dialog .app-dialog-body .library-transfer-picker-actions button {
   padding-inline: 0.65rem;
-  border: 1px solid transparent;
   border-radius: var(--radius-compact);
-  background: var(--control-surface);
-  color: var(--accent-text);
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.library-transfer-picker-actions button:disabled {
-  background: var(--surface-muted);
-  color: var(--text-soft);
-  cursor: not-allowed;
-}
-
-.library-transfer-picker-actions button:focus-visible {
-  border-color: transparent;
-  background: var(--surface-accent);
-  color: var(--accent-strong);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
+  font-size: 0.8rem;
 }
 
 .library-transfer-picker-list {
@@ -437,15 +402,6 @@
   font-weight: 700;
 }
 
-.library-transfer-pairing-fields label {
-  display: grid;
-  gap: 0.25rem;
-  min-width: 0;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
 .library-transfer-pairing-fields input {
   box-sizing: border-box;
   width: 100%;
@@ -491,8 +447,8 @@
 
 @media (hover: hover) and (pointer: fine) {
   .library-transfer-mode button:hover:not(:disabled):not([aria-pressed="true"]),
-  .library-transfer-picker-actions button:hover:not(:disabled),
-  .library-transfer-picker-list label:hover {
+  .library-transfer-picker-list label:hover,
+  .library-transfer-selection-summary button:hover:not(:disabled) {
     background: var(--surface-accent);
     color: var(--accent-strong);
   }
@@ -503,29 +459,6 @@
   width: 100%;
   height: 0.55rem;
   accent-color: var(--accent);
-}
-
-.library-transfer-session dl {
-  display: grid;
-  gap: 0.4rem;
-  margin: 0;
-}
-
-.library-transfer-session dl > div {
-  display: grid;
-  grid-template-columns: minmax(6rem, auto) minmax(0, 1fr);
-  gap: 0.6rem;
-  align-items: baseline;
-}
-
-.library-transfer-session dt {
-  color: var(--text-muted);
-  font-weight: 700;
-}
-
-.library-transfer-session dd {
-  min-width: 0;
-  margin: 0;
 }
 
 .library-transfer-session code {
@@ -604,12 +537,6 @@
   align-items: center;
 }
 
-.library-transfer-result details summary {
-  color: var(--accent-text);
-  cursor: pointer;
-  font-weight: 700;
-}
-
 .library-transfer-result ul {
   margin: 0.45rem 0 0;
   padding-inline-start: 1.25rem;
@@ -639,23 +566,7 @@
   line-height: 1.6;
 }
 .library-transfer-diagnostic-events li + li { margin-top: 0.4rem; }
-.library-transfer-copy-report { display: inline-flex; align-items: center; gap: 0.4rem; }
-.library-transfer-copy-report svg {
-  width: 1rem;
-  height: 1rem;
-  flex-shrink: 0;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linejoin: round;
-}
-
 .library-transfer-diagnostic-events:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-@media (pointer: coarse) {
-  .library-transfer-diagnostics button { min-height: 2.75rem; }
-  .library-transfer-alternate .library-transfer-network-row > button { min-width: 2.75rem; }
-}
-
 .library-transfer-network {
   display: grid;
   min-width: 0;
@@ -671,11 +582,11 @@
   gap: 0.5rem;
 }
 
-.library-transfer-alternate .library-transfer-network-row > button {
+.library-transfer-dialog .app-dialog-body .library-transfer-network-row > button {
   display: grid;
   place-items: center;
   width: auto;
-  min-width: 2.35rem;
+  min-width: 2.75rem;
   padding-inline: 0.6rem;
 }
 
@@ -727,11 +638,6 @@
   border-top: 1px solid var(--border);
 }
 
-.library-transfer-home > button {
-  text-align: start;
-  min-height: 2.75rem;
-}
-
 .library-transfer-selection-summary {
   display: flex;
   flex-wrap: wrap;
@@ -755,7 +661,7 @@ div.library-transfer-selection-summary {
 .library-transfer-selection-summary button {
   min-height: 2.75rem;
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--accent-text);
   border: 0;
@@ -763,6 +669,11 @@ div.library-transfer-selection-summary {
   background: transparent;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+.library-transfer-selection-summary button:disabled {
+  color: var(--text-soft);
+  cursor: not-allowed;
 }
 
 .library-transfer-selection-summary button:focus-visible {

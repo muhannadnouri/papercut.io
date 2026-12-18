@@ -5,6 +5,11 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  RetryIcon,
+  SearchIcon,
+} from '../components/icons'
+import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
+import {
   getTransferDiscovery,
   selectTransferPeer,
   startTransferDiscovery,
@@ -123,9 +128,10 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
   return <section className="library-transfer-nearby" aria-label={t('libraryTransfer.nearby.title')}>
     <h4>{t('libraryTransfer.nearby.title')}</h4>
     <p>{t('libraryTransfer.nearby.help')}</p>
-    <button type="button" className="library-transfer-primary" disabled={disabled || pending || !interfaceId} onClick={() => {
+    <button type="button" className="app-dialog-submit library-transfer-primary" disabled={disabled || pending || !interfaceId} onClick={() => {
       void browse()
     }}>
+      {snapshot ? <RetryIcon /> : <SearchIcon />}
       {t(snapshot ? 'libraryTransfer.nearby.refresh' : 'libraryTransfer.nearby.find')}
     </button>
     {state && <p role={['denied', 'limited', 'unavailable'].includes(state) ? 'alert' : 'status'} aria-live="polite">
@@ -133,9 +139,9 @@ export function NearbySessions({ interfaceId, mode, disabled, onSelect, onSelect
     </p>}
     {snapshot && snapshot.peers.length === 0 && state === 'finished' && <p>{t('libraryTransfer.nearby.empty')}</p>}
     {snapshot && !failed && <ul>{snapshot.peers.map(peer => <li key={peer.id}>
-      <button type="button" disabled={disabled || pending} onClick={() => {
+      <button type="button" className="app-dialog-cancel library-transfer-peer" disabled={disabled || pending} onClick={() => {
         void choose(peer.id)
-      }}><bdi>{peer.name}</bdi></button>
+      }}><bdi>{peer.name}</bdi><ChevronIcon direction="end" /></button>
     </li>)}</ul>}
   </section>
 }

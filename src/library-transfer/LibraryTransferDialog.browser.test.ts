@@ -70,7 +70,11 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         document.documentElement.style.fontSize = narrow ? '24px' : '16px';
         createRoot(q('#root')).render(<LibraryTransferDialog onBack={()=>{}} onClose={()=>{}} onImported={()=>{}}/>);
         await until(() => q('.library-transfer-home button:not(:disabled)'), 'home');
-        const home = noOverflow() && document.querySelectorAll('.library-transfer-home button').length === 4;
+        const destinations = [...document.querySelectorAll('.library-transfer-home button')];
+        const home = noOverflow() && destinations.length === 4 && destinations.every(button =>
+          button.classList.contains('app-dialog-cancel') && button.textContent.trim() &&
+          button.querySelector('svg[aria-hidden="true"]') && button.querySelector('.chevron-icon[aria-hidden="true"]'));
+        const direction = !narrow || new DOMMatrixReadOnly(getComputedStyle(destinations[0].querySelector('.chevron-icon')).transform).a === -1;
         q('.library-transfer-home button').focus();
         window.keyboardReady = true;
         await until(() => q('.library-transfer-picker-list input'), 'content selection');
@@ -98,7 +102,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         const summary=q('.library-transfer-diagnostics summary').getBoundingClientRect();
         const copy=q('.library-transfer-copy-report').getBoundingClientRect();
         const diagnostics = noOverflow() && copy.top >= summary.bottom - 1 && await reachable(q('.library-transfer-copy-report'));
-        parent.postMessage({type:'capture-result',result:{home,content,device,code,visibleAction,listener,waiting,diagnostics}}, '*');
+        parent.postMessage({type:'capture-result',result:{home,direction,content,device,code,visibleAction,listener,waiting,diagnostics}}, '*');
       }
       check().catch(error=>parent.postMessage({type:'capture-result',result:{error:String(error)}}, '*'));
     `)
@@ -118,6 +122,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
       const result = await runBrowserFixture(join(directory, String(width)), join(directory, 'dist/index.html'), width, undefined, undefined, ['Enter'])
       expect(result, `${width}px`).toEqual({
         home: true,
+        direction: true,
         content: true,
         device: true,
         code: true,

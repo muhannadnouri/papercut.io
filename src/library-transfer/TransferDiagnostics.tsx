@@ -3,6 +3,7 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { RetryIcon } from '../components/icons'
 import {
   formatTransferDiagnosticReport,
   getTransferDiagnostics,
@@ -77,7 +78,7 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
   return <details className="library-transfer-alternate library-transfer-diagnostics">
     <summary>{t('libraryTransfer.diagnostics.showDetails')}</summary>
     {/* Keep the copy action ahead of the event list. */}
-    <button type="button" className="library-transfer-copy-report" disabled={!snapshot || unavailable}
+    <button type="button" className="app-dialog-cancel library-transfer-copy-report" disabled={!snapshot || unavailable}
       aria-label={t('libraryTransfer.diagnostics.copy')} title={t('libraryTransfer.diagnostics.copy')} onClick={() => {
         void copyReport()
       }}>
@@ -87,8 +88,8 @@ export function TransferDiagnostics({ active, revision }: { active: boolean;
     {/* Success shows on the button; screen readers hear it here. Failure needs the full sentence. */}
     {copy && <p role="status" className={copy === 'copied' ? 'library-transfer-sr-only' : undefined}>{t(`libraryTransfer.diagnostics.${copy}`)}</p>}
     <p>{t('libraryTransfer.diagnostics.privacy')}</p>
-    {unavailable && <p role="alert">{t('libraryTransfer.diagnostics.unavailable')} <button type="button"
-      onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button></p>}
+    {unavailable && <p role="alert">{t('libraryTransfer.diagnostics.unavailable')} <button type="button" className="app-dialog-cancel"
+      onClick={() => setRetry(value => value + 1)}><RetryIcon />{t('common.retry')}</button></p>}
     {snapshot && <>
       <p dir="ltr">Papercut {snapshot.appVersion} · {snapshot.os} · {snapshot.arch} · {snapshot.protocol}{snapshot.build && ` · ${snapshot.build}`}</p>
       <p>{t('libraryTransfer.diagnostics.retained', {

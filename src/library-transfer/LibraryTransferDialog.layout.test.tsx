@@ -63,30 +63,28 @@ if (process.env.CI && !browser) {
   throw new Error('Layout tests require Chrome/Chromium; set CHROME_BIN if it is not on PATH.')
 }
 
-const css = ['src/components/AppDialog/AppDialog.css', 'src/library-transfer/LibraryTransferDialog.css']
+const css = ['src/components/AppDialog/AppDialog.css', 'src/components/ChevronIcon/ChevronIcon.css', 'src/library-transfer/LibraryTransferDialog.css']
   .map(path => readFileSync(path, 'utf8')).join('\n')
 
 // Real components/CSS in a browser: jsdom cannot detect grid tracks collapsing under overflow.
 function fixture(connector: boolean) {
   const dialog = renderToStaticMarkup(<LibraryTransferDialog onBack={() => {}} onClose={() => {}} onImported={() => {}} />)
   const content = renderToStaticMarkup(<>
-    <div className="library-transfer-mode" id="task-mode"><button>Show my code</button><button>Enter their code</button></div>
+    <div className="library-transfer-mode" id="task-mode"><button>Show My Code</button><button>Enter Their Code</button></div>
     <section className="library-transfer-primary-section">
       <header><h3>Connect Devices</h3><p>Choose the session on the other device and enter its pairing code.</p></header>
-      <button id="refresh" className="library-transfer-primary">Find nearby devices</button>
+      <button id="refresh" className="app-dialog-submit library-transfer-primary">Find Nearby Devices</button>
       {connector ? <>
         <NearbySessions interfaceId="test-network" mode="push" disabled={false} onSelect={() => {}} />
-        <div className="library-transfer-pairing-fields">
-          <label>Device Address<input placeholder="192.168.1.20:53318" /></label>
-          <label>Pairing Code<input placeholder="ABCD-EFGH-JKLM" /></label>
-        </div>
+        <label className="library-transfer-pairing-fields">Device Address<input placeholder="192.168.1.20:53318" /></label>
+        <label className="library-transfer-pairing-fields">Pairing Code<input placeholder="ABCD-EFGH-JKLM" /></label>
       </> : <details className="library-transfer-alternate"><summary>TCP Port (Advanced)</summary><input /></details>}
     </section>
     <section className="library-transfer-primary-section">
-      <p>Keep both devices on the same local network.</p><button>Continue</button>
+      <p>Keep both devices on the same local network.</p><button className="app-dialog-submit">Continue</button>
     </section>
     <div id="expanding-content" />
-    <div className="library-transfer-primary-section"><button id="last-action">Last Action</button></div>
+    <div className="library-transfer-primary-section"><button className="app-dialog-cancel" id="last-action">Last Action</button></div>
   </>)
   return `${dialog}<template id="flow-content">${content}</template>`
 }
