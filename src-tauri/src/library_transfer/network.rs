@@ -317,7 +317,7 @@ pub fn library_transfer_network_start(
     tauri::async_runtime::spawn(async move {
         let worker = operation.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
-            let _watch = session::NetworkWatch::start(worker.control.clone(), network.clone());
+            let _watch = session::NetworkWatch::start(&app, worker.control.clone(), network.clone());
             operation::run(
                 &app,
                 &worker,

@@ -97,7 +97,11 @@ describe('library transfer send flow', () => {
     expect(html).toContain('libraryTransfer.keepOpen')
   })
 
-  it('summarizes completed sends without claiming receiver-side import counts', () => {
+  it.each([
+    [2, 1],
+    [2, 0],
+    [0, 1],
+  ])('summarizes only the categories sent (%i documents, %i audiobooks)', (documents, audiobooks) => {
     const html = renderToStaticMarkup(
       <LibraryTransferCompletion
         kind="send"
@@ -115,8 +119,8 @@ describe('library transfer send flow', () => {
           error: null,
           result: null,
           code: 'ABCD-EFGH-JKLM',
-          documents: 2,
-          audiobooks: 1,
+          documents,
+          audiobooks,
           packageBytes: 4096,
           bytesTransferred: 4096,
         }}
@@ -125,8 +129,9 @@ describe('library transfer send flow', () => {
 
     expect(html).toContain('libraryTransfer.sendCompleteTitle')
     expect(html).toContain('libraryTransfer.sendComplete')
-    expect(html).toContain('libraryTransfer.documentsSent')
-    expect(html).toContain('libraryTransfer.audiobooksSent')
+    expect(html.includes('libraryTransfer.documentsSent')).toBe(documents > 0)
+    expect(html.includes('libraryTransfer.audiobooksSent')).toBe(audiobooks > 0)
+    expect(html.match(/<svg /g)).toHaveLength(Number(documents > 0) + Number(audiobooks > 0))
     expect(html).not.toContain('libraryTransfer.importComplete')
   })
 
@@ -179,6 +184,30 @@ describe('library transfer send flow', () => {
     expect(html).toContain('libraryTransfer.failureDetails')
     expect(html).toContain('Damaged book')
     expect(html).toContain('Checksum failed')
+  })
+
+  it('reports a folder placement issue separately from a successful item import', () => {
+    const html = renderToStaticMarkup(<LibraryTransferCompletion kind="receive" result={{
+      selected: 1,
+      imported: 1,
+      skipped: 0,
+      failed: 0,
+      foldersCreated: 0,
+      organizationFailures: 1,
+      audiobooksSelected: 0,
+      audiobooksImported: 0,
+      audiobooksSkipped: 0,
+      audiobooksFailed: 0,
+      importedAudiobooks: [],
+      failures: [{
+        item: 'Library organization',
+        error: 'Folder was unavailable',
+      }],
+    }} />)
+    expect(html).toContain('libraryTransfer.completionOrganizationIssuesTitle')
+    expect(html).toContain('libraryTransfer.organizationFailures')
+    expect(html).toContain('libraryTransfer.importComplete')
+    expect(html).not.toContain('libraryTransfer.completionPartialTitle')
   })
 })
 

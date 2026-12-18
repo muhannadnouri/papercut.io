@@ -816,11 +816,11 @@ Completion keeps the result open until the user chooses **Done**, **Back** or
 handoff instructions before the privacy notice and exported counts. The picker and Save
 action close. When native import has finished but the library view is still
 refreshing, a progress status explains why Done is temporarily disabled. The
-source reports the document and audiobook counts sent because the protocol returns only a final receiver acknowledgement;
-the target shows imported, already-present, and failed counts plus expandable
-failure details. Import results distinguish successful imports, all items already
-present, some failures and zero items imported. File imports also offer
-**Choose Another File**.
+source shows a count and icon for each content type sent. The protocol returns
+a final receiver acknowledgement, and the target shows imported,
+already-present and failed counts plus expandable failure details. Folder
+placement issues are reported separately from failed items. File imports also
+offer **Choose Another File**.
 
 #### Maintaining the transfer UI
 
@@ -838,10 +838,12 @@ present, some failures and zero items imported. File imports also offer
   any source documents required by selected audiobooks.
 - [libraryTransfer.ts](../src/library-transfer/libraryTransfer.ts) defines IPC
   results and progress. The file commands live in
-  [library_transfer/mod.rs](../src-tauri/src/library_transfer/mod.rs). The native
-  picker returns no result on cancel and emits a reading or preparation event
-  after selection. A successful import result can be shown while the library
-  view refreshes. Refresh failure belongs beside that result.
+  [library_transfer/mod.rs](../src-tauri/src/library_transfer/mod.rs). Cancelling
+  the picker returns no result. iOS builds the archive before opening the
+  export picker so the provider receives the complete file. Desktop export
+  stages beside the chosen destination before replacing an existing backup.
+  A successful import result can be shown while the library view refreshes.
+  Refresh failure belongs beside that result.
 - Use the redacted Transfer Report to inspect native activity. Test route and
   recovery changes in [LibraryTransferDialog.navigation.test.tsx](../src/library-transfer/LibraryTransferDialog.navigation.test.tsx)
   and sizing or keyboard changes in the [Chromium fixture](../src/library-transfer/LibraryTransferDialog.browser.test.ts).

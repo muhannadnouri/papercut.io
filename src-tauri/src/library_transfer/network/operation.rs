@@ -15,7 +15,7 @@ use super::{
 use crate::library_transfer::{
     build_library_package, create_transfer_temp, ensure_available_space, import_library_package,
     LibraryTransferError, LibraryTransferExportRequest, LibraryTransferImportResult,
-    LibraryTransferProgress, LibraryTransferResult, TransferTempFile,
+    LibraryTransferProgress, LibraryTransferResult, ProgressOperation, TransferTempFile,
 };
 
 struct Prepared {
@@ -43,13 +43,13 @@ pub(super) fn run(
         operation.trace.stage("package-preparation");
         let mut guard = create_transfer_temp(app, "lan-send")?;
         let path = guard.path().to_path_buf();
-        // shortcut: packaging is synchronous; thread cancellation through it if large-library latency warrants it.
         let result = build_library_package(
             app,
             guard.file_mut(),
             &path,
             selection.document_ids.as_deref(),
             &selection.audiobook_ids,
+            &|| operation.control.check().map_err(|error| error.to_string()),
         )?;
         check()?;
         if result.documents + result.audiobooks == 0 {
@@ -210,7 +210,9 @@ pub(super) fn run(
             socket,
             prepared.as_mut().map(|p| (&mut p.reader, p.offer)),
             staging.as_mut(),
-            |path, forward| import_library_package(app, path, "receive", Some(forward)),
+            |path, forward| {
+                import_library_package(app, path, ProgressOperation::Receive, Some(forward))
+            },
         );
         operation.control.clear_socket();
         match attempt {
@@ -394,9 +396,7 @@ pub(super) fn unknown_outcome() -> LibraryTransferError {
     )
 }
 fn failure(code: &str, message: impl Into<String>) -> LibraryTransferError {
-    let mut error = LibraryTransferError::message(message);
-    error.code = code.into();
-    error
+    LibraryTransferError::with_code(code, message)
 }
 fn protocol_error(error: v4::Error, trace: &super::Trace) -> LibraryTransferError {
     let (code, message) = match error {
@@ -460,6 +460,7 @@ mod tests {
             skipped: 0,
             failed: 1,
             folders_created: 0,
+            organization_failures: 0,
             audiobooks_selected: 0,
             audiobooks_imported: 0,
             audiobooks_skipped: 0,

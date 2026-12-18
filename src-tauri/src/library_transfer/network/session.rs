@@ -7,6 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use crate::lan::interfaces::{still_available, LanInterface};
+use tauri::{AppHandle, Runtime};
 
 #[derive(Default)]
 pub(super) struct TransferControl {
@@ -144,9 +145,17 @@ pub(super) struct NetworkWatch {
 }
 
 impl NetworkWatch {
-    // shortcut: identical-address network changes need OS identity notifications with the discovery adapters.
-    pub fn start(control: Arc<TransferControl>, network: LanInterface) -> Self {
-        Self::observe(control, move || still_available(&network))
+    /// Pin a connection generation before the worker opens sockets. Interface
+    /// addresses can be reused after a switch, including during manual pairing.
+    pub fn start<R: Runtime>(
+        app: &AppHandle<R>,
+        control: Arc<TransferControl>,
+        network: LanInterface,
+    ) -> Self {
+        let active_connection = watch_connection_identity(app, &network.name);
+        Self::observe(control, move || {
+            still_available(&network) && active_connection.as_ref().is_none_or(|active| active())
+        })
     }
 
     fn observe(
@@ -169,6 +178,71 @@ impl NetworkWatch {
             thread: Some(thread),
         }
     }
+}
+
+type ConnectionIdentityCheck = Box<dyn Fn() -> bool + Send>;
+
+#[cfg(target_os = "android")]
+fn watch_connection_identity<R: Runtime>(
+    app: &AppHandle<R>,
+    interface: &str,
+) -> Option<ConnectionIdentityCheck> {
+    #[derive(serde::Deserialize)]
+    struct NetworkIdentity {
+        identity: Option<String>,
+    }
+    let app = app.clone();
+    let interface = interface.to_owned();
+    let read = move || {
+        tauri_plugin_library_transfer::discovery_call::<R, NetworkIdentity>(
+            &app,
+            "networkIdentity",
+            serde_json::json!({ "interfaceName": interface }),
+        )
+        .ok()
+        .and_then(|response| response.identity)
+    };
+    let initial = read()?;
+    Some(Box::new(move || read().as_ref() == Some(&initial)))
+}
+
+/// NetworkManager gives each activation its own object. Pin the daemon's bus
+/// owner as well so a restart cannot make a reused object path look unchanged.
+/// The root path `/` is NetworkManager's sentinel for no active connection.
+#[cfg(target_os = "linux")]
+fn watch_connection_identity<R: Runtime>(
+    _app: &AppHandle<R>,
+    interface: &str,
+) -> Option<ConnectionIdentityCheck> {
+    use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
+    const MANAGER: &str = "org.freedesktop.NetworkManager";
+    const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
+    let timeout = Duration::from_millis(150);
+    let bus = Connection::new_system().ok()?;
+    let (owner,): (String,) = bus
+        .with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", timeout)
+        .method_call("org.freedesktop.DBus", "GetNameOwner", (MANAGER,))
+        .ok()?;
+    let (device,): (dbus::Path<'static>,) = bus
+        .with_proxy(owner.as_str(), "/org/freedesktop/NetworkManager", timeout)
+        .method_call(MANAGER, "GetDeviceByIpIface", (interface,))
+        .ok()?;
+    let read = move || {
+        bus.with_proxy(owner.as_str(), device.clone(), timeout)
+            .get::<dbus::Path<'static>>(DEVICE, "ActiveConnection")
+            .ok()
+    };
+    let initial = read().filter(|path| *path != "/")?;
+    Some(Box::new(move || read().as_ref() == Some(&initial)))
+}
+
+// shortcut: address checks cover platforms without a selected-network identity source.
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+fn watch_connection_identity<R: Runtime>(
+    _app: &AppHandle<R>,
+    _interface: &str,
+) -> Option<ConnectionIdentityCheck> {
+    None
 }
 
 impl Drop for NetworkWatch {

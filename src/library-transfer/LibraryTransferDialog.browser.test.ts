@@ -241,7 +241,13 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         await frame();
         const waitingRecovered = waitingScrolled && waitingClamped && body.scrollTop === 0
           && q('.library-transfer-guided h3').getBoundingClientRect().top >= body.getBoundingClientRect().top - 1;
-        parent.postMessage({type:'capture-result',result:{home,direction,networkSettings,receiveDetails,receiveRecovered,picker,filePicker,content,device,searchSpinner,code,visibleAction,listener,waiting,diagnostics,waitingRecovered}}, '*');
+        status = {...status, state:'complete', listenerReady:false, canRetry:false, cancellable:false, documents:2, audiobooks:0};
+        await until(() => q('.library-transfer-completion h3'), 'sender completion');
+        const sent = q('.library-transfer-sent-counts');
+        const completion = noOverflow() && q('.library-transfer-completion').getAttribute('role') === 'status'
+          && sent.childElementCount === 1 && sent.querySelector('svg[aria-hidden="true"]').getBoundingClientRect().width > 0
+          && await reachable(q('.library-transfer-result-actions button'));
+        parent.postMessage({type:'capture-result',result:{home,direction,networkSettings,receiveDetails,receiveRecovered,picker,filePicker,content,device,searchSpinner,code,visibleAction,listener,waiting,diagnostics,waitingRecovered,completion}}, '*');
       }
       check().catch(error=>parent.postMessage({type:'capture-result',result:{error:String(error)}}, '*'));
     `)
@@ -276,6 +282,7 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         waiting: true,
         diagnostics: true,
         waitingRecovered: true,
+        completion: true,
       })
     }
   } finally {

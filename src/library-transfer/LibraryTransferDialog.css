@@ -734,16 +734,29 @@
   gap: 0.5rem;
 }
 
+.library-transfer-completion-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .library-transfer-completion-icon {
   display: grid;
-  width: 2.5rem;
+  inline-size: 1.85rem;
   aspect-ratio: 1;
   place-items: center;
   border-radius: 50%;
   background: var(--surface-success);
   color: var(--success-strong);
-  font-size: 1.35rem;
+  font-size: 1rem;
   font-weight: 800;
+}
+
+.library-transfer-sent-counts {
+  color: var(--text-body);
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .library-transfer-completion-icon svg {

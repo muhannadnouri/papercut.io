@@ -173,12 +173,16 @@ pub(super) fn audiobook_file_path(storage_key: &str, relative_path: &str) -> Str
     format!("audiobooks/{storage_key}/{relative_path}")
 }
 
-/// Hash a reader without buffering an entire document and return bytes consumed.
-pub(super) fn sha256_reader<R: Read>(reader: &mut R) -> Result<(String, u64), String> {
+/// Hash one buffer at a time so a cancelled send can stop before its package is offered.
+pub(super) fn sha256_reader<R: Read>(
+    reader: &mut R,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<(String, u64), String> {
     let mut hasher = Sha256::new();
     let mut total = 0u64;
     let mut buffer = [0u8; 64 * 1024];
     loop {
+        check()?;
         let read = reader
             .read(&mut buffer)
             .map_err(|err| format!("Failed to read library-transfer payload: {err}"))?;
@@ -198,12 +202,14 @@ pub(super) fn sha256_reader<R: Read>(reader: &mut R) -> Result<(String, u64), St
 pub(super) fn write_package<W, O>(
     writer: W,
     manifest: &TransferManifest,
+    check: &dyn Fn() -> Result<(), String>,
     mut open_payload: O,
 ) -> Result<(), String>
 where
     W: Write + Seek,
     O: FnMut(&str) -> Result<Box<dyn Read>, String>,
 {
+    check()?;
     validate_manifest(manifest)?;
     let manifest_json = serde_json::to_vec_pretty(manifest)
         .map_err(|err| format!("Failed to serialize library-transfer manifest: {err}"))?;
@@ -229,6 +235,7 @@ where
             &document.source_path,
             document.source_bytes,
             &document.source_sha256,
+            check,
             &mut open_payload,
         )?;
         if let Some(bytes) = document.original_size {
@@ -238,6 +245,7 @@ where
                 &document_original_path(&document.id),
                 bytes,
                 &document.id,
+                check,
                 &mut open_payload,
             )?;
         }
@@ -248,6 +256,7 @@ where
                 &document_outline_path(&document.id),
                 outline.bytes,
                 &outline.sha256,
+                check,
                 &mut open_payload,
             )?;
         }
@@ -258,6 +267,7 @@ where
                 &asset.path,
                 asset.bytes,
                 &asset.sha256,
+                check,
                 &mut open_payload,
             )?;
         }
@@ -270,11 +280,13 @@ where
                 &file.path,
                 file.bytes,
                 &file.sha256,
+                check,
                 &mut open_payload,
             )?;
         }
     }
 
+    check()?;
     let mut writer = archive.finish().map_err(zip_write_err)?;
     writer
         .flush()
@@ -288,14 +300,17 @@ fn write_payload<W: Write + Seek, O: FnMut(&str) -> Result<Box<dyn Read>, String
     path: &str,
     expected_bytes: u64,
     expected_sha256: &str,
+    check: &dyn Fn() -> Result<(), String>,
     open_payload: &mut O,
 ) -> Result<(), String> {
+    check()?;
     archive.start_file(path, options).map_err(zip_write_err)?;
     let mut source = open_payload(path)?;
     let mut hasher = Sha256::new();
     let mut total = 0u64;
     let mut buffer = [0u8; 64 * 1024];
     loop {
+        check()?;
         let read = source
             .read(&mut buffer)
             .map_err(|err| format!("Failed to read {path}: {err}"))?;
@@ -1046,6 +1061,43 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn hashing_checks_cancellation_between_chunks() {
+        let checks = std::cell::Cell::new(0);
+        let mut reader = Cursor::new(vec![1; 256 * 1024]);
+        let error = sha256_reader(&mut reader, &|| {
+            checks.set(checks.get() + 1);
+            if checks.get() == 2 {
+                return Err("cancelled".into());
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(error, "cancelled");
+        assert_eq!(reader.position(), 64 * 1024);
+    }
+
+    #[test]
+    fn writing_checks_cancellation_during_a_payload() {
+        let source = vec![1; 256 * 1024];
+        let manifest = test_manifest(&source);
+        let checks = std::cell::Cell::new(0);
+        let error = write_package(
+            Cursor::new(Vec::new()),
+            &manifest,
+            &|| {
+                checks.set(checks.get() + 1);
+                if checks.get() == 4 {
+                    return Err("cancelled after first payload buffer".into());
+                }
+                Ok(())
+            },
+            |_| Ok(Box::new(Cursor::new(source.clone()))),
+        )
+        .unwrap_err();
+        assert_eq!(error, "cancelled after first payload buffer");
+    }
+
     /// Accepts every ZIP write but exposes an error only at the final flush,
     /// matching the storage failure that `BufWriter::drop` would otherwise hide.
     struct FlushFailWriter(Cursor<Vec<u8>>);
@@ -1194,7 +1246,7 @@ mod tests {
         let source = b"<html><title>Test</title><body><p>Hello</p></body></html>".to_vec();
         let manifest = test_manifest(&source);
         let mut bytes = Cursor::new(Vec::new());
-        write_package(&mut bytes, &manifest, |_| {
+        write_package(&mut bytes, &manifest, &|| Ok(()), |_| {
             Ok(Box::new(Cursor::new(source.clone())))
         })
         .expect("write package");
@@ -1294,9 +1346,12 @@ mod tests {
         let source = b"<p>Hello</p>".to_vec();
         let manifest = test_manifest(&source);
 
-        let error = write_package(FlushFailWriter(Cursor::new(Vec::new())), &manifest, |_| {
-            Ok(Box::new(Cursor::new(source.clone())))
-        })
+        let error = write_package(
+            FlushFailWriter(Cursor::new(Vec::new())),
+            &manifest,
+            &|| Ok(()),
+            |_| Ok(Box::new(Cursor::new(source.clone()))),
+        )
         .expect_err("final flush failure");
 
         assert!(error.contains("Failed to flush library-transfer package"));
@@ -1554,7 +1609,7 @@ mod tests {
         document.source_path = document_source_path(&document.id, &document.source_kind);
         let mut bytes = Cursor::new(Vec::new());
 
-        write_package(&mut bytes, &manifest, |_| {
+        write_package(&mut bytes, &manifest, &|| Ok(()), |_| {
             Ok(Box::new(Cursor::new(source.clone())))
         })
         .expect("write PDF package");
@@ -1641,7 +1696,7 @@ mod tests {
             let asset_path = document.assets[0].path.clone();
             let mut bytes = Cursor::new(Vec::new());
 
-            write_package(&mut bytes, &manifest, |path| {
+            write_package(&mut bytes, &manifest, &|| Ok(()), |path| {
                 let payload = if path == asset_path.as_str() {
                     image.clone()
                 } else {
@@ -1687,7 +1742,7 @@ mod tests {
         manifest.documents.push(duplicate);
         let mut bytes = Cursor::new(Vec::new());
 
-        assert!(write_package(&mut bytes, &manifest, |_| {
+        assert!(write_package(&mut bytes, &manifest, &|| Ok(()), |_| {
             Ok(Box::new(Cursor::new(source.clone())))
         })
         .expect_err("duplicate id")
@@ -1711,7 +1766,7 @@ mod tests {
             ],
         });
         let mut bytes = Cursor::new(Vec::new());
-        write_package(&mut bytes, &manifest, |path| {
+        write_package(&mut bytes, &manifest, &|| Ok(()), |path| {
             let payload = if path == manifest.documents[0].source_path.as_str() {
                 document.clone()
             } else if path.ends_with("manifest.json") {
@@ -1798,7 +1853,7 @@ mod tests {
         let source = b"<p>Synthetic archive fixture</p>".to_vec();
         let manifest = test_manifest(&source);
         let mut original = Cursor::new(Vec::new());
-        write_package(&mut original, &manifest, |_| {
+        write_package(&mut original, &manifest, &|| Ok(()), |_| {
             Ok(Box::new(Cursor::new(source.clone())))
         })
         .unwrap();

@@ -113,6 +113,7 @@ const EMPTY_PICKER_FILTER: PickerFilter = {
   query: '',
   selectedOnly: false,
 }
+const AUDIOBOOK_SELECTION_CHANGED = 'audiobook-selection-changed'
 type ContentCategory = 'documents' | 'audiobooks'
 
 export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFocusRef }: LibraryTransferDialogProps) {
@@ -222,7 +223,8 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
   const hasContent = effectiveDocumentIds.length > 0 || selectedAudiobookIds.length > 0
   const sendSelectionReady = documentsLoaded && !documentsLoadFailed
   const selectionEmpty = sendSelectionReady && !hasContent && audiobooksState !== 'loading'
-  const canSendSelection = sendSelectionReady && hasContent
+  const selectedAudiobooksReady = selectedAudiobookIds.length === 0 || audiobooksState === 'ready'
+  const canSendSelection = sendSelectionReady && hasContent && selectedAudiobooksReady
   const canStartPairing = showPairingSetup && !busy && validConnection
     && (mode !== 'send' || canSendSelection)
   const loadAudiobooks = useCallback(async () => {
@@ -232,6 +234,9 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       const next = await listNativeSavedAudiobooks()
       if (audiobookRequest.current === request) {
         setSavedAudiobooks(next)
+        // Keep the user's choices on refresh. Only discard IDs the store confirms are gone.
+        const available = new Set(next.map(book => book.id))
+        setSelectedAudiobookIds(selected => selected.filter(id => available.has(id)))
         setAudiobooksState('ready')
       }
     } catch {
@@ -376,6 +381,15 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     }
   }, [onImported, t])
 
+  const reviewAudiobookSelection = () => {
+    setContentCategory('audiobooks')
+    setStatus({
+      state: 'error',
+      message: t('libraryTransfer.audiobookSelectionChanged'),
+    })
+    void loadAudiobooks()
+  }
+
   const handleExport = async () => {
     if (busy) {
       return
@@ -390,11 +404,17 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
         result,
       } : { state: 'idle' })
     } catch (error) {
+      const code = isLibraryTransferErrorPayload(error) ? error.code : undefined
+      if (code === AUDIOBOOK_SELECTION_CHANGED) {
+        reviewAudiobookSelection()
+        return
+      }
+      const chooseAnotherLocation = code === 'export-location'
       setStatus({
         state: 'error',
-        message: isLibraryTransferErrorPayload(error) && error.code === 'export-location'
+        message: chooseAnotherLocation
           ? t('libraryTransfer.exportLocationFailed') : t('libraryTransfer.exportFailed'),
-        chooseAnotherLocation: isLibraryTransferErrorPayload(error) && error.code === 'export-location',
+        chooseAnotherLocation,
       })
     }
   }
@@ -620,8 +640,12 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
     }
     if (!networkActive) {
       const portInUse = networkStatus.error?.code === 'TRANSFER_PORT_IN_USE'
+      const selectionChanged = networkStatus.error?.code === AUDIOBOOK_SELECTION_CHANGED
       if (await resetNetwork()) {
-        setShowConnection(true)
+        setShowConnection(!selectionChanged)
+        if (selectionChanged) {
+          reviewAudiobookSelection()
+        }
         if (portInUse) {
           setStatus({
             state: 'error',
@@ -739,8 +763,12 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       return
     }
     if (mode === 'send' && showConnection && !completed) {
+      const selectionChanged = networkStatus?.error?.code === AUDIOBOOK_SELECTION_CHANGED
       if (!busy && await resetNetwork()) {
         setShowConnection(false)
+        if (selectionChanged) {
+          reviewAudiobookSelection()
+        }
       }
     } else {
       await selectMode(null)
@@ -1109,11 +1137,12 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
                 onClick={() => void handleExport()}>
                 {t(status.state === 'error' && status.chooseAnotherLocation ? 'libraryTransfer.chooseAnotherLocation' : 'libraryTransfer.export')}
               </button>
-              {status.state === 'exporting' && (progress?.operation === 'export'
+              {status.state === 'exporting' && (progress?.phase === 'preparingFile'
                 ? <TransferPreparationMessage />
                 : <p role="status">{t('libraryTransfer.chooseSaveLocation')}</p>)}
               <button type="button" className="library-transfer-secondary-action" disabled={busy} onClick={() => void selectMode('send')}><SearchIcon />{t('libraryTransfer.nearbyInstead')}</button>
             </> : <>
+              <TransferStatusMessage status={status} />
               <button type="button" className="app-dialog-submit library-transfer-primary" disabled={busy || !canSendSelection}
                 aria-describedby={selectionEmpty ? selectionHelpId : undefined}
                 onClick={() => {
@@ -1212,6 +1241,7 @@ export function LibraryNetworkFlow({ role, starting, status, locale, onExit, onR
   const showRetry = status?.canRetry && status.state !== 'outcomeUnknown'
   const cancellable = !active || status?.cancellable
   const showCancel = active || starting
+  const reviewSelection = status?.error?.code === AUDIOBOOK_SELECTION_CHANGED
   const exitStyle = showCancel ? 'app-dialog-submit app-dialog-submit-danger library-transfer-cancel'
     : status?.state === 'outcomeUnknown' ? 'library-transfer-secondary-action' : 'app-dialog-submit library-transfer-primary'
   return <section className="library-transfer-primary-section library-transfer-guided">
@@ -1220,8 +1250,9 @@ export function LibraryNetworkFlow({ role, starting, status, locale, onExit, onR
       : <LibraryNetworkStatusMessage status={status} locale={locale} />}
     {showRetry && <button type="button" className="app-dialog-submit library-transfer-primary" disabled={cancelling || dismissing || retrying} onClick={onRetry}><RetryIcon />{t('common.retry')}</button>}
     <button type="button" disabled={starting || cancelling || dismissing || !cancellable} onClick={onExit} className={exitStyle}>
-      {showCancel ? <CloseIcon /> : <RetryIcon />}
-      {t(cancelling ? 'libraryTransfer.cancelling' : showCancel ? 'libraryTransfer.cancelTransfer' : 'libraryTransfer.tryPairingAgain')}
+      {showCancel ? <CloseIcon /> : reviewSelection ? <EditIcon /> : <RetryIcon />}
+      {t(cancelling ? 'libraryTransfer.cancelling' : showCancel ? 'libraryTransfer.cancelTransfer'
+        : reviewSelection ? 'libraryTransfer.changeSelection' : 'libraryTransfer.tryPairingAgain')}
     </button>
   </section>
 }
@@ -1250,10 +1281,13 @@ type LibraryTransferCompletionProps = { headingRef?: Ref<HTMLHeadingElement> } &
   | { kind: 'receive';
     result: LibraryTransferImportResult })
 
+/** A sender sees package counts. Only the receiving device can report which items it restored. */
 export function LibraryTransferCompletion({ headingRef, ...props }: LibraryTransferCompletionProps) {
   const { t } = useTranslation()
   const result = props.kind === 'receive' ? props.result : null
   const failed = (result?.failed ?? 0) + (result?.audiobooksFailed ?? 0)
+  const organizationFailures = result?.organizationFailures ?? 0
+  const hasIssues = failed > 0 || organizationFailures > 0
   const imported = (result?.imported ?? 0) + (result?.audiobooksImported ?? 0)
   const skipped = (result?.skipped ?? 0) + (result?.audiobooksSkipped ?? 0)
   let title = t('libraryTransfer.completionNone')
@@ -1261,23 +1295,27 @@ export function LibraryTransferCompletion({ headingRef, ...props }: LibraryTrans
     title = t('libraryTransfer.exportCompleteTitle')
   } else if (props.kind === 'send') {
     title = t('libraryTransfer.sendCompleteTitle')
+  } else if (failed === 0 && organizationFailures > 0 && imported + skipped > 0) {
+    title = t('libraryTransfer.completionOrganizationIssuesTitle')
   } else if (imported > 0) {
-    title = t(failed > 0 ? 'libraryTransfer.completionPartialTitle' : 'libraryTransfer.completionTitle')
-  } else if (failed === 0 && skipped > 0) {
+    title = t(hasIssues ? 'libraryTransfer.completionPartialTitle' : 'libraryTransfer.completionTitle')
+  } else if (!hasIssues && skipped > 0) {
     title = t('libraryTransfer.completionAlreadyPresent')
   }
   const noItemsImported = props.kind === 'receive' && imported === 0 && skipped === 0
 
   return (
     <section
-      className={`library-transfer-completion${failed > 0 ? ' library-transfer-completion-issues' : ''}`}
+      className={`library-transfer-completion${hasIssues ? ' library-transfer-completion-issues' : ''}`}
       role="status"
       aria-live="polite"
     >
-      <span className="library-transfer-completion-icon" aria-hidden="true">
-        {failed > 0 ? '!' : noItemsImported ? <InfoIcon /> : '✓'}
-      </span>
-      <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
+      <div className="library-transfer-completion-heading">
+        <span className="library-transfer-completion-icon" aria-hidden="true">
+          {hasIssues ? '!' : noItemsImported ? <InfoIcon /> : '✓'}
+        </span>
+        <h3 ref={headingRef} tabIndex={-1}>{title}</h3>
+      </div>
       {props.kind === 'export' ? <>
         <p>{t('libraryTransfer.exportDescription')}</p>
         <p className="library-transfer-privacy-note">{t('libraryTransfer.exportPrivacy')}</p>
@@ -1287,14 +1325,13 @@ export function LibraryTransferCompletion({ headingRef, ...props }: LibraryTrans
         </div>
       </> : props.kind === 'send' ? (
         <>
-          {/* The sender receives package counts, not the target's per-item import result. */}
           <p>{t('libraryTransfer.sendComplete')}</p>
-          <div className="library-transfer-result">
-            <span>{t('libraryTransfer.documentsSent', { count: props.status.documents })}</span>
-            {props.status.audiobooks > 0 && (
-              <span>{t('libraryTransfer.audiobooksSent', { count: props.status.audiobooks })}</span>
-            )}
-          </div>
+          {(props.status.documents > 0 || props.status.audiobooks > 0) && (
+            <div className="library-transfer-selection-counts library-transfer-sent-counts">
+              {props.status.documents > 0 && <span><DocumentIcon />{t('libraryTransfer.documentsSent', { count: props.status.documents })}</span>}{' '}
+              {props.status.audiobooks > 0 && <span><HeadphonesIcon />{t('libraryTransfer.audiobooksSent', { count: props.status.audiobooks })}</span>}
+            </div>
+          )}
         </>
       ) : (
         <div className="library-transfer-result">
@@ -1309,6 +1346,9 @@ export function LibraryTransferCompletion({ headingRef, ...props }: LibraryTrans
               skipped: props.result.audiobooksSkipped,
               failed: props.result.audiobooksFailed,
             })}</span>
+          )}
+          {organizationFailures > 0 && (
+            <span>{t('libraryTransfer.organizationFailures', { count: organizationFailures })}</span>
           )}
           {props.result.failures.length > 0 && (
             <TransferDisclosure title={t('libraryTransfer.failureDetails')}>
@@ -1414,6 +1454,9 @@ function formatTransferError(error: unknown, locale: string, t: TFunction): stri
   }
   if (isLibraryTransferErrorPayload(error) && error.code === 'TRANSFER_PORT_IN_USE') {
     return t('libraryTransfer.portInUse')
+  }
+  if (isLibraryTransferErrorPayload(error) && error.code === AUDIOBOOK_SELECTION_CHANGED) {
+    return t('libraryTransfer.audiobookSelectionChanged')
   }
   if (isLibraryTransferErrorPayload(error)) {
     return error.message

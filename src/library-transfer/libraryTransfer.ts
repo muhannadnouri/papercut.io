@@ -26,6 +26,7 @@ export interface LibraryTransferImportResult {
   skipped: number
   failed: number
   foldersCreated: number
+  organizationFailures?: number
   audiobooksSelected: number
   audiobooksImported: number
   audiobooksSkipped: number
@@ -142,15 +143,17 @@ export async function getTransferInterfaces(): Promise<TransferInterface[]> {
   return invoke('library_transfer_interfaces')
 }
 
-export type LibraryTransferOperation = 'import' | 'receive' | 'export'
+export type LibraryTransferOperation = 'import' | 'receive' | 'export' | 'send' | 'unknown'
 export type LibraryTransferProgressPhase =
   | 'connecting'
   | 'receiving'
+  | 'choosingSaveLocation'
   | 'readingFile'
   | 'preparingFile'
   | 'verifying'
   | 'importingDocuments'
   | 'restoringAudiobooks'
+  | 'unknown'
 
 export interface LibraryTransferProgress {
   sessionId?: number
@@ -186,6 +189,7 @@ export interface TransferDiagnosticEvent {
   imported: number | null
   skipped: number | null
   failed: number | null
+  organizationFailures?: number
 }
 
 export interface TransferDiagnosticSnapshot {
@@ -237,6 +241,7 @@ export function formatTransferDiagnosticReport(snapshot: TransferDiagnosticSnaps
       imported: event.imported,
       skipped: event.skipped,
       failed: event.failed,
+      organizationFailures: event.organizationFailures,
     })),
   }, null, 2)
 }

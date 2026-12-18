@@ -95,3 +95,22 @@ pub fn discovery_call<R: Runtime, T: serde::de::DeserializeOwned>(
         .run_mobile_plugin(command, payload)
         .map_err(|_| "Discovery is unavailable".into())
 }
+
+/// Only Rust invokes this command, with a finished archive in its private cache.
+#[cfg(target_os = "ios")]
+pub fn export_package<R: Runtime>(
+    app: &AppHandle<R>,
+    path: &std::path::Path,
+) -> Result<bool, String> {
+    use tauri::Manager;
+    #[derive(serde::Deserialize)]
+    struct ExportResponse {
+        exported: bool,
+    }
+    let path = path.to_str().ok_or("Library export path is unavailable")?;
+    app.state::<Observer<R>>()
+        .handle
+        .run_mobile_plugin::<ExportResponse>("exportPackage", serde_json::json!({ "path": path }))
+        .map(|response| response.exported)
+        .map_err(|_| "Could not save the transfer package in the selected location".into())
+}

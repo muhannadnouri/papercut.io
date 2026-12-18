@@ -1510,6 +1510,73 @@ it('exposes a failed audiobook catalogue load instead of claiming an empty libra
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
 })
 
+it.each(['file', 'nearby'] as const)('recovers a stale audiobook selection during %s transfer', async (method) => {
+  const fallback = ipc.invoke.getMockImplementation()!
+  const book = {
+    id: 'retained-audio',
+    documentUrl: '/uploads/abc123.html',
+    title: 'Retained recording',
+    modelId: DEFAULT_TTS_MODEL_ID,
+    voice: 'af_heart',
+    speed: 1,
+    textPreprocessor: 'none',
+    dtype: 'float32',
+    savedAt: 1,
+    chunks: 1,
+  }
+  const error = {
+    code: 'audiobook-selection-changed',
+    message: 'Selected audiobook disappeared',
+  }
+  let catalogueReads = 0
+  ipc.invoke.mockImplementation(async (command: string, args: unknown) => {
+    if (command === 'tts_list_saved_audiobooks') {
+      return ++catalogueReads === 1 ? [book, {
+        ...book,
+        id: 'deleted-audio',
+        title: 'Deleted recording',
+      }] : [book]
+    }
+    if (command === 'library_transfer_export') {
+      throw error
+    }
+    return fallback(command, args)
+  })
+  await mount()
+  await click(method === 'file' ? 'libraryTransfer.exportTitle' : 'libraryTransfer.modeSend')
+  await selectFirstDocument()
+  await act(() => {
+    const tab = container.querySelectorAll<HTMLElement>('[role="tab"]')[1]
+    tab.click()
+  })
+  await act(() => {
+    for (const row of container.querySelectorAll<HTMLInputElement>('.library-transfer-picker-list input')) {
+      row.click()
+    }
+  })
+  if (method === 'file') {
+    await click('libraryTransfer.export')
+  } else {
+    await click('libraryTransfer.continueToConnection')
+    await enterPeer()
+    await click('libraryTransfer.startSending')
+    snapshot = {
+      ...snapshot!,
+      state: 'failed',
+      error,
+      cancellable: false,
+    }
+    await poll()
+    expect(container.textContent).toContain('libraryTransfer.audiobookSelectionChanged')
+    await click('libraryTransfer.changeSelection')
+  }
+  expect(container.textContent).toContain('libraryTransfer.audiobookSelectionChanged')
+  expect(container.textContent).toContain('Retained recording')
+  expect(container.textContent).not.toContain('Deleted recording')
+  expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
+  expect(catalogueReads).toBe(2)
+})
+
 it('retains a completed native result while the library refresh is still running', async () => {
   let release!: () => void
   imported.mockImplementation(() => new Promise<void>(resolve => {
