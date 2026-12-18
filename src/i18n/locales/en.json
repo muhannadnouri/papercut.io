@@ -115,6 +115,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "Read selected passage",
+        "hasConnections": "Has connections",
         "centered": "Map center",
         "select": "Select a passage to read it.",
         "tooFew": "Passage map needs at least three results.",

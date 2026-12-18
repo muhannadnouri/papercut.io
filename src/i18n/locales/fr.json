@@ -120,6 +120,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "Lire le passage sélectionné",
+        "hasConnections": "A des connexions",
         "centered": "Centre de la carte",
         "select": "Sélectionnez un passage pour le lire.",
         "tooFew": "La carte des passages nécessite au moins trois résultats.",

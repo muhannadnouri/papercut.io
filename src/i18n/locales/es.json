@@ -120,6 +120,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "Leer el pasaje seleccionado",
+        "hasConnections": "Tiene conexiones",
         "centered": "Centro del mapa",
         "select": "Selecciona un pasaje para leerlo.",
         "tooFew": "El mapa de pasajes necesita al menos tres resultados.",

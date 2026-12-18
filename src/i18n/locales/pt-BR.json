@@ -120,6 +120,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "Ler o trecho selecionado",
+        "hasConnections": "Tem conexões",
         "centered": "Centro do mapa",
         "select": "Selecione um trecho para ler.",
         "tooFew": "O mapa de trechos precisa de pelo menos três resultados.",

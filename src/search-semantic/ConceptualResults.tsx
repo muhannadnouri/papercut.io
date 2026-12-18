@@ -25,13 +25,14 @@ import './ConceptualResults.css'
 
 /** Render authored passage text as text, with no synthetic query marks or literal counts.
  * UTF-8 byte spans stay native metadata; reader navigation uses existing section/page/text targets. */
-export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, exploration, submittedQuery = '', showMapQuery = true, setupStatus, hasStoredIndex = false, onOpenSearchSettings, openingDisabled = false, openingDocumentUrl, onViewDocument }: {
+export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, exploration, submittedQuery = '', showMapQuery = true, scopeActive = false, setupStatus, hasStoredIndex = false, onOpenSearchSettings, openingDisabled = false, openingDocumentUrl, onViewDocument }: {
   visibleLimit?: number
   onShowMore?: () => void
   state: ConceptualState
   exploration?: ExplorationViewController
   submittedQuery?: string
   showMapQuery?: boolean
+  scopeActive?: boolean
   setupStatus?: ReturnType<typeof semanticSearchStatus> | 'downloading'
   hasStoredIndex?: boolean
   onOpenSearchSettings?: () => void
@@ -95,7 +96,7 @@ export function ConceptualResults({ visibleLimit = Infinity, onShowMore, state, 
       })}
     </p>}
     {state.phase === 'ready' && results.length === 0 && <p role="status">{t('search.conceptual.empty')}</p>}
-    <ExplorationViews query={submittedQuery} showQuery={showMapQuery} exploration={exploration}
+    <ExplorationViews query={submittedQuery} showQuery={showMapQuery} scopeActive={scopeActive} exploration={exploration}
       response={state.phase === 'ready' ? state.response : undefined}
       renderSource={index => renderCard(results[index], true)}
       ranked={<>
@@ -140,8 +141,9 @@ export function ConceptualResultCard({ result, opening, openingDisabled, onViewD
       ? t('search.exploration.page', { page: passage.pageIndex + 1 })
       : !passage.sectionTitle ? t('search.exploration.section', { section: passage.sectionIndex + 1 }) : null
   const resultLocation = location(result)
-  return <article className="result-card">
-    <button type="button" className="result-card-primary" disabled={openingDisabled || opening}
+  const source = `${result.documentId}:${result.sectionIndex}:${result.byteStart}:${result.byteEnd}`
+  return <article className="result-card" data-search-source={source}>
+    <button data-search-opener="primary" type="button" className="result-card-primary" disabled={openingDisabled || opening}
       onClick={() => onViewDocument(result.url, indexedSearchOpenTarget(result))}>
       <span className="result-title" dir="auto"><bdi>{result.title}</bdi>{opening ? ` (${t('common.opening')})` : ''}</span>
       {result.sectionTitle && <span className="result-meta" dir="auto"><bdi>{result.sectionTitle}</bdi></span>}
@@ -164,6 +166,7 @@ export function ConceptualResultCard({ result, opening, openingDisabled, onViewD
               <h3 className="conceptual-context-label">{t(matched
                 ? 'search.conceptual.matchedPassage' : 'search.conceptual.nearbyText')}</h3>
               <button type="button" className="result-card-primary" disabled={openingDisabled || opening}
+                data-search-opener={`context:${passage.sectionIndex}:${passage.byteStart}:${passage.byteEnd}`}
                 onClick={() => onViewDocument(result.url, indexedSearchOpenTarget(passage))}>
                 {passage.sectionTitle && <span className="result-meta" dir="auto"><bdi>{passage.sectionTitle}</bdi></span>}
                 {passageLocation && <span className="conceptual-location">{passageLocation}</span>}

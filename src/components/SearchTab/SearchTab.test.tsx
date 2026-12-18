@@ -139,7 +139,7 @@ function props(): SearchTabFixture {
 }
 function Harness({ value }: { value: SearchTabFixture }) {
   // App owns the selected view, independently of either request's completion.
-  const [view, setView] = useState<SearchResultView>('keyword')
+  const [view, setView] = useState<SearchResultView>(value.resultView)
   const exploration = useExplorationView(value.conceptualState)
   return <SearchTab {...value} exploration={exploration} resultView={view} onResultViewChange={next => {
     value.onResultViewChange(next)
@@ -755,4 +755,71 @@ it('makes an active scope clearable from the collapsed search scope and restores
   expect(document.activeElement).toBe(scope)
   await render(value)
   expect(container.querySelector('.clear-filters')).toBeNull()
+})
+
+it('restores the same source action and the expanded List limit when the reader closes', async () => {
+  const onSaveReaderReturn = vi.fn()
+  const value = {
+    ...props(),
+    resultView: 'conceptual' as const,
+    onSaveReaderReturn,
+  }
+  await render(value)
+  await click(panel('conceptual').querySelector<HTMLButtonElement>('.result-list-more button')!)
+  const card = panel('conceptual').querySelectorAll('.result-card')[10]
+  card.querySelector('details')!.open = true
+  const action = card.querySelector<HTMLButtonElement>('details [data-search-opener]')!
+  await click(action)
+  const readerReturn = onSaveReaderReturn.mock.lastCall?.[0]
+  expect(readerReturn.source).toBe(card.getAttribute('data-search-source'))
+  expect(readerReturn.action).toBe(action.dataset.searchOpener)
+  await act(() => root.render(null))
+  await render({
+    ...value,
+    readerReturn,
+  })
+  const restored = panel('conceptual').querySelectorAll('.result-card')[10]
+  expect(document.activeElement).toBe(restored.querySelector('details [data-search-opener]'))
+  expect(restored.querySelector('details')?.open).toBe(true)
+
+  await act(() => root.render(null))
+  await render({
+    ...value,
+    searchRequest: { revision: 2 },
+    readerReturn,
+  })
+  expect(document.activeElement).toBe(container.querySelector('.search-input'))
+  expect(panel('conceptual').querySelectorAll('.result-card')).toHaveLength(10)
+})
+
+it('keeps large scope chips in the disclosure and retains the clear action', async () => {
+  const value = props()
+  const documents = value.results.slice(0, 4).map(({ url }) => ({
+    title: 'Duplicate title',
+    url,
+  }))
+  await render({
+    ...value,
+    groupedDocs: [{
+      author: 'Example',
+      docs: documents.map((doc, index) => ({
+        ...doc,
+        originalFileName: `field-${index}.pdf`,
+      })),
+    }],
+    selectedFilters: new Set(documents.map(doc => doc.url)),
+    filterTitleByUrl: new Map(documents.map(doc => [doc.url, doc.title])),
+  })
+  const scope = container.querySelector<HTMLButtonElement>('.search-scope .panel-toggle')!
+  expect(scope.getAttribute('aria-expanded')).toBe('false')
+  expect(container.querySelectorAll('.filter-tag')).toHaveLength(0)
+  expect(container.querySelector('.clear-filters')).not.toBeNull()
+  await click(scope)
+  expect(container.querySelectorAll('.filter-tag')).toHaveLength(4)
+  expect(container.querySelector('.filter-tag')?.textContent).toContain('Duplicate title · field-0.pdf')
+  const remove = container.querySelector<HTMLButtonElement>('.filter-tag-remove')!
+  remove.focus()
+  await click(remove)
+  expect(document.activeElement).toBe(scope)
+  expect(value.onToggleFilter).toHaveBeenCalledWith(documents[0].url)
 })

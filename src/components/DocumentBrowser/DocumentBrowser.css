@@ -736,6 +736,10 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.search-scope .panel-body > .active-filters {
+  margin-block-end: 0.5rem;
+}
+
 .search-scope .active-filters:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;

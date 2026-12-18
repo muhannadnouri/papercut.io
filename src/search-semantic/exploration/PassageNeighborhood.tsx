@@ -1,6 +1,7 @@
 import {
   Fragment,
   useId,
+  useLayoutEffect,
   useRef,
   type ReactNode,
 } from 'react'
@@ -28,7 +29,10 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
   renderSource: (index: number) => ReactNode
 }) {
   const { t } = useTranslation()
+  const overview = useRef<HTMLDivElement>(null)
+  const revealSelection = useRef(false)
   const selector = useRef<HTMLSelectElement>(null)
+  const evidenceSection = useRef<HTMLElement>(null)
   const evidence = useId()
   const anchor = trail[trail.length - 1]
   const neighbors = rows[anchor]
@@ -42,23 +46,55 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
       selected: index,
     })
   }
-  const select = (index: number) => onPositionChange({
-    trail,
-    selected: index,
-  })
+  const select = (index: number) => {
+    if (index !== selected) {
+      revealSelection.current = true
+      onPositionChange({
+        trail,
+        selected: index,
+      })
+    }
+  }
+  useLayoutEffect(() => {
+    if (!revealSelection.current) {
+      return
+    }
+    revealSelection.current = false
+    const action = Array.from(overview.current?.querySelectorAll<HTMLElement>('[data-read-selection]') ?? [])
+      .find(button => button.getClientRects().length > 0)
+    action?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+    })
+  }, [selected])
   const rank = (index: number) => t('search.exploration.neighborhood.rank', { rank: index + 1 })
   const nodeLabel = (index: number) => index === anchor
     ? `${t('search.exploration.neighborhood.centered')} · ${rank(index)}` : rank(index)
   const visibleTrail = trail.length > 5 ? [trail[0], ...trail.slice(-4)] : trail
 
+  const readSelected = (className: string) => <Button className={`result-evidence-action ${className}`} aria-controls={evidence} data-read-selection
+    onPress={() => {
+      const source = evidenceSection.current?.querySelector<HTMLButtonElement>('.result-card-primary')
+      source?.focus({ preventScroll: true })
+      source?.scrollIntoView({
+        block: 'start',
+        inline: 'nearest',
+      })
+    }}>
+    {t('search.exploration.neighborhood.readSelected')}
+  </Button>
+
   return <section className="passage-neighborhood" aria-label={t('search.exploration.neighborhood.title')}>
-    <div className="passage-neighborhood-overview">
+    <div className="passage-neighborhood-overview" ref={overview}>
       {query && <p className="passage-neighborhood-query" dir="auto">{query}</p>}
       <label className="passage-neighborhood-picker">
         <span>{t('search.exploration.neighborhood.center')}</span>
         <select ref={selector} value={anchor} onChange={event => recenter(Number(event.currentTarget.value), true)}>
           {results.map((result, index) => !excluded.has(index) &&
-            <option key={result.documentId} value={index} dir="auto">{rank(index)} · {result.title}</option>)}
+            <option key={result.documentId} value={index} dir="auto">
+              {rank(index)} · {neighbors.length === 0 && rows[index].length > 0 &&
+                `${t('search.exploration.neighborhood.hasConnections')} · `}{result.title}
+            </option>)}
         </select>
       </label>
       {trail.length > 1 && <nav className="passage-neighborhood-trail" aria-label={t('search.exploration.neighborhood.trail')}>
@@ -77,7 +113,7 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
       </nav>}
       {neighbors.length > 0
         ? <>
-          <p className="passage-neighborhood-caption">{t('search.exploration.neighborhood.select')}</p>
+          <p className="passage-neighborhood-caption">{t('search.exploration.neighborhood.similar')}</p>
           <div className="passage-neighborhood-graph" data-rows={rowCount} role="group"
             aria-label={t('search.exploration.neighborhood.similar')}>
             <svg className="passage-neighborhood-links" viewBox={`0 0 6 ${rowCount * 2}`} preserveAspectRatio="none"
@@ -105,6 +141,7 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
               </div>
             })}
           </div>
+          {readSelected('passage-neighborhood-read-stacked')}
           <ul className="passage-neighborhood-list">
             {nodes.map(index => <li key={index}>
               <Button aria-controls={evidence} aria-pressed={selected === index}
@@ -112,15 +149,14 @@ export function PassageNeighborhood({ rows, excluded, results, query, position: 
                 <small>{nodeLabel(index)}</small>
                 <span dir="auto">{results[index].title}</span>
               </Button>
+              {index === selected && readSelected('passage-neighborhood-read-compact')}
             </li>)}
           </ul>
         </>
         : <p className="search-feedback" role="status">{t('search.exploration.neighborhood.empty')}</p>}
-      {neighbors.length > 0 && <p className="passage-neighborhood-caption">
-        {t('search.exploration.neighborhood.similar')}
-      </p>}
+      {neighbors.length === 0 && readSelected('passage-neighborhood-read-stacked passage-neighborhood-read-isolated')}
     </div>
-    <section id={evidence} className="passage-neighborhood-evidence results-container"
+    <section id={evidence} ref={evidenceSection} className="passage-neighborhood-evidence results-container"
       aria-label={t('search.exploration.neighborhood.evidence')}>
       <h3 className="passage-neighborhood-evidence-heading">{t('search.exploration.neighborhood.evidence')}</h3>
       <p className="passage-neighborhood-selection" role="status" dir="auto">

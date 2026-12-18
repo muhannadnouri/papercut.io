@@ -110,6 +110,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "阅读所选段落",
+        "hasConnections": "有相关段落",
         "centered": "地图中心",
         "select": "选择一个段落即可阅读。",
         "tooFew": "段落地图至少需要三个结果。",

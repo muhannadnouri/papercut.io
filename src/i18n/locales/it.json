@@ -120,6 +120,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "Leggi il passaggio selezionato",
+        "hasConnections": "Ha collegamenti",
         "centered": "Centro della mappa",
         "select": "Seleziona un brano per leggerlo.",
         "tooFew": "La mappa dei brani richiede almeno tre risultati.",

@@ -12,10 +12,11 @@ import { usableNeighborhoods } from './types'
 import type { ExplorationViewController } from './useExplorationView'
 import './ExplorationViews.css'
 
-export function ExplorationViews({ response, query, showQuery, exploration, ranked, renderSource }: {
+export function ExplorationViews({ response, query, showQuery, scopeActive, exploration, ranked, renderSource }: {
   response: ConceptualResponse | undefined
   query: string
   showQuery: boolean
+  scopeActive: boolean
   exploration?: ExplorationViewController
   ranked: ReactNode
   renderSource: (index: number) => ReactNode
@@ -28,7 +29,7 @@ export function ExplorationViews({ response, query, showQuery, exploration, rank
   const rows = response.passageNeighborhoods
   if (!usableNeighborhoods(rows, response.results.length, excluded)) {
     return <>
-      {exploration.usedMap && <p className="search-feedback" role="status">
+      {(exploration.usedMap || (scopeActive && response.results.length > 0)) && <p className="search-feedback" role="status">
         {t(response.results.length < 3 ? 'search.exploration.neighborhood.tooFew' : 'search.exploration.neighborhood.unavailable')}
       </p>}
       {ranked}

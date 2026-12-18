@@ -93,10 +93,16 @@ it('compares the same ranked response in a passage map, opens evidence, and rece
   const list = map.querySelector('.passage-neighborhood-list')!
   expect(list.textContent).toContain(response.results[7].title)
   expect(list.textContent).toContain('Map center')
-  await click(list.querySelectorAll('button')[1])
+  await click(list.querySelectorAll<HTMLElement>('button[aria-pressed]')[1])
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
   await click(nodes[1])
   expect(nodes[1].getAttribute('aria-pressed')).toBe('true')
+  const reveal = list.querySelector<HTMLElement>('.passage-neighborhood-read-compact')!
+  const source = map.querySelector<HTMLButtonElement>('.result-card-primary')!
+  source.scrollIntoView = vi.fn()
+  await click(reveal)
+  expect(document.activeElement).toBe(source)
+  expect(source.scrollIntoView).toHaveBeenCalledWith({ block: 'start', inline: 'nearest' })
   expect(map.querySelector('.result-title')?.textContent).toBe(response.results[7].title)
   await click(map.querySelector('.result-card-primary')!)
   expect(open).toHaveBeenCalledWith(response.results[7].url, expect.objectContaining({

@@ -39,7 +39,10 @@ import type { UploadedLibraryOrganization } from '../../uploads/DocumentUploads'
 import { ConceptualResults } from '../../search-semantic/ConceptualResults'
 import type { ExplorationViewController } from '../../search-semantic/exploration/useExplorationView'
 import type { semanticSearchStatus } from '../../search-semantic/semanticSearchStatus'
-import type { ConceptualState } from '../../search-semantic/useConceptualSearch'
+import type {
+  ConceptualResponse,
+  ConceptualState,
+} from '../../search-semantic/useConceptualSearch'
 import './SearchTab.css'
 import { SearchBar } from '../SearchBar/SearchBar'
 import { SearchOptions } from '../SearchBar/SearchOptions'
@@ -47,6 +50,14 @@ import { SearchResults } from '../SearchResults/SearchResults'
 import { SearchScope } from '../SearchScope/SearchScope'
 
 export type SearchResultView = 'keyword' | 'conceptual'
+
+export interface SearchReaderReturn {
+  response: ConceptualResponse
+  request: { revision: number }
+  source: string
+  action: string
+  visibleLimit: number
+}
 
 interface SearchTabProps {
   semanticEnabled: boolean
@@ -57,6 +68,8 @@ interface SearchTabProps {
   exploration: ExplorationViewController
   resultView: SearchResultView
   searchRequest: { revision: number }
+  readerReturn?: SearchReaderReturn
+  onSaveReaderReturn?: (target: SearchReaderReturn) => void
   onResultViewChange: (view: SearchResultView) => void
   onViewConceptualResult: (url: string, target: SearchOpenTarget) => void
   mode: SearchMode
@@ -103,6 +116,8 @@ export function SearchTab({
   exploration,
   resultView,
   searchRequest,
+  readerReturn,
+  onSaveReaderReturn,
   onResultViewChange,
   onViewConceptualResult,
   mode,
@@ -141,11 +156,15 @@ export function SearchTab({
 }: SearchTabProps) {
   const { t } = useTranslation()
   const view = semanticEnabled ? resultView : 'keyword'
+  const response = conceptualState?.phase === 'ready' ? conceptualState.response : undefined
+  const [returnTarget] = useState(() => view === 'conceptual' &&
+    readerReturn?.request === searchRequest && readerReturn.response === response ? readerReturn : undefined)
   const [limits, setLimits] = useState({
     request: searchRequest,
     keyword: 10,
-    conceptual: 10,
+    conceptual: returnTarget?.visibleLimit ?? 10,
   })
+  const restoredReaderFocus = useRef(false)
   const resultArea = useRef<HTMLDivElement>(null)
   const positions = useRef<Partial<Record<SearchResultView, number>>>({})
   const restoreScroll = useRef<number | null>(null)
@@ -169,6 +188,28 @@ export function SearchTab({
       restoreScroll.current = null
     }
   }, [view])
+  useLayoutEffect(() => {
+    if (!returnTarget || restoredReaderFocus.current) {
+      return
+    }
+    restoredReaderFocus.current = true
+    if (returnTarget.request !== searchRequest || returnTarget.response !== response || view !== 'conceptual') {
+      return
+    }
+    const card = Array.from(resultArea.current?.querySelectorAll<HTMLElement>('[data-search-source]') ?? [])
+      .find(element => element.dataset.searchSource === returnTarget.source && !element.closest('[hidden], [inert]'))
+    const openers = Array.from(card?.querySelectorAll<HTMLButtonElement>('button[data-search-opener]') ?? [])
+    const exact = openers.find(button => button.dataset.searchOpener === returnTarget.action)
+    if (exact) {
+      const details = exact.closest('details')
+      if (details) {
+        details.open = true
+      }
+    }
+    // An expanded context passage may be outside the restored card's initial preview.
+    const target = exact ?? openers[0]
+    target?.focus({ preventScroll: true })
+  }, [returnTarget, response, searchRequest, view])
   const hasDraft = Boolean(submittedQuery && query.trim() !== submittedQuery)
   const submittedNotice = hasDraft && <p className="search-submitted-query" role="status" dir="auto">
     {t('search.results.forQuery', { query: submittedQuery })}
@@ -234,7 +275,22 @@ export function SearchTab({
   />
 
   return (
-    <section className="tab-panel" role="tabpanel" aria-label={t('search.tabLabel')} data-tab="search">
+    <section className="tab-panel" role="tabpanel" aria-label={t('search.tabLabel')} data-tab="search"
+      onClickCapture={event => {
+        const button = event.target instanceof Element
+          ? event.target.closest<HTMLButtonElement>('button[data-search-opener]') : null
+        const source = button?.closest<HTMLElement>('[data-search-source]')?.dataset.searchSource
+        const action = button?.dataset.searchOpener
+        if (view === 'conceptual' && response && source && action && button && !button.disabled) {
+          onSaveReaderReturn?.({
+            response,
+            request: searchRequest,
+            source,
+            action,
+            visibleLimit: limits.conceptual,
+          })
+        }
+      }}>
       <SearchBar
         query={query}
         queryError={queryError}
@@ -268,7 +324,7 @@ export function SearchTab({
         <TabPanel id="keyword" className="search-result-panel" hidden={view !== 'keyword'} shouldForceMount>{keywordResults}</TabPanel>
         <TabPanel id="conceptual" className="search-result-panel" hidden={view !== 'conceptual'} shouldForceMount>
           <ConceptualResults state={conceptualState} submittedQuery={submittedQuery} openingDisabled={openingDisabled}
-            exploration={exploration} showMapQuery={!hasDraft}
+            exploration={exploration} showMapQuery={!hasDraft} scopeActive={scopeActive}
             setupStatus={!submittedQuery && !queryError ? semanticStatus : undefined}
             hasStoredIndex={hasStoredIndex} onOpenSearchSettings={onOpenSearchSettings}
             openingDocumentUrl={openingDocumentUrl} onViewDocument={onViewConceptualResult}

@@ -81,6 +81,37 @@ export function SearchScope({
     ))
   }, [filterTitleByUrl, i18n.language, i18n.resolvedLanguage, selectedFilters])
 
+  const chips = count > 0 && (
+    <div className="active-filters" tabIndex={0} aria-label={t('search.scope.selectedFiltersLabel')}>
+      {selectedFilterUrls.map((url) => {
+        const title = filterTitleByUrl.get(url) ?? url
+        const duplicated = selectedFilterUrls.some(other => other !== url && filterTitleByUrl.get(other) === title)
+        const doc = duplicated ? groupedDocs.flatMap(group => group.docs).find(item => item.url === url) : undefined
+        const label = doc?.originalFileName && doc.originalFileName !== title ? `${title} · ${doc.originalFileName}` : title
+        return (
+          <span key={url} className="filter-tag">
+            <bdi>{label}</bdi>
+            <button
+              type="button"
+              className="filter-tag-remove"
+              aria-label={t('search.scope.removeFilter', { title: label })}
+              onClick={event => {
+                if (count === 1 || count === 4) {
+                  scopeToggle.current?.focus()
+                } else if (document.activeElement === event.currentTarget) {
+                  event.currentTarget.closest<HTMLElement>('.active-filters')?.focus()
+                }
+                onToggleFilter(url)
+              }}
+            >
+              &times;
+            </button>
+          </span>
+        )
+      })}
+    </div>
+  )
+
   return (
     <div className="search-scope">
       <Panel
@@ -98,6 +129,7 @@ export function SearchScope({
         meta={scopeLabel}
         defaultOpen={false}
       >
+        {count > 3 && chips}
         <div className="documents-list-header">
           <input
             type="text"
@@ -165,31 +197,7 @@ export function SearchScope({
             scopeToggle.current?.focus()
             onClearFilters()
           }}>{t('search.scope.clear')}</button>
-          <div className="active-filters" tabIndex={0} aria-label={t('search.scope.selectedFiltersLabel')}>
-            {selectedFilterUrls.map((url) => {
-              const title = filterTitleByUrl.get(url) ?? url
-              return (
-                <span key={url} className="filter-tag">
-                  <bdi>{title}</bdi>
-                  <button
-                    type="button"
-                    className="filter-tag-remove"
-                    aria-label={t('search.scope.removeFilter', { title })}
-                    onClick={event => {
-                      if (count === 1) {
-                        scopeToggle.current?.focus()
-                      } else if (document.activeElement === event.currentTarget) {
-                        event.currentTarget.closest<HTMLElement>('.active-filters')?.focus()
-                      }
-                      onToggleFilter(url)
-                    }}
-                  >
-                    &times;
-                  </button>
-                </span>
-              )
-            })}
-          </div>
+          {count <= 3 && chips}
         </div>
       )}
     </div>

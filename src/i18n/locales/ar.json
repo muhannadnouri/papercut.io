@@ -135,6 +135,8 @@
     },
     "exploration": {
       "neighborhood": {
+        "readSelected": "اقرأ المقطع المحدد",
+        "hasConnections": "له مقاطع مرتبطة",
         "centered": "مركز الخريطة",
         "select": "اختر مقطعًا لقراءته.",
         "tooFew": "تحتاج خريطة المقاطع إلى ثلاث نتائج على الأقل.",

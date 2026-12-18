@@ -152,7 +152,8 @@
 }
 
 .passage-neighborhood-marker,
-.passage-neighborhood-list {
+.passage-neighborhood-list,
+.passage-neighborhood-read-stacked {
   display: none;
 }
 
@@ -179,6 +180,10 @@
   overflow: hidden;
 }
 
+.passage-neighborhood [data-read-selection] {
+  scroll-margin-block: 5rem 0.75rem;
+}
+
 .passage-neighborhood-recenter {
   justify-self: start;
 }
@@ -188,7 +193,24 @@
   font-size: 0.95rem;
 }
 
+@media (width < 65rem) {
+  .passage-neighborhood-read-stacked {
+    display: inline-flex;
+    justify-self: start;
+  }
+}
+
 @media (max-width: 30rem) {
+  .passage-neighborhood-read-stacked:not(.passage-neighborhood-read-isolated) {
+    display: none;
+  }
+
+  .passage-neighborhood-list .passage-neighborhood-read-compact {
+    display: inline-flex;
+    width: auto;
+    margin-block: 0.15rem;
+  }
+
   .passage-neighborhood-graph {
     grid-template-rows: repeat(3, minmax(2.25rem, 1fr));
   }
@@ -241,4 +263,8 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     gap: 1rem;
   }
+}
+
+.conceptual-results [data-search-opener] {
+  scroll-margin-block: 5rem 0.75rem;
 }

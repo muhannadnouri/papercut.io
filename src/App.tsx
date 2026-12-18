@@ -17,6 +17,7 @@ import { AppHeader } from './components/AppHeader/AppHeader'
 import {
   SearchTab,
   type SearchResultView,
+  type SearchReaderReturn,
 } from './components/SearchTab/SearchTab'
 import { LibraryTab } from './components/LibraryTab/LibraryTab'
 import { useDocumentScanner } from './document-scanner/useDocumentScanner'
@@ -128,6 +129,7 @@ function App() {
   const [manageEditorOpen, setManageEditorOpen] = useState(false)
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
+  const [searchReaderReturn, setSearchReaderReturn] = useState<SearchReaderReturn>()
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
   const [userUploads, setUserUploads] = useState<UserUploadDocument[]>(() => getUserUploads())
   const [ttsDiagnosticsEnabled, setTtsDiagnosticsEnabled] = useState(() => isDebugEnabled())
@@ -349,6 +351,7 @@ function App() {
   }, [clearSelectedDocument, closeDocumentAudio])
 
   const handleTabChange = useCallback((tab: AppTab) => {
+    setSearchReaderReturn(undefined)
     setActiveTab(tab)
   }, [])
 
@@ -676,6 +679,8 @@ function App() {
             resultView={searchResultView}
             onResultViewChange={setSearchResultView}
             searchRequest={searchRequest}
+            readerReturn={searchReaderReturn}
+            onSaveReaderReturn={setSearchReaderReturn}
             onViewConceptualResult={handleViewDocument}
             mode={searchMode}
             onModeChange={setSearchMode}
