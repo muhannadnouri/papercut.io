@@ -919,10 +919,28 @@
   white-space: nowrap;
 }
 
+.library-transfer-home > h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.library-transfer-home > h3 > svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .library-transfer-home > h3:not(:first-child) {
   margin-block-start: 0.75rem;
   padding-block-start: 0.75rem;
-  border-top: 1px solid var(--border);
+  border-block-start: 1px solid var(--border);
 }
 
 .library-transfer-selection-summary {

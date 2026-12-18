@@ -24,6 +24,8 @@ import { ChevronIcon } from '../components/ChevronIcon/ChevronIcon'
 import { WarningIcon } from '../components/WarningIcon/WarningIcon'
 import {
   CloseIcon,
+  DevicesIcon,
+  DocumentIcon,
   EditIcon,
   ExportIcon,
   ImportIcon,
@@ -861,7 +863,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
       }}
     >
       {!mode && <div className="library-transfer-primary-section library-transfer-home">
-        <h3 ref={stepHeading} tabIndex={-1}>{t('libraryTransfer.nearbyTitle')}</h3>
+        <h3 ref={stepHeading} tabIndex={-1}><DevicesIcon /><span>{t('libraryTransfer.nearbyTitle')}</span></h3>
         <p>{t('libraryTransfer.nearbyMethodHelp')}</p>
         <button type="button" className="app-dialog-cancel library-transfer-destination" onClick={() => void selectMode('send')} disabled={busy}>
           <SendIcon />
@@ -873,7 +875,7 @@ export function LibraryTransferDialog({ onBack, onClose, onImported, fallbackFoc
           <span>{t('libraryTransfer.modeReceive')}</span>
           <ChevronIcon direction="end" />
         </button>
-        <h3>{t('libraryTransfer.fileMethod')}</h3>
+        <h3><DocumentIcon /><span>{t('libraryTransfer.fileMethod')}</span></h3>
         <p>{t('libraryTransfer.fileMethodHelp')}</p>
         <button type="button" className="app-dialog-cancel library-transfer-destination" onClick={() => void selectMode('send', true)} disabled={busy}>
           <ExportIcon />

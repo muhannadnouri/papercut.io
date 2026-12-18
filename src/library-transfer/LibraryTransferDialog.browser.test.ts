@@ -75,7 +75,15 @@ it.skipIf(!browser)('guides the real transfer dialog through the wizard on deskt
         createRoot(q('#root')).render(<LocaleProvider><LibraryTransferDialog onBack={()=>{}} onClose={()=>{}} onImported={()=>{}}/></LocaleProvider>);
         await until(() => q('.library-transfer-home button:not(:disabled)'), 'home');
         const destinations = [...document.querySelectorAll('.library-transfer-home button')];
-        const home = noOverflow() && destinations.length === 4 && destinations.every(button =>
+        const methodHeadings = [...document.querySelectorAll('.library-transfer-home > h3')];
+        const headingIcons = methodHeadings.length === 2 && methodHeadings.every(heading => {
+          const icon = heading.querySelector('svg[aria-hidden="true"][focusable="false"]');
+          const label = heading.querySelector('span');
+          if (!icon || !label?.textContent.trim()) return false;
+          const iconBounds = icon.getBoundingClientRect(), labelBounds = label.getBoundingClientRect();
+          return iconBounds.width > 0 && (narrow ? iconBounds.left >= labelBounds.right : iconBounds.right <= labelBounds.left);
+        });
+        const home = noOverflow() && headingIcons && destinations.length === 4 && destinations.every(button =>
           button.classList.contains('app-dialog-cancel') && button.textContent.trim() &&
           button.querySelector('svg[aria-hidden="true"]') && button.querySelector('.chevron-icon[aria-hidden="true"]'));
         const direction = !narrow || new DOMMatrixReadOnly(getComputedStyle(destinations[0].querySelector('.chevron-icon')).transform).a === -1;

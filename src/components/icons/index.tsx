@@ -67,6 +67,15 @@ export function ImportIcon({ className }: IconProps) {
   )
 }
 
+export function DevicesIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 16H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2M8 16v4m-3 0h7" />
+      <rect x="15" y="9" width="7" height="12" rx="1.5" />
+    </svg>
+  )
+}
+
 export function SendIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
