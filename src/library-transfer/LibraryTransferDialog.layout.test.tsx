@@ -70,7 +70,7 @@ const css = ['src/components/AppDialog/AppDialog.css', 'src/components/ChevronIc
 function fixture(connector: boolean) {
   const dialog = renderToStaticMarkup(<LibraryTransferDialog onBack={() => {}} onClose={() => {}} onImported={() => {}} />)
   const content = renderToStaticMarkup(<>
-    <div className="library-transfer-mode" id="task-mode"><button>Show My Code</button><button>Enter Their Code</button></div>
+    <div className="library-transfer-secondary-actions" id="task-mode"><button className="library-transfer-secondary-action">Show My Code Instead</button><button className="library-transfer-secondary-action">Use Transfer File Instead</button></div>
     <section className="library-transfer-primary-section">
       <header><h3>Connect Devices</h3><p>Choose the session on the other device and enter its pairing code.</p></header>
       <button id="refresh" className="app-dialog-submit library-transfer-primary">Find Nearby Devices</button>

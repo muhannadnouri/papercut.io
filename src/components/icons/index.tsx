@@ -2,6 +2,14 @@ import { TrashIcon } from '../TrashIcon/TrashIcon'
 
 type IconProps = { className?: string }
 
+export function InfoIcon({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v1" />
+    </svg>
+  )
+}
+
 export function SearchIcon({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 24 24" aria-hidden="true" focusable="false">

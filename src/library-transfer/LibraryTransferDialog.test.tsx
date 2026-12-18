@@ -28,15 +28,19 @@ const locales = import.meta.glob<{ libraryTransfer: Record<string, unknown> }>('
 it.each(Object.entries(locales))('uses the actual pairing-action labels in %s instructions', (_path, locale) => {
   const copy = locale.libraryTransfer
   for (const [instruction, labels] of [
-    ['sendDescription', ['modeReceive', 'showCodeHere', 'showPairingDetails']],
-    ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'showCodeHere', 'showPairingDetails']],
-    ['receiverPairingStep', ['modeSend', 'continueToConnection', 'enterTheirCode']],
-    ['senderPairingStep', ['modeReceive', 'enterTheirCode']],
+    ['sendDescription', ['title', 'modeReceive', 'showPairingDetails']],
+    ['receiverConnectsDescription', ['modeSend', 'continueToConnection', 'showCodeInstead', 'showPairingDetails']],
+    ['receiverPairingStep', ['modeSend', 'continueToConnection']],
+    ['senderPairingStep', ['modeReceive', 'enterCodeInstead']],
   ] as const) {
     for (const label of labels) {
       expect(copy[instruction]).toContain(copy[label])
     }
   }
+  const nearbyAction = (copy.nearby as Record<string, string>).find
+  expect(copy.receiverPairingStep).toContain(nearbyAction)
+  expect(copy.senderPairingStep).toContain(nearbyAction)
+  expect(copy.manualAddressHelp).toContain(copy.peerAddress)
 })
 
 describe('library transfer send flow', () => {
@@ -85,6 +89,8 @@ describe('library transfer send flow', () => {
     expect(html).toContain('192.168.1.20:49152')
     expect(html).toContain('ABCD-EFGH-JKLM')
     expect(html).toContain('libraryTransfer.cancelTransfer')
+    expect(html).toContain('class="library-transfer-info-note" role="note"')
+    expect(html).toContain('libraryTransfer.keepOpen')
   })
 
   it('summarizes completed sends without claiming receiver-side import counts', () => {

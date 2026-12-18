@@ -201,10 +201,9 @@ async function openSender() {
   await click('libraryTransfer.continueToConnection')
 }
 async function enterPeer() {
-  const manual = Array.from(container.querySelectorAll('summary')).find(s => s.textContent === 'libraryTransfer.manualAddress')!
-  await act(() => {
-    (manual.parentElement as HTMLDetailsElement).open = true
-  })
+  if (!container.querySelector('[placeholder="192.168.1.20:53318"]')) {
+    await click('libraryTransfer.manualAddress')
+  }
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   for (const [placeholder, value] of [['192.168.1.20:53318', '192.168.1.21:53318'], ['ABCD-EFGH-JKLM', '2345-ABCD-GHJK']]) {
     await act(() => {
@@ -282,6 +281,8 @@ it('starts with a task choice and keeps content selection ahead of connection se
   expect(documents().map(input => input.checked)).toEqual([false, false])
   expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('libraryTransfer.documentsTab')
   expect(button('libraryTransfer.continueToConnection').disabled).toBe(true)
+  expect(container.querySelector('.library-transfer-info-note[role="status"]')?.textContent).toBe('libraryTransfer.selectContentHint')
+  expect(container.querySelector('.library-transfer-info-note svg')?.getAttribute('aria-hidden')).toBe('true')
   expect(button('libraryTransfer.useTransferFile').disabled).toBe(false)
   await click('libraryTransfer.continueToConnection')
   expect(ipc.invoke.mock.calls.some(([command]) => /network_start|library_transfer_export/.test(command))).toBe(false)
@@ -294,7 +295,8 @@ it('starts with a task choice and keeps content selection ahead of connection se
   expect(document.activeElement?.textContent).toBe('libraryTransfer.pairDevices')
   expect(button('libraryTransfer.nearby.find')).toBeDefined()
   expect(container.querySelector('.library-transfer-categories')).toBeNull()
-  expect(container.querySelector('.library-transfer-mode[aria-label="libraryTransfer.pairDevices"]')).not.toBeNull()
+  expect(button('libraryTransfer.showCodeInstead')).toBeDefined()
+  expect(button('libraryTransfer.enterCodeInstead')).toBeUndefined()
   expect(ipc.invoke.mock.calls.some(([command]) => /network_start|discovery_start/.test(command))).toBe(false)
   await click('libraryTransfer.changeSelection')
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input[type="checkbox"]')?.checked).toBe(true)
@@ -446,19 +448,22 @@ it('keeps manual and alternate setup secondary and discards credentials on metho
   await mount()
   await openSender()
   const details = (key: string) => Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === key)!
-  for (const key of ['libraryTransfer.manualAddress', 'libraryTransfer.networkSettings']) {
-    expect(details(key).open).toBe(false)
-  }
-  const method = container.querySelector('.library-transfer-mode')!
+  expect(details('libraryTransfer.networkSettings').open).toBe(false)
+  expect(button('libraryTransfer.manualAddress')).toBeDefined()
+  expect(button('libraryTransfer.showCodeInstead')).toBeDefined()
+  expect(button('libraryTransfer.enterCodeInstead')).toBeUndefined()
   expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
-  expect(method.getAttribute('aria-label')).toBe('libraryTransfer.pairDevices')
-  expect(method.querySelector('[aria-pressed="true"]')?.textContent).toBe('libraryTransfer.enterTheirCode')
   await enterPeer()
-  expect(method.compareDocumentPosition(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  await click('libraryTransfer.showCodeHere')
+  expect(container.querySelector('.library-transfer-nearby')).toBeNull()
+  expect(container.querySelector('.library-transfer-pairing-card input[placeholder="ABCD-EFGH-JKLM"]')).not.toBeNull()
+  expect(button('libraryTransfer.showCodeInstead')).toBeDefined()
+  await click('libraryTransfer.showCodeInstead')
   expect(container.querySelector('[placeholder="192.168.1.20:53318"]')).toBeNull()
-  await click('libraryTransfer.enterTheirCode')
-  expect(container.querySelector<HTMLInputElement>('[placeholder="192.168.1.20:53318"]')?.value).toBe('')
+  expect(document.activeElement?.textContent).toBe('libraryTransfer.pairDevices')
+  expect(button('libraryTransfer.enterCodeInstead')).toBeDefined()
+  await click('libraryTransfer.enterCodeInstead')
+  expect(container.querySelector('[placeholder="192.168.1.20:53318"]')).toBeNull()
+  expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
   await enterPeer()
   details('libraryTransfer.networkSettings').open = true
   await click('libraryTransfer.refreshNetworks')
@@ -546,7 +551,7 @@ it.each(['send', 'receive'] as const)('offers the explicit alternate for %s and 
     await goBack()
     await click('libraryTransfer.modeReceive')
   }
-  await click(role === 'send' ? 'libraryTransfer.showCodeHere' : 'libraryTransfer.enterTheirCode')
+  await click(role === 'send' ? 'libraryTransfer.showCodeInstead' : 'libraryTransfer.enterCodeInstead')
   if (role === 'receive') {
     await enterPeer()
   } else {
@@ -712,7 +717,7 @@ it('preserves diagnostic access on polling/subscription failures without inventi
 it('validates a listener override and leaves file export available when no interface is selected', async () => {
   await mount()
   await openSender()
-  await click('libraryTransfer.showCodeHere')
+  await click('libraryTransfer.showCodeInstead')
   const input = container.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   for (const port of ['0', '1023', '65536', '53318.5']) {
@@ -728,6 +733,57 @@ it('validates a listener override and leaves file export available when no inter
   })
   await click('libraryTransfer.showPairingDetails')
   expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_start', expect.objectContaining({ request: expect.objectContaining({ port: 54444 }) }))
+})
+
+it('opens network settings after the listener port is refused and allows explicit recovery', async () => {
+  const fallback = ipc.invoke.getMockImplementation()!
+  let refuse = true
+  ipc.invoke.mockImplementation((command: string, args: unknown) => {
+    if (command === 'library_transfer_network_start' && refuse) {
+      refuse = false
+      return Promise.reject({
+        code: 'TRANSFER_PORT_IN_USE',
+        message: 'Port in use',
+      })
+    }
+    return fallback(command, args)
+  })
+  await mount()
+  await openSender()
+  await click('libraryTransfer.showCodeInstead')
+  await click('libraryTransfer.showPairingDetails')
+  expect(container.textContent).toContain('libraryTransfer.portInUse')
+  const settings = Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === 'libraryTransfer.networkSettings')!
+  expect(settings.open).toBe(true)
+  expect(button('libraryTransfer.enterCodeInstead').disabled).toBe(false)
+  const input = container.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '54444')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await click('libraryTransfer.showPairingDetails')
+  expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_start', expect.objectContaining({ request: expect.objectContaining({ port: 54444 }) }))
+})
+
+it('opens network settings when recovering from an asynchronously failed listener bind', async () => {
+  snapshot = {
+    ...waiting,
+    state: 'failed',
+    listenerReady: false,
+    cancellable: false,
+    error: {
+      code: 'TRANSFER_PORT_IN_USE',
+      message: 'Port in use',
+    },
+  }
+  await mount()
+  expect(container.textContent).toContain('libraryTransfer.portInUse')
+  await click('libraryTransfer.tryPairingAgain')
+  expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_dismiss', { id: 1 })
+  const settings = Array.from(container.querySelectorAll('details')).find(d => d.querySelector('summary')?.textContent === 'libraryTransfer.networkSettings')!
+  expect(settings.open).toBe(true)
+  expect(container.textContent).toContain('libraryTransfer.portInUse')
+  expect(ipc.invoke.mock.calls.some(([command]) => command === 'library_transfer_network_start')).toBe(false)
 })
 
 it('requires an explicit interface when several are eligible and still permits saving a transfer file', async () => {
@@ -892,7 +948,7 @@ it('retains terminal state and exposes dismissal errors until Change Selection s
   expect(snapshot?.id).toBe(1)
   expect(button('libraryTransfer.tryPairingAgain').disabled).toBe(false)
   // File fallback uses the same acknowledgement boundary.
-  await click('libraryTransfer.importInstead')
+  await click('libraryTransfer.useTransferFile')
   expect(container.querySelector('.app-dialog-header h2')?.textContent).toBe('libraryTransfer.modeReceive')
   expect(container.textContent).toContain('Disconnected')
   ipc.invoke.mockImplementation(fallback)
@@ -924,7 +980,7 @@ it('locks controls during dismissal and cannot dismiss a newer native generation
   await click('libraryTransfer.tryPairingAgain')
   expect(container.textContent).toContain('Disconnected')
   expect(button('libraryTransfer.tryPairingAgain').disabled).toBe(true)
-  expect(button('libraryTransfer.importInstead').disabled).toBe(true)
+  expect(button('libraryTransfer.useTransferFile').disabled).toBe(true)
   await tryNavigation()
   expect(close).not.toHaveBeenCalled()
   snapshot = {
@@ -1125,6 +1181,8 @@ it('keeps manual sending available when system discovery is unsupported', async 
 it('groups the pairing code as it is typed', async () => {
   await mount()
   await openSender()
+  await click('libraryTransfer.manualAddress')
+  expect(document.activeElement).toBe(container.querySelector('[placeholder="192.168.1.20:53318"]'))
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   const type = async (placeholder: string, text: string) => {
     for (const character of text) {
@@ -1160,7 +1218,7 @@ it.each(['failed', 'expired', 'cancelled'] as const)('preserves the selected doc
     addresses: [],
   }
   await poll()
-  await click('libraryTransfer.saveInstead')
+  await click('libraryTransfer.useTransferFile')
   expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_dismiss', { id: 1 })
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
   expect(container.querySelector('.library-transfer-network')).toBeNull()
@@ -1177,6 +1235,44 @@ it.each(['failed', 'expired', 'cancelled'] as const)('preserves the selected doc
   expect(button('libraryTransfer.importTitle')).toBeDefined()
   await click('libraryTransfer.modeSend')
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(false)
+})
+
+it('switches pairing direction after a terminal failure only after native dismissal', async () => {
+  await mount()
+  await openSender()
+  await enterPeer()
+  await click('libraryTransfer.startSending')
+  expect(button('libraryTransfer.showCodeInstead')).toBeUndefined()
+  snapshot = {
+    ...snapshot!,
+    state: 'failed',
+    listenerReady: false,
+    cancellable: false,
+  }
+  await poll()
+  const fallback = ipc.invoke.getMockImplementation()!
+  ipc.invoke.mockImplementation((command: string, args: unknown) => command === 'library_transfer_network_dismiss'
+    ? Promise.reject(new Error('Could not dismiss transfer')) : fallback(command, args))
+  await click('libraryTransfer.showCodeInstead')
+  expect(container.querySelector('.library-transfer-guided')).not.toBeNull()
+  expect(container.textContent).toContain('Could not dismiss transfer')
+  ipc.invoke.mockImplementation(fallback)
+  await click('libraryTransfer.showCodeInstead')
+  expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_dismiss', { id: 1 })
+  expect(document.activeElement?.textContent).toBe('libraryTransfer.pairDevices')
+  expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
+  expect(button('libraryTransfer.showPairingDetails').disabled).toBe(false)
+  expect(ipc.invoke.mock.calls.filter(([command]) => command === 'library_transfer_network_start')).toHaveLength(1)
+  await click('libraryTransfer.showPairingDetails')
+  expect(ipc.invoke).toHaveBeenCalledWith('library_transfer_network_start', expect.objectContaining({
+    request: expect.objectContaining({
+      mode: 'pull',
+      selection: {
+        documentIds: ['abc123'],
+        audiobookIds: [],
+      },
+    }),
+  }))
 })
 
 it('opens the file import directly even without a local network, then returns to the four actions', async () => {
@@ -1216,7 +1312,7 @@ it('requires the full native pairing alphabet and leaves code entry inside the s
     expect(container.textContent).toContain('libraryTransfer.codeRequired')
   }
   expect(ipc.invoke.mock.calls.some(([command]) => command === 'library_transfer_network_start')).toBe(false)
-  await click('libraryTransfer.showCodeHere')
+  await click('libraryTransfer.showCodeInstead')
   expect(button('libraryTransfer.startSending')).toBeUndefined()
   expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
   await click('libraryTransfer.showPairingDetails')
@@ -1362,7 +1458,7 @@ it('checks native ownership when a running session disappears and reports an unk
   expect(container.textContent).toContain('libraryTransfer.outcomeUnknown')
   expect(button('libraryTransfer.tryPairingAgain').disabled).toBe(false)
   expect(button('common.retry')).toBeUndefined()
-  await click('libraryTransfer.saveInstead')
+  await click('libraryTransfer.useTransferFile')
   expect(container.querySelector<HTMLInputElement>('.library-transfer-picker-list input')?.checked).toBe(true)
 })
 
@@ -1413,10 +1509,14 @@ it('moves back to device selection and never reuses the prior code while resolvi
   await click('libraryTransfer.nearby.find')
   await click('Second device')
   expect(container.textContent).toContain('libraryTransfer.checkingDevice')
-  expect(container.querySelector<HTMLInputElement>('[placeholder="192.168.1.20:53318"]')?.disabled).toBe(true)
+  expect(button('libraryTransfer.manualAddress').disabled).toBe(true)
+  expect(container.querySelector('[placeholder="192.168.1.20:53318"]')).toBeNull()
   await act(() => rejectSecond(new Error('Peer disappeared')))
   expect(container.textContent).toContain('libraryTransfer.nearby.unavailable')
   expect(container.querySelector('[placeholder="ABCD-EFGH-JKLM"]')).toBeNull()
   expect(button('libraryTransfer.startSending')).toBeUndefined()
-  expect(container.querySelector<HTMLInputElement>('[placeholder="192.168.1.20:53318"]')?.disabled).toBe(false)
+  expect(button('libraryTransfer.manualAddress').disabled).toBe(false)
+  await click('libraryTransfer.manualAddress')
+  expect(container.querySelector<HTMLInputElement>('[placeholder="192.168.1.20:53318"]')?.value).toBe('')
+  expect(document.activeElement).toBe(container.querySelector('[placeholder="192.168.1.20:53318"]'))
 })

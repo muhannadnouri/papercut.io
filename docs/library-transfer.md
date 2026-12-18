@@ -692,7 +692,7 @@ management rather than another document format. The **Library & Data** section h
 
 Nearby Send is a short two-step wizard: choose content, then pair the devices.
 Save leads directly to the shared content selection and file action. Receive opens
-pairing with Show My Code selected; Import opens the native file picker action
+pairing with **Show Pairing Code** as its primary action; Import opens the native file picker action
 without requiring a local network. There is no additional method-selection page.
 The home uses Settings-style destination rows with task icons and directional
 chevrons. Transfer actions share
@@ -743,27 +743,36 @@ including every uploaded document. An explicit empty selection includes no
 ordinary documents unless selected audiobooks require one. This changes only
 package construction; the version 4 manifest already supports document subsets.
 The dialog summarizes selected document and audiobook counts, including required
-sources, on both the selection and pairing screens. Pairing starts with two
-explicit choices, **Show My Code** and **Enter Their Code**, followed by the
-instructions and controls for the selected method. The normal defaults are Send
-enters the other device's code and Receive shows its own code. The reversed
-connection uses Show My Code on Send and Enter Their Code on Receive. The
-listener's primary action is **Show Pairing Code** in either content direction.
-The connector initially sees Find Nearby Devices and manual addressing. Once the
-user selects a discovered device, its name replaces the results list and the
-pairing code field and transfer action appear. The code field receives keyboard
-focus. Change Device clears the previous endpoint and code before returning
-to discovery. Manual addressing remains available, and an incomplete or invalid
-12-symbol code prevents connection. The network interface and port are advanced
-settings below the primary action and file alternative. Shared disclosure
-chevrons, a labelled network chooser with adjacent refresh, a numeric-keyboard
-port field and an inline range hint keep these controls compact. Diagnostics
-group the copy report action, privacy notice, environment and event count ahead
-of readable, severity-labelled technical history. When no automatic network
-is available, discovery and the pairing action wait for explicit network selection.
-The listener displays the code before the short handoff instructions and exposes
-its address on demand. The expiry time is shown during pairing rather than repeated
-while content is transferring.
+sources, on both the selection and pairing screens. The **Connect Device** step
+uses the normal direction for the current task: Send finds a receiving device
+and enters its code, while Receive shows its own pairing code. The directions
+can be reversed with **Show My Code Instead** or **Enter Their Code Instead**.
+The alternative replaces the current pairing controls and clears previous
+addresses and codes. It never starts a connection automatically.
+
+Discovery requires the primary **Find Nearby Devices** action. When results
+appear, selecting a device replaces the search list with its name, **Change
+Device**, and the pairing code field. The code field receives keyboard focus.
+**Enter Address Manually** replaces discovery with a grouped address and code
+form, and **Use Nearby Devices** returns to discovery with cleared credentials.
+The transfer action appears after a device address is available, and an
+incomplete or invalid 12-symbol code prevents connection. A failed or empty
+discovery offers **Search Again**, manual addressing, the reversed pairing
+method, and **Use Transfer File Instead**.
+
+Network Settings and Show Details remain available below the primary task and
+fallbacks. The interface picker has an adjacent Refresh control; the port
+field uses a numeric keyboard and inline validation. Papercut opens Network
+Settings when the network is unavailable, the listener port is invalid or
+already in use. Diagnostics group the copy report action, privacy notice,
+environment and event count ahead of severity-labelled technical history.
+
+The listener displays the code before its role-specific handoff instructions
+and exposes its address on demand. The expiry time is shown during pairing,
+and an information notice highlights the need to keep the screen open.
+Instructions name the actual controls on the other device across locales.
+The shared AppDialog uses a vertical flex layout and clamps obsolete scroll
+offsets after content shrinks, including after closing disclosures.
 
 While Papercut checks and packages the selected content, the initiating action
 stays disabled and an adjacent live status explains that large items can take
@@ -774,8 +783,8 @@ is ready.
 After sending starts, a guided state displays preparation, pairing information,
 transfer and receiver-import progress, and a final result. **Cancel Transfer**
 requests native cancellation. Once the session is terminal, **Back to Pairing**
-starts setup again with the retained selection, while the file alternative is
-available directly. A cancelled session returns to pairing controls and clears
+starts setup again with the retained selection, while the alternative pairing
+direction and file route are available directly after native dismissal. A cancelled session returns to pairing controls and clears
 obsolete credentials. Active work must finish or be cancelled before the route
 can change; an interrupted or waiting session explains that option. Switching to
 file or a new task uses the existing native dismissal boundary. The unknown
@@ -829,14 +838,15 @@ and existing libraries/audiobooks are unchanged.
 1. The sender prepares an app-owned temporary package, closes its writable
    handle and computes its SHA-256 using cancellable bounded reads before
    connecting or showing its own pairing details.
-2. In the normal flow, choose **Receive on This Device → Show My Code → Show
-   Pairing Code** on the receiver. On the sender choose **Send to Another Device**,
-   select content, choose **Choose Receiving Device → Enter Their Code**, use
-   **Find Nearby Devices** or enter the address manually, then enter the code and choose
-   **Start Sending**. Discovery never chooses a peer or begins a transfer
-   automatically. For an outgoing connection on the receiver, choose **Show My
-   Code → Show Pairing Code** on the sender and **Enter Their Code → Connect and
-   Receive** on the receiver (after selecting the sender and entering its code). The selected listener binds
+2. In the normal flow, choose **Receive on This Device → Show Pairing Code**
+   on the receiver. On the sender, choose **Send to Another Device**, select
+   content, choose **Choose Receiving Device**, then use **Find Nearby Devices**
+   or **Enter Address Manually**. Enter the code and choose **Start Sending**.
+   Discovery never selects a peer or begins a transfer automatically. For an
+   outgoing connection on the receiver, choose **Show My Code Instead → Show
+   Pairing Code** on the sender's pairing screen and **Enter Their Code
+   Instead → Connect and Receive** on the receiver (after choosing the sender
+   and entering its code). The selected listener binds
    TCP **53318**, or an explicit advanced port 1024–65535, on every eligible
    address of the selected interface. It alone displays a 12-symbol, 60-bit code.
    Partial bind failure closes the whole set; ports never change silently.
@@ -1167,8 +1177,8 @@ transfer; no LAN-only architecture can promise reachability under every policy.
 
 Use these bounded UI/session rules:
 
-1. The default Receive waits for the sender. Offer **Show my code** and
-   **Enter their code** together before an attempt or as explicit recovery. For
+1. The default Receive waits for the sender. Offer the alternative pairing
+   direction as an explicit secondary action before an attempt or as recovery. For
    the reversed connection the sender selects content and shows its code while
    the receiver enters it. Explain both actions in place without requiring
    firewall diagnosis or port entry.
@@ -2367,7 +2377,7 @@ type, wire version and result; these device checks remain deferred in this stage
 | Case | Action | Pass criteria |
 | --- | --- | --- |
 | Four-action entry and empty library | Open each of the four tasks; choose Send with and without content, select items and choose receiving device, then Back. Switch to Save Transfer File. | Each action is visible at entry. Fresh Send/Save starts unselected; explicit selection enables its primary action. No address form precedes selection. Selections survive step or route changes, but reset at home. Receive/Import need no local content, and Import works without a network. |
-| Pairing and file recovery | Switch between Show my code and Enter their code on both devices; simulate failed discovery, expired code, and a failed or cancelled network transfer. | The selected method, corresponding instructions and controls are grouped. The listener shows a code, the connector requires 12 valid symbols, and obsolete inputs are cleared. Back to pairing or the file route is available after cleanup; exporting uses the same selected content. |
+| Pairing and file recovery | Switch between Show My Code Instead and Enter Their Code Instead on both devices; simulate failed discovery, expired code, and a failed or cancelled network transfer. | The selected method, corresponding instructions and controls are grouped. The listener shows a code, the connector requires 12 valid symbols, and obsolete inputs are cleared. Back to pairing or the file route is available after cleanup; exporting uses the same selected content. |
 | Mobile step layout | On Android/iOS, walk task choice, content selection, pairing, progress and results; expand manual settings/diagnostics, rotate, enlarge text and open the keyboard in the pairing field. Repeat in RTL. | Dialog/navigation stay within usable safe-area bounds as steps change. The header identifies the task, controls do not collapse, focused inputs and lower actions can be reached, and no horizontal scrolling is needed. Record actual keyboard/WebView behavior separately from browser-fixture results. |
 | Normal transfer | Send selected documents with and without a saved audiobook between two current builds. | Only selected content arrives; required source documents, folders, EPUB images, PDF sources, and playable audio remain intact. |
 | Incorrect code | Enter a complete valid-format code that differs from the listening device's code. | Both devices report pairing failure, no package bytes move, and a new session and code are required. |
@@ -2379,7 +2389,7 @@ type, wire version and result; these device checks remain deferred in this stage
 | Protocol mismatch | Connect current `PCLAN004` builds to released v3 peers in both directions. | Fail closed without downgrade or import; a different received marker proves incompatibility, while EOF only warrants connection/update/file guidance. |
 | New protocol cutover | Pair either v4 mode with v3 in both content directions; spoof compatibility/mode metadata. | Clear incompatible-peer/update/file recovery; no direction switch, authenticated-protocol downgrade or partial import. |
 | Linux sending to Android | Use incoming-deny Linux with no Papercut transfer rule; start Receive on Android and follow the new nearby-device/code flow. | Linux uses an outgoing connection; no Linux inbound transfer-TCP exception or terminal setup is required. Validate mDNS/discovery access separately. |
-| Linux receiving | Use Enter their code on receiving Linux/AppImage, and Show my code on Android after selecting content and choosing the receiving device. Separately exercise default listening on OSes with supported grants. | Linux receives over an outgoing authenticated connection without a Linux incoming transfer-TCP rule, terminal or per-phone exceptions. Android must be reachable and foregrounded; discovery/permissions remain separate gates. Any OS grant explains scope/duration. |
+| Linux receiving | Use Enter Their Code Instead on receiving Linux/AppImage, and Show My Code Instead on Android after selecting content and choosing the receiving device. Separately exercise default listening on OSes with supported grants. | Linux receives over an outgoing authenticated connection without a Linux incoming transfer-TCP rule, terminal or per-phone exceptions. Android must be reachable and foregrounded; discovery/permissions remain separate gates. Any OS grant explains scope/duration. |
 | Explicit mode and role safety | Switch modes before pairing and near cancellation/expiry; tamper or reflect the advertised/authenticated mode and content roles. | Old listeners/codes/advertisements cannot survive or alter the new generation. Only complementary, mutually authenticated expected roles move metadata/data; no automatic fallback, callback connection or second listener. |
 | Resume in both modes | Interrupt an authenticated transfer in each connection direction; retry the same session, then offer a different prepared package or switch modes. | Same-session data resumes safely. Changed package/invalid offset is rejected before append; new mode/code/peer selection cannot reuse a prior partial. Import and acknowledgement behavior remain unchanged. |
 | Completed-byte/result ambiguity | Lose the last write/flush or final Status, inject invalid post-copy Status, and disconnect/background either device during admitted import. | Sender reports Outcome Unknown where delivery may be complete and never automatically resends. Receiver finishes admitted work safely while allowed by the OS; network teardown cannot cancel import or reopen the generation for replay. |
