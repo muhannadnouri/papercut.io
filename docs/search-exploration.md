@@ -728,7 +728,8 @@ tab labels, and progressive disclosure.
 The [fixed-pool and knowledge-graph evaluation](search-exploration-research.md)
 records the same-start comparison, extraction failures, and resource measurements.
 The [held-out multilingual replay](search-exploration-held-out.md) covers the
-fresh corpus, source grounding, and resource measurements.
+fresh corpus, source grounding, and resource measurements. The [hybrid admission
+replay](search-exploration-hybrid.md) adds a bounded shared-term comparison.
 The [reader-led evaluation](passage-map-reader-evaluation.md) and
 [usability review](passage-map-ux-review.md) cover the next decision on the draft.
 
