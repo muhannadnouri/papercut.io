@@ -15,6 +15,7 @@ import App from './App'
 import './i18n'
 import { parseSearchQuery } from './utils/phraseSearch'
 import type { SearchTab } from './components/SearchTab/SearchTab'
+import type { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
 import type { ConceptualResponse } from './search-semantic/useConceptualSearch'
 import type {
   UploadedDocument,
@@ -54,6 +55,10 @@ vi.mock('./utils/phraseSearch', async load => {
 vi.mock('./uploads/DocumentUploads', async load => ({
   ...await load<typeof import('./uploads/DocumentUploads')>(),
   searchUploadedDocuments: providers.keyword,
+  getUploadedReaderDocument: async () => ({
+    html: '<p>Source text</p>',
+    outline: [],
+  }),
 }))
 vi.mock('./hooks/usePagefind', () => {
   const pagefind = {
@@ -88,24 +93,36 @@ vi.mock('./tts/hooks/useAudiobookManager', () => ({
   useAudiobookManager: () => ({
     audioControlsProps: { ttsState: { currentChunkIndex: null } },
     audiobooksPanelProps: { isSaving: false },
+    closeDocumentAudio: vi.fn(),
     savedAudiobookDocumentUrls: new Set(),
   }),
 }))
 vi.mock('./components/AppSettings/AppSettings', () => ({ AppSettings: () => null }))
 vi.mock('./components/LibraryTab/LibraryTab', () => ({ LibraryTab: () => null }))
+vi.mock('./components/DocumentViewer/DocumentViewer', () => ({
+  DocumentViewer: ({ url, searchTarget, onClose }: ComponentProps<typeof DocumentViewer>) => <section aria-label="Reader">
+    <p>{url}</p>
+    <p>{searchTarget?.text}</p>
+    <button type="button" onClick={onClose}>Back</button>
+  </section>,
+}))
 
 // Exercise App's actual composition and observe the state supplied to the result views.
 let search: ComponentProps<typeof SearchTab>
 const searchRenders: ComponentProps<typeof SearchTab>[] = []
-vi.mock('./components/SearchTab/SearchTab', () => ({
-  SearchTab: (props: ComponentProps<typeof SearchTab>) => {
-    useLayoutEffect(() => {
-      search = props
-      searchRenders.push(props)
-    }, [props])
-    return null
-  },
-}))
+let mountSearchTab = false
+vi.mock('./components/SearchTab/SearchTab', async load => {
+  const { SearchTab: RealSearchTab } = await load<typeof import('./components/SearchTab/SearchTab')>()
+  return {
+    SearchTab: (props: ComponentProps<typeof SearchTab>) => {
+      useLayoutEffect(() => {
+        search = props
+        searchRenders.push(props)
+      }, [props])
+      return mountSearchTab ? <RealSearchTab {...props} /> : null
+    },
+  }
+})
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -314,6 +331,113 @@ it('keeps Keyword and Conceptual on the latest submitted scope as the draft chan
   } finally {
     await act(async () => root.unmount())
     host.remove()
+    vi.unstubAllGlobals()
+    searchRenders.length = 0
+    localStorage.clear()
+  }
+})
+
+it('restores the selected Passage Map and trail after Reader Back and resets for a new query or scope', async () => {
+  const response = {
+    ...conceptualResponse('Initial result'),
+    results: documents.map(document => ({
+      ...conceptualResponse(document.title).results[0],
+      documentId: document.id,
+      url: document.url,
+      text: `Passage from ${document.title}.`,
+    })),
+    passageNeighborhoods: [[1], [0, 2], [1], []],
+  }
+  const scoped = {
+    ...response,
+    results: response.results.slice(0, 3),
+    passageNeighborhoods: response.passageNeighborhoods.slice(0, 3),
+  }
+  providers.keyword.mockReset().mockResolvedValue(keywordResponse('Keyword result'))
+  providers.conceptual.mockReset().mockResolvedValueOnce(response).mockResolvedValueOnce(response).mockResolvedValueOnce(scoped)
+  mountSearchTab = true
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const tab = (label: string) => [...host.querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find(element => (element.querySelector('.tab-nav-label') ?? element).textContent?.trim() === label)!
+  const click = (element: HTMLElement) => act(() => element.click())
+  const currentView = () => host.querySelector('.search-conceptual-tab .search-mode-value')?.textContent
+  const showMap = async () => {
+    await click(host.querySelector<HTMLElement>('.search-conceptual-menu button')!)
+    const choice = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+      .find(item => item.textContent?.includes('Passage Map'))!
+    await click(choice)
+  }
+  const openPreview = () => host.querySelector<HTMLButtonElement>('.passage-neighborhood-evidence [data-search-opener="primary"]')
+  const picker = () => host.querySelector<HTMLSelectElement>('.passage-neighborhood-picker select')
+  const trail = () => host.querySelector('.passage-neighborhood-trail [aria-current="step"]')
+  const selected = () => host.querySelector('.passage-neighborhood-evidence .result-title')?.textContent
+  const recenter = async () => {
+    await click(host.querySelectorAll<HTMLElement>('.passage-neighborhood-node')[1])
+    await click(host.querySelector<HTMLElement>('.passage-neighborhood-recenter')!)
+    expect(trail()?.textContent).toBe('Rank 2')
+  }
+  const submit = (query: string) => act(() => {
+    search.onChangeQuery(query)
+    search.onSubmitSearch()
+  })
+  const expectMapReset = async () => {
+    expect(currentView()).toBe('List')
+    expect(picker()).toBeNull()
+    await showMap()
+    expect(picker()?.value).toBe('0')
+    expect(trail()).toBeNull()
+    expect(selected()).toBe(guide.title)
+  }
+
+  try {
+    await act(() => root.render(<StrictMode><App /></StrictMode>))
+    await click(tab('Search'))
+    await submit('coastal habitats')
+    await click(tab('Conceptual'))
+    await showMap()
+    await recenter()
+    await click(host.querySelectorAll<HTMLElement>('.passage-neighborhood-node')[2])
+    expect(selected()).toBe(depot.title)
+    await click(openPreview()!)
+    const reader = host.querySelector<HTMLElement>('[aria-label="Reader"]')!
+    expect(reader.textContent).toContain(depot.url)
+    expect(reader.textContent).toContain('Passage from Depot.')
+    expect(picker()).toBeNull()
+
+    await click(reader.querySelector('button')!)
+    expect(currentView()).toBe('Passage Map')
+    expect(document.activeElement).toBe(openPreview())
+    expect(picker()?.value).toBe('1')
+    expect(trail()?.textContent).toBe('Rank 2')
+    expect(host.querySelector('.passage-neighborhood-trail button')?.textContent).toBe('Rank 1')
+    expect(selected()).toBe(depot.title)
+    expect(providers.conceptual).toHaveBeenCalledTimes(1)
+
+    await submit('shoreline change')
+    await expectMapReset()
+    await recenter()
+    await act(() => search.onScopeModeChange('exclude'))
+    await act(() => search.onToggleFilter(annex.url))
+    expect(providers.conceptual).toHaveBeenCalledTimes(3)
+    expect(providers.conceptual).toHaveBeenLastCalledWith('search_semantic_query', {
+      request: {
+        query: 'shoreline change',
+        exactPhrases: [],
+        documentUrls: [archive.url, depot.url, guide.url],
+        limit: 50,
+      },
+    })
+    await expectMapReset()
+    expect(picker()?.options).toHaveLength(3)
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+    scrollTo.mockRestore()
+    mountSearchTab = false
     vi.unstubAllGlobals()
     searchRenders.length = 0
     localStorage.clear()

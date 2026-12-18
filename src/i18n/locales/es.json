@@ -245,24 +245,25 @@
       "examplesLabel": "Ejemplos de búsqueda",
       "exampleBroad": "palabras de búsqueda",
       "exampleExact": "\"frase exacta\"",
-      "helpConceptual": "Encuentre pasajes relacionados. Use comillas para una frase exacta."
+      "helpConceptual": "Las frases entre comillas deben aparecer textualmente en el documento. El pasaje puede ser de otra sección."
     },
     "scope": {
       "ariaLabel": "Alcance de la búsqueda",
-      "title": "Filtrar por documento",
+      "title": "Buscar en",
       "allDocuments": "Todos los documentos",
       "modeLabel": "Modo de selección de documentos",
       "include": "Incluir",
       "exclude": "Excluir",
       "filterPlaceholder": "Filtrar documentos...",
-      "clear": "Borrar filtros",
+      "clear": "Restablecer alcance",
       "selectedFiltersLabel": "Filtros de documentos seleccionados",
-      "removeFilter": "Eliminar {{title}} del ámbito de búsqueda",
+      "removeFilter": "Quitar {{title}} de la selección",
       "documentCount_one": "Documento {{count, number}}",
       "documentCount_many": "Documentos {{count, number}}",
       "documentCount_other": "Documentos {{count, number}}"
     },
     "results": {
+      "forQuery": "Resultados de «{{query}}»",
       "searching": "Buscando...",
       "searchingDocuments_one": "Buscando en {{count, number}} documento...",
       "searchingDocuments_many": "Buscando en {{count, number}} documentos...",
@@ -318,7 +319,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "Envuelva una frase entre comillas dobles para una búsqueda de coincidencia exacta."
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "Ir a la vista previa",
+        "backToList": "Volver a la lista",
+        "hasConnections": "Tiene conexiones",
+        "centered": "Centro del mapa",
+        "select": "Selecciona un pasaje para leerlo.",
+        "tooFew": "El mapa de pasajes necesita al menos tres resultados.",
+        "unavailable": "El mapa de pasajes no está disponible para estos resultados.",
+        "title": "Mapa de pasajes",
+        "center": "Centrar en un resultado",
+        "similar": "Las líneas conectan pasajes similares entre los resultados.",
+        "empty": "No hay pasajes relacionados con este resultado.",
+        "evidence": "Vista previa del pasaje",
+        "recenter": "Centrar el mapa aquí",
+        "rank": "Posición {{rank, number}}",
+        "trail": "Ruta de exploración"
+      },
+      "views": "Vista de resultados conceptuales",
+      "list": "Lista",
+      "page": "Página {{page, number}}",
+      "section": "Sección {{section, number}}"
+    },
     "conceptual": {
+      "resultLimit": "{{count, number}} documentos encontrados (límite de búsqueda)",
       "title": "Resultados conceptuales",
       "description": "La búsqueda conceptual encuentra significados relacionados. Un pasaje puede responder solo a una parte de tu pregunta.",
       "contextTitle": "Pasaje y Texto Cercano",

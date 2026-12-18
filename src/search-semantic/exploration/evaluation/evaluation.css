@@ -1,0 +1,25 @@
+.exploration-evaluation {
+  box-sizing: border-box;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+.exploration-fixture-note {
+  margin: 0 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.exploration-fixture-source {
+  max-width: min(32rem, calc(100% - 2rem));
+  padding: 1rem;
+  border: 1px solid var(--text-soft);
+  border-radius: var(--radius-surface);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.exploration-evaluation .search-conceptual-tab {
+  grid-column: 1 / 4;
+}

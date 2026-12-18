@@ -450,6 +450,23 @@ triggers before the three derived tables; preserve original upload/source/lexica
 
 ### Retrieval And Result Views
 
+List is the default conceptual search view. The unreleased
+Passage map links similar passages within the returned results. Readers can
+open it from the chevron beside Conceptual when the results support it,
+then select a linked passage to see its preview. **Open Passage** opens
+the source, **Nearby Text** reveals context, and **Center Map Here**
+restarts exploration from that passage. A center without related
+passages keeps its preview visible and offers **Back to List**.
+[Passage map experiment](search-exploration.md)
+
+The Keyword and Conceptual tabs choose which results to browse for the
+submitted query. Keyword matching is a separate, labeled control. **Search
+In** shows the current document selection, with **Clear Scope** available
+when a selection is active. While the search box contains an edited draft,
+**Results for** identifies the query associated with the cards below it.
+Conceptual results shows its document count and marks the 50-result limit
+when reached.
+
 The conceptual request has `query`, optional `exactPhrases`, `documentUrls` and `limit`.
 Absent/null scope means all uploads; an empty array means none. Scope rejects over
 10,000 URLs, blank entries or URLs over 2,048 bytes. Limits are 1–50, default 50.
@@ -469,7 +486,8 @@ no-answer threshold. Similarity cannot establish a complete supported answer.
 
 Among the preferred passage role, best cosine similarity ranks each document; source
 order breaks passage ties and document ID breaks document ties. Result memory is
-bounded to 50 documents while vectors are scanned individually. Query cost is linear
+bounded to 50 documents while vectors are scanned individually. The exploration
+experiment may retain each winning vector up to that same bound. Query cost is linear
 in compatible scoped passages; there is no approximate-nearest-neighbour (ANN) index.
 One read snapshot pins sources/index/vectors and a fresh generation check rejects
 mutation before return. One native query slot has a cooperative ten-second budget
@@ -488,18 +506,19 @@ Settings cog if setup removed it. Other empty/loading/error states stay distinct
 
 The compact tonal Keyword/Conceptual selector is centered under the query,
 before helper/examples and the shared filter. With conceptual search enabled,
-Keyword shows the current matching choice beneath its label. An adjacent,
-separate menu button offers All Words/Broader; opening or dismissing it does not
-change matching. The choice is retained when visiting Conceptual, where the menu
-is hidden. With conceptual search disabled, the existing native matching radios
-remain without a view selector.
+Keyword shows the current matching choice beneath its label. The chevron beside
+Keyword within the selector opens the All Words/Broader menu. Opening or
+dismissing it preserves the current choice. Conceptual retains the Keyword
+preference and shows its own chevron and active view when a Passage map is
+available. Switching between List and Passage map uses the same results.
+With conceptual search disabled, the existing native matching radios remain
+without a view selector.
 Only that control row sticks, respecting the same safe-area inset as scroll restoration.
-Tabs and the matching-menu trigger have a 44px minimum height. The sibling controls
+Tabs and both menu triggers have a 44px minimum height. The sibling controls
 share a CSS grid without nesting a menu button inside a tab. The selector has an
 explicit 22rem width, capped to available space, so initial outer sizing does not
 rely on the tab subgrid's intrinsic width. Runtimes without subgrid use equal
-outer tracks and the same reserved trigger width; the trigger remains a sibling
-control. The matching button has no divider.
+tab tracks and the same reserved trigger width. The menus have no divider.
 Shared Search, Conceptual, and downward-chevron SVG components live in
 `src/components/icons/index.tsx`; the query and reader Find buttons reuse SearchIcon.
 Text can grow/wrap;

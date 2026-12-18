@@ -245,24 +245,25 @@
       "examplesLabel": "Exemples de recherche",
       "exampleBroad": "mots de recherche",
       "exampleExact": "\"expression exacte\"",
-      "helpConceptual": "Trouvez des passages liés. Utilisez des guillemets pour une expression exacte."
+      "helpConceptual": "Les expressions entre guillemets doivent figurer mot pour mot dans le document. Le passage peut venir d’une autre section."
     },
     "scope": {
       "ariaLabel": "Portée de la recherche",
-      "title": "Filtrer par document",
+      "title": "Rechercher dans",
       "allDocuments": "Tous les documents",
       "modeLabel": "Mode de sélection des documents",
       "include": "Inclure",
       "exclude": "Exclure",
       "filterPlaceholder": "Filtrer les documents...",
-      "clear": "Effacer les filtres",
+      "clear": "Réinitialiser le périmètre",
       "selectedFiltersLabel": "Filtres de documents sélectionnés",
-      "removeFilter": "Supprimer {{title}} de la portée de recherche",
+      "removeFilter": "Retirer {{title}} de la sélection",
       "documentCount_one": "Document {{count, number}}",
       "documentCount_many": "Documents {{count, number}}",
       "documentCount_other": "Documents {{count, number}}"
     },
     "results": {
+      "forQuery": "Résultats pour « {{query}} »",
       "searching": "Recherche...",
       "searchingDocuments_one": "Recherche dans {{count, number}} document...",
       "searchingDocuments_many": "Recherche dans {{count, number}} documents...",
@@ -318,7 +319,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "Enveloppez une phrase entre guillemets doubles pour une recherche de correspondance exacte."
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "Aller à l’aperçu",
+        "backToList": "Retour à la liste",
+        "hasConnections": "A des connexions",
+        "centered": "Centre de la carte",
+        "select": "Sélectionnez un passage pour le lire.",
+        "tooFew": "La carte des passages nécessite au moins trois résultats.",
+        "unavailable": "La carte des passages est indisponible pour ces résultats.",
+        "title": "Carte des passages",
+        "center": "Centrer sur un résultat",
+        "similar": "Les traits relient les passages similaires parmi les résultats.",
+        "empty": "Aucun passage associé à ce résultat.",
+        "evidence": "Aperçu du passage",
+        "recenter": "Centrer la carte ici",
+        "rank": "Rang {{rank, number}}",
+        "trail": "Parcours d’exploration"
+      },
+      "views": "Affichage des résultats conceptuels",
+      "list": "Liste",
+      "page": "Page {{page, number}}",
+      "section": "Section {{section, number}}"
+    },
     "conceptual": {
+      "resultLimit": "{{count, number}} documents renvoyés (limite de recherche)",
       "title": "Résultats conceptuels",
       "description": "La recherche conceptuelle trouve des significations proches. Un passage peut ne répondre qu’à une partie de votre question.",
       "contextTitle": "Passage et Texte Voisin",

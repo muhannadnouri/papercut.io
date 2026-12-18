@@ -106,6 +106,13 @@ export function useDocumentViewerState({
         if (panelBody && snapshot.panelScrollTop !== null) {
           panelBody.scrollTop = snapshot.panelScrollTop
         }
+        const focused = document.activeElement
+        if (snapshot.activeTab === 'search' && focused instanceof HTMLElement && focused.dataset.searchOpener) {
+          focused.scrollIntoView({
+            block: 'nearest',
+            inline: 'nearest',
+          })
+        }
       })
     })
 

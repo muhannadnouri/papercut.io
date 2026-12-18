@@ -245,24 +245,25 @@
       "examplesLabel": "Exemplos de pesquisa",
       "exampleBroad": "termos de pesquisa",
       "exampleExact": "\"frase exata\"",
-      "helpConceptual": "Encontre trechos relacionados. Use aspas para uma frase exata."
+      "helpConceptual": "As expressões entre aspas devem aparecer exatamente como escritas no documento. O trecho pode vir de outra seção."
     },
     "scope": {
       "ariaLabel": "Escopo da pesquisa",
-      "title": "Filtrar por documento",
+      "title": "Pesquisar em",
       "allDocuments": "Todos os documentos",
       "modeLabel": "Modo de seleção de documentos",
       "include": "Incluir",
       "exclude": "Excluir",
       "filterPlaceholder": "Filtrar documentos...",
-      "clear": "Limpar filtros",
+      "clear": "Limpar escopo",
       "selectedFiltersLabel": "Filtros de documentos selecionados",
-      "removeFilter": "Remover {{title}} do escopo de pesquisa",
+      "removeFilter": "Remover {{title}} da seleção",
       "documentCount_one": "Documento {{count, number}}",
       "documentCount_many": "Documentos {{count, number}}",
       "documentCount_other": "Documentos {{count, number}}"
     },
     "results": {
+      "forQuery": "Resultados para “{{query}}”",
       "searching": "Procurando...",
       "searchingDocuments_one": "Pesquisando em {{count, number}} documento...",
       "searchingDocuments_many": "Pesquisando em {{count, number}} documentos...",
@@ -318,7 +319,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "Coloque uma frase entre aspas duplas para pesquisa de correspondência exata."
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "Ir para a prévia",
+        "backToList": "Voltar à lista",
+        "hasConnections": "Tem conexões",
+        "centered": "Centro do mapa",
+        "select": "Selecione um trecho para ler.",
+        "tooFew": "O mapa de trechos precisa de pelo menos três resultados.",
+        "unavailable": "O mapa de trechos não está disponível para estes resultados.",
+        "title": "Mapa de trechos",
+        "center": "Centralizar em um resultado",
+        "similar": "As linhas ligam trechos semelhantes entre os resultados.",
+        "empty": "Não há trechos relacionados a este resultado.",
+        "evidence": "Prévia do trecho",
+        "recenter": "Centralizar mapa aqui",
+        "rank": "Posição {{rank, number}}",
+        "trail": "Trajeto de exploração"
+      },
+      "views": "Visualização dos resultados conceituais",
+      "list": "Lista",
+      "page": "Página {{page, number}}",
+      "section": "Seção {{section, number}}"
+    },
     "conceptual": {
+      "resultLimit": "{{count, number}} documentos retornados (limite de pesquisa)",
       "title": "Resultados conceituais",
       "description": "A busca conceitual encontra significados relacionados. Um trecho pode responder apenas a parte da sua pergunta.",
       "contextTitle": "Trecho e Texto Próximo",

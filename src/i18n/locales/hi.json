@@ -244,23 +244,24 @@
       "examplesLabel": "उदाहरण खोजें",
       "exampleBroad": "खोज शब्द",
       "exampleExact": "\"सटीक वाक्यांश\"",
-      "helpConceptual": "संबंधित अंश खोजें। सटीक वाक्यांश के लिए उद्धरणों का उपयोग करें।"
+      "helpConceptual": "उद्धरण चिह्नों में दिए गए वाक्यांश दस्तावेज़ में ठीक उसी रूप में होने चाहिए। दिखाया गया अंश किसी दूसरे खंड से हो सकता है।"
     },
     "scope": {
       "ariaLabel": "खोज का दायरा",
-      "title": "दस्तावेज़ द्वारा फ़िल्टर करें",
+      "title": "इसमें खोजें",
       "allDocuments": "सभी दस्तावेज़",
       "modeLabel": "दस्तावेज़ चयन मोड",
       "include": "शामिल करें",
       "exclude": "बाहर रखें",
       "filterPlaceholder": "दस्तावेज़ फ़िल्टर करें...",
-      "clear": "फ़िल्टर साफ़ करें",
+      "clear": "दायरा हटाएँ",
       "selectedFiltersLabel": "चयनित दस्तावेज़ फ़िल्टर",
-      "removeFilter": "खोज क्षेत्र से {{title}} हटाएँ",
+      "removeFilter": "{{title}} को चयन से हटाएँ",
       "documentCount_one": "{{count, number}} दस्तावेज़",
       "documentCount_other": "{{count, number}} दस्तावेज़"
     },
     "results": {
+      "forQuery": "“{{query}}” के परिणाम",
       "searching": "खोज रहे हैं...",
       "searchingDocuments_one": "{{count, number}} दस्तावेज़ में खोज रहे हैं...",
       "searchingDocuments_other": "{{count, number}} दस्तावेज़ों में खोज रहे हैं...",
@@ -312,7 +313,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "सटीक-मिलान खोज के लिए किसी वाक्यांश को दोहरे उद्धरण चिह्नों में लपेटें।"
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "पूर्वावलोकन पर जाएँ",
+        "backToList": "सूची पर वापस जाएँ",
+        "hasConnections": "संबंधित अंश उपलब्ध हैं",
+        "centered": "मानचित्र का केंद्र",
+        "select": "पढ़ने के लिए कोई अंश चुनें।",
+        "tooFew": "अंश मानचित्र के लिए कम से कम तीन परिणाम चाहिए।",
+        "unavailable": "इन परिणामों के लिए अंश मानचित्र उपलब्ध नहीं है।",
+        "title": "अंश मानचित्र",
+        "center": "किसी परिणाम को केंद्र में रखें",
+        "similar": "रेखाएँ खोज परिणामों के मिलते-जुलते अंशों को जोड़ती हैं।",
+        "empty": "इस परिणाम से जुड़े कोई अंश नहीं हैं।",
+        "evidence": "अंश का पूर्वावलोकन",
+        "recenter": "मानचित्र को यहाँ केंद्रित करें",
+        "rank": "रैंक {{rank, number}}",
+        "trail": "अन्वेषण पथ"
+      },
+      "views": "अवधारणात्मक नतीजों का दृश्य",
+      "list": "सूची",
+      "page": "पृष्ठ {{page, number}}",
+      "section": "खंड {{section, number}}"
+    },
     "conceptual": {
+      "resultLimit": "{{count, number}} दस्तावेज़ मिले (खोज सीमा)",
       "title": "वैचारिक परिणाम",
       "description": "वैचारिक खोज संबंधित अर्थ ढूँढती है। कोई अंश आपके सवाल के केवल एक हिस्से का उत्तर दे सकता है।",
       "contextTitle": "अंश और आस-पास का पाठ",

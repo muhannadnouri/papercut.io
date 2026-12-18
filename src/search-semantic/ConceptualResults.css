@@ -2,6 +2,10 @@
   margin-top: 1.5rem;
 }
 
+.exploration-ranked[hidden] {
+  display: none;
+}
+
 .conceptual-results .result-group-heading {
   flex-wrap: wrap;
   row-gap: 0.25rem;
@@ -15,6 +19,29 @@
   overflow-wrap: anywhere;
   font-size: 0.75rem;
   font-weight: 600;
+}
+
+.conceptual-passage-preview {
+  padding: 0.9rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.conceptual-passage-preview .result-title {
+  margin-block-start: 0;
+}
+
+.conceptual-passage-preview .result-meta {
+  white-space: normal;
+}
+
+.conceptual-passage-preview .result-excerpt {
+  display: block;
+}
+
+.conceptual-preview-open {
+  min-height: 44px;
+  margin-block-start: 0.75rem;
+  background: var(--surface-accent-strong);
 }
 
 .conceptual-context-help {
@@ -70,6 +97,15 @@
   font-size: 0.9rem;
 }
 
+.conceptual-location {
+  display: block;
+  margin-block-end: 0.55rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .conceptual-context-open {
   display: block;
   margin-block-start: 0.5rem;
@@ -78,12 +114,14 @@
   font-weight: 600;
 }
 
+.conceptual-preview-open,
 .conceptual-more-action {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
 }
 
+.conceptual-preview-open svg,
 .conceptual-more-action svg {
   width: 1rem;
   height: 1rem;

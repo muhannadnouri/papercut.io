@@ -14,10 +14,12 @@ import { useSearch } from './hooks/useSearch'
 import { semanticSearchStatus } from './search-semantic/semanticSearchStatus'
 import { useSemanticSearch } from './search-semantic/useSemanticSearch'
 import { useConceptualSearch } from './search-semantic/useConceptualSearch'
+import { useExplorationView } from './search-semantic/exploration/useExplorationView'
 import { AppHeader } from './components/AppHeader/AppHeader'
 import {
   SearchTab,
   type SearchResultView,
+  type SearchReaderReturn,
 } from './components/SearchTab/SearchTab'
 import { LibraryTab } from './components/LibraryTab/LibraryTab'
 import { useDocumentScanner } from './document-scanner/useDocumentScanner'
@@ -142,6 +144,7 @@ function App() {
   const [manageEditorOpen, setManageEditorOpen] = useState(false)
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
+  const [searchReaderReturn, setSearchReaderReturn] = useState<SearchReaderReturn>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'reader-translation' | 'text-translation' | 'audio' | null>(null)
   const [reopenSetupRequest, setReopenSetupRequest] = useState(0)
@@ -336,6 +339,7 @@ function App() {
     submittedSearch,
     library: uploadedDocuments,
   })
+  const exploration = useExplorationView(conceptualResults)
 
   const handleTranslationDocumentLibraryChanged = useCallback(async (changedDocumentUrl?: string) => {
     await refreshUploadedLibrary()
@@ -427,6 +431,7 @@ function App() {
   }, [clearSelectedDocument, closeDocumentAudio])
 
   const handleTabChange = useCallback((tab: AppTab) => {
+    setSearchReaderReturn(undefined)
     setActiveTab(tab)
   }, [])
 
@@ -846,9 +851,12 @@ function App() {
             hasStoredIndex={!!semanticSearch.index?.hasStoredIndex}
             onOpenSearchSettings={() => setSearchSettingsOpen(true)}
             conceptualState={conceptualResults}
+            exploration={exploration}
             resultView={searchResultView}
             onResultViewChange={setSearchResultView}
             searchRequest={searchRequest}
+            readerReturn={searchReaderReturn}
+            onSaveReaderReturn={setSearchReaderReturn}
             onViewConceptualResult={handleViewDocument}
             mode={searchMode}
             onModeChange={setSearchMode}
