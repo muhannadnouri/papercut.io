@@ -378,6 +378,9 @@ export function useUploadedLibrary() {
     try {
       options.onAdmitted?.()
       unlisten = await listenDocumentBatchProgress((batchProgress) => {
+        if (importCancellation.current !== cancellation || cancellation.phase !== 'native') {
+          return
+        }
         setDocumentImport((current) => current.status === 'importing' && current.format === format
           ? {
             ...current,
@@ -396,18 +399,14 @@ export function useUploadedLibrary() {
       cancellation.phase = 'native'
       const nativeResult = await importer()
       cancellation.phase = 'frontend'
-      const cancelDuringHandoff = cancellation.nativeCancelPending && !nativeResult.cancelled
       cancellation.nativeCancelPending = false
-      // A cancelled native batch can still return PDFs from files already copied.
-      // Finish indexing those files unless the user cancels this phase too.
-      if (nativeResult.cancelled) {
-        setDocumentImport(current => ({
-          ...current,
-          cancelRequested: false,
-        }))
-      } else if (cancelDuringHandoff) {
-        abort.abort()
-      }
+      // A native Cancel can arrive after the last copy. Index what reached disk
+      // unless the user cancels the new phase too.
+      setDocumentImport(current => current.cancelRequested || current.cancelError ? {
+        ...current,
+        cancelRequested: false,
+        cancelError: undefined,
+      } : current)
       let batchResult = await indexImportedPdfs(nativeResult, {
         signal: abort.signal,
         titleOverride: options.titleOverride,

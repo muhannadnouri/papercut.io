@@ -151,7 +151,7 @@ it('aborts frontend indexing after native import has returned', async () => {
   }
 })
 
-it('releases Cancel after an IPC error and ignores an old reply during the next import', async () => {
+it('keeps completed imports when Cancel is late and leaves the next import alone', async () => {
   const first = deferred<uploads.UploadedDocumentBatchResult>()
   const next = deferred<uploads.UploadedDocumentBatchResult>()
   const oldCancel = deferred<boolean>()
@@ -173,6 +173,8 @@ it('releases Cancel after an IPC error and ignores an old reply during the next 
       first.resolve(imported)
       await operation
     })
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(false)
+    expect(view.library.documentImport.status).toBe('imported')
     const second = await view.start()
     await act(async () => {
       oldCancel.resolve(true)
