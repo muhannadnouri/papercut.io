@@ -205,8 +205,10 @@
       "label": "Model categories",
       "search": "Search",
       "translation": "Translation",
-      "audio": "Audio"
+      "audio": "Audio",
+      "ocr": "OCR"
     },
+    "tesseractModelDescription": "Papercut’s built-in default for recognizing text in PDFs.",
     "back": "Back",
     "cancel": "Cancel",
     "close": "Close",

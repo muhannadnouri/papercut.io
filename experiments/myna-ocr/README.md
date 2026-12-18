@@ -11,9 +11,12 @@ For Stage 3, the [benchmark instructions](benchmark/README.md) reproduce
 the [OCR and reconstruction results](../../docs/myna-ocr-benchmark.md).
 
 Stages 4–6 cover [reading copies](reading-copy/README.md),
-[translation](translation/README.md), and [the shared OCR adapter](adapter/README.md).
+[translation](translation/README.md), and [the shared OCR adapter](../../docs/myna-ocr-adapter.md).
 The [Stage 7 assessment](../../docs/myna-ocr-deployment.md) covers deployment
 and which parts of this experiment to retain.
+
+Use [native inference parity](../../docs/myna-ocr-native.md) to compare the
+app's Rust code against the pinned Python fallback on the same raster tensors.
 
 ## Prepare the environment
 

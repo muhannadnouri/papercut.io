@@ -205,8 +205,10 @@
       "label": "मॉडल श्रेणियाँ",
       "search": "खोज",
       "translation": "अनुवाद",
-      "audio": "ऑडियो"
+      "audio": "ऑडियो",
+      "ocr": "OCR"
     },
+    "tesseractModelDescription": "PDF में टेक्स्ट पहचानने के लिए Papercut का बिल्ट-इन डिफ़ॉल्ट इंजन।",
     "back": "पीछे",
     "cancel": "रद्द करें",
     "close": "बंद करें",

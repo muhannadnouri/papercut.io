@@ -359,6 +359,7 @@ function App() {
         : modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation' ? 'translation' : modelsOrigin}
       searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
       voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
+      showOcr={isTauri()}
       onClose={() => setModelsOrigin(null)}
       onBack={() => {
         switch (modelsOrigin) {

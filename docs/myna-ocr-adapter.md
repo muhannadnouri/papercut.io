@@ -68,7 +68,7 @@ one stable source rotation per page.
 [Geometry checks](../.cache/myna-ocr/stage6/geometry-check.json) ·
 [Hybrid reader](../.cache/myna-ocr/stage6/hybrid-cargo.png) ·
 [Rotated reader](../.cache/myna-ocr/stage6/rotated-scan.png) ·
-[Reproduction commands](../experiments/myna-ocr/adapter/README.md).
+[Reproduction commands at the Stage 7 review commit](https://github.com/muhannadnouri/papercut.io/blob/b3d5dc0575eca791ae31b7e1402d7d4f53c339e5/experiments/myna-ocr/adapter/README.md).
 
 ## OCR wording and controls
 

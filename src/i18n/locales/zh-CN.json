@@ -204,8 +204,10 @@
       "label": "模型类别",
       "search": "搜索",
       "translation": "翻译",
-      "audio": "音频"
+      "audio": "音频",
+      "ocr": "OCR"
     },
+    "tesseractModelDescription": "Papercut 内置的默认引擎，用于识别 PDF 中的文字。",
     "back": "后退",
     "cancel": "取消",
     "close": "关闭",

@@ -209,8 +209,10 @@
       "label": "فئات النماذج",
       "search": "البحث",
       "translation": "الترجمة",
-      "audio": "الصوت"
+      "audio": "الصوت",
+      "ocr": "التعرّف الضوئي"
     },
+    "tesseractModelDescription": "محرك Papercut المدمج والافتراضي للتعرّف على النص في ملفات PDF.",
     "back": "رجوع",
     "cancel": "إلغاء",
     "close": "إغلاق",

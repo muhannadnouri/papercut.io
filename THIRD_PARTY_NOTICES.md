@@ -2,6 +2,15 @@
 
 Papercut includes third-party software under licenses separate from Papercut's MIT License.
 
+## Myna OCR 1.0.0 detector and line crop
+
+The opt-in native PDF parity code ports the geometry decoding and grayscale
+crop algorithms from Myna OCR 1.0.0. The port uses Rust and Papercut’s
+existing ONNX Runtime. The source license and notice accompany the port in
+`src-tauri/licensing/myna-ocr-1.0.0/`.
+
+[Myna OCR source release](https://github.com/BevinV/myna-ocr/releases/tag/v1.0.0)
+
 ## Libtashkeel 1.5.0 diacritization model
 
 Native Arabic preprocessing includes the unchanged `data/ort/model.onnx` asset

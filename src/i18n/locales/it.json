@@ -206,8 +206,10 @@
       "label": "Categorie di modelli",
       "search": "Ricerca",
       "translation": "Traduzione",
-      "audio": "Audio"
+      "audio": "Audio",
+      "ocr": "OCR"
     },
+    "tesseractModelDescription": "Motore predefinito integrato in Papercut per riconoscere il testo nei PDF.",
     "back": "Indietro",
     "cancel": "Annulla",
     "close": "Chiudi",

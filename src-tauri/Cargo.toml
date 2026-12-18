@@ -33,6 +33,9 @@ native-text-preprocessing-static = ["native-text-preprocessing-core"]
 native-tts-ios = ["native-tts-core", "native-text-preprocessing-static", "sherpa-onnx/static"]
 native-tts-static = ["native-tts-core", "sherpa-onnx/static"]
 native-tts-shared = ["native-tts-core", "native-text-preprocessing", "sherpa-onnx/shared"]
+# Build the native OCR parity test with the same ORT linkage as the target app.
+myna-ocr-linked = ["dep:ort"]
+myna-ocr-dynamic = ["myna-ocr-linked", "ort/load-dynamic"]
 native-translation-llama = ["dep:reqwest", "dep:llama-cpp-2"]
 native-translation-vulkan = ["native-translation-llama", "llama-cpp-2/vulkan"]
 # The static CUDA runtime opens the host driver at runtime, allowing CPU use on driverless hosts.

@@ -1,6 +1,7 @@
 # Myna OCR integration proposal
 
-Myna belongs in **Settings → Manage Models → OCR** when there is a supported
+See the [native Myna review](myna-ocr-native.md) for current implementation
+and export status. Myna belongs in **Settings → Manage Models → OCR** when there is a supported
 installable runtime. Show Tesseract as **Built in · Default**. Show Myna as an
 optional download with its verified size, supported platforms, offline status,
 and the tasks it enables. Downloading it should leave the default choice alone.

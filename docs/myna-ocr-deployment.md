@@ -2,6 +2,10 @@
 
 2026-12-18 · `task/myna-ocr-document-reconstruction`
 
+The [native Myna review](myna-ocr-native.md) tracks the subsequent decision
+to target desktop and mobile with one app engine. This assessment records
+the original desktop pilot and the evidence behind it.
+
 **Use Myna selectively. Keep Tesseract as Papercut’s built-in default.**
 The lowest-maintenance release candidate is one optional Linux x86-64 CPU
 pack with a pinned upstream Myna worker, its interpreter and model data.

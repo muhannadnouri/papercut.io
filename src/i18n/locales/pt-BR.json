@@ -206,8 +206,10 @@
       "label": "Categorias de modelos",
       "search": "Pesquisa",
       "translation": "Tradução",
-      "audio": "Áudio"
+      "audio": "Áudio",
+      "ocr": "OCR"
     },
+    "tesseractModelDescription": "Mecanismo integrado e padrão do Papercut para reconhecer texto em PDFs.",
     "back": "Voltar",
     "cancel": "Cancelar",
     "close": "Fechar",

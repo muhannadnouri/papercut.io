@@ -30,13 +30,11 @@ unshare --user --map-root-user --net env TMPDIR="$myna_panel/tmp" \
   cargo test --manifest-path src-tauri/Cargo.toml --lib --locked --offline \
   --features native-translation-llama compare_ocr_reading_copy_translations -- --ignored --nocapture
 
-unshare --user --map-root-user --net bash -c \
-  'ip link set lo up && node "$1/review.mjs" "$2" && exec node "$1/check_review.mjs" "$2"' \
-  bash "$myna_tools" "$myna_panel"
+node "$myna_tools/review.mjs" "$myna_panel"
 ```
 
 Open the output `index.html` for all six exported drafts and their inputs.
 `review.json` records structure, translation coverage and recovery events.
-The browser test uses local Chromium and ChromeDriver for the reader's
-comparison controls, exported HTML, and OCR prompt layout. It uses a local
-fixture shell with Papercut's real reader component.
+The [Stage 7 review tree](https://github.com/muhannadnouri/papercut.io/tree/b3d5dc0575eca791ae31b7e1402d7d4f53c339e5/experiments/myna-ocr/translation)
+contains the offline Chromium check for the reader’s comparison controls,
+exported HTML and OCR prompt layout.
