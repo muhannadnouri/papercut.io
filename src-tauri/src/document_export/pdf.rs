@@ -310,7 +310,9 @@ p {{ overflow-wrap: anywhere }}
 .table-scroll {{ overflow-x: auto }}
 figure {{ margin-inline: 0 }}
 figure img {{ max-width: 100%; height: auto }}
-.page-links {{ color: GrayText; font-size: 0.9em }}
+.page-heading {{ font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em }}
+.printed-page {{ font-weight: 400 }}
+.page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
 .contents {{ list-style: none; padding: 0 }}
 .contents li {{ display: flex; justify-content: space-between; gap: 1em }}
 .page-preview img {{ width: auto; max-height: 36em }}
@@ -318,7 +320,7 @@ figure img {{ max-width: 100%; height: auto }}
 table {{ border-collapse: collapse }}
 th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
-<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open the source PDF</a></p>"#
+<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a></p>"#
     )?;
     if partial {
         writeln!(
@@ -362,11 +364,13 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             .get(index)
             .copied()
             .flatten()
-            .map_or(String::new(), |number| format!(" · Printed {number}"));
+            .map_or(String::new(), |number| {
+                format!(r#" <span class="printed-page">· Printed Page {number}</span>"#)
+            });
         writeln!(
             writer,
-            r#"<section id="page-{page}"><h2>Page {page}{printed}</h2>
-<p class="page-links"><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open source page {page}</a></p>"#
+            r#"<section id="page-{page}"><h2 class="page-heading">PDF Page {page}{printed}</h2>
+<p class="page-links"><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Source Page {page}</a></p>"#
         )?;
         if review_pages.get(index) == Some(&true)
             || blocks
@@ -746,7 +750,7 @@ mod tests {
             .map(|number| {
                 vec![
                     ReadingBlock::Paragraph(vec![
-                        "Running Header".into(),
+                        "Long Running Header Listing Multiple Authors And Contributors To The Volume".into(),
                         "Body text remains.".into(),
                     ]),
                     ReadingBlock::Paragraph(vec![number.to_string()]),
@@ -754,7 +758,13 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let edges = (10..13)
-            .map(|number| vec!["Running Header".into(), number.to_string()])
+            .map(|number| {
+                vec![
+                    "Long Running Header Listing Multiple Authors And Contributors To The Volume"
+                        .into(),
+                    number.to_string(),
+                ]
+            })
             .collect::<Vec<_>>();
         let labels = remove_running_furniture(&mut pages, &edges);
         assert_eq!(labels, vec![Some(10), Some(11), Some(12)]);
@@ -794,6 +804,8 @@ mod tests {
         .unwrap();
         let html = String::from_utf8(html).unwrap();
         assert!(html.contains(r##"<a href="#page-3">First</a>"##));
+        assert!(html.contains(r#"<h2 class="page-heading">PDF Page 2 <span class="printed-page">· Printed Page 10</span></h2>"#));
+        assert!(html.contains(">Open Source Page 2</a>"));
         assert!(html.contains("<span>Ambiguous</span><span>20</span>"));
         assert!(html.contains("<span>Unknown</span><span>50</span>"));
         assert!(html.contains(r##"<a href="#page-2">II. A Chapter Title</a>"##));

@@ -185,7 +185,12 @@ pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
     lines
         .iter()
         .filter(|line| line.top < line.page_height * 0.16 || line.bottom > line.page_height * 0.87)
-        .filter(|line| line.height <= typical * 1.2 && line.text().split_whitespace().count() <= 8)
+        .filter(|line| {
+            let text = line.text();
+            line.height <= typical * 1.2
+                && (text.split_whitespace().count() <= 8
+                    || (edge(line) && text.chars().count() <= 512))
+        })
         .map(TextLine::text)
         .collect()
 }
@@ -826,13 +831,26 @@ mod tests {
         let page = layer(
             0,
             vec![
-                block(0, "Running Title\n", 30.0, 10.0),
+                block(
+                    0,
+                    "A Long Running Header With Multiple Contributors And More Words\n",
+                    30.0,
+                    10.0,
+                ),
                 block(1, "Chapter Title\n", 95.0, 18.0),
-                block(2, "A paragraph of body text.\n", 200.0, 10.0),
+                block(
+                    2,
+                    "A long sentence near the upper margin that belongs to the body.\n",
+                    110.0,
+                    10.0,
+                ),
                 block(3, "More body text.\n", 215.0, 10.0),
             ],
         );
-        assert_eq!(reading_edges(page), vec!["Running Title"]);
+        assert_eq!(
+            reading_edges(page),
+            vec!["A Long Running Header With Multiple Contributors And More Words"]
+        );
     }
 
     #[test]

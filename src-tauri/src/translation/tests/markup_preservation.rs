@@ -1310,7 +1310,7 @@ fn translation_restores_a_generated_reading_copy_source_link() {
         .unwrap();
     let html = crate::document_uploads::sanitize_html(&html);
     let doc = source(&html);
-    let plan = plan(&doc, "Open source page 2", None).unwrap();
+    let plan = plan(&doc, "Open Source Page 2", None).unwrap();
     assert!(!plan.model_input().contains("papercut-pdf"));
     let preview = plan
         .finish(r#"<p><a data-pc="0">Ouvrir la page source 2</a></p>"#)
