@@ -29,7 +29,7 @@ pub(crate) enum ReadingBlock {
         jpeg: String,
     },
     List(Vec<String>),
-    Contents(Vec<(String, u32)>),
+    Contents(Vec<(String, ContentsPage)>),
     PagePreview {
         jpeg: String,
         #[serde(default)]
@@ -43,6 +43,15 @@ pub(crate) enum ReadingBlock {
         rows: Vec<Vec<Option<String>>>,
         headers: usize,
     },
+}
+
+/// Keep the original OCR token when a contents destination is uncertain.
+/// Numeric values retain the existing serialized representation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ContentsPage {
+    Number(u32),
+    Uncertain(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,6 +113,36 @@ pub(crate) const STYLE_BOLD: u8 = 1;
 pub(crate) const STYLE_ITALIC: u8 = 2;
 pub(crate) const STYLE_SUPERSCRIPT: u8 = 4;
 
+/// Decimal page labels may use either Arabic digit set or Western digits.
+pub(crate) fn page_number(text: &str) -> Option<u32> {
+    let mut digits = text.chars().filter(|c| !c.is_whitespace());
+    let digit = |c: char| match c {
+        '٠'..='٩' => Some(c as u32 - '٠' as u32),
+        '۰'..='۹' => Some(c as u32 - '۰' as u32),
+        _ => c.to_digit(10),
+    };
+    let first = digit(digits.next()?)?;
+    digits.try_fold(first, |number, c| {
+        number.checked_mul(10)?.checked_add(digit(c)?)
+    })
+}
+
+/// Arabic script is shared by multiple languages. Detect script without
+/// guessing whether a document is Arabic, Persian, Urdu, or another language.
+pub(crate) fn predominantly_arabic(text: impl Iterator<Item = char>) -> bool {
+    use icu_properties::{props::Script, CodePointMapData};
+    let script = CodePointMapData::<Script>::new();
+    let (mut arabic, mut other) = (0, 0);
+    for c in text.filter(|c| c.is_alphabetic()) {
+        if script.get(c) == Script::Arabic {
+            arabic += 1;
+        } else {
+            other += 1;
+        }
+    }
+    arabic >= 3 && arabic > other
+}
+
 /// Repeated publisher numbering separates title/author entries in a catalog.
 pub(crate) fn catalog_number(text: &str) -> Option<u32> {
     let mut words = text.split_whitespace();
@@ -121,7 +160,7 @@ pub(crate) fn catalog_number(text: &str) -> Option<u32> {
 pub(crate) fn heading_label_tail(text: &str) -> Option<&str> {
     let (prefix, rest) = text.trim().split_once('.')?;
     (!prefix.is_empty()
-        && (prefix.chars().all(|ch| ch.is_ascii_digit())
+        && ((!prefix.chars().any(char::is_whitespace) && page_number(prefix).is_some())
             || prefix.chars().all(|ch| "IVXLCDM".contains(ch))))
     .then_some(rest.trim())
 }

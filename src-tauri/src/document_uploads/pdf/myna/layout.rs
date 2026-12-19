@@ -4,7 +4,8 @@
 
 use super::page::Line;
 use crate::document_uploads::pdf::{
-    catalog_number, heading_label_tail, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
+    catalog_number, heading_label_tail, page_number, predominantly_arabic, ContentsPage,
+    ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
@@ -38,7 +39,7 @@ pub(super) fn analyze<'a>(
         }
     }
 
-    if let Some((ordered, contents)) = contents_page(&rows, unit) {
+    if let Some((ordered, contents)) = contents_page(&rows, unit, rtl) {
         return (ordered, contents);
     }
     let mut result = Vec::new();
@@ -77,32 +78,37 @@ pub(super) fn analyze<'a>(
 fn contents_page<'a>(
     rows: &[Vec<&'a Line>],
     unit: f32,
+    rtl: bool,
 ) -> Option<(Vec<&'a Line>, Vec<ReadingBlock>)> {
-    let heading = rows.iter().position(|row| {
-        row.len() == 1
-            && matches!(
-                row[0].text.trim().to_lowercase().as_str(),
-                "contents"
-                    | "table of contents"
-                    | "sommaire"
-                    | "table des matières"
-                    | "contenido"
-                    | "índice de contenidos"
-                    | "inhaltsverzeichnis"
-            )
-    })?;
+    if rtl {
+        if let Some(blocks) = rtl_contents_page(rows, unit) {
+            return Some((rows.iter().flatten().copied().collect(), blocks));
+        }
+    }
+    let heading = rows
+        .iter()
+        .position(|row| row.len() == 1 && contents_heading(&row[0].text))?;
     let row_text = |row: &[&Line]| {
         row.iter()
             .map(|line| line.text.as_str())
             .collect::<Vec<_>>()
             .join(" ")
     };
-    let entry = |text: &str| {
-        let (label, number) = text.trim().rsplit_once(char::is_whitespace)?;
-        let number = number.parse::<u32>().ok()?;
+    let entry = |text: &str, row: &[&Line]| {
+        let (label, token) = text.trim().rsplit_once(char::is_whitespace)?;
+        let number = page_number(token)?;
+        let destination = if rtl
+            && !row.last().is_some_and(|line| {
+                line.source == "text"
+                    || (line.number_confirmed && page_number(&line.text) == Some(number))
+            }) {
+            ContentsPage::Uncertain(token.into())
+        } else {
+            ContentsPage::Number(number)
+        };
         let label = label.trim_end_matches(['.', ' ', '…']).trim();
         (!label.is_empty() && label.chars().any(char::is_alphabetic))
-            .then(|| (label.to_owned(), number))
+            .then(|| (label.to_owned(), destination))
     };
     let mut blocks = Vec::new();
     let mut entries = Vec::new();
@@ -111,13 +117,14 @@ fn contents_page<'a>(
     while index < rows.len() {
         let row = &rows[index];
         let mut text = row_text(row);
-        let mut parsed = (index > heading).then(|| entry(&text)).flatten();
+        let mut parsed = (index > heading).then(|| entry(&text, row)).flatten();
         if index > heading && parsed.is_none() && text.split_whitespace().count() > 1 {
             if let Some(next) = rows.get(index + 1) {
                 let a = row[0].layout_bounds;
                 let b = next[0].layout_bounds;
-                if b[0] - a[0] >= unit * 0.4 && b[1] - a[3] <= unit {
-                    if let Some((label, number)) = entry(&row_text(next)) {
+                let indent = if rtl { a[2] - b[2] } else { b[0] - a[0] };
+                if indent >= unit * 0.4 && b[1] - a[3] <= unit {
+                    if let Some((label, number)) = entry(&row_text(next), next) {
                         text.push(' ');
                         text.push_str(&label);
                         parsed = Some((text.clone(), number));
@@ -148,6 +155,153 @@ fn contents_page<'a>(
         blocks.push(ReadingBlock::Contents(entries));
     }
     (paired >= 3).then(|| (rows.iter().flatten().copied().collect(), blocks))
+}
+
+fn contents_heading(text: &str) -> bool {
+    matches!(
+        text.trim().to_lowercase().as_str(),
+        "contents"
+            | "table of contents"
+            | "sommaire"
+            | "table des matières"
+            | "contenido"
+            | "índice de contenidos"
+            | "inhaltsverzeichnis"
+            | "الفهرس"
+            | "فهرس المحتويات"
+            | "المحتويات"
+            | "جدول المحتويات"
+    )
+}
+
+/// Arabic contents often continue over several pages without repeating their
+/// heading. Require a repeated, narrow left-hand destination column alongside
+/// Arabic titles before interpreting a headingless page as contents.
+fn rtl_contents_page<'a>(rows: &[Vec<&'a Line>], unit: f32) -> Option<Vec<ReadingBlock>> {
+    let candidate = |row: &[&'a Line]| {
+        let (number, title) = row.split_last()?;
+        let [left, _, right, _] = number.layout_bounds;
+        (!title.is_empty()
+            && right - left <= 3.4 * unit
+            && number.text.chars().count() <= 8
+            && !predominantly_arabic(number.text.chars())
+            && predominantly_arabic(title.iter().flat_map(|line| line.text.chars())))
+        .then_some(*number)
+    };
+    let candidates: Vec<_> = rows.iter().filter_map(|row| candidate(row)).collect();
+    let aligned = |a: &Line, b: &Line| (a.layout_bounds[0] - b.layout_bounds[0]).abs() <= unit;
+    let column = candidates.iter().max_by_key(|line| {
+        candidates
+            .iter()
+            .filter(|other| aligned(line, other))
+            .count()
+    })?;
+    let aligned_count = candidates
+        .iter()
+        .filter(|line| aligned(column, line))
+        .count();
+    if aligned_count < 5 || aligned_count * 4 < rows.len() {
+        return None;
+    }
+    // A table can also have a narrow numeric column. Contents titles wrap or
+    // have several words, and their destinations occupy the same outer edge.
+    let long_titles = rows
+        .iter()
+        .filter(|row| {
+            candidate(row).is_some_and(|line| aligned(column, line))
+                && row[..row.len() - 1]
+                    .iter()
+                    .any(|line| line.text.split_whitespace().count() >= 3)
+        })
+        .count();
+    let wrapped = rows
+        .windows(2)
+        .filter(|pair| {
+            candidate(&pair[1]).is_some_and(|line| aligned(column, line))
+                && pair[0].len() == 1
+                && pair[0][0].layout_bounds[0] > column.layout_bounds[2]
+                && predominantly_arabic(pair[0][0].text.chars())
+                && pair[1][0].layout_bounds[1] - pair[0][0].layout_bounds[3] <= 1.8 * unit
+        })
+        .count();
+    let column_heading = rows.iter().flatten().any(|line| {
+        matches!(line.text.trim(), "الصفحة" | "صفحة") && horizontal_overlap(column, line) > 0.0
+    });
+    if long_titles < 2 || (wrapped < 2 && !column_heading) {
+        return None;
+    }
+    let mut blocks = Vec::new();
+    let mut entries = Vec::new();
+    let mut pending: Vec<&Line> = Vec::new();
+    for row in rows {
+        let number = candidate(row).filter(|line| aligned(column, line));
+        let inline = (row.len() == 1 && row[0].layout_bounds[0] <= column.layout_bounds[2] + unit)
+            .then(|| row[0].text.rsplit_once(char::is_whitespace))
+            .flatten()
+            .filter(|(title, token)| {
+                predominantly_arabic(title.chars()) && page_number(token).is_some()
+            });
+        let heading = row.len() == 1 && contents_heading(&row[0].text);
+        let wraps = !heading
+            && row.iter().all(|line| {
+                line.layout_bounds[0] > column.layout_bounds[2]
+                    && predominantly_arabic(line.text.chars())
+            });
+        if pending.last().is_some_and(|previous| {
+            row[0].layout_bounds[1] - previous.layout_bounds[3] > 1.8 * unit
+        }) || (number.is_none() && inline.is_none() && !wraps)
+        {
+            if !entries.is_empty() {
+                blocks.push(ReadingBlock::Contents(std::mem::take(&mut entries)));
+            }
+            if !pending.is_empty() {
+                blocks.push(ReadingBlock::Paragraph(
+                    pending.drain(..).map(|line| line.text.clone()).collect(),
+                ));
+            }
+        }
+        if let Some(number) = number {
+            pending.extend(row[..row.len() - 1].iter().copied());
+            let title = pending
+                .drain(..)
+                .map(|line| line.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let page = page_number(&number.text)
+                .filter(|&page| page > 0 && number.number_confirmed)
+                .map(ContentsPage::Number)
+                .unwrap_or_else(|| ContentsPage::Uncertain(number.text.clone()));
+            entries.push((title, page));
+        } else if let Some((title, token)) = inline {
+            let title = pending
+                .drain(..)
+                .map(|line| line.text.as_str())
+                .chain(std::iter::once(title))
+                .collect::<Vec<_>>()
+                .join(" ");
+            entries.push((title, ContentsPage::Uncertain(token.to_owned())));
+        } else if heading {
+            blocks.push(ReadingBlock::Heading {
+                text: row[0].text.clone(),
+                secondary: false,
+            });
+        } else if wraps {
+            pending.extend(row.iter().copied());
+        } else {
+            blocks.push(ReadingBlock::Paragraph(
+                row.iter().map(|line| line.text.clone()).collect(),
+            ));
+        }
+    }
+    if !entries.is_empty() {
+        blocks.push(ReadingBlock::Contents(entries));
+    }
+    if !pending.is_empty() {
+        blocks.push(ReadingBlock::Paragraph(
+            pending.into_iter().map(|line| line.text.clone()).collect(),
+        ));
+    }
+    Some(blocks)
 }
 
 fn native_note_number(line: &Line, unit: f32, page_height: Option<f32>) -> Option<u16> {
@@ -907,6 +1061,7 @@ mod tests {
             layout_bounds: bounds,
             source: "ocr",
             styles: Vec::new(),
+            number_confirmed: true,
         }
     }
 
@@ -925,10 +1080,84 @@ mod tests {
         let (order, blocks) = analyze(&lines, false, None);
         assert_eq!(order.len(), lines.len());
         assert!(blocks.contains(&ReadingBlock::Contents(vec![
-            ("Introduction".into(), 1),
-            ("A long chapter title".into(), 5),
-            ("Conclusion".into(), 12),
+            ("Introduction".into(), ContentsPage::Number(1)),
+            ("A long chapter title".into(), ContentsPage::Number(5)),
+            ("Conclusion".into(), ContentsPage::Number(12)),
         ])));
+    }
+
+    #[test]
+    fn arabic_contents_pairs_wrapped_titles_with_left_column_destinations() {
+        let lines = [
+            line("مقدمة في تاريخ العلوم", [70., 10., 220., 20.]),
+            line("الحديثة", [145., 30., 220., 40.]),
+            line("١٢", [10., 30., 30., 40.]),
+            line("دراسة في الطبيعة", [70., 60., 220., 70.]),
+            line("۱۸", [10., 60., 30., 70.]),
+            line("أساليب البحث العلمي", [70., 90., 220., 100.]),
+            line("والتجارب", [150., 110., 220., 120.]),
+            line("YV", [10., 110., 30., 120.]),
+            line("النتائج النهائية للدراسة", [70., 140., 220., 150.]),
+            line("٣٢", [10., 140., 30., 150.]),
+            line("مراجع الدراسة العلمية", [70., 170., 220., 180.]),
+            line("٤٠", [10., 170., 30., 180.]),
+        ];
+        let (ordered, blocks) = analyze(&lines, false, None);
+        assert_eq!(ordered.len(), lines.len());
+        let entries: Vec<_> = blocks
+            .iter()
+            .filter_map(|block| {
+                if let ReadingBlock::Contents(entries) = block {
+                    Some(entries)
+                } else {
+                    None
+                }
+            })
+            .flatten()
+            .collect();
+        assert_eq!(entries.len(), 5);
+        assert_eq!(
+            entries[0],
+            &(
+                "مقدمة في تاريخ العلوم الحديثة".into(),
+                ContentsPage::Number(12)
+            )
+        );
+        assert_eq!(entries[1].1, ContentsPage::Number(18));
+        assert_eq!(
+            entries[2],
+            &(
+                "أساليب البحث العلمي والتجارب".into(),
+                ContentsPage::Uncertain("YV".into())
+            )
+        );
+        assert_eq!(entries[4].1, ContentsPage::Number(40));
+    }
+
+    #[test]
+    fn arabic_numeric_table_is_not_a_contents_page() {
+        let mut lines = Vec::new();
+        for (i, text) in [
+            "كمية الماء اليوم",
+            "كمية الماء أمس",
+            "كمية الماء غدا",
+            "عدد السكان اليوم",
+            "عدد السكان أمس",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = i as f32 * 15.;
+            lines.push(line(text, [70., y, 200., y + 10.]));
+            lines.push(line("١٢", [10., y, 30., y + 10.]));
+        }
+        let (_, blocks) = analyze(&lines, false, None);
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Table { .. })));
+        assert!(!blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Contents(_))));
     }
 
     #[test]

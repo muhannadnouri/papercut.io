@@ -9,16 +9,22 @@ import {
 /** Run the app's optional Myna model through the shared OCR job. */
 export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
   const job = globalThis.crypto?.randomUUID?.() ?? String(Date.now())
-  let modelRevision: string | undefined
+  let version: {
+    modelRevision: string
+    layoutVersion: number
+  } | undefined
   let opening: Promise<void> | undefined
   let closing: Promise<void> | undefined
-  const start = () => opening ??= invoke<string>('myna_ocr_start', { job }).then(revision => {
-    modelRevision = revision
+  const start = () => opening ??= invoke<NonNullable<typeof version>>('myna_ocr_start', { job }).then(info => {
+    version = info
   })
   return {
     id: 'myna',
     get modelRevision() {
-      return modelRevision
+      return version?.modelRevision
+    },
+    get layoutVersion() {
+      return version?.layoutVersion
     },
     start,
     async recognize(page, pageIndex, signal, native, visibility = 'none', hasImages = false, imageRegions = []) {

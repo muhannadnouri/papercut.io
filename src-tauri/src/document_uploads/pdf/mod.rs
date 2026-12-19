@@ -20,9 +20,11 @@ pub(crate) use narration::{
     collect_compounds, reading_continues, visual_line_join, LineJoin, PdfNarrationSegment,
     ReadingSeamEdges, ReadingStyles,
 };
+#[cfg(feature = "myna-ocr-linked")]
+pub(crate) use page_text::catalog_number;
 pub(crate) use page_text::{
-    catalog_number, heading_label_tail, PageTextLayer, ReadingBlock, TextStyleRun, STYLE_BOLD,
-    STYLE_ITALIC, STYLE_SUPERSCRIPT,
+    heading_label_tail, page_number, predominantly_arabic, ContentsPage, PageTextLayer,
+    ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
 };
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;

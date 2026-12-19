@@ -1,8 +1,8 @@
 use super::{save_error, save_zip, write_zip_entry, ZipExport};
 use crate::document_uploads::pdf::{
-    collect_compounds, heading_label_tail, reading_continues, visual_line_join, LineJoin,
-    ReadingBlock, ReadingSeamEdges, ReadingStyles, TextStyleRun, STYLE_BOLD, STYLE_ITALIC,
-    STYLE_SUPERSCRIPT,
+    collect_compounds, heading_label_tail, page_number, predominantly_arabic, reading_continues,
+    visual_line_join, ContentsPage, LineJoin, ReadingBlock, ReadingSeamEdges, ReadingStyles,
+    TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
 };
 use crate::document_uploads::{
     escape_html_text, get_pdf_source_path, pdf_reading_text, with_document_reference_lock,
@@ -104,19 +104,10 @@ fn remove_running_furniture(
 ) -> Vec<Option<u32>> {
     let number = |text: &str| {
         let value = text.trim();
-        if value.len() > 7
-            || !value
-                .chars()
-                .all(|ch| ch.is_ascii_digit() || ch.is_whitespace())
-        {
+        if value.chars().count() > 7 {
             return None;
         }
-        value
-            .split_whitespace()
-            .collect::<String>()
-            .parse::<u32>()
-            .ok()
-            .filter(|&n| n > 0)
+        page_number(value).filter(|&n| n > 0)
     };
     let mut counts = HashMap::new();
     for edge in edges {
@@ -126,29 +117,62 @@ fn remove_running_furniture(
             }
         }
     }
-    let candidates: Vec<Option<u32>> = edges
+    let candidates: Vec<HashSet<u32>> = edges
         .iter()
-        .map(|edge| {
-            let mut numbers = edge.iter().filter_map(|line| number(line));
-            let first = numbers.next()?;
-            numbers.next().is_none().then_some(first)
-        })
+        .map(|edge| edge.iter().filter_map(|line| number(line)).collect())
         .collect();
-    let labels: Vec<_> = candidates
+    let mut labels: Vec<_> = candidates
         .iter()
         .enumerate()
-        .map(|(i, value)| {
-            value.filter(|&n| {
-                let start = i.saturating_sub(3);
-                let end = (i + 4).min(candidates.len());
-                (start..end).any(|j| {
-                    j != i
-                        && candidates[j]
-                            .is_some_and(|other| other as i64 - j as i64 == n as i64 - i as i64)
-                })
-            })
+        .map(|(i, values)| {
+            let mut supported = values.iter().copied().filter(|&n| {
+                let mut neighbors =
+                    (i.saturating_sub(6)..(i + 7).min(candidates.len())).filter(|&j| {
+                        j != i
+                            && candidates[j]
+                                .iter()
+                                .any(|&other| other as i64 - j as i64 == n as i64 - i as i64)
+                    });
+                neighbors
+                    .clone()
+                    .any(|j| i.abs_diff(j) <= 3 && (values.len() == 1 || candidates[j].len() == 1))
+                    || neighbors.nth(1).is_some()
+            });
+            let first = supported.next()?;
+            supported.next().is_none().then_some(first)
         })
         .collect();
+    // A recurring digit error can form a locally consistent but false run.
+    // Discard conflicting labels inside a much stronger numbering sequence,
+    // while allowing genuine resets before or after that sequence.
+    let mut sequences: HashMap<i64, (usize, usize, usize)> = HashMap::new();
+    for (index, label) in labels.iter().enumerate() {
+        if let Some(number) = label {
+            let entry = sequences
+                .entry(*number as i64 - index as i64)
+                .or_insert((0, index, index));
+            entry.0 += 1;
+            entry.2 = index;
+        }
+    }
+    if let Some((&dominant, &(count, first, last))) = sequences
+        .iter()
+        .max_by_key(|(_, (count, _, _))| *count)
+        .filter(|(dominant, (count, _, _))| {
+            sequences
+                .iter()
+                .all(|(offset, (other, _, _))| offset == *dominant || other < count)
+        })
+    {
+        for (index, label) in labels.iter_mut().enumerate().take(last).skip(first + 1) {
+            if let Some(number) = label {
+                let offset = *number as i64 - index as i64;
+                if offset != dominant && count >= 4 * sequences[&offset].0 {
+                    *label = None;
+                }
+            }
+        }
+    }
     for (i, (blocks, edge)) in pages.iter_mut().zip(edges).enumerate() {
         let furniture = |line: &str| {
             edge.iter().any(|candidate| candidate.trim() == line.trim())
@@ -278,6 +302,25 @@ fn write_html(
 ) -> std::io::Result<()> {
     let title = escape_html_text(title);
     let mut pages: Vec<_> = pages.into_iter().collect();
+    let arabic = predominantly_arabic(
+        pages
+            .iter()
+            .flatten()
+            .filter_map(|block| match block {
+                ReadingBlock::Paragraph(lines) | ReadingBlock::List(lines) => {
+                    Some(lines.as_slice())
+                }
+                ReadingBlock::Heading { text, .. } => Some(std::slice::from_ref(text)),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|text| text.chars()),
+    );
+    let (language, direction, english) = if arabic {
+        ("und-Arab", r#" dir="rtl""#, r#" lang="en" dir="ltr""#)
+    } else {
+        ("und", "", "")
+    };
     mark_cross_page_notes(&mut pages);
     let mut notes = HashMap::<u16, Vec<(usize, usize)>>::new();
     for (index, blocks) in pages.iter().enumerate() {
@@ -329,15 +372,18 @@ fn write_html(
     let outlines: Vec<_> = pages.iter().map(|blocks| is_outline_page(blocks)).collect();
     let mut headings = HashMap::new();
     for (index, blocks) in pages.iter().enumerate() {
-        if outlines[index] {
+        if outlines[index]
+            || blocks
+                .iter()
+                .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        {
             continue;
         }
         for block in blocks {
-            if let ReadingBlock::Heading {
-                text,
-                secondary: false,
-            } = block
-            {
+            if let ReadingBlock::Heading { text, secondary } = block {
+                if *secondary && !predominantly_arabic(text.chars()) {
+                    continue;
+                }
                 headings
                     .entry(heading_key(text))
                     .and_modify(|page| *page = None)
@@ -349,7 +395,7 @@ fn write_html(
     writeln!(
         writer,
         r#"<!doctype html>
-<html lang="und"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="{language}"{direction}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
 html {{ color-scheme: light dark }}
@@ -364,17 +410,18 @@ figure img {{ max-width: 100%; height: auto }}
 .page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
 .contents {{ list-style: none; padding: 0 }}
 .contents li {{ display: flex; justify-content: space-between; gap: 1em }}
+.uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
 .page-preview img {{ width: auto; max-height: 36em }}
 .review {{ border-inline-start: 3px solid GrayText; padding-inline-start: 1em }}
 table {{ border-collapse: collapse }}
 th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
-<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a></p>"#
+<p{english}><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a></p>"#
     )?;
     if partial {
         writeln!(
             writer,
-            "<p>Some text may be missing or inaccurate. Check the source PDF.</p>"
+            "<p{english}>Some text may be missing or inaccurate. Check the source PDF.</p>"
         )?;
     }
     if pages.iter().flatten().any(|block| {
@@ -383,7 +430,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
     }) {
         writeln!(
             writer,
-            "<p>Check mathematical notation against the source PDF.</p>"
+            "<p{english}>Check mathematical notation against the source PDF.</p>"
         )?;
     }
     let contents_pages: Vec<_> = pages
@@ -397,7 +444,10 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         .map(|(index, _)| index + 1)
         .collect();
     if !contents_pages.is_empty() || outlines.iter().any(|&outline| outline) {
-        writeln!(writer, "<nav aria-label=\"Reading copy navigation\"><ul>")?;
+        writeln!(
+            writer,
+            "<nav{english} aria-label=\"Reading copy navigation\"><ul>"
+        )?;
         for page in contents_pages {
             writeln!(
                 writer,
@@ -423,7 +473,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             if continuation_on_this_page.is_none() {
                 writeln!(writer, r#"<span id="page-{page}"></span>"#)?;
                 if options.show_source_page_links {
-                    write_source_page_link(writer, source_id, page)?;
+                    write_source_page_link(writer, source_id, page, english)?;
                 }
             }
         } else {
@@ -436,10 +486,10 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 });
             writeln!(
                 writer,
-                r#"<section id="page-{page}"><h2 class="page-heading">PDF Page {page}{printed}</h2>"#
+                r#"<section id="page-{page}"><h2 class="page-heading"{english}>PDF Page {page}{printed}</h2>"#
             )?;
             if options.show_source_page_links {
-                write_source_page_link(writer, source_id, page)?;
+                write_source_page_link(writer, source_id, page, english)?;
             }
         }
         if review_pages.get(index) == Some(&true)
@@ -450,20 +500,26 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             if options.continuous {
                 writeln!(
                     writer,
-                    r#"<p class="review">Check PDF page {page} against the source. Text or visual details may be inaccurate.</p>"#
+                    r#"<p class="review"{english}>Check PDF page {page} against the source. Text or visual details may be inaccurate.</p>"#
                 )?;
             } else {
                 writeln!(
                     writer,
-                    r#"<p class="review">Check this page against the source PDF. Text or visual details may be inaccurate.</p>"#
+                    r#"<p class="review"{english}>Check this page against the source PDF. Text or visual details may be inaccurate.</p>"#
                 )?;
             }
         }
         if blocks.is_empty() {
             if options.continuous {
-                writeln!(writer, "<p>No text was recognized on PDF page {page}.</p>")?;
+                writeln!(
+                    writer,
+                    "<p{english}>No text was recognized on PDF page {page}.</p>"
+                )?;
             } else {
-                writeln!(writer, "<p>No text was recognized on this page.</p>")?;
+                writeln!(
+                    writer,
+                    "<p{english}>No text was recognized on this page.</p>"
+                )?;
             }
         }
         let art_page = blocks
@@ -479,7 +535,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             if art_page && !art_text_open && !matches!(block, ReadingBlock::PagePreview { .. }) {
                 writeln!(
                     writer,
-                    "<details><summary>Recognized Text (Check Against Source)</summary>"
+                    "<details><summary{english}>Recognized Text (Check Against Source)</summary>"
                 )?;
                 art_text_open = true;
             }
@@ -549,7 +605,10 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         continuations[current_page] = Some(first);
                         separator = next_separator.unwrap_or(" ");
                     }
-                    write!(writer, r#"<p id="{id}" dir="auto">"#)?;
+                    let attributes = text_attributes(
+                        segments.iter().flat_map(|(_, _, _, text, _)| text.chars()),
+                    );
+                    write!(writer, r#"<p id="{id}" {attributes}>"#)?;
                     for (segment_page, segment_block, separator, text, runs) in &segments {
                         let source_page = segment_page + 1;
                         if *segment_page != index {
@@ -559,8 +618,9 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                             }
                             write!(
                                 writer,
-                                r#"<span id="page-{source_page}-block-{}" dir="auto">"#,
-                                segment_block + 1
+                                r#"<span id="page-{source_page}-block-{}" {}>"#,
+                                segment_block + 1,
+                                text_attributes(text.chars())
                             )?;
                         }
                         write_styled(writer, text, runs, source_page, &notes)?;
@@ -571,7 +631,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     writeln!(writer, "</p>")?;
                     if options.continuous && options.show_source_page_links {
                         for (segment_page, _, _, _, _) in segments.iter().skip(1) {
-                            write_source_page_link(writer, source_id, segment_page + 1)?;
+                            write_source_page_link(writer, source_id, segment_page + 1, english)?;
                         }
                     }
                 }
@@ -581,7 +641,11 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         (true, true) | (false, false) => "h3",
                         (false, true) => "h4",
                     };
-                    write!(writer, r#"<{tag} id="{id}" dir="auto">"#)?;
+                    write!(
+                        writer,
+                        r#"<{tag} id="{id}" {}>"#,
+                        text_attributes(text.chars())
+                    )?;
                     write_outline_link(writer, text, outlines[index], &headings)?;
                     writeln!(writer, "</{tag}>")?;
                 }
@@ -598,14 +662,19 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     if !caption.is_empty() {
                         write!(
                             writer,
-                            r#"<figcaption dir="auto">{}</figcaption>"#,
+                            r#"<figcaption {}>{}</figcaption>"#,
+                            text_attributes(caption.chars()),
                             escape_html_text(caption)
                         )?;
                     }
                     writeln!(writer, "</figure>")?;
                 }
                 ReadingBlock::List(items) => {
-                    writeln!(writer, r#"<ul id="{id}" dir="auto">"#)?;
+                    writeln!(
+                        writer,
+                        r#"<ul id="{id}" {}>"#,
+                        text_attributes(items.iter().flat_map(|item| item.chars()))
+                    )?;
                     for item in items {
                         write!(writer, "<li>")?;
                         write_outline_link(writer, item, outlines[index], &headings)?;
@@ -614,21 +683,50 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     writeln!(writer, "</ul>")?;
                 }
                 ReadingBlock::Contents(entries) => {
-                    writeln!(writer, r#"<ul class="contents" id="{id}" dir="auto">"#)?;
-                    for (label, number) in entries {
-                        let target = printed_pages
-                            .get(number)
-                            .copied()
-                            .flatten()
-                            .or_else(|| headings.get(&heading_key(label)).copied().flatten());
+                    let attributes =
+                        text_attributes(entries.iter().flat_map(|(label, _)| label.chars()));
+                    writeln!(writer, r#"<ul class="contents" id="{id}" {attributes}>"#)?;
+                    for (label, destination) in entries {
+                        let arabic_title = predominantly_arabic(label.chars());
+                        let number = match destination {
+                            ContentsPage::Number(number) => Some(*number),
+                            ContentsPage::Uncertain(token) if arabic_title => page_number(token),
+                            ContentsPage::Uncertain(_) => None,
+                        };
+                        let printed =
+                            number.and_then(|number| printed_pages.get(&number).copied().flatten());
+                        let heading = headings.get(&heading_key(label)).copied().flatten();
+                        let target = if arabic_title {
+                            heading.or_else(|| {
+                                printed.filter(|&page| {
+                                    pages
+                                        .get(page - 1)
+                                        .is_some_and(|blocks| arabic_title_on_page(label, blocks))
+                                })
+                            })
+                        } else {
+                            printed.or(heading)
+                        };
+                        let check_number = arabic_title && (printed.is_none() || printed != target);
                         let label = escape_html_text(label);
                         if let Some(target) = target {
-                            writeln!(
-                                writer,
-                                r##"<li><a href="#page-{target}">{label}</a><span>{number}</span></li>"##
-                            )?;
+                            write!(writer, r##"<li><a href="#page-{target}">{label}</a>"##)?;
                         } else {
-                            writeln!(writer, "<li><span>{label}</span><span>{number}</span></li>")?;
+                            write!(writer, "<li><span>{label}</span>")?;
+                        }
+                        match destination {
+                            ContentsPage::Number(number) if !check_number => {
+                                writeln!(writer, "<span>{number}</span></li>")?
+                            }
+                            ContentsPage::Number(number) => writeln!(
+                                writer,
+                                r#"<span class="uncertain-page" title="Check page number against the source PDF">{number}</span></li>"#
+                            )?,
+                            ContentsPage::Uncertain(token) => writeln!(
+                                writer,
+                                r#"<span class="uncertain-page" title="Check page number against the source PDF">{}</span></li>"#,
+                                escape_html_text(token)
+                            )?,
                         }
                     }
                     writeln!(writer, "</ul>")?;
@@ -647,7 +745,8 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 }
                 ReadingBlock::Footnote { text, .. } => writeln!(
                     writer,
-                    r#"<aside id="{id}" role="doc-footnote" dir="auto">{}</aside>"#,
+                    r#"<aside id="{id}" role="doc-footnote" {}>{}</aside>"#,
+                    text_attributes(text.chars()),
                     escape_html_text(text)
                 )?,
                 ReadingBlock::Table { rows, headers } => write_table(writer, &id, rows, *headers)?,
@@ -692,11 +791,20 @@ fn write_source_page_link(
     writer: &mut impl Write,
     source_id: &str,
     page: usize,
+    english: &str,
 ) -> std::io::Result<()> {
     writeln!(
         writer,
-        r#"<p class="page-links"><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Source Page {page}</a></p>"#
+        r#"<p class="page-links"{english}><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Source Page {page}</a></p>"#
     )
+}
+
+fn text_attributes(text: impl Iterator<Item = char>) -> &'static str {
+    if predominantly_arabic(text) {
+        r#"dir="rtl" lang="und-Arab""#
+    } else {
+        r#"dir="auto""#
+    }
 }
 
 fn note_target(
@@ -811,7 +919,7 @@ fn bottom_furniture(block: &ReadingBlock) -> bool {
     match block {
         ReadingBlock::Footnote { .. } => true,
         ReadingBlock::Paragraph(lines) => {
-            matches!(lines.as_slice(), [line] if line.trim().parse::<u32>().is_ok())
+            matches!(lines.as_slice(), [line] if page_number(line).is_some())
         }
         _ => false,
     }
@@ -921,13 +1029,42 @@ fn heading_key(text: &str) -> String {
     text.split_whitespace()
         .map(|word| {
             word.chars()
-                .filter(|ch| ch.is_alphanumeric())
+                .filter(|ch| ch.is_alphanumeric() && *ch != 'ـ')
                 .flat_map(char::to_lowercase)
                 .collect::<String>()
         })
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Small Arabic digits sometimes resemble unrelated glyphs even across OCR
+/// crops. A numeric destination also needs corroborating title text.
+fn arabic_title_on_page(title: &str, blocks: &[ReadingBlock]) -> bool {
+    if blocks
+        .iter()
+        .any(|block| matches!(block, ReadingBlock::Contents(_)))
+    {
+        return false;
+    }
+    let title = heading_key(title);
+    let words: HashSet<_> = title
+        .split_whitespace()
+        .filter(|word| word.chars().count() >= 4 && predominantly_arabic(word.chars()))
+        .collect();
+    if words.len() < 3 {
+        return false;
+    }
+    blocks.iter().any(|block| {
+        let text = match block {
+            ReadingBlock::Heading { text, .. } => heading_key(text),
+            ReadingBlock::Paragraph(lines) => heading_key(&lines.join(" ")),
+            _ => return false,
+        };
+        let tokens: HashSet<_> = text.split_whitespace().collect();
+        let matches = words.iter().filter(|word| tokens.contains(**word)).count();
+        matches >= 3 && matches * 4 >= words.len() * 3
+    })
 }
 
 fn line_separator(text: &mut String, next: &str, compounds: &HashSet<String>) -> &'static str {
@@ -1114,14 +1251,101 @@ mod tests {
     }
 
     #[test]
+    fn rejects_conflicting_print_number_runs_inside_a_stable_sequence() {
+        let numbers = [1, 2, 3, 4, 20, 21, 7, 8, 9, 10, 1, 2];
+        let edges: Vec<_> = numbers
+            .iter()
+            .map(|number| vec![number.to_string()])
+            .collect();
+        let mut pages: Vec<_> = edges
+            .iter()
+            .map(|lines| vec![ReadingBlock::Paragraph(lines.clone())])
+            .collect();
+        let labels = remove_running_furniture(&mut pages, &edges);
+        assert_eq!(&labels[4..6], &[None, None]);
+        assert_eq!(&labels[6..10], &[Some(7), Some(8), Some(9), Some(10)]);
+        assert_eq!(&labels[10..], &[Some(1), Some(2)]);
+        assert_eq!(pages[4], vec![ReadingBlock::Paragraph(vec!["20".into()])]);
+    }
+
+    #[test]
+    fn arabic_numbers_and_direction_preserve_verified_destinations() {
+        let mut pages = vec![
+            vec![ReadingBlock::Contents(vec![
+                (
+                    "تاريخ العلوم العربية الحديثة".into(),
+                    ContentsPage::Number(12),
+                ),
+                ("النتائج النهائية للدراسة".into(), ContentsPage::Number(13)),
+                (
+                    "عنوان غير مؤكد".into(),
+                    ContentsPage::Uncertain("YV".into()),
+                ),
+            ])],
+            vec![ReadingBlock::Paragraph(vec![
+                "PDF تاريخ العلوم العربية الحديثة.".into(),
+                "٩".into(),
+                "١٢".into(),
+            ])],
+            vec![ReadingBlock::Paragraph(vec![
+                "وهذا نص عربي آخر.".into(),
+                "۱۳".into(),
+            ])],
+        ];
+        let labels = remove_running_furniture(
+            &mut pages,
+            &[vec![], vec!["٩".into(), "١٢".into()], vec!["۱۳".into()]],
+        );
+        assert!(
+            matches!(&pages[1][0], ReadingBlock::Paragraph(lines) if lines.last().is_some_and(|line| line == "٩"))
+        );
+        assert_eq!(labels, vec![None, Some(12), Some(13)]);
+        let mut html = Vec::new();
+        write_html(
+            &mut html,
+            "كتاب",
+            "source",
+            false,
+            pages,
+            &labels,
+            &[],
+            &[],
+            &[],
+            ReadingCopyOptions::default(),
+        )
+        .unwrap();
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.contains(r#"<html lang="und-Arab" dir="rtl">"#));
+        assert!(
+            html.contains(r#"<p id="page-2-block-1" dir="rtl" lang="und-Arab">PDF تاريخ العلوم"#)
+        );
+        assert!(html.contains(r##"<a href="#page-2">تاريخ العلوم العربية الحديثة</a>"##));
+        assert!(
+            html.contains(r#"<span>النتائج النهائية للدراسة</span><span class="uncertain-page""#)
+        );
+        assert!(html.contains(r#"<span>عنوان غير مؤكد</span><span class="uncertain-page""#));
+        assert!(html.contains(r#"<h2 class="page-heading" lang="en" dir="ltr">PDF Page 2"#));
+        assert!(!html.contains("١٢</p>"));
+        assert_eq!(page_number("١ ۲٣"), Some(123));
+        assert_eq!(page_number("١٢Y"), None);
+        assert_eq!(page_number("٥٠٠٠٠٠٠٠٠٠"), None);
+        let legacy: ReadingBlock =
+            serde_json::from_str(r#"{"kind":"contents","value":[["Title",12]]}"#).unwrap();
+        assert_eq!(
+            legacy,
+            ReadingBlock::Contents(vec![("Title".into(), ContentsPage::Number(12))])
+        );
+    }
+
+    #[test]
     fn links_contents_only_with_unambiguous_page_or_heading_evidence() {
         let mut html = Vec::new();
         let pages = vec![
             vec![ReadingBlock::Contents(vec![
-                ("First".into(), 11),
-                ("Ambiguous".into(), 20),
-                ("Unknown".into(), 50),
-                ("II. A Chapter Title".into(), 80),
+                ("First".into(), ContentsPage::Number(11)),
+                ("Ambiguous".into(), ContentsPage::Number(20)),
+                ("Unknown".into(), ContentsPage::Number(50)),
+                ("II. A Chapter Title".into(), ContentsPage::Number(80)),
             ])],
             vec![ReadingBlock::Heading {
                 text: "A Chapter Title".into(),

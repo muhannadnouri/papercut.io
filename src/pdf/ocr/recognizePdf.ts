@@ -214,7 +214,8 @@ async function recognizePdfAttempt(
         await engine.start?.()
         throwIfPdfOcrAborted(options.signal)
         const matchingEngine = (layer: PdfPageTextLayer) => pdfOcrEngineOf(layer) === engine.id &&
-          (engine.id !== 'myna' || (layer.ocr?.modelRevision === engine.modelRevision && layer.ocr?.layoutVersion === 1))
+          (engine.id !== 'myna' || (engine.layoutVersion !== undefined &&
+            layer.ocr?.modelRevision === engine.modelRevision && layer.ocr?.layoutVersion === engine.layoutVersion))
         const reusable = staged && matchingEngine(staged) ? staged
           : existing && matchingEngine(existing) && !improvingPage ? existing : null
         if (reusable) {

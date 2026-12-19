@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Compose the native detector and readers over the same raster and PDF text
-//! that the app already prepares. Keep this path behind the parity test until
-//! its end-to-end quality can be compared with the full upstream worker.
+//! Compose the native detector and readers over the raster and PDF text layer
+//! prepared by the shared recognition job.
 
-use super::super::PageTextLayer;
+use super::super::{page_number, predominantly_arabic, PageTextLayer};
 use super::{
     cpu_session, crop, detector, Detector, LineCrop, LineReader, NativeResult, MAX_DETECTOR_PIXELS,
 };
@@ -39,6 +38,8 @@ pub(super) struct Line {
     pub(super) source: &'static str,
     #[serde(skip)]
     pub(super) styles: Vec<super::super::page_text::TextStyleRun>,
+    #[serde(skip)]
+    pub(super) number_confirmed: bool,
 }
 
 pub(super) struct PageReader {
@@ -97,7 +98,7 @@ impl PageReader {
         check()?;
         let initial = self.detect(gray)?;
         check()?;
-        let (rotation, rotated, (mut lines, scale)) = if recovered.is_empty() {
+        let (rotation, rotated, (lines, scale)) = if recovered.is_empty() {
             self.orient(gray, initial)?
         } else {
             (0, None, initial)
@@ -113,20 +114,49 @@ impl PageReader {
         } else {
             0.0
         };
+        let bright = (recovered.is_empty() && lines.len() <= 16)
+            .then(|| bright_text_raster(gray))
+            .flatten();
+        let mut lines: Vec<_> = lines
+            .into_iter()
+            .map(|line| (scale_line(line, scale), gray, false))
+            .collect();
+        if let Some(bright) = &bright {
+            check()?;
+            // The optional highlight pass must not discard a usable dark-ink detection.
+            if let Ok((extra, scale)) = self.detect(bright) {
+                if (3..=40).contains(&extra.len()) {
+                    for line in extra {
+                        let line = scale_line(line, scale);
+                        lines.push((line, bright, true));
+                    }
+                }
+            }
+        }
         lines.sort_by(|a, b| {
-            let a = line_bounds(a, 0.0);
-            let b = line_bounds(b, 0.0);
+            let a = line_bounds(&a.0, 0.0);
+            let b = line_bounds(&b.0, 0.0);
             a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]))
         });
+        // Read full lines first so isolated glyphs can use the page's script.
+        let mut lines: Vec<_> = lines.into_iter().enumerate().collect();
+        lines.sort_by_key(|(_, (line, _, _))| short_line(line));
         let mut new = Vec::new();
+        let mut bright_lines = Vec::new();
+        let mut arabic_page = None;
         let mut needs_review = false;
-        for mut line in lines {
+        for (index, (mut line, gray, bright)) in lines {
             check()?;
-            line.height /= scale;
-            for point in &mut line.centre {
-                point[0] /= scale;
-                point[1] /= scale;
-            }
+            let short = short_line(&line);
+            let arabic_page = short
+                && *arabic_page.get_or_insert_with(|| {
+                    predominantly_arabic(
+                        recovered
+                            .iter()
+                            .chain(new.iter().map(|(_, line): &(usize, Line)| line))
+                            .flat_map(|line| line.text.chars()),
+                    )
+                });
             let upright = line_bounds(&line, 0.0);
             let layout = if slope == 0.0 {
                 upright
@@ -169,20 +199,70 @@ impl PageReader {
                     result = alternate;
                 }
             }
+            let mut number_confirmed = false;
+            if predominantly_arabic(result.0.chars())
+                && result.1 < 0.9
+                && (arabic_page || (!short && result.0.split_whitespace().count() >= 3))
+            {
+                // Wider vertical context retains small dots and accents cut by the refiner.
+                if let Some(alternate) = self.arabic_crop(gray, &line, 1.3)? {
+                    if predominantly_arabic(alternate.0.chars()) && alternate.1 > result.1 + 0.015 {
+                        result = alternate;
+                    }
+                }
+            } else if arabic_page
+                && !predominantly_arabic(result.0.chars())
+                && (layout_bounds[0] < native.width * 0.22
+                    || layout_bounds[2] > native.width * 0.78
+                    || layout_bounds[1] < native.height * 0.13
+                    || layout_bounds[3] > native.height * 0.87)
+            {
+                let variants = [
+                    self.arabic_crop(gray, &line, 1.3)?,
+                    self.arabic_crop(gray, &line, 1.6)?,
+                ];
+                (result, number_confirmed) = select_arabic_number(result, variants);
+            }
             let (text, confidence) = result;
+            if bright
+                && (confidence < 0.55 || text.chars().filter(|c| c.is_alphabetic()).count() < 5)
+            {
+                continue;
+            }
             if !text.trim().is_empty() && confidence >= 0.3 {
-                new.push(Line {
-                    text: text.trim().into(),
-                    bounds,
-                    layout_bounds,
-                    source: "ocr",
-                    styles: Vec::new(),
-                });
+                let target = if bright { &mut bright_lines } else { &mut new };
+                target.push((
+                    index,
+                    Line {
+                        text: text.trim().into(),
+                        bounds,
+                        layout_bounds,
+                        source: "ocr",
+                        styles: Vec::new(),
+                        number_confirmed,
+                    },
+                ));
             } else {
                 needs_review = true;
             }
         }
-        let new = remove_contained_ltr_fragments(new);
+        bright_lines.retain(|(_, line)| {
+            !new.iter().any(|(_, old)| {
+                old.text.chars().filter(|c| c.is_alphabetic()).count() >= 4
+                    && overlapping(line.layout_bounds, old.layout_bounds)
+            })
+        });
+        if bright_lines.len() >= 3 {
+            needs_review = true;
+            new.retain(|(_, old)| {
+                !bright_lines
+                    .iter()
+                    .any(|(_, line)| overlapping(line.layout_bounds, old.layout_bounds))
+            });
+            new.extend(bright_lines);
+        }
+        new.sort_by_key(|(index, _)| *index);
+        let new = remove_contained_ltr_fragments(new.into_iter().map(|(_, line)| line).collect());
         // Preserve the original ordering of native text. Insert recovered OCR
         // before the next native line vertically following its source region.
         let mut output = Vec::with_capacity(recovered.len() + new.len());
@@ -231,6 +311,19 @@ impl PageReader {
         let confidence =
             glyphs.iter().map(|glyph| glyph.confidence).sum::<f32>() / glyphs.len().max(1) as f32;
         Ok((logical_text(&logical), confidence))
+    }
+
+    fn arabic_crop(
+        &mut self,
+        gray: &GrayImage,
+        line: &detector::DetectedLine,
+        factor: f32,
+    ) -> NativeResult<Option<(String, f32)>> {
+        let Ok(strip) = crop::line_ink(gray, &line.centre, line.height * factor) else {
+            return Ok(None);
+        };
+        self.read_line("_W_woth", &strip.resize(32), &strip)
+            .map(Some)
     }
 
     fn orient(
@@ -304,6 +397,147 @@ impl PageReader {
         }
         Ok((lines, scale))
     }
+}
+
+fn scale_line(mut line: detector::DetectedLine, scale: f32) -> detector::DetectedLine {
+    line.height /= scale;
+    for point in &mut line.centre {
+        point[0] /= scale;
+        point[1] /= scale;
+    }
+    line
+}
+
+fn short_line(line: &detector::DetectedLine) -> bool {
+    let bounds = line_bounds(line, 0.0);
+    bounds[2] - bounds[0] <= 4.0 * line.height
+}
+
+fn select_arabic_number(
+    original: (String, f32),
+    variants: [Option<(String, f32)>; 2],
+) -> ((String, f32), bool) {
+    let candidate = |reading: &(String, f32)| {
+        page_number(&reading.0).filter(|&number| number > 0 && reading.1 >= 0.45)
+    };
+    let arabic_digits = |reading: &(String, f32)| {
+        reading
+            .0
+            .chars()
+            .any(|c| matches!(c, '٠'..='٩' | '۰'..='۹'))
+    };
+    let original_number = candidate(&original);
+    let mut readings: Vec<_> = variants
+        .into_iter()
+        .flatten()
+        .filter(|reading| candidate(reading).is_some())
+        .collect();
+    readings.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (index, reading) in readings.iter().enumerate() {
+        let number = candidate(reading);
+        let agrees = number == original_number
+            || readings
+                .iter()
+                .enumerate()
+                .any(|(other, reading)| other != index && candidate(reading) == number);
+        if agrees && arabic_digits(reading) {
+            return (
+                if number == original_number && original.1 > reading.1 {
+                    original
+                } else {
+                    reading.clone()
+                },
+                true,
+            );
+        }
+    }
+    // A single strong reading may still be useful as text. Page labels need
+    // neighboring numbering evidence, and contents retain uncertain tokens.
+    if original_number.is_none() {
+        if let Some(reading) = readings
+            .into_iter()
+            .find(|reading| arabic_digits(reading) && reading.1 >= 0.65)
+        {
+            return (reading, false);
+        }
+    }
+    (original, false)
+}
+
+fn overlapping(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[2].min(b[2]) - a[0].max(b[0]) > 0.5 * (a[2] - a[0]).min(b[2] - b[0])
+        && a[3].min(b[3]) - a[1].max(b[1]) > 0.5 * (a[3] - a[1]).min(b[3] - b[1])
+}
+
+/// A raised paper tone with sparse highlights can contain light-on-dark text.
+fn bright_text_raster(gray: &GrayImage) -> Option<GrayImage> {
+    let mut histogram = [0usize; 256];
+    for pixel in gray.pixels() {
+        histogram[pixel[0] as usize] += 1;
+    }
+    let percentile = |rank| {
+        let mut count = 0;
+        histogram
+            .iter()
+            .position(|n| {
+                count += n;
+                count > rank
+            })
+            .unwrap_or(255)
+    };
+    let paper = percentile(gray.len() / 2);
+    let white = percentile(gray.len() * 99 / 100);
+    if paper >= 235 || white < paper + 15 {
+        return None;
+    }
+    let floor = paper + 8;
+    let range = (white - floor).max(8);
+    Some(GrayImage::from_fn(gray.width(), gray.height(), |x, y| {
+        let ink = (gray.get_pixel(x, y)[0] as usize).saturating_sub(floor);
+        image::Luma([255 - (ink * 255 / range).min(255) as u8])
+    }))
+}
+
+#[test]
+fn script_retry_requires_a_plausible_arabic_number() {
+    let original = ("Y9".into(), 0.9);
+    let number = ("١٩".into(), 0.7);
+    assert_eq!(
+        select_arabic_number(
+            original.clone(),
+            [Some(number.clone()), Some(("۱۹".into(), 0.6))]
+        ),
+        (number.clone(), true)
+    );
+    assert_eq!(
+        select_arabic_number(original.clone(), [Some(number.clone()), None]),
+        (number, false)
+    );
+    assert_eq!(
+        select_arabic_number(
+            original.clone(),
+            [Some(("١٩".into(), 0.4)), Some(("١٩A".into(), 0.9))]
+        ),
+        (original, false)
+    );
+    assert_eq!(
+        select_arabic_number(("١٩".into(), 0.8), [Some(("١٨".into(), 0.82)), None]),
+        (("١٩".into(), 0.8), false)
+    );
+}
+
+#[test]
+fn bright_text_raster_ignores_white_paper_and_preserves_highlights() {
+    assert!(bright_text_raster(&GrayImage::from_pixel(10, 10, image::Luma([255]))).is_none());
+    let mut paper = GrayImage::from_pixel(10, 10, image::Luma([200]));
+    for x in 0..3 {
+        paper.put_pixel(x, 0, image::Luma([230]));
+    }
+    paper.put_pixel(5, 5, image::Luma([40]));
+    let ink = bright_text_raster(&paper).unwrap();
+    assert_eq!(ink.get_pixel(0, 0)[0], 0);
+    assert_eq!(ink.get_pixel(5, 5)[0], 255);
+    assert_eq!(ink.get_pixel(9, 9)[0], 255);
 }
 
 #[test]
@@ -655,6 +889,7 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
                 layout_bounds: bounds,
                 source: "text",
                 styles: block.styles.clone(),
+                number_confirmed: true,
             });
         }
         continues = !block.text.ends_with('\n');

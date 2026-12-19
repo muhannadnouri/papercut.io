@@ -34,7 +34,7 @@ native-tts-ios = ["native-tts-core", "native-text-preprocessing-static", "sherpa
 native-tts-static = ["native-tts-core", "sherpa-onnx/static", "myna-ocr-linked", "dep:ort-sys"]
 native-tts-shared = ["native-tts-core", "native-text-preprocessing", "sherpa-onnx/shared", "myna-ocr-linked", "dep:ort-sys"]
 # Native OCR uses the same ONNX Runtime linkage as the target app.
-myna-ocr-linked = ["dep:icu_properties", "dep:ort", "dep:reqwest"]
+myna-ocr-linked = ["dep:ort", "dep:reqwest"]
 myna-ocr-dynamic = ["myna-ocr-linked", "ort/load-dynamic"]
 native-translation-llama = ["dep:reqwest", "dep:llama-cpp-2"]
 native-translation-vulkan = ["native-translation-llama", "llama-cpp-2/vulkan"]
@@ -90,7 +90,7 @@ tempfile = "3"
 percent-encoding = "2.3"
 regex = "1.12"
 icu_normalizer = { version = "2.1", default-features = false, features = ["compiled_data"] }
-icu_properties = { version = "2.1", default-features = false, features = ["compiled_data"], optional = true }
+icu_properties = { version = "2.1", default-features = false, features = ["compiled_data"] }
 kuchikiki = "=0.8.8-speedreader"
 cssparser = "=0.29.6"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }

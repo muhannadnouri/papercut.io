@@ -8,6 +8,7 @@ export type PdfOcrEngineId = 'tesseract' | 'myna'
 export interface PdfOcrEngine {
   readonly id: PdfOcrEngineId
   readonly modelRevision?: string
+  readonly layoutVersion?: number
   start?: () => Promise<void>
   recognize(
     page: PDFPageProxy,

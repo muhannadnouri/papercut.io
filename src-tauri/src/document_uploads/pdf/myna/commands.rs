@@ -60,6 +60,16 @@ pub(crate) struct ModelStatus {
     download_pending: bool,
 }
 
+// A newer layout version invalidates reusable OCR when the user runs Myna again.
+pub(super) const LAYOUT_VERSION: u8 = 2;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecognitionVersion {
+    model_revision: &'static str,
+    layout_version: u8,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ModelProgress {
@@ -198,7 +208,7 @@ pub(crate) async fn myna_ocr_start<R: Runtime>(
     window: WebviewWindow<R>,
     app: AppHandle<R>,
     job: String,
-) -> Result<&'static str, String> {
+) -> Result<RecognitionVersion, String> {
     main_window(&window)?;
     if job.is_empty() || job.len() > 100 {
         return Err("Invalid Myna job.".into());
@@ -224,7 +234,10 @@ pub(crate) async fn myna_ocr_start<R: Runtime>(
             let reader = models::load(&root(&app)?, || job.check())?;
             job.check()?;
             *lock(&job.reader)? = Some(reader);
-            Ok(models::REVISION)
+            Ok(RecognitionVersion {
+                model_revision: models::REVISION,
+                layout_version: LAYOUT_VERSION,
+            })
         })();
         if result.is_err() {
             close_job(&state, &job.key)?;
@@ -346,7 +359,7 @@ fn recognize_layer_checked(
     image_regions: &[[f32; 4]],
     check: impl Fn() -> Result<(), String>,
 ) -> Result<Option<PageTextLayer>, String> {
-    let (lines, rotation, deskewed, needs_review) = reader
+    let (lines, rotation, deskewed, mut needs_review) = reader
         .recognize(&raster.to_luma8(), native, visibility, &check)
         .map_err(|error| error.to_string())?;
     let (ordered, mut reading_layout) = layout::analyze(
@@ -354,6 +367,10 @@ fn recognize_layer_checked(
         deskewed,
         (rotation == 0).then_some((raster, native.width, native.height)),
     );
+    needs_review |= reading_layout.iter().any(|block| {
+        matches!(block, crate::document_uploads::pdf::ReadingBlock::Contents(entries)
+            if entries.iter().any(|(_, destination)| matches!(destination, crate::document_uploads::pdf::ContentsPage::Uncertain(_))))
+    });
     check()?;
     let cropped_images = layout::insert_native_images(
         &mut reading_layout,
@@ -389,7 +406,7 @@ fn recognize_layer_checked(
     layer.ocr = Some(PageOcr::Myna {
         model_revision: models::REVISION.into(),
         text_rotation: rotation,
-        layout_version: 1,
+        layout_version: LAYOUT_VERSION,
         needs_review: needs_review || (visual && !cropped_images),
         reading_layout: Some(reading_layout),
     });

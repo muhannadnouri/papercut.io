@@ -516,6 +516,7 @@ fn check_native_command_flow(
     )
     .unwrap();
     assert_eq!(layer["ocr"]["engine"], "myna");
+    assert_eq!(layer["ocr"]["layoutVersion"], commands::LAYOUT_VERSION);
     assert!(layer["ocr"]["readingLayout"].is_array());
     invoke(
         "document_uploads_store_pdf_page_text",
@@ -533,7 +534,7 @@ fn check_native_command_flow(
     .unwrap();
     assert_eq!(
         invoke("myna_ocr_start", json!({"job": "new-webview"})).unwrap(),
-        models::REVISION
+        json!({"modelRevision": models::REVISION, "layoutVersion": commands::LAYOUT_VERSION})
     );
     invoke("myna_ocr_close", json!({"job": "review"})).unwrap();
     assert!(invoke("myna_ocr_remove", json!({})).is_err());
