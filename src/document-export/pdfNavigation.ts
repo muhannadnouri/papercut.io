@@ -5,6 +5,7 @@ import {
   pdfJsAssetRoot,
 } from '../pdf/pdfJs'
 import { getUploadedPdfAssetUrl } from '../uploads/DocumentUploads'
+import { withPdfOcrCanvas } from '../pdf/ocr/pdfOcrEngine'
 
 interface OutlineEntry {
   title: string
@@ -187,39 +188,78 @@ async function readNotes(pdf: PDFDocumentProxy, linkType: number) {
   return notes
 }
 
-/** Read optional navigation from the actual PDF at export time. OCR remains usable
- * when a damaged or unusual PDF does not expose this metadata. */
+async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentProxy, linkType: number) => Promise<T>): Promise<T> {
+  const sourceUrl = await getUploadedPdfAssetUrl(documentUrl)
+  const pdfjs = await loadPdfJs()
+  const assetRoot = pdfJsAssetRoot()
+  const task = pdfjs.getDocument({
+    url: sourceUrl,
+    disableStream: true,
+    rangeChunkSize: 1_048_576,
+    standardFontDataUrl: `${assetRoot}standard_fonts/`,
+    wasmUrl: `${assetRoot}wasm/`,
+  })
+  try {
+    return await consume(await task.promise, pdfjs.AnnotationType.LINK)
+  } finally {
+    await task.destroy()
+  }
+}
+
+/** Read optional navigation from the actual PDF at export time. */
 export async function readPdfNavigation(documentUrl: string): Promise<PdfNavigation | undefined> {
   try {
-    const sourceUrl = await getUploadedPdfAssetUrl(documentUrl)
-    const pdfjs = await loadPdfJs()
-    const assetRoot = pdfJsAssetRoot()
-    const task = pdfjs.getDocument({
-      url: sourceUrl,
-      disableStream: true,
-      rangeChunkSize: 1_048_576,
-      standardFontDataUrl: `${assetRoot}standard_fonts/`,
-      wasmUrl: `${assetRoot}wasm/`,
-    })
-    try {
-      const pdf = await task.promise
+    return await withSourcePdf(documentUrl, async (pdf, linkType) => {
       const [labels, outline, notes] = await Promise.all([
         pdf.getPageLabels().catch(() => null),
         readOutline(pdf).catch(() => []),
-        readNotes(pdf, pdfjs.AnnotationType.LINK).catch(() => []),
+        readNotes(pdf, linkType).catch(() => []),
       ])
       if (!labels?.length && !outline.length && !notes.length) {
         return
       }
       return {
-        labels: (labels ?? []).map(label => label.slice(0, 100)),
+        labels: (labels ?? []).map(label => Array.from(label).slice(0, 100).join('')),
         outline,
         notes,
       }
-    } finally {
-      await task.destroy()
-    }
+    })
   } catch {
     return undefined
   }
+}
+
+/** Preserve unselected pages using the same bounded PDF rendering path as OCR. */
+export async function readPdfPageImages(documentUrl: string, pageCount: number, selected: number[]): Promise<Record<number, string>> {
+  return withSourcePdf(documentUrl, async pdf => {
+    if (pdf.numPages !== pageCount) {
+      throw new Error('PDF page count changed')
+    }
+    const included = new Set(selected)
+    const images: Record<number, string> = {}
+    let bytes = 0
+    for (let number = 1; number <= pageCount; number++) {
+      if (included.has(number)) {
+        continue
+      }
+      const page = await pdf.getPage(number)
+      try {
+        const { width, height } = page.getViewport({ scale: 1 })
+        const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
+        const image = await withPdfOcrCanvas(page, scale, undefined, canvas => canvas.toDataURL('image/jpeg', 0.9))
+        if (!image.startsWith('data:image/jpeg;base64,')) {
+          throw new Error('Could not render PDF page')
+        }
+        const jpeg = image.slice('data:image/jpeg;base64,'.length)
+        bytes += jpeg.length
+        if (bytes > 64 * 1024 * 1024) {
+          throw new RangeError('PDF page images exceed the export limit')
+        }
+        images[number] = jpeg
+      } finally {
+        page.cleanup()
+      }
+    }
+    return images
+  })
 }

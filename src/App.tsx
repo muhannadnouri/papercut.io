@@ -738,6 +738,7 @@ function App() {
                   <PdfRecognitionPrompt
                     key={selectedDocument.url}
                     documentUrl={selectedDocument.url}
+                    pageCount={selectedDocument.sections}
                     textStatus={selectedDocument.textStatus}
                     status={documentImport}
                     onCancel={cancelDocumentBatch}

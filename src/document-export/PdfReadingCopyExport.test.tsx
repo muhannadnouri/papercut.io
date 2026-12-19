@@ -15,11 +15,17 @@ import {
 import { uploadedPdfHasOcrText } from '../uploads/DocumentUploads'
 import type { UploadedDocumentTextStatus } from '../uploads/DocumentUploads'
 import { PdfReadingCopyExport } from './PdfReadingCopyExport'
-import { readPdfNavigation } from './pdfNavigation'
+import {
+  readPdfNavigation,
+  readPdfPageImages,
+} from './pdfNavigation'
 import { usePdfReadingCopyAvailability } from './usePdfReadingCopyAvailability'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
-vi.mock('./pdfNavigation', () => ({ readPdfNavigation: vi.fn() }))
+vi.mock('./pdfNavigation', () => ({
+  readPdfNavigation: vi.fn(),
+  readPdfPageImages: vi.fn(),
+}))
 vi.mock('../uploads/DocumentUploads', () => ({ uploadedPdfHasOcrText: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -75,7 +81,7 @@ it('sends save outcomes to the app and keeps picker cancellation quiet', async (
     documentUrl,
     options: {
       continuous: false,
-      showSourcePageLinks: true,
+      showSourcePageLinks: false,
     },
   })
   expect(onNotice).toHaveBeenLastCalledWith({
@@ -92,7 +98,6 @@ it('exports a continuous reading copy without repeated source links', async () =
   await act(async () => {
     const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]')
     radios[1].click()
-    container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
   })
   await act(async () => container.querySelector('button')!.click())
   expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', {
@@ -119,8 +124,37 @@ it('passes native PDF navigation to the export writer when available', async () 
     documentUrl,
     options: {
       continuous: false,
-      showSourcePageLinks: true,
+      showSourcePageLinks: false,
       navigation,
+    },
+  })
+})
+
+it('validates selected PDF pages and includes only the requested skipped-page images', async () => {
+  vi.mocked(invoke).mockResolvedValue(true)
+  vi.mocked(readPdfPageImages).mockResolvedValue({ 2: 'jpeg' })
+  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} pageCount={3} onNotice={() => {}} />))
+  await act(async () => {
+    container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[3].click()
+  })
+  const button = container.querySelector<HTMLButtonElement>('button')!
+  expect(button.disabled).toBe(true)
+  const input = container.querySelector<HTMLInputElement>('input[type="text"]')!
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  await act(async () => {
+    setter.call(input, '1, 3')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(button.disabled).toBe(false)
+  await act(async () => button.click())
+  expect(readPdfPageImages).toHaveBeenCalledWith(documentUrl, 3, [1, 3])
+  expect(invoke).toHaveBeenCalledWith('export_pdf_reading_copy', {
+    documentUrl,
+    options: {
+      continuous: false,
+      showSourcePageLinks: false,
+      selectedPages: [1, 3],
+      skippedImages: { 2: 'jpeg' },
     },
   })
 })

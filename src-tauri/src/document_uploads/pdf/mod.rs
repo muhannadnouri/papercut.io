@@ -13,7 +13,7 @@ mod source;
 pub(crate) use index::{
     begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
     get_pdf_page_text_layer, pdf_has_ocr_text, pdf_reading_text, store_pdf_page_text,
-    PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
+    PdfFinalizeRequest, PdfPageReview, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
     PdfRecognitionRequest,
 };
 pub(crate) use narration::{

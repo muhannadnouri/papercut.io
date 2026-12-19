@@ -1,13 +1,14 @@
 use super::{save_error, save_zip, write_zip_entry, ZipExport};
 use crate::document_uploads::pdf::{
     collect_compounds, heading_label_tail, page_number, predominantly_arabic, reading_continues,
-    visual_line_join, ContentsPage, LineJoin, ReadingBlock, ReadingSeamEdges, ReadingStyles,
-    TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
+    visual_line_join, ContentsPage, LineJoin, PdfPageReview, ReadingBlock, ReadingSeamEdges,
+    ReadingStyles, TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
 };
 use crate::document_uploads::{
     escape_html_text, get_pdf_source_path, pdf_reading_text, with_document_reference_lock,
     PdfReadingText, MAX_PDF_UPLOAD_BYTES,
 };
+use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -20,14 +21,18 @@ pub(crate) struct ReadingCopyOptions {
     continuous: bool,
     show_source_page_links: bool,
     navigation: PdfNavigation,
+    selected_pages: Option<Vec<usize>>,
+    skipped_images: Option<HashMap<usize, String>>,
 }
 
 impl Default for ReadingCopyOptions {
     fn default() -> Self {
         Self {
             continuous: false,
-            show_source_page_links: true,
+            show_source_page_links: false,
             navigation: PdfNavigation::default(),
+            selected_pages: None,
+            skipped_images: None,
         }
     }
 }
@@ -72,13 +77,15 @@ pub async fn export_pdf_reading_copy<R: Runtime>(
             let file = File::open(path).map_err(save_error)?;
             Ok((text, file))
         })?;
+        let options = options.unwrap_or_default();
+        selection(&options, text.pages.len()).map_err(save_error)?;
         save_zip(
             &app,
             ZipExport {
                 title: "Export PDF Reading Copy",
                 file_name: "pdf-reading-copy.zip",
             },
-            |file| write_copy(file, &text, &mut source, options.unwrap_or_default()),
+            |file| write_copy(file, &text, &mut source, options),
         )
     })
     .await
@@ -247,7 +254,10 @@ pub(crate) fn write_reading_copy<W: Write + Seek>(
         &[],
         &[],
         &[],
-        ReadingCopyOptions::default(),
+        ReadingCopyOptions {
+            show_source_page_links: true,
+            ..Default::default()
+        },
     )
 }
 
@@ -258,7 +268,7 @@ fn write_copy_with_metadata<W: Write + Seek>(
     pages: impl IntoIterator<Item = Vec<ReadingBlock>>,
     source: &mut impl Read,
     labels: &[Option<u32>],
-    review_pages: &[bool],
+    review_pages: &[PdfPageReview],
     styles: &[ReadingStyles],
     seam_edges: &[ReadingSeamEdges],
     options: ReadingCopyOptions,
@@ -313,6 +323,109 @@ impl<R: Read> Read for HashedSource<'_, R> {
     }
 }
 
+fn selection(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<bool>> {
+    let invalid = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Invalid PDF page selection or page images",
+        )
+    };
+    let Some(selected) = &options.selected_pages else {
+        if options.skipped_images.is_some() {
+            return Err(invalid());
+        }
+        return Ok(vec![true; count]);
+    };
+    if selected.is_empty() || selected.len() > count {
+        return Err(invalid());
+    }
+    let mut included = vec![false; count];
+    for &page in selected {
+        if page == 0 || page > count || included[page - 1] {
+            return Err(invalid());
+        }
+        included[page - 1] = true;
+    }
+    if let Some(images) = &options.skipped_images {
+        if images.len() != count - selected.len() {
+            return Err(invalid());
+        }
+        let mut bytes = 0usize;
+        for (&page, jpeg) in images {
+            bytes = bytes.saturating_add(jpeg.len());
+            if page == 0 || page > count || included[page - 1] || bytes > 64 * 1024 * 1024 {
+                return Err(invalid());
+            }
+            let data = STANDARD.decode(jpeg).map_err(|_| invalid())?;
+            let reader = image::ImageReader::with_format(
+                std::io::Cursor::new(data),
+                image::ImageFormat::Jpeg,
+            );
+            let (width, height) = reader.into_dimensions().map_err(|_| invalid())?;
+            if width == 0
+                || height == 0
+                || width > 4096
+                || height > 4096
+                || u64::from(width) * u64::from(height) > 9_000_000
+            {
+                return Err(invalid());
+            }
+        }
+    }
+    Ok(included)
+}
+
+fn contents_target(
+    label: &str,
+    destination: &ContentsPage,
+    printed_pages: &HashMap<u32, Option<usize>>,
+    headings: &HashMap<String, Option<usize>>,
+    pages: &[Vec<ReadingBlock>],
+) -> (Option<usize>, bool) {
+    let arabic_title = predominantly_arabic(label.chars());
+    let number = match destination {
+        ContentsPage::Number(number) => Some(*number),
+        ContentsPage::Uncertain(token) if arabic_title => page_number(token),
+        ContentsPage::Uncertain(_) => None,
+    };
+    let printed = number.and_then(|number| printed_pages.get(&number).copied().flatten());
+    let heading = headings.get(&heading_key(label)).copied().flatten();
+    let target = if arabic_title {
+        heading.or_else(|| {
+            printed.filter(|&page| {
+                pages
+                    .get(page - 1)
+                    .is_some_and(|blocks| arabic_title_on_page(label, blocks))
+            })
+        })
+    } else {
+        printed.or(heading)
+    };
+    let uncertain = target.is_none()
+        || matches!(destination, ContentsPage::Uncertain(_))
+        || (arabic_title && (printed.is_none() || printed != target));
+    (target, uncertain)
+}
+
+fn page_list(
+    writer: &mut impl Write,
+    label: &str,
+    pages: &[usize],
+    source_id: &str,
+) -> std::io::Result<()> {
+    if pages.is_empty() {
+        return Ok(());
+    }
+    write!(writer, "<li>{label} ({})<ul>", pages.len())?;
+    for page in pages {
+        write!(
+            writer,
+            r##"<li><a href="#page-{page}">PDF Page {page}</a> · <a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Source Page {page}</a></li>"##
+        )?;
+    }
+    writeln!(writer, "</ul></li>")
+}
+
 fn write_html(
     writer: &mut impl Write,
     title: &str,
@@ -320,13 +433,14 @@ fn write_html(
     partial: bool,
     pages: impl IntoIterator<Item = Vec<ReadingBlock>>,
     labels: &[Option<u32>],
-    review_pages: &[bool],
+    review_pages: &[PdfPageReview],
     styles: &[ReadingStyles],
     seam_edges: &[ReadingSeamEdges],
     options: ReadingCopyOptions,
 ) -> std::io::Result<()> {
     let title = escape_html_text(title);
     let mut pages: Vec<_> = pages.into_iter().collect();
+    let included = selection(&options, pages.len())?;
     let arabic = predominantly_arabic(
         pages
             .iter()
@@ -347,7 +461,14 @@ fn write_html(
         ("und", "", "")
     };
     mark_cross_page_notes(&mut pages);
-    let mut notes = NoteIndex::default();
+    let mut notes = NoteIndex {
+        excluded: included
+            .iter()
+            .enumerate()
+            .filter_map(|(index, keep)| (!keep).then_some(index + 1))
+            .collect(),
+        ..Default::default()
+    };
     for (index, blocks) in pages.iter().enumerate() {
         for (block_index, block) in blocks.iter().enumerate() {
             if let ReadingBlock::Footnote { number, .. } = block {
@@ -384,6 +505,9 @@ fn write_html(
     let mut backlinks: HashMap<(usize, usize), Vec<String>> = HashMap::new();
     if !notes.blocks.is_empty() {
         for (index, blocks) in pages.iter().enumerate() {
+            if !included[index] {
+                continue;
+            }
             for (block_index, block) in blocks.iter().enumerate() {
                 if let ReadingBlock::Paragraph(lines) = block {
                     let (text, runs) = join_styled_lines(
@@ -474,6 +598,60 @@ fn write_html(
             }
         }
     }
+    let selected_count = included.iter().filter(|&&keep| keep).count();
+    let mut flagged = Vec::new();
+    let mut geometry = Vec::new();
+    let mut image_pages = Vec::new();
+    let mut preview_pages = Vec::new();
+    let mut omitted = Vec::new();
+    let mut empty = Vec::new();
+    let mut mathematical = Vec::new();
+    let mut uncertain_pages = Vec::new();
+    let mut uncertain_count = 0;
+    for (index, blocks) in pages.iter().enumerate() {
+        let page = index + 1;
+        if !included[index] {
+            if options.skipped_images.is_some() {
+                image_pages.push(page);
+            } else {
+                omitted.push(page);
+            }
+            continue;
+        }
+        match review_pages.get(index) {
+            Some(PdfPageReview::Flagged) => flagged.push(page),
+            Some(PdfPageReview::MissingGeometry) => geometry.push(page),
+            _ => {}
+        }
+        if blocks.is_empty() {
+            empty.push(page);
+        }
+        if blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::PagePreview { .. }))
+        {
+            preview_pages.push(page);
+        }
+        if blocks.iter().any(|block| matches!(block, ReadingBlock::Paragraph(lines)
+            if lines.iter().any(|line| line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠']) || (line.contains('=') && line.contains(['×', '÷', '−']))))) {
+            mathematical.push(page);
+        }
+        let uncertain = blocks
+            .iter()
+            .filter_map(|block| match block {
+                ReadingBlock::Contents(entries) => Some(entries),
+                _ => None,
+            })
+            .flatten()
+            .filter(|(label, destination)| {
+                contents_target(label, destination, &printed_pages, &headings, &pages).1
+            })
+            .count();
+        if uncertain > 0 {
+            uncertain_pages.push(page);
+            uncertain_count += uncertain;
+        }
+    }
     let mut continuations = vec![None; pages.len()];
     writeln!(
         writer,
@@ -491,45 +669,117 @@ figure img {{ max-width: 100%; height: auto }}
 .page-heading {{ font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em }}
 .printed-page {{ font-weight: 400 }}
 .page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
+.page-header {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1em }}
+.page-header .page-links {{ margin: 0 }}
+.export-note {{ border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }}
+.export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
+.export-note summary {{ cursor: pointer }}
+.export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
 .contents {{ list-style: none; padding: 0 }}
 .contents li {{ display: flex; justify-content: space-between; gap: 1em }}
 .uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
 .contents-note {{ font-size: 0.875em }}
 .contents li > :last-child {{ flex-shrink: 0; unicode-bidi: isolate }}
 [role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
-[role="doc-backlink"] {{ display: inline-block; font-size: 0.9em; margin-inline-start: 0.4em }}
+[role="doc-backlink"] {{ display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 0.25em }}
 :is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
 [lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
 [lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
 .page-preview img {{ width: auto; max-height: 36em }}
-.review {{ border-inline-start: 3px solid GrayText; padding-inline-start: 1em }}
 table {{ border-collapse: collapse }}
 th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
-<p{english}><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a></p>"#
+<aside class="export-note" role="doc-notice" aria-label="Reading Copy Information" translate="no"{english}><h2 id="reading-copy-information">Reading Copy Information</h2>
+<p>Generated by Papercut</p>"#
     )?;
-    if partial {
+    if partial || !flagged.is_empty() || !geometry.is_empty() || !empty.is_empty() {
         writeln!(
             writer,
-            "<p{english}>Some text may be missing or inaccurate. Check the source PDF.</p>"
+            "<p>This reading copy may contain errors or missing content.</p>"
         )?;
     }
-    if pages.iter().flatten().any(|block| {
-        matches!(block, ReadingBlock::Paragraph(lines)
-        if lines.iter().any(|line| line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠']) || (line.contains('=') && line.contains(['×', '÷', '−']))))
-    }) {
+    writeln!(
+        writer,
+        "<ul><li>Pages selected for conversion: {selected_count} of {}</li>",
+        pages.len()
+    )?;
+    for (label, list) in [
+        ("Pages to review", &flagged),
+        ("Pages with unavailable layout details", &geometry),
+        ("Pages included as images", &image_pages),
+        ("Pages with source previews", &preview_pages),
+        ("Pages omitted", &omitted),
+        ("Pages with no recognized text", &empty),
+        ("Pages with mathematical notation to check", &mathematical),
+    ] {
+        if !list.is_empty() {
+            writeln!(writer, "<li>{label}: {}</li>", list.len())?;
+        }
+    }
+    if uncertain_count > 0 {
         writeln!(
             writer,
-            "<p{english}>Check mathematical notation against the source PDF.</p>"
+            "<li>Unverified contents entries: {uncertain_count}</li>"
         )?;
     }
+    writeln!(writer, "</ul>")?;
+    if options
+        .skipped_images
+        .as_ref()
+        .is_some_and(|images| !images.is_empty())
+    {
+        writeln!(writer, "<p>Unselected pages are included as images. Their text cannot be searched, translated or read aloud.</p>")?;
+    }
+    if !mathematical.is_empty() {
+        writeln!(
+            writer,
+            "<p>Mathematical notation may contain recognition errors.</p>"
+        )?;
+    }
+    if uncertain_count > 0 {
+        writeln!(writer, "<p>Dotted page numbers could not be verified.</p>")?;
+    }
+    writeln!(
+        writer,
+        r##"<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a> · <a href="#reading-copy-start">Start Reading</a></p>"##
+    )?;
+    if [
+        &flagged,
+        &geometry,
+        &image_pages,
+        &preview_pages,
+        &omitted,
+        &empty,
+        &mathematical,
+        &uncertain_pages,
+    ]
+    .iter()
+    .any(|list| !list.is_empty())
+    {
+        writeln!(writer, "<details><summary>View Page Details</summary><ul>")?;
+        for (label, list) in [
+            ("Pages to review", &flagged),
+            ("Pages with unavailable layout details", &geometry),
+            ("Pages included as images", &image_pages),
+            ("Pages with source previews", &preview_pages),
+            ("Pages omitted", &omitted),
+            ("No text recognized", &empty),
+            ("Mathematical notation to check", &mathematical),
+            ("Unverified contents entries", &uncertain_pages),
+        ] {
+            page_list(writer, label, list, source_id)?;
+        }
+        writeln!(writer, "</ul></details>")?;
+    }
+    writeln!(writer, "</aside>")?;
     let contents_pages: Vec<_> = pages
         .iter()
         .enumerate()
-        .filter(|(_, blocks)| {
-            blocks
-                .iter()
-                .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        .filter(|(index, blocks)| {
+            included[*index]
+                && blocks
+                    .iter()
+                    .any(|block| matches!(block, ReadingBlock::Contents(_)))
         })
         .map(|(index, _)| index + 1)
         .collect();
@@ -546,7 +796,10 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         })
         .collect();
     if !contents_pages.is_empty()
-        || outlines.iter().any(|&outline| outline)
+        || outlines
+            .iter()
+            .zip(&included)
+            .any(|(&outline, &keep)| outline && keep)
         || !native_outline.is_empty()
     {
         writeln!(
@@ -556,11 +809,11 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         for page in contents_pages {
             writeln!(
                 writer,
-                r##"<li><a href="#page-{page}">Contents (Page {page})</a></li>"##
+                r##"<li><a href="#page-{page}">Contents (PDF Page {page})</a></li>"##
             )?;
         }
         for (index, &outline) in outlines.iter().enumerate() {
-            if outline {
+            if outline && included[index] {
                 let page = index + 1;
                 writeln!(
                     writer,
@@ -603,8 +856,27 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         }
         writeln!(writer, "</ul></nav>")?;
     }
+    writeln!(writer, r#"<span id="reading-copy-start"></span>"#)?;
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
+        if !included[index] && options.skipped_images.is_none() {
+            if index == 0 || included[index - 1] {
+                let end = index + included[index..].iter().take_while(|&&keep| !keep).count();
+                for omitted_page in page..=end {
+                    writeln!(writer, r#"<span id="page-{omitted_page}"></span>"#)?;
+                }
+                let label = if page == end {
+                    format!("PDF page {page} omitted from reading copy.")
+                } else {
+                    format!("PDF pages {page}–{end} omitted from reading copy.")
+                };
+                writeln!(
+                    writer,
+                    r#"<p class="export-page-note"{english}>{label}</p>"#
+                )?;
+            }
+            continue;
+        }
         let continuation_on_this_page = continuations[index];
         if options.continuous {
             if continuation_on_this_page.is_none() {
@@ -634,47 +906,48 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             });
             writeln!(
                 writer,
-                r#"<section id="page-{page}"><h2 class="page-heading"{english}>PDF Page {page}{printed}</h2>"#
+                r#"<section id="page-{page}"><div class="page-header"><h2 class="page-heading"{english}>PDF Page {page}{printed}</h2>"#
             )?;
             if options.show_source_page_links {
                 write_source_page_link(writer, source_id, page, english)?;
             }
         }
-        if review_pages.get(index) == Some(&true)
-            || blocks
-                .iter()
-                .any(|block| matches!(block, ReadingBlock::PagePreview { art: true, .. }))
-        {
-            if options.continuous {
-                writeln!(
-                    writer,
-                    r#"<p class="review"{english}>Check PDF page {page} against the source. Text or visual details may be inaccurate.</p>"#
-                )?;
-            } else {
-                writeln!(
-                    writer,
-                    r#"<p class="review"{english}>Check this page against the source PDF. Text or visual details may be inaccurate.</p>"#
-                )?;
+        if !options.continuous {
+            writeln!(writer, "</div>")?;
+        }
+        if !included[index] {
+            let jpeg = &options.skipped_images.as_ref().expect("validated images")[&page];
+            writeln!(
+                writer,
+                r#"<figure class="preserved-page" id="page-{page}-image">"#
+            )?;
+            write_source_image(
+                writer,
+                source_id,
+                page,
+                jpeg,
+                "Image of PDF page",
+                options.show_source_page_links,
+            )?;
+            writeln!(
+                writer,
+                r#"<figcaption class="export-page-note"{english}>PDF page {page} included as an image.</figcaption></figure>"#
+            )?;
+            if !options.continuous {
+                writeln!(writer, "</section>")?;
             }
+            continue;
         }
         if blocks.is_empty() {
-            if options.continuous {
-                writeln!(
-                    writer,
-                    "<p{english}>No text was recognized on PDF page {page}.</p>"
-                )?;
-            } else {
-                writeln!(
-                    writer,
-                    "<p{english}>No text was recognized on this page.</p>"
-                )?;
-            }
+            writeln!(
+                writer,
+                r#"<p class="export-page-note"{english}>No text recognized on PDF page {page}.</p>"#
+            )?;
         }
         let art_page = blocks
             .iter()
             .any(|block| matches!(block, ReadingBlock::PagePreview { art: true, .. }));
         let mut art_text_open = false;
-        let mut explained_uncertain = false;
         for (block_index, block) in blocks.iter().enumerate() {
             if continuation_on_this_page == Some(block_index) {
                 continue;
@@ -684,7 +957,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             if art_page && !art_text_open && !matches!(block, ReadingBlock::PagePreview { .. }) {
                 writeln!(
                     writer,
-                    "<details><summary{english}>Recognized Text (Check Against Source)</summary>"
+                    "<details><summary{english}>Recognized Text</summary>"
                 )?;
                 art_text_open = true;
             }
@@ -702,6 +975,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                             styles.get(current_page).unwrap_or(&empty_styles),
                         );
                         let next = if !art_page
+                            && included.get(current_page + 1) == Some(&true)
                             && pages[current_page][current_block + 1..]
                                 .iter()
                                 .all(bottom_furniture)
@@ -805,7 +1079,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         source_id,
                         page,
                         jpeg,
-                        "Figure from source page",
+                        "Figure from PDF page",
                         options.show_source_page_links,
                     )?;
                     if !caption.is_empty() {
@@ -835,31 +1109,9 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     let attributes =
                         text_attributes(entries.iter().flat_map(|(label, _)| label.chars()));
                     writeln!(writer, r#"<ul class="contents" id="{id}" {attributes}>"#)?;
-                    let mut has_uncertain = false;
                     for (label, destination) in entries {
-                        let arabic_title = predominantly_arabic(label.chars());
-                        let number = match destination {
-                            ContentsPage::Number(number) => Some(*number),
-                            ContentsPage::Uncertain(token) if arabic_title => page_number(token),
-                            ContentsPage::Uncertain(_) => None,
-                        };
-                        let printed =
-                            number.and_then(|number| printed_pages.get(&number).copied().flatten());
-                        let heading = headings.get(&heading_key(label)).copied().flatten();
-                        let target = if arabic_title {
-                            heading.or_else(|| {
-                                printed.filter(|&page| {
-                                    pages
-                                        .get(page - 1)
-                                        .is_some_and(|blocks| arabic_title_on_page(label, blocks))
-                                })
-                            })
-                        } else {
-                            printed.or(heading)
-                        };
-                        let check_number = arabic_title && (printed.is_none() || printed != target);
-                        has_uncertain |=
-                            check_number || matches!(destination, ContentsPage::Uncertain(_));
+                        let (target, check_number) =
+                            contents_target(label, destination, &printed_pages, &headings, &pages);
                         let label = escape_html_text(label);
                         if let Some(target) = target {
                             write!(writer, r##"<li><a href="#page-{target}">{label}</a>"##)?;
@@ -872,23 +1124,16 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                             }
                             ContentsPage::Number(number) => writeln!(
                                 writer,
-                                r#"<span class="uncertain-page" title="Check page number against the source PDF">{number}</span></li>"#
+                                r#"<span class="uncertain-page" title="Unverified page number">{number}</span></li>"#
                             )?,
                             ContentsPage::Uncertain(token) => writeln!(
                                 writer,
-                                r#"<span class="uncertain-page" title="Check page number against the source PDF">{}</span></li>"#,
+                                r#"<span class="uncertain-page" title="Unverified page number">{}</span></li>"#,
                                 escape_html_text(token)
                             )?,
                         }
                     }
                     writeln!(writer, "</ul>")?;
-                    if has_uncertain && !explained_uncertain {
-                        explained_uncertain = true;
-                        writeln!(
-                            writer,
-                            r#"<p class="contents-note"{english}>Check dotted page numbers against the source PDF.</p>"#
-                        )?;
-                    }
                 }
                 ReadingBlock::PagePreview { jpeg, .. } => {
                     write!(writer, r#"<figure class="page-preview" id="{id}">"#)?;
@@ -897,12 +1142,12 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         source_id,
                         page,
                         jpeg,
-                        "Source page preview",
+                        "Image of PDF page",
                         options.show_source_page_links,
                     )?;
                     writeln!(writer, "</figure>")?;
                 }
-                ReadingBlock::Footnote { text, .. } => {
+                ReadingBlock::Footnote { text, number } => {
                     write!(
                         writer,
                         r#"<aside id="{id}" role="doc-footnote" {}>{}"#,
@@ -912,13 +1157,18 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     if let Some(references) = backlinks.get(&(page, ordinal)) {
                         for (index, reference) in references.iter().enumerate() {
                             let label = if references.len() == 1 {
-                                "Back to Reference".to_owned()
+                                format!("Back to Reference for Note {number}")
                             } else {
-                                format!("Back to Reference {}", index + 1)
+                                format!("Back to Reference {} for Note {number}", index + 1)
+                            };
+                            let ordinal = if references.len() == 1 {
+                                String::new()
+                            } else {
+                                format!("<sup>{}</sup>", index + 1)
                             };
                             write!(
                                 writer,
-                                r##" <a href="#{reference}" role="doc-backlink"{english}>{label}</a>"##
+                                r##" <a href="#{reference}" role="doc-backlink" aria-label="{label}" title="{label}"{english}>↩{ordinal}</a>"##
                             )?;
                         }
                     }
@@ -948,7 +1198,7 @@ fn write_source_image(
     if link {
         write!(
             writer,
-            r#"<a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">"#
+            r#"<a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}" aria-label="Open Source Page {page}">"#
         )?;
     }
     write!(
@@ -986,9 +1236,15 @@ fn text_attributes(text: impl Iterator<Item = char>) -> &'static str {
 struct NoteIndex {
     blocks: HashMap<u16, Vec<(usize, usize)>>,
     native: HashMap<(usize, u16), Option<usize>>,
+    excluded: HashSet<usize>,
 }
 
 fn note_target(number: u16, page: usize, notes: &NoteIndex) -> Option<(usize, usize)> {
+    let result = resolve_note_target(number, page, notes)?;
+    (!notes.excluded.contains(&result.0)).then_some(result)
+}
+
+fn resolve_note_target(number: u16, page: usize, notes: &NoteIndex) -> Option<(usize, usize)> {
     let candidates = notes.blocks.get(&number)?;
     if let Some(target_page) = notes.native.get(&(page, number)) {
         let target_page = (*target_page)?;
@@ -1585,10 +1841,89 @@ mod tests {
         let html = String::from_utf8(html).unwrap();
         assert!(html.contains(r##"<a href="#page-3">First</a>"##));
         assert!(html.contains(r#"<h2 class="page-heading">PDF Page 2 <span class="printed-page">· Printed Page 10</span></h2>"#));
-        assert!(html.contains(">Open Source Page 2</a>"));
-        assert!(html.contains("<span>Ambiguous</span><span>20</span>"));
-        assert!(html.contains("<span>Unknown</span><span>50</span>"));
+        assert!(!html.contains("class=\"page-links\""));
+        assert!(html.contains(r#"<span>Ambiguous</span><span class="uncertain-page" title="Unverified page number">20</span>"#));
+        assert!(html.contains(r#"<span>Unknown</span><span class="uncertain-page" title="Unverified page number">50</span>"#));
         assert!(html.contains(r##"<a href="#page-2">II. A Chapter Title</a>"##));
+    }
+
+    #[test]
+    fn selection_preserves_page_anchors_without_joining_or_linking_omitted_text() {
+        let pages = vec![
+            vec![ReadingBlock::Paragraph(vec![
+                "The work [1] continued".into()
+            ])],
+            vec![ReadingBlock::Footnote {
+                number: 1,
+                text: "Excluded note.".into(),
+            }],
+            vec![ReadingBlock::Paragraph(vec!["after the interval.".into()])],
+        ];
+        let mut image = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut image)
+            .encode_image(&image::RgbImage::new(16, 16))
+            .unwrap();
+        for continuous in [false, true] {
+            for include_images in [false, true] {
+                let options = ReadingCopyOptions {
+                    continuous,
+                    selected_pages: Some(vec![1, 3]),
+                    skipped_images: include_images
+                        .then(|| HashMap::from([(2, STANDARD.encode(&image))])),
+                    ..Default::default()
+                };
+                let mut bytes = Vec::new();
+                write_html(
+                    &mut bytes,
+                    "Example",
+                    "source",
+                    false,
+                    pages.clone(),
+                    &[],
+                    &[
+                        PdfPageReview::Flagged,
+                        PdfPageReview::Unflagged,
+                        PdfPageReview::MissingGeometry,
+                    ],
+                    &[],
+                    &[],
+                    options,
+                )
+                .unwrap();
+                let html = String::from_utf8(bytes).unwrap();
+                for page in 1..=3 {
+                    assert_eq!(html.matches(&format!(r#"id="page-{page}""#)).count(), 1);
+                }
+                assert!(!html.contains("Excluded note."));
+                assert!(!html.contains(r##"href="#page-2-block-1" role="doc-noteref""##));
+                assert!(html.contains("Pages selected for conversion: 2 of 3"));
+                assert!(html.contains("Pages to review: 1"));
+                assert!(html.contains("Pages with unavailable layout details: 1"));
+                assert_eq!(html.contains("included as an image."), include_images);
+                assert_eq!(html.contains("omitted from reading copy."), !include_images);
+                assert!(html.contains("continued</p>"));
+                assert!(html.contains("after the interval."));
+            }
+        }
+        for pages in [vec![], vec![0], vec![1, 1], vec![4]] {
+            assert!(selection(
+                &ReadingCopyOptions {
+                    selected_pages: Some(pages),
+                    ..Default::default()
+                },
+                3
+            )
+            .is_err());
+        }
+        assert!(selection(
+            &ReadingCopyOptions {
+                selected_pages: Some(vec![1, 3]),
+                skipped_images: Some(HashMap::from([(2, "bad image".into())])),
+                ..Default::default()
+            },
+            3
+        )
+        .is_err());
     }
 
     #[test]
@@ -1908,11 +2243,12 @@ mod tests {
             .unwrap();
         assert!(html.contains("Example &lt;title&gt;"));
         assert!(html.contains("Recognized &lt;script&gt; &amp; مرحبا"));
-        assert!(html.contains("Some text may be missing"));
-        assert!(html.contains("No text was recognized"));
+        assert!(html.contains("This reading copy may contain errors or missing content."));
+        assert!(html.contains("No text recognized"));
         for page in 1..=3 {
-            assert!(html.contains(&format!("href=\"original.pdf#page={page}\"")));
+            assert!(html.contains(&format!("id=\"page-{page}\"")));
         }
+        assert!(!html.contains("class=\"page-links\""));
     }
 
     #[test]
@@ -1955,7 +2291,7 @@ mod tests {
         assert!(result.contains(r#"inspected the line and agreed <span id="page-2-block-2" dir="auto">to keep it in service.</span></p>"#));
         assert!(result.contains(r##"href="#page-2-block-4" role="doc-noteref">[1]</a>"##));
         assert!(result.contains(r#"id="page-2-block-4" role="doc-footnote""#));
-        assert!(result.contains("Check mathematical notation"));
+        assert!(result.contains("Mathematical notation may contain recognition errors."));
         let safe = crate::document_uploads::sanitize_html(&result);
         let sha = format!("{:x}", Sha256::digest(source));
         assert!(safe.contains(&format!("href=\"#papercut-pdf-{sha}:2\"")));

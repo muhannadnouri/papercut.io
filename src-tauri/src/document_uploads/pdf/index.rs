@@ -24,13 +24,20 @@ pub(crate) const MAX_PDF_PAGES: u32 = 2_000;
 const MAX_TITLE_CHARS: usize = 512;
 const MAX_READING_COPY_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PdfPageReview {
+    Unflagged,
+    Flagged,
+    MissingGeometry,
+}
+
 pub(crate) struct PdfReadingText {
     pub(crate) title: String,
     pub(crate) partial: bool,
     pub(crate) pages: Vec<String>,
     pub(crate) layouts: Vec<Option<Vec<ReadingBlock>>>,
     pub(crate) edges: Vec<Vec<String>>,
-    pub(crate) review_pages: Vec<bool>,
+    pub(crate) review_pages: Vec<PdfPageReview>,
     pub(crate) styles: Vec<super::narration::ReadingStyles>,
     pub(crate) seam_edges: Vec<super::narration::ReadingSeamEdges>,
 }
@@ -324,13 +331,19 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
         // Geometry is optional for older finalized reading copies.
         match committed_layer(&tx, &id, &dir, page_index as u32) {
             Ok(layer) => {
-                review_pages.push(matches!(
-                    layer.ocr,
-                    Some(PageOcr::Myna {
-                        needs_review: true,
-                        ..
-                    })
-                ));
+                review_pages.push(
+                    if matches!(
+                        layer.ocr,
+                        Some(PageOcr::Myna {
+                            needs_review: true,
+                            ..
+                        })
+                    ) {
+                        PdfPageReview::Flagged
+                    } else {
+                        PdfPageReview::Unflagged
+                    },
+                );
                 let page_styles = super::narration::reading_styles(layer.clone());
                 for (text, runs) in &page_styles {
                     style_bytes = style_bytes.saturating_add(text.len()).saturating_add(
@@ -346,7 +359,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                 edges.push(super::narration::reading_edges(layer));
             }
             Err(_) => {
-                review_pages.push(true);
+                review_pages.push(PdfPageReview::MissingGeometry);
                 edges.push(Vec::new());
                 styles.push(Default::default());
                 seam_edges.push(Default::default());
@@ -697,7 +710,10 @@ mod tests {
         let without_geometry = pdf_reading_text(app.handle(), &doc.url).unwrap();
         assert_eq!(without_geometry.pages, snapshot.pages);
         assert_eq!(without_geometry.layouts, snapshot.layouts);
-        assert!(without_geometry.review_pages[0]);
+        assert_eq!(
+            without_geometry.review_pages[0],
+            PdfPageReview::MissingGeometry
+        );
         std::fs::write(sidecar, saved).unwrap();
 
         let find = |query: &str| {

@@ -84,7 +84,7 @@ beforeAll(async () => {
           recognitionProgress:{phase:'recognizing',pageNumber:43,pageCount:160}});
         window.ocrShowReview=()=>setStatus({...job,status:'recognized',recognitionIssues:{
           failedPages:[],unrecognizedPages:[1],lowConfidencePages:[2,3,4,5,6]}});
-        return <PdfRecognitionPrompt documentUrl={job.documentUrl} textStatus="recognition-available" status={status}
+        return <PdfRecognitionPrompt documentUrl={job.documentUrl} pageCount={160} textStatus="recognition-available" status={status}
           onCancel={()=>setStatus(current=>({...current,cancelRequested:true}))} onRecognize={noop} onAccept={noop} onExportNotice={noop} />;
       }
       createRoot(document.getElementById('header-fixture')).render(<LocaleProvider><Fixture/></LocaleProvider>);
@@ -258,8 +258,14 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         const options=dialog.querySelector('.pdf-reading-copy-options');
         const optionsCollapsed=!options.open;
         options.querySelector('summary').click();
-        const optionsDefaults=options.querySelector('input[type=radio]').checked && options.querySelector('input[type=checkbox]').checked;
+        const optionRadios=options.querySelectorAll('input[type=radio]');
+        const optionsDefaults=optionRadios[0].checked && optionRadios[2].checked && !options.querySelector('input[type=checkbox]').checked;
         const optionsFit=options.scrollWidth<=options.clientWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1;
+        optionRadios[3].click();
+        const range=await wait('.pdf-reading-copy-range input[type="text"]');
+        const rangeFit=options.scrollWidth<=options.clientWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1;
+        const invalidSelectionBlocksExport=exportButton.disabled && range.getAttribute('aria-invalid')==='true';
+        optionRadios[2].click();
         options.querySelector('summary').click();
         const row=dialog.querySelector('.pdf-recognition-actions');
         const buttons=[...row.querySelectorAll('button')];
@@ -267,7 +273,7 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         parent.postMessage({type:'capture-result',result:{...running,stoppedSweep,
           titleCount:dialog.querySelectorAll('h2,h3,strong').length,
           summaries:dialog.querySelectorAll('summary').length,
-          optionsCollapsed, optionsDefaults, optionsFit,
+          optionsCollapsed, optionsDefaults, optionsFit, rangeFit, invalidSelectionBlocksExport,
           reviewLabel:summary.textContent,
           actionCount:buttons.length,
           sideBySide:first.top===second.top,
@@ -296,6 +302,8 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
       optionsCollapsed: true,
       optionsDefaults: true,
       optionsFit: true,
+      rangeFit: true,
+      invalidSelectionBlocksExport: true,
       actionCount: 2,
       compact: true,
       fits: true,

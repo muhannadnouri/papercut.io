@@ -17,8 +17,14 @@ Myna improves recognition and where the existing paths perform better.
    **Make Searchable** for a scan or **Recognize More Text** for a hybrid.
 3. Use **Export Reading Copy** in the same menu. The ZIP contains
    `reading.html` and the original `original.pdf`. Extract both files together
-   to open source page links in a browser. When the HTML is imported or
-   translated in Papercut, those links open the matching PDF if it is in the
+   to open source links in a browser. Under **Export Options**, choose
+   page-by-page or continuous reading, and optionally show a source link on
+   every page. Choose **Selected Pages** to enter PDF page numbers or ranges.
+   Unselected pages can be included as rendered images or omitted. The original
+   PDF is always included. Image-only pages are not searchable or available as
+   text for translation or narration. These options use committed recognition
+   results and do not require another OCR job. When the HTML is imported or
+   translated in Papercut, source links open the matching PDF if it is in the
    Library.
 
 A reading copy can include headings, lists, tables, figures, and notes. Papercut
@@ -27,9 +33,11 @@ target is clear, and joins clear paragraph continuations. Both reading layouts
 use the same note styling and reference return links. PDF page labels and
 meaningful bookmarks are used when available. Reciprocal PDF links with an
 unambiguous number can provide additional note-destination evidence.
-Uncertain contents page numbers are marked with a dotted underline. Review warnings stay
-in a partial export even after accepting its text for reading. Check exact
-wording, numbers, and diagrams against the PDF.
+The **Reading Copy Information** panel records selected pages, omissions,
+image pages, and pages to review, with links to their locations and the original
+PDF. Uncertain contents page numbers are marked with a dotted underline.
+Review warnings remain available even after accepting the text for reading.
+Check exact wording, numbers, and diagrams against the PDF.
 
 ## Implementation
 
@@ -38,6 +46,8 @@ wording, numbers, and diagrams against the PDF.
   owns the browser worker. [Native Myna](../src-tauri/src/document_uploads/pdf/myna/commands.rs)
   uses the app’s ONNX Runtime. Its [page reader](../src-tauri/src/document_uploads/pdf/myna/page.rs)
   handles orientation, skew, script routing, OCR, and native text reconciliation.
+  The page reader masks painted text runs with bounded font-edge padding
+  before OCR to reduce false detections from remaining glyph fragments.
   On mixed PDF pages, the app keeps visible PDF.js runs when it can match them
   to the painting operations and flags ambiguous pages for review.
 - [PDF indexing](../src-tauri/src/document_uploads/pdf/index.rs) stages OCR

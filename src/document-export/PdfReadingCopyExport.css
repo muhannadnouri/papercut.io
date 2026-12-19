@@ -60,3 +60,20 @@
 .pdf-reading-copy-source-links {
   flex-basis: 100%;
 }
+
+.pdf-reading-copy-range {
+  display: grid;
+  gap: 0.35rem;
+  flex-basis: 100%;
+  min-width: 0;
+}
+.pdf-reading-copy-range input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  padding: 0.4rem 0.55rem;
+}

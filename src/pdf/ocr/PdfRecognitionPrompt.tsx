@@ -30,6 +30,7 @@ import './PdfRecognitionPrompt.css'
 /** Offer OCR where its benefit is visible, while reusing the shared job state. */
 export function PdfRecognitionPrompt({
   documentUrl,
+  pageCount,
   textStatus,
   status,
   onCancel,
@@ -40,6 +41,7 @@ export function PdfRecognitionPrompt({
   onManageOcr,
 }: {
   documentUrl: string
+  pageCount?: number
   textStatus?: UploadedDocumentTextStatus
   status: DocumentImportStatus
   onCancel: () => void | Promise<void>
@@ -149,8 +151,10 @@ export function PdfRecognitionPrompt({
                 onAccept={onAccept}
               />
             )}
-            {readingCopy && <PdfReadingCopyExport documentUrl={documentUrl} onNotice={notice => {
-              setOpen(false)
+            {readingCopy && <PdfReadingCopyExport documentUrl={documentUrl} pageCount={pageCount} onNotice={notice => {
+              if (notice.status === 'success') {
+                setOpen(false)
+              }
               onExportNotice(notice)
             }} />}
             {onManageOcr && !operationBusy && <div className="pdf-recognition-actions">

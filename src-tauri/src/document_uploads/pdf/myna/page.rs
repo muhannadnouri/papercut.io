@@ -770,10 +770,20 @@ fn mask_native_runs(gray: &GrayImage, page: &PageTextLayer) -> GrayImage {
         if block.text.trim().is_empty() || w <= 0.0 || h <= 0.0 {
             continue;
         }
-        let x0 = (x * sx).floor().clamp(0.0, gray.width() as f32) as usize;
-        let x1 = ((x + w) * sx).ceil().clamp(0.0, gray.width() as f32) as usize;
-        let y0 = (y * sy).floor().clamp(0.0, gray.height() as f32) as usize;
-        let y1 = ((y + 1.2 * h) * sy).ceil().clamp(0.0, gray.height() as f32) as usize;
+        // PDF.js font boxes can leave accents and descenders outside the
+        // reported run; cover these without filling the gap between runs.
+        let x0 = ((x - 0.12 * h) * sx)
+            .floor()
+            .clamp(0.0, gray.width() as f32) as usize;
+        let x1 = ((x + w + 0.12 * h) * sx)
+            .ceil()
+            .clamp(0.0, gray.width() as f32) as usize;
+        let y0 = ((y - 0.4 * h) * sy)
+            .floor()
+            .clamp(0.0, gray.height() as f32) as usize;
+        let y1 = ((y + 1.45 * h) * sy)
+            .ceil()
+            .clamp(0.0, gray.height() as f32) as usize;
         for row in masked.chunks_exact_mut(stride).take(y1).skip(y0) {
             row[x0..x1].fill(255);
         }
@@ -807,6 +817,9 @@ fn preserves_pixels_between_painted_runs_on_the_same_line() {
     assert_eq!(masked.get_pixel(0, 4).0, [255]);
     assert_eq!(masked.get_pixel(9, 4).0, [0]);
     assert_eq!(masked.get_pixel(18, 4).0, [255]);
+    assert_eq!(masked.get_pixel(2, 2).0, [255]);
+    assert_eq!(masked.get_pixel(2, 12).0, [255]);
+    assert_eq!(masked.get_pixel(10, 2).0, [0]);
 }
 
 fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {

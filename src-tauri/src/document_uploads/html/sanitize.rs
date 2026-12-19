@@ -55,6 +55,8 @@ fn sanitize_reader(html: &str, saved_reader: bool) -> String {
             "epub:type",
             "translate",
         ])
+        .add_tag_attributes("a", &["aria-label"])
+        .add_tag_attributes("aside", &["aria-label"])
         .add_tag_attributes("p", &["data-papercut-formatting-review"])
         .add_tag_attributes("blockquote", &["data-papercut-formatting-review"])
         .add_tag_attributes(

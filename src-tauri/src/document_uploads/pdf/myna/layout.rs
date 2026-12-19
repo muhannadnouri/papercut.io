@@ -1175,6 +1175,39 @@ mod tests {
     }
 
     #[test]
+    fn spanning_headings_separate_successive_two_column_sections() {
+        let mut lines = Vec::new();
+        for (band, top) in [(0, 0.), (1, 110.)] {
+            lines.push(line(
+                &format!("Section {band}"),
+                [10., top, 190., top + 10.],
+            ));
+            for row in 0..3 {
+                let y = top + 30. + 14. * row as f32;
+                lines.push(line(&format!("Left {band}: {row}"), [10., y, 85., y + 10.]));
+                lines.push(line(
+                    &format!("Right {band}: {row}"),
+                    [115., y, 190., y + 10.],
+                ));
+            }
+        }
+        let mut input: Vec<_> = lines.iter().rev().collect();
+        let mut ordered = Vec::new();
+        order_columns(&mut input, 10., false, 0, &mut ordered);
+        let expected: Vec<_> = (0..2)
+            .flat_map(|band| {
+                std::iter::once(format!("Section {band}"))
+                    .chain((0..3).map(move |row| format!("Left {band}: {row}")))
+                    .chain((0..3).map(move |row| format!("Right {band}: {row}")))
+            })
+            .collect();
+        assert_eq!(
+            ordered.iter().map(|line| &line.text).collect::<Vec<_>>(),
+            expected.iter().collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn reference_columns_keep_the_left_column_before_the_right() {
         let mut lines = Vec::new();
         for (index, y) in [20., 35., 50., 130., 145., 160.].into_iter().enumerate() {
