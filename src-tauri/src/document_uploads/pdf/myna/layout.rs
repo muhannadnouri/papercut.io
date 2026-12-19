@@ -4,7 +4,7 @@
 
 use super::page::Line;
 use crate::document_uploads::pdf::{
-    heading_label_tail, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
+    catalog_number, heading_label_tail, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
@@ -455,20 +455,6 @@ fn text_blocks<'a>(
         blocks.push(ReadingBlock::List(items));
     }
     flush_paragraph(&mut paragraph, blocks);
-}
-
-/// Repeated publisher numbering separates title/author entries in a catalog.
-fn catalog_number(text: &str) -> Option<u32> {
-    let mut words = text.split_whitespace();
-    if !matches!(
-        words.next()?.to_lowercase().as_str(),
-        "book" | "libro" | "livre" | "band" | "volume" | "tome"
-    ) {
-        return None;
-    }
-    let number = words.next()?.trim_end_matches(['.', ':']).parse().ok()?;
-    words.next()?;
-    Some(number)
 }
 
 fn navigation_entry(text: &str) -> bool {

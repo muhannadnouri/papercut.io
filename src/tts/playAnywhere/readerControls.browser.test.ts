@@ -255,12 +255,19 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         window.ocrShowReview();
         const exportButton=await wait('.pdf-recognition-prompt-export');
         const summary=dialog.querySelector('summary');
+        const options=dialog.querySelector('.pdf-reading-copy-options');
+        const optionsCollapsed=!options.open;
+        options.querySelector('summary').click();
+        const optionsDefaults=options.querySelector('input[type=radio]').checked && options.querySelector('input[type=checkbox]').checked;
+        const optionsFit=options.scrollWidth<=options.clientWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1;
+        options.querySelector('summary').click();
         const row=dialog.querySelector('.pdf-recognition-actions');
         const buttons=[...row.querySelectorAll('button')];
         const [first,second]=buttons.map(button=>button.getBoundingClientRect());
         parent.postMessage({type:'capture-result',result:{...running,stoppedSweep,
           titleCount:dialog.querySelectorAll('h2,h3,strong').length,
           summaries:dialog.querySelectorAll('summary').length,
+          optionsCollapsed, optionsDefaults, optionsFit,
           reviewLabel:summary.textContent,
           actionCount:buttons.length,
           sideBySide:first.top===second.top,
@@ -285,7 +292,10 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
       stopIcon: true,
       stoppedSweep: true,
       titleCount: 1,
-      summaries: 1,
+      summaries: 2,
+      optionsCollapsed: true,
+      optionsDefaults: true,
+      optionsFit: true,
       actionCount: 2,
       compact: true,
       fits: true,

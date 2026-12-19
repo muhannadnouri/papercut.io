@@ -32,6 +32,7 @@ pub(crate) struct PdfReadingText {
     pub(crate) edges: Vec<Vec<String>>,
     pub(crate) review_pages: Vec<bool>,
     pub(crate) styles: Vec<super::narration::ReadingStyles>,
+    pub(crate) seam_edges: Vec<super::narration::ReadingSeamEdges>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -317,6 +318,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     let mut edges = Vec::with_capacity(count);
     let mut review_pages = Vec::with_capacity(count);
     let mut styles = Vec::with_capacity(count);
+    let mut seam_edges = Vec::with_capacity(count);
     let mut style_bytes = 0usize;
     for page_index in 0..count {
         // Geometry is optional for older finalized reading copies.
@@ -340,12 +342,14 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                     return Err("PDF reading formatting exceeds the export limit.".into());
                 }
                 styles.push(page_styles);
+                seam_edges.push(super::narration::reading_seam_edges(layer.clone()));
                 edges.push(super::narration::reading_edges(layer));
             }
             Err(_) => {
                 review_pages.push(true);
                 edges.push(Vec::new());
                 styles.push(Default::default());
+                seam_edges.push(Default::default());
             }
         }
     }
@@ -358,6 +362,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
         edges,
         review_pages,
         styles,
+        seam_edges,
     })
 }
 

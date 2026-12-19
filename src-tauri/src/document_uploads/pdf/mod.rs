@@ -17,11 +17,12 @@ pub(crate) use index::{
     PdfRecognitionRequest,
 };
 pub(crate) use narration::{
-    collect_compounds, visual_line_join, LineJoin, PdfNarrationSegment, ReadingStyles,
+    collect_compounds, reading_continues, visual_line_join, LineJoin, PdfNarrationSegment,
+    ReadingSeamEdges, ReadingStyles,
 };
 pub(crate) use page_text::{
-    heading_label_tail, PageTextLayer, ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC,
-    STYLE_SUPERSCRIPT,
+    catalog_number, heading_label_tail, PageTextLayer, ReadingBlock, TextStyleRun, STYLE_BOLD,
+    STYLE_ITALIC, STYLE_SUPERSCRIPT,
 };
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;

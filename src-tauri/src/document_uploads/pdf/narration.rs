@@ -6,7 +6,9 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use super::page_text::{trim_text_styles, PageTextBlock, PageTextLayer, TextStyleRun};
+use super::page_text::{
+    catalog_number, trim_text_styles, PageTextBlock, PageTextLayer, TextStyleRun,
+};
 
 const SAME_LINE_Y_TOLERANCE: f32 = 0.45;
 const WRAPPED_LINE_GAP_FACTOR: f32 = 0.9;
@@ -204,6 +206,58 @@ pub(crate) fn reading_styles(page: PageTextLayer) -> ReadingStyles {
         }
     }
     result
+}
+
+/// Exact boundary lines provide geometry evidence for reading-copy joins.
+#[derive(Default)]
+pub(crate) struct ReadingSeamEdges {
+    pub(crate) top: HashSet<String>,
+    pub(crate) bottom: HashSet<String>,
+}
+
+pub(crate) fn reading_seam_edges(page: PageTextLayer) -> ReadingSeamEdges {
+    let mut edges = ReadingSeamEdges::default();
+    for line in page_lines(page) {
+        // A short line in the running-header band may be a damaged header.
+        if line.top <= line.page_height * PAGE_EDGE_RATIO
+            && (line.top >= line.page_height * 0.09 || line.text().split_whitespace().count() >= 6)
+        {
+            edges.top.insert(line.text().trim().to_owned());
+        }
+        if line.bottom >= line.page_height * (1.0 - PAGE_EDGE_RATIO) {
+            edges.bottom.insert(line.text().trim().to_owned());
+        }
+    }
+    edges
+}
+
+/// Use the same sentence-ending policy as PDF narration. Geometry permits
+/// punctuation and capitalized continuations that the legacy text-only rule missed.
+pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool) -> bool {
+    let previous = previous.trim_end();
+    let next = next.trim_start();
+    if ends_sentence(previous) || catalog_number(next).is_some() {
+        return false;
+    }
+    let last = previous.chars().next_back();
+    let legacy = last.is_some_and(|c| {
+        c.is_alphabetic() || matches!(c, '-' | '\u{2010}' | '\u{2011}' | '\u{ad}')
+    }) && next.starts_with(char::is_lowercase);
+    let first = next
+        .trim_start_matches(['"', '\'', '“', '‘', '«', '('])
+        .chars()
+        .next();
+    let continued_capital = last.is_some_and(|c| ",;:،؛—–".contains(c))
+        || previous
+            .split_whitespace()
+            .last()
+            .is_some_and(|word| word.starts_with(char::is_uppercase));
+    legacy
+        || (at_page_edges
+            && previous.split_whitespace().count() >= 4
+            && next.split_whitespace().count() >= 2
+            && first.is_some_and(|c| c.is_alphabetic() && (!c.is_uppercase() || continued_capital))
+            && last.is_some_and(|c| c.is_alphanumeric() || ",;:،؛—–-‐‑)]’”".contains(c)))
 }
 
 /// Candidate running furniture in page margins, excluding larger display text.
@@ -859,6 +913,45 @@ fn expanded_ligature(character: char) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reading_copy_joins_unfinished_sentences_with_edge_evidence() {
+        assert!(reading_continues(
+            "The party crossed the river,",
+            "Following the northern road",
+            true
+        ));
+        assert!(!reading_continues(
+            "The party crossed the river,",
+            "Following the northern road",
+            false
+        ));
+        assert!(!reading_continues(
+            "The party crossed the river.",
+            "Following the northern road",
+            true
+        ));
+        assert!(!reading_continues(
+            "The party crossed the river",
+            "A separate paragraph begins",
+            true
+        ));
+        assert!(!reading_continues(
+            "The title and its author name",
+            "Book 2 Another Title",
+            true
+        ));
+        assert!(reading_continues(
+            "هذه جملة عربية طويلة،",
+            "تستمر في الصفحة التالية",
+            true
+        ));
+        assert!(!reading_continues(
+            "هذه جملة عربية طويلة؟",
+            "تستمر في الصفحة التالية",
+            true
+        ));
+    }
 
     #[test]
     fn export_edges_preserve_large_chapter_headings() {

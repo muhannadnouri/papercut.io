@@ -14,12 +14,15 @@ export function PdfReadingCopyExport({ documentUrl, onNotice }: {
 }) {
   const { t } = useTranslation()
   const descriptionId = useId()
+  const layoutId = useId()
   const [saving, setSaving] = useState(false)
+  const [continuous, setContinuous] = useState(false)
+  const [showSourcePageLinks, setShowSourcePageLinks] = useState(true)
 
   async function exportCopy() {
     setSaving(true)
     try {
-      if (await invoke<boolean>('export_pdf_reading_copy', { documentUrl })) {
+      if (await invoke<boolean>('export_pdf_reading_copy', { documentUrl, options: { continuous, showSourcePageLinks } })) {
         onNotice({
           status: 'success',
           message: t('reader.pdf.readingCopyExported'),
@@ -43,6 +46,25 @@ export function PdfReadingCopyExport({ documentUrl, onNotice }: {
         {t(saving ? 'common.exporting' : 'reader.pdf.exportReadingCopy')}
       </button>
       <p id={descriptionId}>{t('reader.pdf.readingCopyExportDescription')}</p>
+      <details className="pdf-reading-copy-options">
+        <summary>{t('reader.pdf.readingCopyExportOptions')}</summary>
+        <fieldset disabled={saving}>
+          <legend>{t('reader.pdf.readingCopyLayout')}</legend>
+          <label>
+            <input type="radio" name={layoutId} checked={!continuous} onChange={() => setContinuous(false)} />
+            {t('reader.pdf.readingCopyPageByPage')}
+          </label>
+          <label>
+            <input type="radio" name={layoutId} checked={continuous} onChange={() => setContinuous(true)} />
+            {t('reader.pdf.readingCopyContinuous')}
+          </label>
+          <label className="pdf-reading-copy-source-links">
+            <input type="checkbox" checked={showSourcePageLinks}
+              onChange={event => setShowSourcePageLinks(event.target.checked)} />
+            {t('reader.pdf.readingCopySourcePageLinks')}
+          </label>
+        </fieldset>
+      </details>
     </div>
   )
 }

@@ -104,6 +104,20 @@ pub(crate) const STYLE_BOLD: u8 = 1;
 pub(crate) const STYLE_ITALIC: u8 = 2;
 pub(crate) const STYLE_SUPERSCRIPT: u8 = 4;
 
+/// Repeated publisher numbering separates title/author entries in a catalog.
+pub(crate) fn catalog_number(text: &str) -> Option<u32> {
+    let mut words = text.split_whitespace();
+    if !matches!(
+        words.next()?.to_lowercase().as_str(),
+        "book" | "libro" | "livre" | "band" | "volume" | "tome"
+    ) {
+        return None;
+    }
+    let number = words.next()?.trim_end_matches(['.', ':']).parse().ok()?;
+    words.next()?;
+    Some(number)
+}
+
 pub(crate) fn heading_label_tail(text: &str) -> Option<&str> {
     let (prefix, rest) = text.trim().split_once('.')?;
     (!prefix.is_empty()

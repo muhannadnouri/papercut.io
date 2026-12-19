@@ -69,10 +69,25 @@ it('sends save outcomes to the app and keeps picker cancellation quiet', async (
     message: 'reader.pdf.readingCopyExportFailed',
   })
   await click()
-  expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', { documentUrl })
+  expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', { documentUrl, options: { continuous: false, showSourcePageLinks: true } })
   expect(onNotice).toHaveBeenLastCalledWith({
     status: 'success',
     message: 'reader.pdf.readingCopyExported',
   })
   expect(container.querySelector('[role="status"], [role="alert"]')).toBeNull()
+})
+
+it('exports a continuous reading copy without repeated source links', async () => {
+  vi.mocked(invoke).mockResolvedValue(true)
+  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} onNotice={() => {}} />))
+  expect(container.querySelector('details')?.open).toBeFalsy()
+  await act(async () => {
+    const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]')
+    radios[1].click()
+    container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click()
+  })
+  await act(async () => container.querySelector('button')!.click())
+  expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', {
+    documentUrl, options: { continuous: true, showSourcePageLinks: false },
+  })
 })
