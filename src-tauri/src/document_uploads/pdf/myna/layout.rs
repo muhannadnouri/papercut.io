@@ -653,12 +653,15 @@ fn is_uppercase(line: &Line) -> bool {
 }
 
 fn heading(line: &Line, unit: f32, above: &[&Line], below: Option<&Line>) -> Option<bool> {
+    if line.low_contrast && predominantly_arabic(line.text.chars()) {
+        return None;
+    }
     let bold = is_bold(line);
     let uppercase =
         is_uppercase(line) && line.text.chars().filter(|c| c.is_alphabetic()).count() >= 8;
     if (line.text.split_whitespace().count() > 10 && !(uppercase && bold))
         || line.text.starts_with(char::is_lowercase)
-        || (line.text.ends_with(['.', ';', '?', '!']) && !(uppercase && bold))
+        || (line.text.ends_with(['.', ';', '?', '!', '؟', '؛']) && !(uppercase && bold))
         || !line.text.chars().any(char::is_alphabetic)
     {
         return None;
@@ -1062,7 +1065,18 @@ mod tests {
             source: "ocr",
             styles: Vec::new(),
             number_confirmed: true,
+            low_contrast: false,
         }
+    }
+
+    #[test]
+    fn recovered_arabic_body_text_does_not_become_a_heading() {
+        let mut recovered = line("نص عربي في صفحة ملونة", [20., 20., 110., 36.]);
+        assert_eq!(heading(&recovered, 10.0, &[], None), Some(false));
+        recovered.low_contrast = true;
+        assert_eq!(heading(&recovered, 10.0, &[], None), None);
+        let sentence = line("هل هذه جملة؟", [20., 20., 110., 36.]);
+        assert_eq!(heading(&sentence, 10.0, &[], None), None);
     }
 
     #[test]

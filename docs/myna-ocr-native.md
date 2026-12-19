@@ -23,7 +23,11 @@ Myna improves recognition and where the existing paths perform better.
 
 A reading copy can include headings, lists, tables, figures, and notes. Papercut
 keeps a source anchor for each page and block, links note references when their
-target is clear, and joins clear paragraph continuations. Review warnings stay
+target is clear, and joins clear paragraph continuations. Both reading layouts
+use the same note styling and reference return links. PDF page labels and
+meaningful bookmarks are used when available. Reciprocal PDF links with an
+unambiguous number can provide additional note-destination evidence.
+Uncertain contents page numbers are marked with a dotted underline. Review warnings stay
 in a partial export even after accepting its text for reading. Check exact
 wording, numbers, and diagrams against the PDF.
 

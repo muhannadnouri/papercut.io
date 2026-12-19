@@ -15,9 +15,11 @@ import {
 import { uploadedPdfHasOcrText } from '../uploads/DocumentUploads'
 import type { UploadedDocumentTextStatus } from '../uploads/DocumentUploads'
 import { PdfReadingCopyExport } from './PdfReadingCopyExport'
+import { readPdfNavigation } from './pdfNavigation'
 import { usePdfReadingCopyAvailability } from './usePdfReadingCopyAvailability'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('./pdfNavigation', () => ({ readPdfNavigation: vi.fn() }))
 vi.mock('../uploads/DocumentUploads', () => ({ uploadedPdfHasOcrText: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -69,7 +71,13 @@ it('sends save outcomes to the app and keeps picker cancellation quiet', async (
     message: 'reader.pdf.readingCopyExportFailed',
   })
   await click()
-  expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', { documentUrl, options: { continuous: false, showSourcePageLinks: true } })
+  expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', {
+    documentUrl,
+    options: {
+      continuous: false,
+      showSourcePageLinks: true,
+    },
+  })
   expect(onNotice).toHaveBeenLastCalledWith({
     status: 'success',
     message: 'reader.pdf.readingCopyExported',
@@ -88,6 +96,31 @@ it('exports a continuous reading copy without repeated source links', async () =
   })
   await act(async () => container.querySelector('button')!.click())
   expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', {
-    documentUrl, options: { continuous: true, showSourcePageLinks: false },
+    documentUrl,
+    options: {
+      continuous: true,
+      showSourcePageLinks: false,
+    },
+  })
+})
+
+it('passes native PDF navigation to the export writer when available', async () => {
+  const navigation = {
+    labels: ['i', '1'],
+    outline: [],
+    notes: [],
+  }
+  vi.mocked(readPdfNavigation).mockResolvedValue(navigation)
+  vi.mocked(invoke).mockResolvedValue(true)
+  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} onNotice={() => {}} />))
+  await act(async () => container.querySelector('button')!.click())
+  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl)
+  expect(invoke).toHaveBeenCalledWith('export_pdf_reading_copy', {
+    documentUrl,
+    options: {
+      continuous: false,
+      showSourcePageLinks: true,
+      navigation,
+    },
   })
 })

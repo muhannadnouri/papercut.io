@@ -56,8 +56,9 @@ def distance(a, b):
 
 
 class Markup(HTMLParser):
-    def __init__(self, html):
+    def __init__(self, html, ignore_backlinks=False):
         super().__init__()
+        self.ignore_backlinks = ignore_backlinks
         self.parts = []
         self.stack = []
         self.nodes = []
@@ -69,6 +70,8 @@ class Markup(HTMLParser):
         return "".join(self.parts)
 
     def handle_data(self, text):
+        if self.ignore_backlinks and any(node["attrs"].get("role") == "doc-backlink" for node in self.stack):
+            return
         self.parts.append(text)
         for node in self.stack:
             node["text"] += text

@@ -24,6 +24,7 @@ import * as translationWorkbench from './translation/components/TranslationPanel
 import * as translationApi from './translation/api/nativeTranslation'
 
 vi.mock('@tauri-apps/api/core', { spy: true })
+vi.mock('./document-export/pdfNavigation', () => ({ readPdfNavigation: async () => undefined }))
 
 const scene = vi.hoisted(() => ({
   selectedDoc: null as string | null,

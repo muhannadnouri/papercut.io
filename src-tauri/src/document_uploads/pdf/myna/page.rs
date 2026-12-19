@@ -40,6 +40,8 @@ pub(super) struct Line {
     pub(super) styles: Vec<super::super::page_text::TextStyleRun>,
     #[serde(skip)]
     pub(super) number_confirmed: bool,
+    #[serde(skip)]
+    pub(super) low_contrast: bool,
 }
 
 pub(super) struct PageReader {
@@ -240,6 +242,7 @@ impl PageReader {
                         source: "ocr",
                         styles: Vec::new(),
                         number_confirmed,
+                        low_contrast: bright,
                     },
                 ));
             } else {
@@ -890,6 +893,7 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
                 source: "text",
                 styles: block.styles.clone(),
                 number_confirmed: true,
+                low_contrast: false,
             });
         }
         continues = !block.text.ends_with('\n');

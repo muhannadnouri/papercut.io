@@ -14,11 +14,12 @@ use std::fs::File;
 use std::io::{Read, Seek, Write};
 use tauri::Runtime;
 
-#[derive(Clone, Copy, serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct ReadingCopyOptions {
     continuous: bool,
     show_source_page_links: bool,
+    navigation: PdfNavigation,
 }
 
 impl Default for ReadingCopyOptions {
@@ -26,8 +27,32 @@ impl Default for ReadingCopyOptions {
         Self {
             continuous: false,
             show_source_page_links: true,
+            navigation: PdfNavigation::default(),
         }
     }
+}
+
+#[derive(Clone, Default, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct PdfNavigation {
+    labels: Vec<String>,
+    outline: Vec<OutlineEntry>,
+    notes: Vec<NativeNote>,
+}
+
+#[derive(Clone, serde::Deserialize)]
+struct OutlineEntry {
+    title: String,
+    page: usize,
+    depth: usize,
+}
+
+#[derive(Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeNote {
+    page: usize,
+    number: u16,
+    target_page: usize,
 }
 
 #[tauri::command]
@@ -322,15 +347,29 @@ fn write_html(
         ("und", "", "")
     };
     mark_cross_page_notes(&mut pages);
-    let mut notes = HashMap::<u16, Vec<(usize, usize)>>::new();
+    let mut notes = NoteIndex::default();
     for (index, blocks) in pages.iter().enumerate() {
         for (block_index, block) in blocks.iter().enumerate() {
             if let ReadingBlock::Footnote { number, .. } = block {
                 notes
+                    .blocks
                     .entry(*number)
                     .or_default()
                     .push((index + 1, block_index + 1));
             }
+        }
+    }
+    for note in options.navigation.notes.iter().take(4000) {
+        if (1..=pages.len()).contains(&note.page) && (1..=pages.len()).contains(&note.target_page) {
+            notes
+                .native
+                .entry((note.page, note.number))
+                .and_modify(|page| {
+                    if *page != Some(note.target_page) {
+                        *page = None;
+                    }
+                })
+                .or_insert(Some(note.target_page));
         }
     }
     let mut compounds = HashSet::new();
@@ -341,6 +380,50 @@ fn write_html(
             }
         }
     }
+    let empty_styles = ReadingStyles::new();
+    let mut backlinks: HashMap<(usize, usize), Vec<String>> = HashMap::new();
+    if !notes.blocks.is_empty() {
+        for (index, blocks) in pages.iter().enumerate() {
+            for (block_index, block) in blocks.iter().enumerate() {
+                if let ReadingBlock::Paragraph(lines) = block {
+                    let (text, runs) = join_styled_lines(
+                        lines,
+                        &compounds,
+                        styles.get(index).unwrap_or(&empty_styles),
+                    );
+                    for (target, id) in write_styled(
+                        &mut std::io::sink(),
+                        &text,
+                        &runs,
+                        index + 1,
+                        block_index + 1,
+                        &notes,
+                    )? {
+                        backlinks.entry(target).or_default().push(id);
+                    }
+                }
+            }
+        }
+    }
+    // PDF page labels are author-supplied. Use the OCR-derived labels only
+    // when the PDF has no usable label metadata.
+    let native_labels = &options.navigation.labels;
+    let valid_labels = native_labels.len() == pages.len()
+        && native_labels
+            .iter()
+            .all(|label| label.chars().count() <= 100)
+        && native_labels
+            .iter()
+            .enumerate()
+            .any(|(index, label)| label != &(index + 1).to_string());
+    let labels = if valid_labels {
+        native_labels
+            .iter()
+            .map(|label| page_number(label))
+            .collect::<Vec<_>>()
+    } else {
+        labels.to_vec()
+    };
     let mut printed_pages = HashMap::new();
     for (index, label) in labels.iter().enumerate() {
         if let Some(label) = label {
@@ -355,7 +438,7 @@ fn write_html(
         .enumerate()
         .filter_map(|(index, label)| label.map(|number| (index, number)))
         .collect();
-    for pair in observed.windows(2) {
+    for pair in observed.windows(2).filter(|_| !valid_labels) {
         let [(start, number), (end, last)] = pair else {
             continue;
         };
@@ -411,6 +494,13 @@ figure img {{ max-width: 100%; height: auto }}
 .contents {{ list-style: none; padding: 0 }}
 .contents li {{ display: flex; justify-content: space-between; gap: 1em }}
 .uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
+.contents-note {{ font-size: 0.875em }}
+.contents li > :last-child {{ flex-shrink: 0; unicode-bidi: isolate }}
+[role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
+[role="doc-backlink"] {{ display: inline-block; font-size: 0.9em; margin-inline-start: 0.4em }}
+:is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
+[lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
+[lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
 .page-preview img {{ width: auto; max-height: 36em }}
 .review {{ border-inline-start: 3px solid GrayText; padding-inline-start: 1em }}
 table {{ border-collapse: collapse }}
@@ -443,7 +533,22 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         })
         .map(|(index, _)| index + 1)
         .collect();
-    if !contents_pages.is_empty() || outlines.iter().any(|&outline| outline) {
+    let native_outline: Vec<_> = options
+        .navigation
+        .outline
+        .iter()
+        .take(2000)
+        .filter(|entry| {
+            (1..=pages.len()).contains(&entry.page)
+                && !entry.title.trim().is_empty()
+                && entry.title.chars().count() <= 500
+                && entry.depth <= 12
+        })
+        .collect();
+    if !contents_pages.is_empty()
+        || outlines.iter().any(|&outline| outline)
+        || !native_outline.is_empty()
+    {
         writeln!(
             writer,
             "<nav{english} aria-label=\"Reading copy navigation\"><ul>"
@@ -463,9 +568,41 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 )?;
             }
         }
+        if !native_outline.is_empty() {
+            writeln!(writer, "<li>PDF Bookmarks<ul>")?;
+            let mut depth = 0;
+            for (index, entry) in native_outline.iter().enumerate() {
+                let next_depth = if index == 0 {
+                    0
+                } else {
+                    entry.depth.min(depth + 1)
+                };
+                if index > 0 {
+                    if next_depth > depth {
+                        write!(writer, "<ul>")?;
+                    } else {
+                        write!(writer, "</li>")?;
+                        for _ in next_depth..depth {
+                            write!(writer, "</ul></li>")?;
+                        }
+                    }
+                }
+                depth = next_depth;
+                let title = escape_html_text(&entry.title);
+                let page = entry.page;
+                write!(
+                    writer,
+                    r##"<li><a href="#page-{page}" dir="auto">{title}</a>"##
+                )?;
+            }
+            write!(writer, "</li>")?;
+            for _ in 0..depth {
+                write!(writer, "</ul></li>")?;
+            }
+            writeln!(writer, "</ul></li>")?;
+        }
         writeln!(writer, "</ul></nav>")?;
     }
-    let empty_styles = ReadingStyles::new();
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
         let continuation_on_this_page = continuations[index];
@@ -477,13 +614,24 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 }
             }
         } else {
-            let printed = labels
-                .get(index)
-                .copied()
-                .flatten()
-                .map_or(String::new(), |number| {
-                    format!(r#" <span class="printed-page">· Printed Page {number}</span>"#)
-                });
+            let printed_label = if valid_labels {
+                native_labels
+                    .get(index)
+                    .filter(|label| !label.trim().is_empty())
+                    .cloned()
+            } else {
+                labels
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .map(|number| number.to_string())
+            };
+            let printed = printed_label.map_or(String::new(), |label| {
+                format!(
+                    r#" <span class="printed-page">· Printed Page {}</span>"#,
+                    escape_html_text(&label)
+                )
+            });
             writeln!(
                 writer,
                 r#"<section id="page-{page}"><h2 class="page-heading"{english}>PDF Page {page}{printed}</h2>"#
@@ -526,6 +674,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             .iter()
             .any(|block| matches!(block, ReadingBlock::PagePreview { art: true, .. }));
         let mut art_text_open = false;
+        let mut explained_uncertain = false;
         for (block_index, block) in blocks.iter().enumerate() {
             if continuation_on_this_page == Some(block_index) {
                 continue;
@@ -623,7 +772,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                                 text_attributes(text.chars())
                             )?;
                         }
-                        write_styled(writer, text, runs, source_page, &notes)?;
+                        write_styled(writer, text, runs, source_page, segment_block + 1, &notes)?;
                         if *segment_page != index {
                             write!(writer, "</span>")?;
                         }
@@ -686,6 +835,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     let attributes =
                         text_attributes(entries.iter().flat_map(|(label, _)| label.chars()));
                     writeln!(writer, r#"<ul class="contents" id="{id}" {attributes}>"#)?;
+                    let mut has_uncertain = false;
                     for (label, destination) in entries {
                         let arabic_title = predominantly_arabic(label.chars());
                         let number = match destination {
@@ -708,6 +858,8 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                             printed.or(heading)
                         };
                         let check_number = arabic_title && (printed.is_none() || printed != target);
+                        has_uncertain |=
+                            check_number || matches!(destination, ContentsPage::Uncertain(_));
                         let label = escape_html_text(label);
                         if let Some(target) = target {
                             write!(writer, r##"<li><a href="#page-{target}">{label}</a>"##)?;
@@ -730,6 +882,13 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         }
                     }
                     writeln!(writer, "</ul>")?;
+                    if has_uncertain && !explained_uncertain {
+                        explained_uncertain = true;
+                        writeln!(
+                            writer,
+                            r#"<p class="contents-note"{english}>Check dotted page numbers against the source PDF.</p>"#
+                        )?;
+                    }
                 }
                 ReadingBlock::PagePreview { jpeg, .. } => {
                     write!(writer, r#"<figure class="page-preview" id="{id}">"#)?;
@@ -743,12 +902,28 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     )?;
                     writeln!(writer, "</figure>")?;
                 }
-                ReadingBlock::Footnote { text, .. } => writeln!(
-                    writer,
-                    r#"<aside id="{id}" role="doc-footnote" {}>{}</aside>"#,
-                    text_attributes(text.chars()),
-                    escape_html_text(text)
-                )?,
+                ReadingBlock::Footnote { text, .. } => {
+                    write!(
+                        writer,
+                        r#"<aside id="{id}" role="doc-footnote" {}>{}"#,
+                        text_attributes(text.chars()),
+                        escape_html_text(text)
+                    )?;
+                    if let Some(references) = backlinks.get(&(page, ordinal)) {
+                        for (index, reference) in references.iter().enumerate() {
+                            let label = if references.len() == 1 {
+                                "Back to Reference".to_owned()
+                            } else {
+                                format!("Back to Reference {}", index + 1)
+                            };
+                            write!(
+                                writer,
+                                r##" <a href="#{reference}" role="doc-backlink"{english}>{label}</a>"##
+                            )?;
+                        }
+                    }
+                    writeln!(writer, "</aside>")?;
+                }
                 ReadingBlock::Table { rows, headers } => write_table(writer, &id, rows, *headers)?,
             }
         }
@@ -807,12 +982,20 @@ fn text_attributes(text: impl Iterator<Item = char>) -> &'static str {
     }
 }
 
-fn note_target(
-    number: u16,
-    page: usize,
-    notes: &HashMap<u16, Vec<(usize, usize)>>,
-) -> Option<(usize, usize)> {
-    let candidates = notes.get(&number)?;
+#[derive(Default)]
+struct NoteIndex {
+    blocks: HashMap<u16, Vec<(usize, usize)>>,
+    native: HashMap<(usize, u16), Option<usize>>,
+}
+
+fn note_target(number: u16, page: usize, notes: &NoteIndex) -> Option<(usize, usize)> {
+    let candidates = notes.blocks.get(&number)?;
+    if let Some(target_page) = notes.native.get(&(page, number)) {
+        let target_page = (*target_page)?;
+        let mut matches = candidates.iter().filter(|(page, _)| *page == target_page);
+        let target = matches.next()?;
+        return matches.next().is_none().then_some(*target);
+    }
     let mut local = candidates
         .iter()
         .filter(|(candidate, _)| *candidate == page);
@@ -831,16 +1014,46 @@ fn note_target(
     }
 }
 
+type NoteReferences = Vec<((usize, usize), String)>;
+
+fn write_note_reference(
+    writer: &mut impl Write,
+    value: &str,
+    target: (usize, usize),
+    page: usize,
+    block: usize,
+    references: &mut NoteReferences,
+) -> std::io::Result<()> {
+    let id = format!("page-{page}-block-{block}-ref-{}", references.len() + 1);
+    let (note_page, note_block) = target;
+    write!(
+        writer,
+        r##"<a id="{id}" href="#page-{note_page}-block-{note_block}" role="doc-noteref">{}</a>"##,
+        escape_html_text(value)
+    )?;
+    references.push((target, id));
+    Ok(())
+}
+
 fn write_styled(
     writer: &mut impl Write,
     text: &str,
     runs: &[TextStyleRun],
     page: usize,
-    notes: &HashMap<u16, Vec<(usize, usize)>>,
-) -> std::io::Result<()> {
+    block: usize,
+    notes: &NoteIndex,
+) -> std::io::Result<NoteReferences> {
+    let mut references = Vec::new();
     let mut offset = 0;
     for run in runs {
-        write_references(writer, &text[offset..run.start], page, notes)?;
+        write_references(
+            writer,
+            &text[offset..run.start],
+            page,
+            block,
+            notes,
+            &mut references,
+        )?;
         let value = &text[run.start..run.end];
         if run.flags & STYLE_BOLD != 0 {
             write!(writer, "<strong>")?;
@@ -852,17 +1065,13 @@ fn write_styled(
             write!(writer, "<sup>")?;
         }
         let target = (run.flags & STYLE_SUPERSCRIPT != 0)
-            .then(|| value.trim().parse::<u16>().ok())
+            .then(|| page_number(value.trim()).and_then(|n| u16::try_from(n).ok()))
             .flatten()
             .and_then(|number| note_target(number, page, notes));
-        if let Some((note_page, note_block)) = target {
-            write!(
-                writer,
-                r##"<a href="#page-{note_page}-block-{note_block}" role="doc-noteref">{}</a>"##,
-                escape_html_text(value)
-            )?;
+        if let Some(target) = target {
+            write_note_reference(writer, value, target, page, block, &mut references)?;
         } else {
-            write_references(writer, value, page, notes)?;
+            write_references(writer, value, page, block, notes, &mut references)?;
         }
         if run.flags & STYLE_SUPERSCRIPT != 0 {
             write!(writer, "</sup>")?;
@@ -875,31 +1084,30 @@ fn write_styled(
         }
         offset = run.end;
     }
-    write_references(writer, &text[offset..], page, notes)
+    write_references(writer, &text[offset..], page, block, notes, &mut references)?;
+    Ok(references)
 }
 
 fn write_references(
     writer: &mut impl Write,
     mut text: &str,
     page: usize,
-    notes: &HashMap<u16, Vec<(usize, usize)>>,
+    block: usize,
+    notes: &NoteIndex,
+    references: &mut NoteReferences,
 ) -> std::io::Result<()> {
     while let Some((prefix, tail)) = text.split_once('[') {
         write!(writer, "{}", escape_html_text(prefix))?;
-        if let Some((label, (note_page, note_block), rest)) =
-            tail.split_once(']').and_then(|(label, rest)| {
-                let number = label.parse::<u16>().ok()?;
-                if !label.bytes().all(|c| c.is_ascii_digit()) {
-                    return None;
-                }
-                let target = note_target(number, page, notes)?;
-                Some((label, target, rest))
-            })
-        {
-            write!(
-                writer,
-                r##"<a href="#page-{note_page}-block-{note_block}" role="doc-noteref">[{label}]</a>"##
-            )?;
+        if let Some((label, target, rest)) = tail.split_once(']').and_then(|(label, rest)| {
+            if label.chars().any(char::is_whitespace) {
+                return None;
+            }
+            let number = u16::try_from(page_number(label)?).ok()?;
+            let target = note_target(number, page, notes)?;
+            Some((label, target, rest))
+        }) {
+            let marker = &text[prefix.len()..prefix.len() + label.len() + 2];
+            write_note_reference(writer, marker, target, page, block, references)?;
             text = rest;
         } else {
             write!(writer, "[")?;
@@ -1030,6 +1238,11 @@ fn heading_key(text: &str) -> String {
         .map(|word| {
             word.chars()
                 .filter(|ch| ch.is_alphanumeric() && *ch != 'ـ')
+                .map(|ch| match ch {
+                    'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
+                    'ى' | 'ی' => 'ي',
+                    _ => ch,
+                })
                 .flat_map(char::to_lowercase)
                 .collect::<String>()
         })
@@ -1379,6 +1592,77 @@ mod tests {
     }
 
     #[test]
+    fn native_navigation_disambiguates_notes_and_preserves_reference_return_links() {
+        let pages = vec![
+            vec![
+                ReadingBlock::Paragraph(vec!["One [7] and another [7].".into()]),
+                ReadingBlock::Footnote {
+                    number: 7,
+                    text: "Unrelated note".into(),
+                },
+            ],
+            vec![ReadingBlock::Footnote {
+                number: 7,
+                text: "Linked note".into(),
+            }],
+        ];
+        for continuous in [false, true] {
+            let mut html = Vec::new();
+            write_html(
+                &mut html,
+                "Manual",
+                "source",
+                false,
+                pages.clone(),
+                &[],
+                &[],
+                &[],
+                &[],
+                ReadingCopyOptions {
+                    continuous,
+                    navigation: PdfNavigation {
+                        labels: vec!["iv".into(), "12".into()],
+                        outline: vec![
+                            OutlineEntry {
+                                title: "First <chapter>".into(),
+                                page: 1,
+                                depth: 0,
+                            },
+                            OutlineEntry {
+                                title: "Second".into(),
+                                page: 2,
+                                depth: 1,
+                            },
+                        ],
+                        notes: vec![NativeNote {
+                            page: 1,
+                            number: 7,
+                            target_page: 2,
+                        }],
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let html = String::from_utf8(html).unwrap();
+            assert_eq!(
+                html.matches(r##"href="#page-2-block-1" role="doc-noteref""##)
+                    .count(),
+                2
+            );
+            for index in 1..=2 {
+                let id = format!("page-1-block-1-ref-{index}");
+                assert!(html.contains(&format!(r#"id="{id}""#)));
+                assert!(html.contains(&format!(r##"href="#{id}" role="doc-backlink""##)));
+            }
+            assert!(html.contains("First &lt;chapter&gt;"));
+            assert!(html.contains(r##"<ul><li><a href="#page-2""##));
+            assert_eq!(html.contains("Printed Page iv"), !continuous);
+            assert!(!html.contains(r##"href="#page-1-block-2" role="doc-noteref""##));
+        }
+    }
+
+    #[test]
     fn preserves_native_emphasis_and_links_superscript_notes() {
         let mut html = Vec::new();
         let line = "Café7".to_owned();
@@ -1417,7 +1701,7 @@ mod tests {
         )
         .unwrap();
         let html = String::from_utf8(html).unwrap();
-        assert!(html.contains(r##"<strong><em>Café</em></strong><sup><a href="#page-1-block-2" role="doc-noteref">7</a></sup>"##));
+        assert!(html.contains(r##"<strong><em>Café</em></strong><sup><a id="page-1-block-1-ref-1" href="#page-1-block-2" role="doc-noteref">7</a></sup>"##));
         let imported = crate::document_uploads::sanitize_html(&html);
         assert!(imported.contains("<strong><em>Café</em></strong><sup>"));
         assert!(imported.contains(r##"href="#page-1-block-2""##));
@@ -1504,6 +1788,7 @@ mod tests {
                     ReadingCopyOptions {
                         continuous,
                         show_source_page_links,
+                        ..Default::default()
                     },
                 )
                 .unwrap();
@@ -1572,6 +1857,7 @@ mod tests {
             ReadingCopyOptions {
                 continuous: true,
                 show_source_page_links: false,
+                ..Default::default()
             },
         )
         .unwrap();

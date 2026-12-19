@@ -6,6 +6,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { useTranslation } from 'react-i18next'
 import { ExportIcon } from '../components/icons'
 import type { ActionNoticeState } from '../hooks/useActionNotice'
+import { readPdfNavigation } from './pdfNavigation'
 import './PdfReadingCopyExport.css'
 
 export function PdfReadingCopyExport({ documentUrl, onNotice }: {
@@ -22,7 +23,15 @@ export function PdfReadingCopyExport({ documentUrl, onNotice }: {
   async function exportCopy() {
     setSaving(true)
     try {
-      if (await invoke<boolean>('export_pdf_reading_copy', { documentUrl, options: { continuous, showSourcePageLinks } })) {
+      const navigation = await readPdfNavigation(documentUrl)
+      if (await invoke<boolean>('export_pdf_reading_copy', {
+        documentUrl,
+        options: {
+          continuous,
+          showSourcePageLinks,
+          ...(navigation ? { navigation } : {}),
+        },
+      })) {
         onNotice({
           status: 'success',
           message: t('reader.pdf.readingCopyExported'),

@@ -83,7 +83,7 @@ def main():
             with zipfile.ZipFile(args.capture / "structured" / (name + ".zip")) as archive:
                 assert set(archive.namelist()) == {"reading.html", "original.pdf"}
                 assert sha256(archive.read("original.pdf")).hexdigest() == spec["sha256"]
-                markup = Markup(archive.read("reading.html").decode("utf-8"))
+                markup = Markup(archive.read("reading.html").decode("utf-8"), ignore_backlinks=True)
             assert not any(node["tag"] in {"script", "iframe", "form"} for node in markup.nodes)
             section = next(node for node in markup.nodes if node["tag"] == "section"
                            and node["attrs"].get("id") == f"page-{index+1}")
@@ -99,6 +99,11 @@ def main():
             ids = [node["attrs"]["id"] for node in markup.nodes if "id" in node["attrs"]]
             assert len(set(ids)) == len(ids), "Duplicate reading-copy anchor"
             assert all(link[1:] in ids for link in links if link.startswith("#"))
+            refs = {node["attrs"]["id"]: node["attrs"]["href"][1:] for node in markup.nodes
+                    if node["attrs"].get("role") == "doc-noteref"}
+            backlinks = {node["attrs"]["href"][1:] for node in markup.nodes
+                         if node["attrs"].get("role") == "doc-backlink"}
+            assert set(refs) == backlinks, "Each note reference needs a return link"
             for node in nodes:
                 if node["tag"] == "a" and node["attrs"]["href"].startswith("original.pdf"):
                     assert node["attrs"]["data-papercut-pdf-link"] == f"{spec['sha256']}:{index+1}"

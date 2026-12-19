@@ -62,13 +62,43 @@ RSS measure different scopes. These timings are Linux component measurements.
 The app now uses pinned ONNX graphs directly. The Rust/Python tensor check
 matched 33 detected line geometries within 0.000004 pixels and all 1,235
 emitted class IDs and positions across eight reader graphs. The
-full-PDF component run completed 29 pages offline at 4.90% CER against gold
+full-PDF component rerun completed 29 pages offline at 4.88% CER against gold
 and 13.56% for the pinned Python worker. The skewed phone crop reached all
 10 target words and went from 22 to 8 character edits with the deskew pass.
 The component capture reused 23 PDF.js PNGs from the 300 DPI Tesseract arm
 and six PDFium control PNGs. The packaged native engine targets 200 DPI
 subject to its canvas limits. Use packaged runs for production timings and
 end-to-end behavior.
+
+## Optional layout graph screening
+
+The pinned WordGraph, OrderNet, and TabNet models were screened on the 27
+frozen pages with text gold. All arms used the same native recognized lines
+and line bounds. The graph arms estimated word boxes from character offsets
+within each line. This isolates the proposed integration's layout behavior
+from changes in recognition, but cannot measure the upstream models with
+their original word geometry.
+
+| Fixed native text arm | Ordered CER | Exact tables | Emitted tables |
+| --- | ---: | ---: | ---: |
+| Native layout | 4.54% | 7/9 | 9 |
+| WordGraph and XY order | 14.93% | 5/9 | 16 |
+| WordGraph and OrderNet | 14.93% | 5/9 | 16 |
+| WordGraph table pass and TabNet ensemble | — | 5/9 | 16 |
+
+OrderNet completed 20 inference calls without an error and did not change
+the observed ordering score. The upstream graph
+misclassified prose columns and some Arabic text as tables. The single-thread
+probe loaded the graphs in 0.15–0.18 s and measured about 84 MiB peak process
+RSS. These are isolated Python screening measurements, not additional native
+app memory or production timings. The optional graphs therefore stay outside
+the shipping model inventory. Reproduce with the pinned Python environment
+and the [layout probe](../experiments/myna-ocr/benchmark/layout_probe.py):
+
+```bash
+"$myna_python" experiments/myna-ocr/benchmark/layout_probe.py \
+  "$myna_capture" "$myna_models" "$myna_capture/layout-probe.json"
+```
 
 ## Reading copies and translation
 

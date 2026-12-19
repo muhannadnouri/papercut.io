@@ -424,6 +424,24 @@ html[dir="rtl"] .back-icon {
   margin-block: 0.85em;
 }
 
+.document-html-content [role="doc-footnote"] {
+  border-block-start: 1px solid var(--text-soft);
+  margin-block: 1.25em;
+  padding-block-start: 0.5em;
+  font-size: 0.9em;
+}
+
+.document-html-content [role="doc-backlink"] {
+  display: inline-block;
+  font-size: 0.9em;
+  margin-inline-start: 0.4em;
+}
+
+.document-html-content :is([role="doc-footnote"], [role="doc-noteref"]):target {
+  outline: 2px solid currentColor;
+  outline-offset: 0.2em;
+}
+
 .document-html-content .epub-chapter > :is(p, div, ul, ol, blockquote, figure, table) {
   margin-block: 0.85em;
 }
