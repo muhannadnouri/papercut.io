@@ -3,7 +3,9 @@
 //! repeated cell alignment and numeric rows before they receive table semantics.
 
 use super::page::Line;
-use crate::document_uploads::pdf::ReadingBlock;
+use crate::document_uploads::pdf::{
+    heading_label_tail, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
+};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
 use image::{DynamicImage, GenericImageView};
@@ -62,7 +64,12 @@ pub(super) fn analyze<'a>(
         }
     }
     text_blocks(pending, unit, rtl, raster, &mut ordered, &mut result);
-    mark_footnotes(&mut result);
+    mark_footnotes(
+        &mut result,
+        &ordered,
+        unit,
+        raster.map(|(_, _, height)| height),
+    );
     (ordered, result)
 }
 
@@ -143,13 +150,63 @@ fn contents_page<'a>(
     (paired >= 3).then(|| (rows.iter().flatten().copied().collect(), blocks))
 }
 
-fn mark_footnotes(blocks: &mut [ReadingBlock]) {
+fn native_note_number(line: &Line, unit: f32, page_height: Option<f32>) -> Option<u16> {
+    if height(line) > unit * 1.15
+        || !page_height.is_some_and(|height| line.layout_bounds[1] > height * 0.65)
+    {
+        return None;
+    }
+    let run = line
+        .styles
+        .first()
+        .filter(|run| run.start == 0 && run.flags & STYLE_SUPERSCRIPT != 0)?;
+    if !line.text.get(run.end..)?.starts_with(char::is_whitespace) {
+        return None;
+    }
+    line.text.get(..run.end)?.trim().parse().ok()
+}
+
+fn mark_footnotes(
+    blocks: &mut [ReadingBlock],
+    ordered: &[&Line],
+    unit: f32,
+    page_height: Option<f32>,
+) {
     let mut earlier = Vec::new();
     let mut assigned = std::collections::HashSet::new();
     for block in blocks {
         let ReadingBlock::Paragraph(lines) = block else {
             continue;
         };
+        if let Some(first) = lines.first() {
+            if let Some((position, line)) = ordered
+                .iter()
+                .enumerate()
+                .find(|(_, line)| &line.text == first)
+            {
+                if let Some(number) = native_note_number(line, unit, page_height) {
+                    let cited = ordered[..position].iter().any(|line| {
+                        line.styles.iter().any(|run| {
+                            run.flags & STYLE_SUPERSCRIPT != 0
+                                && line
+                                    .text
+                                    .get(run.start..run.end)
+                                    .and_then(|text| text.trim().parse::<u16>().ok())
+                                    == Some(number)
+                        })
+                    });
+                    let at_bottom =
+                        page_height.is_some_and(|height| line.layout_bounds[1] > height * 0.85);
+                    if (cited || at_bottom) && assigned.insert(number) {
+                        *block = ReadingBlock::Footnote {
+                            number,
+                            text: lines.join(" "),
+                        };
+                        continue;
+                    }
+                }
+            }
+        }
         if let [text] = lines.as_slice() {
             let text = text.as_str();
             if let Some((label, rest)) = text
@@ -282,6 +339,14 @@ fn text_blocks<'a>(
         order_columns(&mut lines, unit, rtl, 0, &mut ordered);
     }
     reading_order.extend(ordered.iter().copied());
+    let catalog_numbers: Vec<_> = ordered
+        .iter()
+        .filter_map(|line| catalog_number(&line.text))
+        .collect();
+    let catalog = catalog_numbers.len() >= 3
+        || catalog_numbers
+            .windows(2)
+            .any(|pair| pair[0].checked_add(1) == Some(pair[1]));
     let bibliography = ordered.iter().any(|line| {
         matches!(
             line.text.trim().to_lowercase().as_str(),
@@ -295,13 +360,54 @@ fn text_blocks<'a>(
         if let Some(item) = bullet(&line.text) {
             flush_paragraph(&mut paragraph, blocks);
             items.push(item.to_owned());
-            previous = None;
+            previous = Some(line);
+            continue;
+        }
+        if !items.is_empty()
+            && previous.is_some_and(|old| {
+                let a = old.layout_bounds;
+                let b = line.layout_bounds;
+                (b[1] - a[3]).abs() <= unit
+                    && if rtl {
+                        b[2] < a[2] - unit * 0.5
+                    } else {
+                        b[0] > a[0] + unit * 0.5
+                    }
+            })
+        {
+            if let Some(item) = items.last_mut() {
+                item.push(' ');
+                item.push_str(&line.text);
+            }
+            previous = Some(line);
             continue;
         }
         if !items.is_empty() {
             blocks.push(ReadingBlock::List(std::mem::take(&mut items)));
         }
         let above = &ordered[..index];
+        // Adjacent display lines may form one heading, but numbered outline
+        // entries are independent destinations even when they share a style.
+        if paragraph.is_empty()
+            && heading_label_tail(&line.text).is_none()
+            && catalog_number(&line.text).is_none()
+            && (is_bold(line) || is_uppercase(line))
+            && above.last().is_some_and(|old| {
+                let a = old.layout_bounds;
+                let b = line.layout_bounds;
+                (b[1] - a[3]).abs() <= unit * 0.65
+                    && ((a[0] - b[0]).abs() <= unit * 0.6
+                        || (a[0] + a[2] - b[0] - b[2]).abs() <= unit * 1.5)
+                    && (height(old) - height(line)).abs() <= unit * 0.25
+            })
+        {
+            if let Some(ReadingBlock::Heading { text, .. }) = blocks.last_mut() {
+                text.push(' ');
+                text.push_str(&line.text);
+                previous = None;
+                continue;
+            }
+        }
         if let Some(jpeg) = figure(line, above, unit, raster) {
             flush_paragraph(&mut paragraph, blocks);
             blocks.push(ReadingBlock::Figure {
@@ -309,7 +415,9 @@ fn text_blocks<'a>(
                 jpeg,
             });
             previous = None;
-        } else if let Some(secondary) = heading(line, unit, above, ordered.get(index + 1).copied())
+        } else if let Some(secondary) = (!catalog || catalog_number(&line.text).is_none())
+            .then(|| heading(line, unit, above, ordered.get(index + 1).copied()))
+            .flatten()
         {
             flush_paragraph(&mut paragraph, blocks);
             blocks.push(ReadingBlock::Heading {
@@ -318,22 +426,25 @@ fn text_blocks<'a>(
             });
             previous = None;
         } else {
-            if previous.is_some_and(|old| {
-                let a = old.layout_bounds;
-                let b = line.layout_bounds;
-                let overlap = a[2].min(b[2]) - a[0].max(b[0]);
-                let indent = if rtl { a[2] - b[2] } else { b[0] - a[0] };
-                let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
-                !same_row(old, line, 0.5)
-                    && (b[1] - a[3] > 0.95 * unit
-                        || overlap <= 0.0
-                        || b[1] < a[1]
-                        || (indent > 0.8 * unit && previous_ends)
-                        || (index_page
-                            && navigation_entry(&old.text)
-                            && line.text.starts_with(char::is_alphabetic))
-                        || (indent < -0.8 * unit && (index_page || bibliography)))
-            }) {
+            if (catalog && catalog_number(&line.text).is_some())
+                || native_note_number(line, unit, raster.map(|(_, _, height)| height)).is_some()
+                || previous.is_some_and(|old| {
+                    let a = old.layout_bounds;
+                    let b = line.layout_bounds;
+                    let overlap = a[2].min(b[2]) - a[0].max(b[0]);
+                    let indent = if rtl { a[2] - b[2] } else { b[0] - a[0] };
+                    let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
+                    !same_row(old, line, 0.5)
+                        && (b[1] - a[3] > 0.95 * unit
+                            || overlap <= 0.0
+                            || b[1] < a[1]
+                            || (indent > 0.8 * unit && previous_ends)
+                            || (index_page
+                                && navigation_entry(&old.text)
+                                && line.text.starts_with(char::is_alphabetic))
+                            || (indent < -0.8 * unit && (index_page || bibliography)))
+                })
+            {
                 flush_paragraph(&mut paragraph, blocks);
             }
             paragraph.push(line.text.clone());
@@ -344,6 +455,20 @@ fn text_blocks<'a>(
         blocks.push(ReadingBlock::List(items));
     }
     flush_paragraph(&mut paragraph, blocks);
+}
+
+/// Repeated publisher numbering separates title/author entries in a catalog.
+fn catalog_number(text: &str) -> Option<u32> {
+    let mut words = text.split_whitespace();
+    if !matches!(
+        words.next()?.to_lowercase().as_str(),
+        "book" | "libro" | "livre" | "band" | "volume" | "tome"
+    ) {
+        return None;
+    }
+    let number = words.next()?.trim_end_matches(['.', ':']).parse().ok()?;
+    words.next()?;
+    Some(number)
 }
 
 fn navigation_entry(text: &str) -> bool {
@@ -365,22 +490,40 @@ fn flush_paragraph(paragraph: &mut Vec<String>, blocks: &mut Vec<ReadingBlock>) 
 }
 
 fn bullet(text: &str) -> Option<&str> {
-    let text = text.strip_prefix(['•', '◦', '▪', '‣'])?.trim_start();
+    let text = text
+        .strip_prefix(['•', '◦', '▪', '‣'])
+        .or_else(|| text.strip_prefix("* "))?
+        .trim_start();
     (!text.is_empty()).then_some(text)
 }
 
+fn is_bold(line: &Line) -> bool {
+    line.styles
+        .iter()
+        .filter(|run| run.flags & STYLE_BOLD != 0)
+        .map(|run| run.end - run.start)
+        .sum::<usize>()
+        * 5
+        >= line.text.len() * 4
+}
+
+fn is_uppercase(line: &Line) -> bool {
+    let letters = line.text.chars().filter(|c| c.is_alphabetic());
+    letters.clone().count() > 0 && letters.clone().all(|c| c.is_uppercase())
+}
+
 fn heading(line: &Line, unit: f32, above: &[&Line], below: Option<&Line>) -> Option<bool> {
-    if line.text.split_whitespace().count() > 10
+    let bold = is_bold(line);
+    let uppercase =
+        is_uppercase(line) && line.text.chars().filter(|c| c.is_alphabetic()).count() >= 8;
+    if (line.text.split_whitespace().count() > 10 && !(uppercase && bold))
         || line.text.starts_with(char::is_lowercase)
-        || line.text.ends_with(['.', ';', '?', '!'])
+        || (line.text.ends_with(['.', ';', '?', '!']) && !(uppercase && bold))
         || !line.text.chars().any(char::is_alphabetic)
     {
         return None;
     }
-    let letters = line.text.chars().filter(|c| c.is_alphabetic());
-    if height(line) >= 1.25 * unit
-        || (letters.clone().count() >= 8 && letters.clone().all(|c| c.is_uppercase()))
-    {
+    if height(line) >= 1.25 * unit || uppercase {
         return Some(false);
     }
     let gap_above = above
@@ -451,6 +594,71 @@ fn figure(
     }
     let crop = image.crop_imm(left, top, right - left, bottom - top);
     preview_jpeg(&crop)
+}
+
+/// Preserve painted image objects from a visible native page, including
+/// small illustrations that fall below the general raster coverage threshold.
+pub(super) fn insert_native_images(
+    blocks: &mut Vec<ReadingBlock>,
+    lines: &[Line],
+    raster: &DynamicImage,
+    width: f32,
+    height: f32,
+    regions: &[[f32; 4]],
+) -> bool {
+    if regions.len() > 16
+        || regions
+            .iter()
+            .any(|region| region.iter().any(|v| !v.is_finite()))
+    {
+        return false;
+    }
+    if blocks
+        .iter()
+        .any(|block| matches!(block, ReadingBlock::Figure { .. }))
+    {
+        return false;
+    }
+    let sx = raster.width() as f32 / width;
+    let sy = raster.height() as f32 / height;
+    let mut inserted = false;
+    for &[x, y, w, h] in regions {
+        let left = (x * sx).floor().clamp(0.0, raster.width() as f32) as u32;
+        let top = (y * sy).floor().clamp(0.0, raster.height() as f32) as u32;
+        let right = ((x + w) * sx).ceil().clamp(0.0, raster.width() as f32) as u32;
+        let bottom = ((y + h) * sy).ceil().clamp(0.0, raster.height() as f32) as u32;
+        if right <= left || bottom <= top {
+            continue;
+        }
+        let image = raster.crop_imm(left, top, right - left, bottom - top);
+        let Some(jpeg) = preview_jpeg(&image) else {
+            continue;
+        };
+        let position = blocks
+            .iter()
+            .position(|block| {
+                let first = match block {
+                    ReadingBlock::Paragraph(lines) => lines.first().map(String::as_str),
+                    ReadingBlock::Heading { text, .. } => Some(text.as_str()),
+                    _ => None,
+                };
+                first.is_some_and(|text| {
+                    lines
+                        .iter()
+                        .any(|line| line.text == text && line.bounds[1] >= y + h)
+                })
+            })
+            .unwrap_or(blocks.len());
+        blocks.insert(
+            position,
+            ReadingBlock::Figure {
+                caption: String::new(),
+                jpeg,
+            },
+        );
+        inserted = true;
+    }
+    inserted
 }
 
 /// Detect substantial dark regions outside all recognized line boxes.
@@ -712,6 +920,7 @@ mod tests {
             bounds,
             layout_bounds: bounds,
             source: "ocr",
+            styles: Vec::new(),
         }
     }
 
@@ -757,6 +966,99 @@ mod tests {
             .iter()
             .all(|line| line.text.starts_with("Right")));
         assert_eq!(blocks.len(), 12);
+    }
+
+    #[test]
+    fn separates_native_notes_from_the_preceding_paragraph() {
+        use crate::document_uploads::pdf::TextStyleRun;
+        let mut body = line("A reference7", [10., 50., 80., 60.]);
+        body.styles.push(TextStyleRun {
+            start: 11,
+            end: 12,
+            flags: STYLE_SUPERSCRIPT,
+        });
+        let continuation = line("More body.", [10., 65., 80., 75.]);
+        let mut note = line("7 The note.", [10., 82., 80., 90.]);
+        note.styles.push(TextStyleRun {
+            start: 0,
+            end: 1,
+            flags: STYLE_SUPERSCRIPT,
+        });
+        let mut second = line("8 Another note.", [10., 92., 80., 100.]);
+        second.styles.push(TextStyleRun {
+            start: 0,
+            end: 1,
+            flags: STYLE_SUPERSCRIPT,
+        });
+        let image = DynamicImage::new_rgb8(100, 100);
+        let (_, blocks) = analyze(
+            &[body, continuation, note, second],
+            false,
+            Some((&image, 100., 100.)),
+        );
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Footnote { number: 7, .. })));
+        assert!(blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Footnote { number: 8, .. })));
+    }
+
+    #[test]
+    fn adjacent_numbered_outline_entries_stay_separate() {
+        let lines = [
+            line("TITLE OF THE", [40., 10., 160., 20.]),
+            line("DOCUMENT", [55., 24., 145., 34.]),
+            line("I. FIRST SECTION", [20., 60., 130., 70.]),
+            line("II. SECOND SECTION", [20., 74., 140., 84.]),
+            line("III. THIRD SECTION", [20., 88., 140., 98.]),
+        ];
+        let (_, blocks) = analyze(&lines, false, None);
+        let headings: Vec<_> = blocks
+            .iter()
+            .filter_map(|block| match block {
+                ReadingBlock::Heading { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            headings,
+            [
+                "TITLE OF THE DOCUMENT",
+                "I. FIRST SECTION",
+                "II. SECOND SECTION",
+                "III. THIRD SECTION"
+            ]
+        );
+    }
+
+    #[test]
+    fn splits_catalog_entries_and_keeps_a_small_native_image() {
+        let lines = [
+            line("Book 1 First Title", [10., 10., 90., 20.]),
+            line("Author One", [10., 22., 80., 32.]),
+            line("Book 2 Second Title", [10., 34., 90., 44.]),
+            line("Author Two", [10., 46., 80., 56.]),
+            line("Book 3 Third Title", [10., 58., 90., 68.]),
+            line("Author Three", [10., 70., 80., 80.]),
+        ];
+        let (_, mut blocks) = analyze(&lines, false, None);
+        assert_eq!(blocks.len(), 3);
+        assert!(blocks
+            .iter()
+            .all(|block| matches!(block, ReadingBlock::Paragraph(lines) if lines.len() == 2)));
+        let image = DynamicImage::new_rgb8(100, 100);
+        assert!(insert_native_images(
+            &mut blocks,
+            &lines,
+            &image,
+            100.,
+            100.,
+            &[[5., 85., 10., 10.]]
+        ));
+        assert!(
+            matches!(blocks.last(), Some(ReadingBlock::Figure { caption, .. }) if caption.is_empty())
+        );
     }
 
     #[test]

@@ -260,6 +260,10 @@ pub(crate) struct RasterPage {
     native: PageTextLayer,
     png: String,
     visibility: TextVisibility,
+    #[serde(default)]
+    has_native_images: bool,
+    #[serde(default)]
+    image_regions: Vec<[f32; 4]>,
 }
 
 #[tauri::command]
@@ -282,14 +286,22 @@ pub(crate) async fn myna_ocr_recognize<R: Runtime>(
         let mut handle = lock(&active.reader)?;
         let reader = handle.as_mut().ok_or("Myna job is not ready.")?;
         validate(&page.native)?;
-        if page.native.ocr.is_some() || page.native.page_index >= super::super::index::MAX_PDF_PAGES
+        if page.native.ocr.is_some()
+            || page.native.page_index >= super::super::index::MAX_PDF_PAGES
+            || page.image_regions.len() > 16
         {
             return Err("Invalid source text for Myna OCR.".into());
         }
         let raster = decode_png(&page.png, &page.native)?;
-        recognize_layer_checked(reader, &raster, &page.native, page.visibility, || {
-            active.check()
-        })
+        recognize_layer_checked(
+            reader,
+            &raster,
+            &page.native,
+            page.visibility,
+            page.has_native_images,
+            &page.image_regions,
+            || active.check(),
+        )
     })
     .await
 }
@@ -330,6 +342,8 @@ fn recognize_layer_checked(
     raster: &DynamicImage,
     native: &PageTextLayer,
     visibility: TextVisibility,
+    has_native_images: bool,
+    image_regions: &[[f32; 4]],
     check: impl Fn() -> Result<(), String>,
 ) -> Result<Option<PageTextLayer>, String> {
     let (lines, rotation, deskewed, needs_review) = reader
@@ -341,8 +355,16 @@ fn recognize_layer_checked(
         (rotation == 0).then_some((raster, native.width, native.height)),
     );
     check()?;
+    let cropped_images = layout::insert_native_images(
+        &mut reading_layout,
+        &lines,
+        raster,
+        native.width,
+        native.height,
+        image_regions,
+    );
     let visual = layout::has_unrepresented_art(raster, &lines, native.width, native.height);
-    if (needs_review || visual)
+    if (needs_review || visual || (has_native_images && !cropped_images))
         && !reading_layout.iter().any(|block| {
             matches!(
                 block,
@@ -353,7 +375,10 @@ fn recognize_layer_checked(
         if let Some(jpeg) = layout::preview_jpeg(raster) {
             reading_layout.insert(
                 0,
-                crate::document_uploads::pdf::ReadingBlock::PagePreview { jpeg, art: visual },
+                crate::document_uploads::pdf::ReadingBlock::PagePreview {
+                    jpeg,
+                    art: visual && native.blocks.is_empty(),
+                },
             );
         }
     }
@@ -364,7 +389,8 @@ fn recognize_layer_checked(
     layer.ocr = Some(PageOcr::Myna {
         model_revision: models::REVISION.into(),
         text_rotation: rotation,
-        needs_review: needs_review || visual,
+        layout_version: 1,
+        needs_review: needs_review || (visual && !cropped_images),
         reading_layout: Some(reading_layout),
     });
     layer.blocks = ordered
@@ -381,6 +407,7 @@ fn recognize_layer_checked(
                 bounds: [x0, y0, x1 - x0, y1 - y0],
                 order: index as u32,
                 confidence: None,
+                styles: line.styles.clone(),
             }
         })
         .collect();

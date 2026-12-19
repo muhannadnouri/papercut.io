@@ -65,6 +65,8 @@ pub(crate) enum PageOcr {
         model_revision: String,
         text_rotation: u16,
         #[serde(default)]
+        layout_version: u8,
+        #[serde(default)]
         needs_review: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reading_layout: Option<Vec<ReadingBlock>>,
@@ -86,6 +88,44 @@ pub(crate) struct PageTextBlock {
     pub(crate) bounds: [f32; 4],
     pub(crate) order: u32,
     pub(crate) confidence: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) styles: Vec<TextStyleRun>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct TextStyleRun {
+    /// UTF-8 byte offsets into the containing text block.
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) flags: u8,
+}
+
+pub(crate) const STYLE_BOLD: u8 = 1;
+pub(crate) const STYLE_ITALIC: u8 = 2;
+pub(crate) const STYLE_SUPERSCRIPT: u8 = 4;
+
+pub(crate) fn heading_label_tail(text: &str) -> Option<&str> {
+    let (prefix, rest) = text.trim().split_once('.')?;
+    (!prefix.is_empty()
+        && (prefix.chars().all(|ch| ch.is_ascii_digit())
+            || prefix.chars().all(|ch| "IVXLCDM".contains(ch))))
+    .then_some(rest.trim())
+}
+
+/// Clip and rebase ranges when a visual line's surrounding whitespace is removed.
+pub(crate) fn trim_text_styles(text: &str, styles: &mut Vec<TextStyleRun>) {
+    let start = text.len() - text.trim_start().len();
+    let end = text.trim_end().len();
+    styles.retain_mut(|run| {
+        let left = run.start.max(start);
+        let right = run.end.min(end);
+        if left >= right {
+            return false;
+        }
+        run.start = left - start;
+        run.end = right - start;
+        true
+    });
 }
 
 /// Persist one rebuildable page layer. The per-page cap prevents malformed
@@ -235,7 +275,8 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
     }) = &layer.ocr
     {
         if reading_layout.as_ref().is_some_and(|layout| {
-            layout.len() > layer.blocks.len().saturating_add(1)
+            let images = layout.iter().filter(|block| matches!(block, ReadingBlock::Figure { caption, .. } if caption.is_empty())).count();
+            images > 16 || layout.len() > layer.blocks.len().saturating_add(1 + images)
                 || layout.iter().any(|block| match block {
                     ReadingBlock::Figure { jpeg, .. } | ReadingBlock::PagePreview { jpeg, .. } => {
                         jpeg.len() > 250_000
@@ -273,6 +314,19 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
                 .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
         {
             return Err("PDF page text block metadata is invalid".into());
+        }
+        let mut previous_end = 0;
+        for run in &block.styles {
+            if run.start < previous_end
+                || run.start >= run.end
+                || !block.text.is_char_boundary(run.start)
+                || !block.text.is_char_boundary(run.end)
+                || run.flags == 0
+                || run.flags & !(STYLE_BOLD | STYLE_ITALIC | STYLE_SUPERSCRIPT) != 0
+            {
+                return Err("PDF text formatting range is invalid".into());
+            }
+            previous_end = run.end;
         }
         if layer.ocr.is_some() {
             let [x, y, width, height] = block.bounds;
@@ -325,6 +379,7 @@ mod tests {
                 bounds: [10.0, 20.0, 100.0, 12.0],
                 order: 0,
                 confidence: None,
+                styles: Vec::new(),
             }],
         };
 
@@ -356,6 +411,15 @@ mod tests {
         assert!(has_ocr_text_marker(&dir));
         sync_ocr_text_marker(&dir, false).expect("remove OCR marker");
         assert!(!has_ocr_text_marker(&dir));
+
+        let mut malformed_style = layer.clone();
+        malformed_style.blocks[0].text = "Café".into();
+        malformed_style.blocks[0].styles = vec![TextStyleRun {
+            start: 0,
+            end: 4,
+            flags: STYLE_ITALIC,
+        }];
+        assert!(write_page_text_layer(&dir, &malformed_style).is_err());
 
         let mut invalid = layer;
         invalid.width = f32::NAN;

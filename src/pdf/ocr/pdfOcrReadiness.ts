@@ -70,3 +70,43 @@ export function hasPdfPageImages(fnArray: number[], operations: PdfImageOperatio
     || operation === operations.paintInlineImageXObject
     || operation === operations.paintInlineImageXObjectGroup)
 }
+
+/** Painted image bounds in the same viewport coordinates as page text.
+ * Unsupported grouped/repeated operations retain the existing page-preview fallback. */
+export function pdfImageRegions(
+  list: { fnArray: number[]; argsArray: unknown[] },
+  ops: PdfImageOperations & Record<'save' | 'restore' | 'transform' | 'paintFormXObjectBegin' | 'paintFormXObjectEnd', number>,
+  transform: (a: number[], b: number[]) => number[],
+  viewport: { transform: number[]; width: number; height: number },
+): Array<[number, number, number, number]> {
+  let matrix = viewport.transform
+  const stack: number[][] = []
+  const regions: Array<[number, number, number, number]> = []
+  const apply = (value: unknown) => {
+    if (Array.isArray(value) && value.length === 6 && value.every(Number.isFinite)) {
+      matrix = transform(matrix, value)
+    }
+  }
+  for (const [index, op] of list.fnArray.entries()) {
+    const args = list.argsArray[index]
+    if (op === ops.save || op === ops.paintFormXObjectBegin) {
+      stack.push(matrix)
+      if (op === ops.paintFormXObjectBegin && Array.isArray(args)) apply(args[0])
+    } else if (op === ops.restore || op === ops.paintFormXObjectEnd) {
+      matrix = stack.pop() ?? viewport.transform
+    } else if (op === ops.transform) {
+      apply(args)
+    } else if (op === ops.paintImageXObject || op === ops.paintInlineImageXObject || op === ops.paintImageMaskXObject) {
+      const [a, b, c, d, x, y] = matrix
+      const x0 = Math.max(0, Math.min(x, x + a, x + c, x + a + c))
+      const y0 = Math.max(0, Math.min(y, y + b, y + d, y + b + d))
+      const x1 = Math.min(viewport.width, Math.max(x, x + a, x + c, x + a + c))
+      const y1 = Math.min(viewport.height, Math.max(y, y + b, y + d, y + b + d))
+      if (x1 - x0 >= 8 && y1 - y0 >= 8) {
+        if (regions.length === 16) return []
+        regions.push([x0, y0, x1 - x0, y1 - y0])
+      }
+    }
+  }
+  return regions
+}

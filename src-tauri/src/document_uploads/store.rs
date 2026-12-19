@@ -1351,12 +1351,14 @@ mod tests {
                     bounds: [20.0, 100.0, 200.0, 12.0],
                     order: 0,
                     confidence: None,
+                    styles: Vec::new(),
                 },
                 super::super::pdf::page_text::PageTextBlock {
                     text: "Citation.".into(),
                     bounds: [20.0, 700.0, 150.0, 8.0],
                     order: 1,
                     confidence: None,
+                    styles: Vec::new(),
                 },
             ],
         };

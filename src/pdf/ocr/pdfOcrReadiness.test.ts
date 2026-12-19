@@ -7,6 +7,7 @@ import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import {
   finalizedPdfTextStatus,
   hasPdfPageImages,
+  pdfImageRegions,
   hasUsableNativePdfText,
   hasUsablePdfText,
 } from './pdfOcrReadiness'
@@ -22,6 +23,18 @@ describe('PDF OCR readiness', () => {
     const operations = imageOperations()
     expect(hasPdfPageImages([operations.paintImageXObject], operations)).toBe(true)
     expect(hasPdfPageImages([1, 2, 3], operations)).toBe(false)
+  })
+
+  it('recovers positioned image rectangles and restores graphics state', () => {
+    const ops = { ...imageOperations(), save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5 }
+    const transform = (a: number[], b: number[]) => [
+      a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
+      a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+      a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5],
+    ]
+    const list = { fnArray: [ops.save, ops.transform, ops.paintImageXObject, ops.restore, ops.paintImageXObject],
+      argsArray: [[], [20, 0, 0, 30, 10, 40], [], [], []] }
+    expect(pdfImageRegions(list, ops, transform, { transform: [1, 0, 0, -1, 0, 100], width: 100, height: 100 })).toEqual([[10, 30, 20, 30]])
   })
 
   it('requires OCR only when the document has no usable text', () => {

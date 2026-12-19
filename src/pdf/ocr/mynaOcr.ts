@@ -21,7 +21,7 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
       return modelRevision
     },
     start,
-    async recognize(page, pageIndex, signal, native, visibility = 'none') {
+    async recognize(page, pageIndex, signal, native, visibility = 'none', hasImages = false, imageRegions = []) {
       const { width, height } = page.getViewport({ scale: 1 })
       // Match the 200 DPI corpus capture, and stay below decoder canvas limits.
       const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
@@ -40,6 +40,7 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
           },
           png,
           visibility,
+          ...(hasImages && native && visibility === 'visible' ? { hasNativeImages: true, imageRegions } : {}),
         },
       })
     },

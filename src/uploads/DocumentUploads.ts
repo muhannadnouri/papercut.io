@@ -171,6 +171,7 @@ export interface PdfPageTextLayer {
     engine: 'myna'
     modelRevision: string
     textRotation: 0 | 90 | 180 | 270
+    layoutVersion?: number
     needsReview?: boolean
   }
   blocks: Array<{
@@ -178,6 +179,7 @@ export interface PdfPageTextLayer {
     bounds: [number, number, number, number]
     order: number
     confidence: number | null
+    styles?: Array<{ start: number; end: number; flags: number }>
   }>
 }
 

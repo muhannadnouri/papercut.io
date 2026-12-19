@@ -37,6 +37,8 @@ pub(super) struct Line {
     #[serde(skip)]
     pub(super) layout_bounds: [f32; 4],
     pub(super) source: &'static str,
+    #[serde(skip)]
+    pub(super) styles: Vec<super::super::page_text::TextStyleRun>,
 }
 
 pub(super) struct PageReader {
@@ -174,6 +176,7 @@ impl PageReader {
                     bounds,
                     layout_bounds,
                     source: "ocr",
+                    styles: Vec::new(),
                 });
             } else {
                 needs_review = true;
@@ -558,6 +561,7 @@ fn preserves_pixels_between_painted_runs_on_the_same_line() {
                 bounds: [x, 2.0, 3.0, 3.0],
                 order: index as u32,
                 confidence: None,
+                styles: Vec::new(),
             })
             .collect(),
     };
@@ -627,6 +631,13 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
             continue;
         }
         if let Some(last) = lines.last_mut().filter(|_| continues) {
+            let offset = last.text.len();
+            last.styles
+                .extend(block.styles.iter().cloned().map(|mut run| {
+                    run.start += offset;
+                    run.end += offset;
+                    run
+                }));
             last.text.push_str(&block.text);
             if w > 0.0 && h > 0.0 {
                 last.bounds = [
@@ -643,11 +654,13 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
                 bounds,
                 layout_bounds: bounds,
                 source: "text",
+                styles: block.styles.clone(),
             });
         }
         continues = !block.text.ends_with('\n');
     }
     lines.retain_mut(|line| {
+        super::super::page_text::trim_text_styles(&line.text, &mut line.styles);
         line.text = line.text.trim().into();
         !line.text.is_empty()
     });

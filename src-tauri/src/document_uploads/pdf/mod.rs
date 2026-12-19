@@ -16,8 +16,13 @@ pub(crate) use index::{
     PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
     PdfRecognitionRequest,
 };
-pub(crate) use narration::{collect_compounds, visual_line_join, LineJoin, PdfNarrationSegment};
-pub(crate) use page_text::{PageTextLayer, ReadingBlock};
+pub(crate) use narration::{
+    collect_compounds, visual_line_join, LineJoin, PdfNarrationSegment, ReadingStyles,
+};
+pub(crate) use page_text::{
+    heading_label_tail, PageTextLayer, ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC,
+    STYLE_SUPERSCRIPT,
+};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;
 pub(crate) use source::{

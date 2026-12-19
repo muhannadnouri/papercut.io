@@ -143,6 +143,7 @@ async function extractAndIndexPdf(
           viewport.width,
           viewport.height,
           viewport.transform,
+          page,
         ))
       } finally {
         page.cleanup()
@@ -178,19 +179,41 @@ export function pageTextLayer(
   width: number,
   height: number,
   viewportTransform: number[],
+  page?: Pick<PDFPageProxy, 'commonObjs'>,
 ): PdfPageTextLayer {
-  const blocks = content.items
-    .filter((item): item is TextItem => 'str' in item)
-    .map((item, order) => {
-      const matrix = transform(viewportTransform, item.transform)
-      const blockHeight = Math.hypot(matrix[2], matrix[3])
-      return {
-        text: item.str + (item.hasEOL ? '\n' : ''),
-        bounds: [matrix[4], matrix[5] - blockHeight, Math.abs(item.width), blockHeight] as [number, number, number, number],
-        order,
-        confidence: null,
-      }
+  const items = content.items.filter((item): item is TextItem => 'str' in item)
+  const blocks: PdfPageTextLayer['blocks'] = items.map((item, order) => {
+    const matrix = transform(viewportTransform, item.transform)
+    const blockHeight = Math.hypot(matrix[2], matrix[3])
+    return {
+      text: item.str + (item.hasEOL ? '\n' : ''),
+      bounds: [matrix[4], matrix[5] - blockHeight, Math.abs(item.width), blockHeight] as [number, number, number, number],
+      order,
+      confidence: null,
+    }
+  })
+
+  const encoder = new TextEncoder()
+  for (const [index, item] of items.entries()) {
+    const block = blocks[index]
+    if (!item.str.trim()) continue
+    const font = page?.commonObjs?.has(item.fontName) ? page.commonObjs.get(item.fontName) : undefined
+    const name = typeof font?.name === 'string' ? font.name : ''
+    const bold = font?.bold === true || /bold|semibold|demibold/i.test(name)
+    const italic = font?.italic === true || /italic|oblique/i.test(name)
+    // A raised, smaller number beside normal-sized text is a superscript.
+    const [x, y, w, h] = block.bounds
+    const superscript = /^\d{1,3}$/.test(item.str.trim()) && [index - 2, index - 1, index + 1, index + 2].some(neighbor => {
+      const other = blocks[neighbor]
+      if (!other || !other.text.trim() || (neighbor < index && items.slice(neighbor, index).some(item => item.hasEOL))) return false
+      const [ox, oy, ow, oh] = other.bounds
+      const distance = Math.min(Math.abs(x + w - ox), Math.abs(ox + ow - x))
+      const rise = oy + oh - y - h
+      return h <= oh * 0.8 && rise >= oh * 0.15 && rise <= oh * 0.8 && distance <= oh * 0.6
     })
+    const flags = (bold ? 1 : 0) | (italic ? 2 : 0) | (superscript ? 4 : 0)
+    if (flags) block.styles = [{ start: 0, end: encoder.encode(item.str).length, flags }]
+  }
 
   return {
     schemaVersion: 1,

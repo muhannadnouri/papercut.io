@@ -1,5 +1,8 @@
 use super::{save_error, save_zip, write_zip_entry, ZipExport};
-use crate::document_uploads::pdf::{collect_compounds, visual_line_join, LineJoin, ReadingBlock};
+use crate::document_uploads::pdf::{
+    collect_compounds, heading_label_tail, visual_line_join, LineJoin, ReadingBlock, ReadingStyles,
+    TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
+};
 use crate::document_uploads::{
     escape_html_text, get_pdf_source_path, pdf_reading_text, with_document_reference_lock,
     PdfReadingText, MAX_PDF_UPLOAD_BYTES,
@@ -68,6 +71,7 @@ fn write_copy<W: Write + Seek>(
         source,
         &labels,
         &text.review_pages,
+        &text.styles,
     )
 }
 
@@ -163,7 +167,7 @@ pub(crate) fn write_reading_copy<W: Write + Seek>(
     pages: impl IntoIterator<Item = Vec<ReadingBlock>>,
     source: &mut impl Read,
 ) -> Result<(), String> {
-    write_copy_with_metadata(file, title, partial, pages, source, &[], &[])
+    write_copy_with_metadata(file, title, partial, pages, source, &[], &[], &[])
 }
 
 fn write_copy_with_metadata<W: Write + Seek>(
@@ -174,6 +178,7 @@ fn write_copy_with_metadata<W: Write + Seek>(
     source: &mut impl Read,
     labels: &[Option<u32>],
     review_pages: &[bool],
+    styles: &[ReadingStyles],
 ) -> Result<(), String> {
     let mut zip = zip::ZipWriter::new(file);
     let mut source = HashedSource {
@@ -203,6 +208,7 @@ fn write_copy_with_metadata<W: Write + Seek>(
         pages,
         labels,
         review_pages,
+        styles,
     )
     .map_err(save_error)?;
     zip.finish().map_err(save_error)?;
@@ -230,6 +236,7 @@ fn write_html(
     pages: impl IntoIterator<Item = Vec<ReadingBlock>>,
     labels: &[Option<u32>],
     review_pages: &[bool],
+    styles: &[ReadingStyles],
 ) -> std::io::Result<()> {
     let title = escape_html_text(title);
     let mut pages: Vec<_> = pages.into_iter().collect();
@@ -281,8 +288,12 @@ fn write_html(
             }
         }
     }
+    let outlines: Vec<_> = pages.iter().map(|blocks| is_outline_page(blocks)).collect();
     let mut headings = HashMap::new();
     for (index, blocks) in pages.iter().enumerate() {
+        if outlines[index] {
+            continue;
+        }
         for block in blocks {
             if let ReadingBlock::Heading {
                 text,
@@ -347,7 +358,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         })
         .map(|(index, _)| index + 1)
         .collect();
-    if !contents_pages.is_empty() {
+    if !contents_pages.is_empty() || outlines.iter().any(|&outline| outline) {
         writeln!(writer, "<nav aria-label=\"Reading copy navigation\"><ul>")?;
         for page in contents_pages {
             writeln!(
@@ -355,10 +366,21 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 r##"<li><a href="#page-{page}">Contents (Page {page})</a></li>"##
             )?;
         }
+        for (index, &outline) in outlines.iter().enumerate() {
+            if outline {
+                let page = index + 1;
+                writeln!(
+                    writer,
+                    r##"<li><a href="#page-{page}">Outline (PDF Page {page})</a></li>"##
+                )?;
+            }
+        }
         writeln!(writer, "</ul></nav>")?;
     }
+    let empty_styles = ReadingStyles::new();
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
+        let page_styles = styles.get(index).unwrap_or(&empty_styles);
         let continuation_on_this_page = continuation.take();
         let printed = labels
             .get(index)
@@ -375,7 +397,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         if review_pages.get(index) == Some(&true)
             || blocks
                 .iter()
-                .any(|block| matches!(block, ReadingBlock::PagePreview { .. }))
+                .any(|block| matches!(block, ReadingBlock::PagePreview { art: true, .. }))
         {
             writeln!(
                 writer,
@@ -404,52 +426,66 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             }
             match block {
                 ReadingBlock::Paragraph(lines) => {
-                    let mut text = join_lines(lines, &compounds);
+                    let (mut text, mut runs) = join_styled_lines(lines, &compounds, page_styles);
                     let mut next_span = None;
                     if !art_page && blocks[block_index + 1..].iter().all(bottom_furniture) {
                         if let Some(next_blocks) = pages.get(index + 1) {
                             let first = repeated_top_heading(blocks, next_blocks) as usize;
                             if let Some(ReadingBlock::Paragraph(next)) = next_blocks.get(first) {
-                                let next = join_lines(next, &compounds);
+                                let (next, next_runs) = join_styled_lines(
+                                    next,
+                                    &compounds,
+                                    styles.get(index + 1).unwrap_or(&empty_styles),
+                                );
                                 if continues_paragraph(&text, &next) {
                                     let separator = line_separator(&mut text, &next, &compounds);
-                                    next_span = Some((first + 1, separator, next));
+                                    clip_runs(&mut runs, text.len());
+                                    next_span = Some((first + 1, separator, next, next_runs));
                                     continuation = Some(first);
                                 }
                             }
                         }
                     }
                     write!(writer, r#"<p id="{id}" dir="auto">"#)?;
-                    write_references(writer, &text, page, &notes)?;
-                    if let Some((next_ordinal, separator, next)) = next_span {
+                    write_styled(writer, &text, &runs, page, &notes)?;
+                    if let Some((next_ordinal, separator, next, next_runs)) = next_span {
                         let next_page = page + 1;
                         write!(
                             writer,
                             r#"{separator}<span id="page-{next_page}-block-{next_ordinal}" dir="auto">"#
                         )?;
-                        write_references(writer, &next, next_page, &notes)?;
+                        write_styled(writer, &next, &next_runs, next_page, &notes)?;
                         write!(writer, "</span>")?;
                     }
                     writeln!(writer, "</p>")?;
                 }
                 ReadingBlock::Heading { text, secondary } => {
                     let tag = if *secondary { "h4" } else { "h3" };
-                    writeln!(
-                        writer,
-                        r#"<{tag} id="{id}" dir="auto">{}</{tag}>"#,
-                        escape_html_text(text)
-                    )?
+                    write!(writer, r#"<{tag} id="{id}" dir="auto">"#)?;
+                    write_outline_link(writer, text, outlines[index], &headings)?;
+                    writeln!(writer, "</{tag}>")?;
                 }
-                ReadingBlock::Figure { caption, jpeg } => writeln!(
-                    writer,
-                    r#"<figure id="{id}"><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}"><img src="data:image/jpeg;base64,{}" alt="Figure from source page {page}"></a><figcaption dir="auto">{}</figcaption></figure>"#,
-                    escape_html_text(jpeg),
-                    escape_html_text(caption),
-                )?,
+                ReadingBlock::Figure { caption, jpeg } => {
+                    write!(
+                        writer,
+                        r#"<figure id="{id}"><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}"><img src="data:image/jpeg;base64,{}" alt="Figure from source page {page}"></a>"#,
+                        escape_html_text(jpeg)
+                    )?;
+                    if !caption.is_empty() {
+                        write!(
+                            writer,
+                            r#"<figcaption dir="auto">{}</figcaption>"#,
+                            escape_html_text(caption)
+                        )?;
+                    }
+                    writeln!(writer, "</figure>")?;
+                }
                 ReadingBlock::List(items) => {
                     writeln!(writer, r#"<ul id="{id}" dir="auto">"#)?;
                     for item in items {
-                        writeln!(writer, "<li>{}</li>", escape_html_text(item))?;
+                        write!(writer, "<li>")?;
+                        write_outline_link(writer, item, outlines[index], &headings)?;
+                        writeln!(writer, "</li>")?;
                     }
                     writeln!(writer, "</ul>")?;
                 }
@@ -494,6 +530,77 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
     writeln!(writer, "</main></body></html>")
 }
 
+fn note_target(
+    number: u16,
+    page: usize,
+    notes: &HashMap<u16, Vec<(usize, usize)>>,
+) -> Option<(usize, usize)> {
+    let candidates = notes.get(&number)?;
+    let mut local = candidates
+        .iter()
+        .filter(|(candidate, _)| *candidate == page);
+    match (local.next(), local.next()) {
+        (Some(target), None) => Some(*target),
+        (Some(_), Some(_)) => None,
+        (None, _) => {
+            let mut adjacent = candidates
+                .iter()
+                .filter(|(candidate, _)| page.checked_add(1) == Some(*candidate));
+            match (adjacent.next(), adjacent.next(), candidates.as_slice()) {
+                (Some(target), None, _) | (None, None, [target]) => Some(*target),
+                _ => None,
+            }
+        }
+    }
+}
+
+fn write_styled(
+    writer: &mut impl Write,
+    text: &str,
+    runs: &[TextStyleRun],
+    page: usize,
+    notes: &HashMap<u16, Vec<(usize, usize)>>,
+) -> std::io::Result<()> {
+    let mut offset = 0;
+    for run in runs {
+        write_references(writer, &text[offset..run.start], page, notes)?;
+        let value = &text[run.start..run.end];
+        if run.flags & STYLE_BOLD != 0 {
+            write!(writer, "<strong>")?;
+        }
+        if run.flags & STYLE_ITALIC != 0 {
+            write!(writer, "<em>")?;
+        }
+        if run.flags & STYLE_SUPERSCRIPT != 0 {
+            write!(writer, "<sup>")?;
+        }
+        let target = (run.flags & STYLE_SUPERSCRIPT != 0)
+            .then(|| value.trim().parse::<u16>().ok())
+            .flatten()
+            .and_then(|number| note_target(number, page, notes));
+        if let Some((note_page, note_block)) = target {
+            write!(
+                writer,
+                r##"<a href="#page-{note_page}-block-{note_block}" role="doc-noteref">{}</a>"##,
+                escape_html_text(value)
+            )?;
+        } else {
+            write_references(writer, value, page, notes)?;
+        }
+        if run.flags & STYLE_SUPERSCRIPT != 0 {
+            write!(writer, "</sup>")?;
+        }
+        if run.flags & STYLE_ITALIC != 0 {
+            write!(writer, "</em>")?;
+        }
+        if run.flags & STYLE_BOLD != 0 {
+            write!(writer, "</strong>")?;
+        }
+        offset = run.end;
+    }
+    write_references(writer, &text[offset..], page, notes)
+}
+
 fn write_references(
     writer: &mut impl Write,
     mut text: &str,
@@ -508,14 +615,7 @@ fn write_references(
                 if !label.bytes().all(|c| c.is_ascii_digit()) {
                     return None;
                 }
-                let candidates = notes.get(&number)?;
-                let mut local = candidates
-                    .iter()
-                    .filter(|(candidate, _)| *candidate == page);
-                let target = match (local.next(), local.next(), candidates.as_slice()) {
-                    (Some(target), None, _) | (None, None, [target]) => *target,
-                    _ => return None,
-                };
+                let target = note_target(number, page, notes)?;
                 Some((label, target, rest))
             })
         {
@@ -587,14 +687,68 @@ fn mark_cross_page_notes(pages: &mut [Vec<ReadingBlock>]) {
     }
 }
 
+/// Outline pages are short, dense lists of headings or bullets, with very
+/// little continuous prose. Ordinary section headings remain document content.
+fn is_outline_page(blocks: &[ReadingBlock]) -> bool {
+    let mut headings = 0;
+    let mut numbered = 0;
+    let mut items = 0;
+    let mut prose = 0;
+    for block in blocks {
+        match block {
+            ReadingBlock::Heading { text, .. } => {
+                headings += 1;
+                if heading_label_tail(text).is_some() {
+                    numbered += 1;
+                }
+            }
+            ReadingBlock::List(entries) => items += entries.len(),
+            ReadingBlock::Paragraph(lines) => {
+                prose += lines
+                    .iter()
+                    .map(|line| line.split_whitespace().count())
+                    .sum::<usize>()
+            }
+            _ => {}
+        }
+    }
+    prose <= 50 && ((headings >= 2 && items >= 5) || (headings >= 5 && numbered >= 3))
+}
+
+fn write_outline_link(
+    writer: &mut impl Write,
+    text: &str,
+    outline: bool,
+    headings: &HashMap<String, Option<usize>>,
+) -> std::io::Result<()> {
+    if outline {
+        if let Some(Some(page)) = headings.get(&heading_key(text)) {
+            return write!(
+                writer,
+                r##"<a href="#page-{page}">{}</a>"##,
+                escape_html_text(text)
+            );
+        }
+    }
+    write!(writer, "{}", escape_html_text(text))
+}
+
 /// A unique, exact chapter title supplies a destination when its printed
 /// page number is absent. Ignore Roman chapter prefixes and punctuation.
 fn heading_key(text: &str) -> String {
     let text = text.trim();
-    let text = text
-        .split_once('.')
-        .filter(|(prefix, _)| !prefix.is_empty() && prefix.chars().all(|ch| "IVXLCDM".contains(ch)))
-        .map_or(text, |(_, rest)| rest.trim());
+    let text = heading_label_tail(text)
+        .or_else(|| {
+            let (prefix, rest) = text.split_once(char::is_whitespace)?;
+            // Printed chapter numbers may omit their period. Only recognize
+            // unpunctuated Roman numerals in uppercase display headings.
+            let letters = rest.chars().filter(|ch| ch.is_alphabetic());
+            (prefix.chars().all(|ch| "IVXLCDM".contains(ch))
+                && letters.clone().count() >= 4
+                && letters.clone().all(|ch| ch.is_uppercase()))
+            .then_some(rest.trim())
+        })
+        .unwrap_or(text);
     text.split_whitespace()
         .map(|word| {
             word.chars()
@@ -623,8 +777,25 @@ fn line_separator(text: &mut String, next: &str, compounds: &HashSet<String>) ->
     }
 }
 
+#[cfg(test)]
 fn join_lines(lines: &[String], compounds: &HashSet<String>) -> String {
+    join_styled_lines(lines, compounds, &ReadingStyles::new()).0
+}
+
+fn clip_runs(runs: &mut Vec<TextStyleRun>, length: usize) {
+    runs.retain_mut(|run| {
+        run.end = run.end.min(length);
+        run.start < run.end
+    });
+}
+
+fn join_styled_lines(
+    lines: &[String],
+    compounds: &HashSet<String>,
+    styles: &ReadingStyles,
+) -> (String, Vec<TextStyleRun>) {
     let mut text = String::new();
+    let mut runs = Vec::new();
     for line in lines
         .iter()
         .map(|line| line.trim())
@@ -632,11 +803,20 @@ fn join_lines(lines: &[String], compounds: &HashSet<String>) -> String {
     {
         if !text.is_empty() {
             let separator = line_separator(&mut text, line, compounds);
+            clip_runs(&mut runs, text.len());
             text.push_str(separator);
+        }
+        let offset = text.len();
+        if let Some(known) = styles.get(line) {
+            runs.extend(known.iter().cloned().map(|mut run| {
+                run.start += offset;
+                run.end += offset;
+                run
+            }));
         }
         text.push_str(line);
     }
-    text
+    (text, runs)
 }
 
 fn continues_paragraph(previous: &str, next: &str) -> bool {
@@ -800,6 +980,7 @@ mod tests {
             pages,
             &[None, Some(10), None, Some(12), Some(20), Some(20)],
             &[],
+            &[],
         )
         .unwrap();
         let html = String::from_utf8(html).unwrap();
@@ -812,6 +993,84 @@ mod tests {
     }
 
     #[test]
+    fn preserves_native_emphasis_and_links_superscript_notes() {
+        let mut html = Vec::new();
+        let line = "Café7".to_owned();
+        let styles = ReadingStyles::from([(
+            line.clone(),
+            vec![
+                TextStyleRun {
+                    start: 0,
+                    end: 5,
+                    flags: STYLE_BOLD | STYLE_ITALIC,
+                },
+                TextStyleRun {
+                    start: 5,
+                    end: 6,
+                    flags: STYLE_SUPERSCRIPT,
+                },
+            ],
+        )]);
+        write_html(
+            &mut html,
+            "Manual",
+            "source",
+            false,
+            [vec![
+                ReadingBlock::Paragraph(vec![line]),
+                ReadingBlock::Footnote {
+                    number: 7,
+                    text: "7 Note".into(),
+                },
+            ]],
+            &[],
+            &[],
+            &[styles],
+        )
+        .unwrap();
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.contains(r##"<strong><em>Café</em></strong><sup><a href="#page-1-block-2" role="doc-noteref">7</a></sup>"##));
+        let imported = crate::document_uploads::sanitize_html(&html);
+        assert!(imported.contains("<strong><em>Café</em></strong><sup>"));
+        assert!(imported.contains(r##"href="#page-1-block-2""##));
+        assert!(imported.contains(r#"role="doc-footnote""#));
+    }
+
+    #[test]
+    fn links_numberless_outlines_to_unique_destination_headings() {
+        let heading = |text: &str| ReadingBlock::Heading {
+            text: text.into(),
+            secondary: false,
+        };
+        let mut html = Vec::new();
+        write_html(
+            &mut html,
+            "Manual",
+            "source",
+            false,
+            [
+                vec![
+                    heading("Outline"),
+                    heading("I. Start"),
+                    heading("II. Work"),
+                    heading("III. End"),
+                    heading("IV. Review"),
+                ],
+                vec![
+                    heading("I START"),
+                    ReadingBlock::Paragraph(vec!["The body begins here.".into()]),
+                ],
+            ],
+            &[],
+            &[],
+            &[],
+        )
+        .unwrap();
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.contains(r##"<a href="#page-2">I. Start</a>"##));
+    }
+
+    #[test]
     fn archive_preserves_pdf_and_links_to_each_page_with_escaped_text() {
         let mut output = Cursor::new(Vec::new());
         let source = b"%PDF-1.7 fixture";
@@ -821,6 +1080,7 @@ mod tests {
             layouts: vec![None; 3],
             edges: vec![],
             review_pages: vec![],
+            styles: vec![],
             pages: vec![
                 "Recognized <script> & مرحبا".into(),
                 String::new(),

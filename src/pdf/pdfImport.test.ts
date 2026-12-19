@@ -63,6 +63,19 @@ describe('pageTextLayer', () => {
     })
   })
 
+  it('records UTF-8 emphasis and raised native note numbers', () => {
+    const content = { items: [
+      { ...textItem('Résumé', 10), width: 60 },
+      { ...textItem(' ', 70), width: 2 },
+      { ...textItem('7', 72), transform: [1, 0, 0, 6, 72, 25], width: 4, height: 6, fontName: 'f2' },
+    ], styles: {}, lang: null } as unknown as TextContent
+    const fonts = { has: () => true, get: (id: string) => ({ name: id === 'f1' ? 'Example-BoldItalic' : 'Example' }) }
+    const page = { commonObjs: fonts } as unknown as Parameters<typeof pageTextLayer>[6]
+    const layer = pageTextLayer((_viewport, item) => item, content, 0, 612, 792, [1, 0, 0, 1, 0, 0], page)
+    expect(layer.blocks[0].styles).toEqual([{ start: 0, end: 8, flags: 3 }])
+    expect(layer.blocks[2].styles).toEqual([{ start: 0, end: 1, flags: 4 }])
+  })
+
   it('preserves multilingual text without normalization or reordering', () => {
     const content = {
       items: [

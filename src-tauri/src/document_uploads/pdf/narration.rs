@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use super::page_text::{PageTextBlock, PageTextLayer};
+use super::page_text::{trim_text_styles, PageTextBlock, PageTextLayer, TextStyleRun};
 
 const SAME_LINE_Y_TOLERANCE: f32 = 0.45;
 const WRAPPED_LINE_GAP_FACTOR: f32 = 0.9;
@@ -42,6 +42,7 @@ struct SourcePiece {
     page_index: u32,
     block_order: u32,
     text: String,
+    styles: Vec<TextStyleRun>,
 }
 
 #[derive(Clone, Debug)]
@@ -171,6 +172,38 @@ pub(crate) fn edge_keys(page: PageTextLayer) -> std::collections::HashSet<String
         .map(|line| edge_key(&line.text()))
         .filter(|key| key.chars().count() >= 4)
         .collect()
+}
+
+/// Exact visual-line text is the key so reconstructed or ambiguous text
+/// never inherits a style from an unrelated native span.
+pub(crate) type ReadingStyles = std::collections::HashMap<String, Vec<TextStyleRun>>;
+
+pub(crate) fn reading_styles(page: PageTextLayer) -> ReadingStyles {
+    let mut result = ReadingStyles::new();
+    let mut seen = HashSet::new();
+    for line in page_lines(page) {
+        let text = line.text();
+        let key = text.trim().to_owned();
+        if !seen.insert(key.clone()) {
+            result.remove(&key);
+            continue;
+        }
+        let mut offset = 0;
+        let mut styles = Vec::new();
+        for piece in line.pieces {
+            styles.extend(piece.styles.into_iter().map(|mut run| {
+                run.start += offset;
+                run.end += offset;
+                run
+            }));
+            offset += piece.text.len();
+        }
+        trim_text_styles(&text, &mut styles);
+        if !styles.is_empty() {
+            result.insert(key, styles);
+        }
+    }
+    result
 }
 
 /// Candidate running furniture in page margins, excluding larger display text.
@@ -477,6 +510,7 @@ fn page_lines(mut page: PageTextLayer) -> Vec<TextLine> {
                 page_index: page.page_index,
                 block_order: block.order,
                 text,
+                styles: block.styles,
             });
         }
 
@@ -1665,6 +1699,7 @@ mod tests {
             bounds: [40.0, top, 500.0, height],
             order,
             confidence: None,
+            styles: Vec::new(),
         }
     }
 

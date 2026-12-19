@@ -31,6 +31,7 @@ pub(crate) struct PdfReadingText {
     pub(crate) layouts: Vec<Option<Vec<ReadingBlock>>>,
     pub(crate) edges: Vec<Vec<String>>,
     pub(crate) review_pages: Vec<bool>,
+    pub(crate) styles: Vec<super::narration::ReadingStyles>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -315,6 +316,8 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     let dir = upload_dir(app, &id)?;
     let mut edges = Vec::with_capacity(count);
     let mut review_pages = Vec::with_capacity(count);
+    let mut styles = Vec::with_capacity(count);
+    let mut style_bytes = 0usize;
     for page_index in 0..count {
         // Geometry is optional for older finalized reading copies.
         match committed_layer(&tx, &id, &dir, page_index as u32) {
@@ -326,11 +329,23 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                         ..
                     })
                 ));
+                let page_styles = super::narration::reading_styles(layer.clone());
+                for (text, runs) in &page_styles {
+                    style_bytes = style_bytes.saturating_add(text.len()).saturating_add(
+                        runs.len()
+                            .saturating_mul(std::mem::size_of::<super::page_text::TextStyleRun>()),
+                    );
+                }
+                if style_bytes > 64 * 1024 * 1024 {
+                    return Err("PDF reading formatting exceeds the export limit.".into());
+                }
+                styles.push(page_styles);
                 edges.push(super::narration::reading_edges(layer));
             }
             Err(_) => {
                 review_pages.push(true);
                 edges.push(Vec::new());
+                styles.push(Default::default());
             }
         }
     }
@@ -342,6 +357,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
         layouts,
         edges,
         review_pages,
+        styles,
     })
 }
 
@@ -586,6 +602,7 @@ mod tests {
                     bounds: [1.0, 1.0, 4.0, 3.0],
                     order: 0,
                     confidence: None,
+                    styles: Vec::new(),
                 }]
             };
             store_pdf_page_text(
@@ -601,6 +618,7 @@ mod tests {
                         ocr: (!text.is_empty()).then(|| PageOcr::Myna {
                             model_revision: "cb972d4a26b23913321752586b580e673c678feb".into(),
                             text_rotation: 0,
+                            layout_version: 0,
                             needs_review: false,
                             reading_layout: Some(vec![ReadingBlock::Heading {
                                 text: text.into(),

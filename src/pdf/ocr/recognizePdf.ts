@@ -21,6 +21,7 @@ import { pageTextLayer } from '../pdfImport'
 import {
   finalizedPdfTextStatus,
   hasPdfPageImages,
+  pdfImageRegions,
   hasUsableNativePdfText,
 } from './pdfOcrReadiness'
 import {
@@ -186,7 +187,7 @@ async function recognizePdfAttempt(
         hasUsableText ||= nativeUsable
         const viewport = page.getViewport({ scale: 1 })
         const native = nativeUsable
-          ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform)
+          ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform, page)
           : undefined
         if (native && engine.id === 'tesseract') {
           // Tesseract runs whole pages. Keep a previously recovered hybrid page
@@ -213,7 +214,7 @@ async function recognizePdfAttempt(
         await engine.start?.()
         throwIfPdfOcrAborted(options.signal)
         const matchingEngine = (layer: PdfPageTextLayer) => pdfOcrEngineOf(layer) === engine.id &&
-          (engine.id !== 'myna' || layer.ocr?.modelRevision === engine.modelRevision)
+          (engine.id !== 'myna' || (layer.ocr?.modelRevision === engine.modelRevision && layer.ocr?.layoutVersion === 1))
         const reusable = staged && matchingEngine(staged) ? staged
           : existing && matchingEngine(existing) && !improvingPage ? existing : null
         if (reusable) {
@@ -228,7 +229,9 @@ async function recognizePdfAttempt(
           continue
         }
         try {
-          const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility)
+          const imageRegions = engine.id === 'myna' && native && visibility === 'visible' && hasImages
+            ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : []
+          const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, hasImages, imageRegions)
           throwIfPdfOcrAborted(options.signal)
           if (!candidate) {
             if (!nativeUsable) {

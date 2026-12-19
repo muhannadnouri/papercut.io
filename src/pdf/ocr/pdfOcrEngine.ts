@@ -15,6 +15,8 @@ export interface PdfOcrEngine {
     signal?: AbortSignal,
     native?: PdfPageTextLayer,
     visibility?: PdfTextVisibility,
+    hasImages?: boolean,
+    imageRegions?: Array<[number, number, number, number]>,
   ): Promise<PdfPageTextLayer | null>
   close(): Promise<void>
 }

@@ -398,6 +398,7 @@ fn pdf_role_upgrade_preserves_sources_and_other_roles_until_explicit_semantic_up
                 bounds: [40.0, 100.0 + i as f32 * 16.0, 500.0, 12.0],
                 order: i,
                 confidence: None,
+                styles: Vec::new(),
             })
             .collect(),
     };
@@ -423,6 +424,7 @@ fn pdf_role_upgrade_preserves_sources_and_other_roles_until_explicit_semantic_up
             bounds: [40.0, 100.0 + i as f32 * 16.0, 500.0, 12.0],
             order: i as u32,
             confidence: None,
+            styles: Vec::new(),
         })
         .collect(),
         ..page.clone()
@@ -608,12 +610,14 @@ fn unicode_pdf_upgrade_repairs_fts_and_spelling_but_requires_explicit_vector_upd
                 bounds: [40.0, 100.0, 500.0, 12.0],
                 order: 0,
                 confidence: None,
+                styles: Vec::new(),
             },
             PageTextBlock {
                 text: "light guides the ferry.".into(),
                 bounds: [40.0, 117.0, 500.0, 12.0],
                 order: 1,
                 confidence: None,
+                styles: Vec::new(),
             },
         ],
     };
