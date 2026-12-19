@@ -36,6 +36,9 @@ pub(super) fn analyze<'a>(
         }
     }
 
+    if let Some((ordered, contents)) = contents_page(&rows, unit) {
+        return (ordered, contents);
+    }
     let mut result = Vec::new();
     let mut pending = Vec::new();
     let mut ordered = Vec::with_capacity(lines.len());
@@ -61,6 +64,83 @@ pub(super) fn analyze<'a>(
     text_blocks(pending, unit, rtl, raster, &mut ordered, &mut result);
     mark_footnotes(&mut result);
     (ordered, result)
+}
+
+/// Pair separately detected page numbers with titles on their original rows.
+fn contents_page<'a>(
+    rows: &[Vec<&'a Line>],
+    unit: f32,
+) -> Option<(Vec<&'a Line>, Vec<ReadingBlock>)> {
+    let heading = rows.iter().position(|row| {
+        row.len() == 1
+            && matches!(
+                row[0].text.trim().to_lowercase().as_str(),
+                "contents"
+                    | "table of contents"
+                    | "sommaire"
+                    | "table des matières"
+                    | "contenido"
+                    | "índice de contenidos"
+                    | "inhaltsverzeichnis"
+            )
+    })?;
+    let row_text = |row: &[&Line]| {
+        row.iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let entry = |text: &str| {
+        let (label, number) = text.trim().rsplit_once(char::is_whitespace)?;
+        let number = number.parse::<u32>().ok()?;
+        let label = label.trim_end_matches(['.', ' ', '…']).trim();
+        (!label.is_empty() && label.chars().any(char::is_alphabetic))
+            .then(|| (label.to_owned(), number))
+    };
+    let mut blocks = Vec::new();
+    let mut entries = Vec::new();
+    let mut paired = 0;
+    let mut index = 0;
+    while index < rows.len() {
+        let row = &rows[index];
+        let mut text = row_text(row);
+        let mut parsed = (index > heading).then(|| entry(&text)).flatten();
+        if index > heading && parsed.is_none() && text.split_whitespace().count() > 1 {
+            if let Some(next) = rows.get(index + 1) {
+                let a = row[0].layout_bounds;
+                let b = next[0].layout_bounds;
+                if b[0] - a[0] >= unit * 0.4 && b[1] - a[3] <= unit {
+                    if let Some((label, number)) = entry(&row_text(next)) {
+                        text.push(' ');
+                        text.push_str(&label);
+                        parsed = Some((text.clone(), number));
+                        index += 1;
+                    }
+                }
+            }
+        }
+        if let Some(entry) = parsed {
+            entries.push(entry);
+            paired += 1;
+        } else {
+            if !entries.is_empty() {
+                blocks.push(ReadingBlock::Contents(std::mem::take(&mut entries)));
+            }
+            if index == heading {
+                blocks.push(ReadingBlock::Heading {
+                    text,
+                    secondary: false,
+                });
+            } else {
+                blocks.push(ReadingBlock::Paragraph(vec![text]));
+            }
+        }
+        index += 1;
+    }
+    if !entries.is_empty() {
+        blocks.push(ReadingBlock::Contents(entries));
+    }
+    (paired >= 3).then(|| (rows.iter().flatten().copied().collect(), blocks))
 }
 
 fn mark_footnotes(blocks: &mut [ReadingBlock]) {
@@ -192,9 +272,22 @@ fn text_blocks<'a>(
     reading_order: &mut Vec<&'a Line>,
     blocks: &mut Vec<ReadingBlock>,
 ) {
+    let reference_lines = lines
+        .iter()
+        .filter(|line| navigation_entry(&line.text))
+        .count();
+    let index_page = reference_lines >= 5 && reference_lines * 3 >= lines.len();
     let mut ordered = Vec::new();
-    order_columns(&mut lines, unit, rtl, 0, &mut ordered);
+    if !index_page || !order_reference_columns(&lines, unit, rtl, &mut ordered) {
+        order_columns(&mut lines, unit, rtl, 0, &mut ordered);
+    }
     reading_order.extend(ordered.iter().copied());
+    let bibliography = ordered.iter().any(|line| {
+        matches!(
+            line.text.trim().to_lowercase().as_str(),
+            "bibliography" | "references" | "works cited"
+        )
+    });
     let mut paragraph = Vec::new();
     let mut items = Vec::new();
     let mut previous: Option<&Line> = None;
@@ -229,8 +322,17 @@ fn text_blocks<'a>(
                 let a = old.layout_bounds;
                 let b = line.layout_bounds;
                 let overlap = a[2].min(b[2]) - a[0].max(b[0]);
+                let indent = if rtl { a[2] - b[2] } else { b[0] - a[0] };
+                let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
                 !same_row(old, line, 0.5)
-                    && (b[1] - a[3] > 0.95 * unit || overlap <= 0.0 || b[1] < a[1])
+                    && (b[1] - a[3] > 0.95 * unit
+                        || overlap <= 0.0
+                        || b[1] < a[1]
+                        || (indent > 0.8 * unit && previous_ends)
+                        || (index_page
+                            && navigation_entry(&old.text)
+                            && line.text.starts_with(char::is_alphabetic))
+                        || (indent < -0.8 * unit && (index_page || bibliography)))
             }) {
                 flush_paragraph(&mut paragraph, blocks);
             }
@@ -242,6 +344,18 @@ fn text_blocks<'a>(
         blocks.push(ReadingBlock::List(items));
     }
     flush_paragraph(&mut paragraph, blocks);
+}
+
+fn navigation_entry(text: &str) -> bool {
+    let Some((label, last)) = text.trim().rsplit_once(char::is_whitespace) else {
+        return false;
+    };
+    label.split_whitespace().count() <= 9
+        && label.chars().any(char::is_alphabetic)
+        && last.chars().any(|c| c.is_ascii_digit())
+        && last
+            .chars()
+            .all(|c| c.is_ascii_digit() || ",–-f.".contains(c))
 }
 
 fn flush_paragraph(paragraph: &mut Vec<String>, blocks: &mut Vec<ReadingBlock>) {
@@ -277,7 +391,13 @@ fn heading(line: &Line, unit: f32, above: &[&Line], below: Option<&Line>) -> Opt
         .min_by(f32::total_cmp)
         .unwrap_or(f32::INFINITY);
     let gap_below = below.map_or(0.0, |other| other.layout_bounds[1] - line.layout_bounds[3]);
-    (height(line) >= 1.08 * unit && gap_above >= 1.1 * unit && gap_below >= unit).then_some(true)
+    let centered = below.is_some_and(|other| {
+        let a = line.layout_bounds;
+        let b = other.layout_bounds;
+        (a[0] + a[2] - b[0] - b[2]).abs() < 1.5 * unit && a[2] - a[0] < (b[2] - b[0]) * 0.92
+    });
+    ((height(line) >= 1.08 * unit || centered) && gap_above >= 1.1 * unit && gap_below >= unit)
+        .then_some(true)
 }
 
 fn figure(
@@ -329,16 +449,126 @@ fn figure(
     {
         return None;
     }
-    let crop = image
-        .crop_imm(left, top, right - left, bottom - top)
-        .thumbnail(640, 480)
-        .to_rgb8();
+    let crop = image.crop_imm(left, top, right - left, bottom - top);
+    preview_jpeg(&crop)
+}
+
+/// Detect substantial dark regions outside all recognized line boxes.
+pub(super) fn has_unrepresented_art(
+    image: &DynamicImage,
+    lines: &[Line],
+    width: f32,
+    height: f32,
+) -> bool {
+    let image = image.thumbnail(96, 96).to_luma8();
+    let (w, h) = image.dimensions();
+    let mut unrepresented = 0;
+    for (x, y, pixel) in image.enumerate_pixels() {
+        if pixel[0] >= 155 {
+            continue;
+        }
+        let px = (x as f32 + 0.5) * width / w as f32;
+        let py = (y as f32 + 0.5) * height / h as f32;
+        if !lines.iter().any(|line| {
+            let [x0, y0, x1, y1] = line.bounds;
+            let pad = (y1 - y0) * 0.35;
+            px >= x0 - pad && px <= x1 + pad && py >= y0 - pad && py <= y1 + pad
+        }) {
+            unrepresented += 1;
+        }
+    }
+    unrepresented > w * h / 20
+}
+
+pub(super) fn preview_jpeg(image: &DynamicImage) -> Option<String> {
+    let crop = image.thumbnail(640, 640).to_rgb8();
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80)
         .encode_image(&crop)
         .ok()?;
     let encoded = STANDARD.encode(jpeg);
     (encoded.len() <= 250_000).then_some(encoded)
+}
+
+/// Reference lists need a page-length gutter, even when individual rows are
+/// sparse or a running heading intrudes into that gutter.
+fn order_reference_columns<'a>(
+    lines: &[&'a Line],
+    unit: f32,
+    rtl: bool,
+    out: &mut Vec<&'a Line>,
+) -> bool {
+    let top = lines
+        .iter()
+        .map(|line| line.layout_bounds[1])
+        .fold(f32::INFINITY, f32::min);
+    let (mut header, body): (Vec<_>, Vec<_>) = lines
+        .iter()
+        .copied()
+        .partition(|line| line.layout_bounds[1] <= top + unit * 0.65);
+    let header_bottom = header
+        .iter()
+        .map(|line| line.layout_bounds[3])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let body_top = body
+        .iter()
+        .map(|line| line.layout_bounds[1])
+        .fold(f32::INFINITY, f32::min);
+    let lines = if header.len() <= 3
+        && header.iter().any(|line| !navigation_entry(&line.text))
+        && body_top - header_bottom >= unit * 0.45
+    {
+        body.as_slice()
+    } else {
+        header.clear();
+        lines
+    };
+    let left = lines
+        .iter()
+        .map(|line| line.layout_bounds[0])
+        .fold(f32::INFINITY, f32::min);
+    let right = lines
+        .iter()
+        .map(|line| line.layout_bounds[2])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let middle = (left + right) * 0.5;
+    let mut best = None;
+    for step in -8_i32..=8 {
+        let cut = middle + step as f32 * unit * 0.25;
+        let (left, right): (Vec<_>, Vec<_>) = lines
+            .iter()
+            .copied()
+            .partition(|line| line.layout_bounds[0] < cut);
+        let crossings = left
+            .iter()
+            .filter(|line| line.layout_bounds[2] > cut)
+            .count();
+        if left.len() >= 5
+            && right.len() >= 5
+            && crossings <= lines.len() / 16
+            && overlapping_columns(&left, &right, unit)
+            && best
+                .as_ref()
+                .is_none_or(|(score, _, _)| (crossings, step.abs()) < *score)
+        {
+            best = Some(((crossings, step.abs()), left, right));
+        }
+    }
+    let Some((_, mut left, mut right)) = best else {
+        return false;
+    };
+    order_rows(&mut header, rtl, 0.5);
+    out.extend(header);
+    order_rows(&mut left, rtl, 0.5);
+    order_rows(&mut right, rtl, 0.5);
+    if rtl {
+        out.extend(right);
+        out.extend(left);
+    } else {
+        out.extend(left);
+        out.extend(right);
+    }
+    true
 }
 
 // Bound recursion for adversarial sequences of single-line whitespace cuts.
@@ -470,4 +700,70 @@ fn right_to_left(lines: &[Line]) -> bool {
             _ => (left + 1, right),
         });
     right > left
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str, bounds: [f32; 4]) -> Line {
+        Line {
+            text: text.into(),
+            bounds,
+            layout_bounds: bounds,
+            source: "ocr",
+        }
+    }
+
+    #[test]
+    fn contents_pairs_numbers_and_joins_indented_wrapped_titles() {
+        let lines = [
+            line("Contents", [100., 10., 160., 20.]),
+            line("Introduction", [20., 40., 100., 50.]),
+            line("1", [240., 40., 250., 50.]),
+            line("A long chapter", [20., 60., 140., 70.]),
+            line("title", [35., 72., 60., 82.]),
+            line("5", [240., 72., 250., 82.]),
+            line("Conclusion", [20., 90., 100., 100.]),
+            line("12", [240., 90., 250., 100.]),
+        ];
+        let (order, blocks) = analyze(&lines, false, None);
+        assert_eq!(order.len(), lines.len());
+        assert!(blocks.contains(&ReadingBlock::Contents(vec![
+            ("Introduction".into(), 1),
+            ("A long chapter title".into(), 5),
+            ("Conclusion".into(), 12),
+        ])));
+    }
+
+    #[test]
+    fn reference_columns_keep_the_left_column_before_the_right() {
+        let mut lines = Vec::new();
+        for (index, y) in [20., 35., 50., 130., 145., 160.].into_iter().enumerate() {
+            lines.push(line(
+                &format!("Left entry {}", index + 1),
+                [20., y, 100., y + 10.],
+            ));
+            lines.push(line(
+                &format!("Right entry {}", index + 7),
+                [130., y, 210., y + 10.],
+            ));
+        }
+        let (ordered, blocks) = analyze(&lines, false, None);
+        assert!(ordered[..6]
+            .iter()
+            .all(|line| line.text.starts_with("Left")));
+        assert!(ordered[6..]
+            .iter()
+            .all(|line| line.text.starts_with("Right")));
+        assert_eq!(blocks.len(), 12);
+    }
+
+    #[test]
+    fn a_dark_illustration_outside_text_boxes_is_detected() {
+        let raster = DynamicImage::new_luma8(100, 100);
+        let lines = [line("A caption", [10., 80., 90., 90.])];
+        assert!(has_unrepresented_art(&raster, &lines, 100., 100.));
+        assert!(preview_jpeg(&raster).unwrap().starts_with("/9j/"));
+    }
 }

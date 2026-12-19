@@ -29,6 +29,8 @@ pub(crate) struct PdfReadingText {
     pub(crate) partial: bool,
     pub(crate) pages: Vec<String>,
     pub(crate) layouts: Vec<Option<Vec<ReadingBlock>>>,
+    pub(crate) edges: Vec<Vec<String>>,
+    pub(crate) review_pages: Vec<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -310,12 +312,36 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
         }
         layouts[page] = Some(serde_json::from_str(&json).map_err(|error| error.to_string())?);
     }
+    let dir = upload_dir(app, &id)?;
+    let mut edges = Vec::with_capacity(count);
+    let mut review_pages = Vec::with_capacity(count);
+    for page_index in 0..count {
+        // Geometry is optional for older finalized reading copies.
+        match committed_layer(&tx, &id, &dir, page_index as u32) {
+            Ok(layer) => {
+                review_pages.push(matches!(
+                    layer.ocr,
+                    Some(PageOcr::Myna {
+                        needs_review: true,
+                        ..
+                    })
+                ));
+                edges.push(super::narration::reading_edges(layer));
+            }
+            Err(_) => {
+                review_pages.push(true);
+                edges.push(Vec::new());
+            }
+        }
+    }
     Ok(PdfReadingText {
         title: document.title,
         partial: committed_incomplete(&tx, &id)?
             .unwrap_or(document.text_status == "recognition-available"),
         pages,
         layouts,
+        edges,
+        review_pages,
     })
 }
 
@@ -639,6 +665,17 @@ mod tests {
                 None,
             ]
         );
+
+        let sidecar = upload_dir(app.handle(), &doc.id)
+            .unwrap()
+            .join("page-text/00000000.json");
+        let saved = std::fs::read(&sidecar).unwrap();
+        std::fs::remove_file(&sidecar).unwrap();
+        let without_geometry = pdf_reading_text(app.handle(), &doc.url).unwrap();
+        assert_eq!(without_geometry.pages, snapshot.pages);
+        assert_eq!(without_geometry.layouts, snapshot.layouts);
+        assert!(without_geometry.review_pages[0]);
+        std::fs::write(sidecar, saved).unwrap();
 
         let find = |query: &str| {
             crate::document_uploads::search::find_pdf_text(

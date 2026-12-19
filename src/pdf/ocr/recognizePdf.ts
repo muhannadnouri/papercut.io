@@ -219,6 +219,9 @@ async function recognizePdfAttempt(
         if (reusable) {
           const quality = pdfOcrPageQuality(reusable)
           recognizedCharacters += quality.characters
+          if (quality.characters === 0) {
+            issues.unrecognizedPages.push(pageNumber)
+          }
           if (reusable.ocr?.needsReview || (quality.confidence !== null && quality.confidence < LOW_OCR_CONFIDENCE)) {
             issues.lowConfidencePages.push(pageNumber)
           }
@@ -240,6 +243,11 @@ async function recognizePdfAttempt(
           const quality = pdfOcrPageQuality(layer)
           if (quality.characters === 0) {
             issues.unrecognizedPages.push(pageNumber)
+            // Myna can preserve a source preview when an illustrated page has
+            // no extractable text. Never replace an existing searchable layer.
+            if (candidate.ocr?.engine === 'myna' && !existingQuality?.characters) {
+              await storeUploadedPdfPageText(document.url, candidate, attempt)
+            }
             continue
           }
           if (layer === candidate) {

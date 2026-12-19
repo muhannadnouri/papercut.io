@@ -335,20 +335,36 @@ fn recognize_layer_checked(
     let (lines, rotation, deskewed, needs_review) = reader
         .recognize(&raster.to_luma8(), native, visibility, &check)
         .map_err(|error| error.to_string())?;
-    let (ordered, reading_layout) = layout::analyze(
+    let (ordered, mut reading_layout) = layout::analyze(
         &lines,
         deskewed,
         (rotation == 0).then_some((raster, native.width, native.height)),
     );
     check()?;
-    if ordered.is_empty() {
+    let visual = layout::has_unrepresented_art(raster, &lines, native.width, native.height);
+    if (needs_review || visual)
+        && !reading_layout.iter().any(|block| {
+            matches!(
+                block,
+                crate::document_uploads::pdf::ReadingBlock::Figure { .. }
+            )
+        })
+    {
+        if let Some(jpeg) = layout::preview_jpeg(raster) {
+            reading_layout.insert(
+                0,
+                crate::document_uploads::pdf::ReadingBlock::PagePreview { jpeg, art: visual },
+            );
+        }
+    }
+    if ordered.is_empty() && reading_layout.is_empty() {
         return Ok(None);
     }
     let mut layer = native.clone();
     layer.ocr = Some(PageOcr::Myna {
         model_revision: models::REVISION.into(),
         text_rotation: rotation,
-        needs_review,
+        needs_review: needs_review || visual,
         reading_layout: Some(reading_layout),
     });
     layer.blocks = ordered

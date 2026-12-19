@@ -16,7 +16,7 @@ pub(crate) use index::{
     PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
     PdfRecognitionRequest,
 };
-pub(crate) use narration::PdfNarrationSegment;
+pub(crate) use narration::{collect_compounds, visual_line_join, LineJoin, PdfNarrationSegment};
 pub(crate) use page_text::{PageTextLayer, ReadingBlock};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;

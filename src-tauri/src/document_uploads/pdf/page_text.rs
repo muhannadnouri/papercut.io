@@ -29,6 +29,12 @@ pub(crate) enum ReadingBlock {
         jpeg: String,
     },
     List(Vec<String>),
+    Contents(Vec<(String, u32)>),
+    PagePreview {
+        jpeg: String,
+        #[serde(default)]
+        art: bool,
+    },
     Footnote {
         number: u16,
         text: String,
@@ -229,9 +235,9 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
     }) = &layer.ocr
     {
         if reading_layout.as_ref().is_some_and(|layout| {
-            layout.len() > layer.blocks.len()
+            layout.len() > layer.blocks.len().saturating_add(1)
                 || layout.iter().any(|block| match block {
-                    ReadingBlock::Figure { jpeg, .. } => {
+                    ReadingBlock::Figure { jpeg, .. } | ReadingBlock::PagePreview { jpeg, .. } => {
                         jpeg.len() > 250_000
                             || !jpeg.starts_with("/9j/")
                             || !jpeg

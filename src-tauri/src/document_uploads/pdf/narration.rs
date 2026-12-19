@@ -74,7 +74,7 @@ struct SegmentBuilder {
 }
 
 #[derive(PartialEq)]
-enum LineJoin {
+pub(crate) enum LineJoin {
     Space,
     Joined,
     RemoveHyphen,
@@ -92,17 +92,7 @@ pub(crate) fn reconstruct_narration_segments<E>(
     let mut compounds = HashSet::new();
     for page_index in 0..page_count {
         for line in page_lines(read_page(page_index)?) {
-            for token in line
-                .text()
-                .split(|ch| !is_word_character(ch) && !is_compound_hyphen(ch))
-            {
-                let parts = token.split(is_compound_hyphen).collect::<Vec<_>>();
-                for pair in parts.windows(2) {
-                    if !pair[0].is_empty() && !pair[1].is_empty() {
-                        compounds.insert(compound_key(pair[0], pair[1]));
-                    }
-                }
-            }
+            collect_compounds(&line.text(), &mut compounds);
         }
     }
 
@@ -180,6 +170,23 @@ pub(crate) fn edge_keys(page: PageTextLayer) -> std::collections::HashSet<String
         .filter(|line| edge(line))
         .map(|line| edge_key(&line.text()))
         .filter(|key| key.chars().count() >= 4)
+        .collect()
+}
+
+/// Candidate running furniture in page margins, excluding larger display text.
+pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
+    let lines = page_lines(page);
+    if lines.len() < 4 {
+        return Vec::new();
+    }
+    let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
+    heights.sort_by(f32::total_cmp);
+    let typical = heights[heights.len() / 2];
+    lines
+        .iter()
+        .filter(|line| line.top < line.page_height * 0.16 || line.bottom > line.page_height * 0.87)
+        .filter(|line| line.height <= typical * 1.2 && line.text().split_whitespace().count() <= 8)
+        .map(TextLine::text)
         .collect()
 }
 
@@ -579,6 +586,18 @@ fn compound_key(before: &str, after: &str) -> String {
     ComposingNormalizer::new_nfc().normalize(&key).into_owned()
 }
 
+/// Collect intact spelling evidence while visual line boundaries still exist.
+pub(crate) fn collect_compounds(text: &str, compounds: &mut HashSet<String>) {
+    for token in text.split(|ch| !is_word_character(ch) && !is_compound_hyphen(ch)) {
+        let parts = token.split(is_compound_hyphen).collect::<Vec<_>>();
+        for pair in parts.windows(2) {
+            if !pair[0].is_empty() && !pair[1].is_empty() {
+                compounds.insert(compound_key(pair[0], pair[1]));
+            }
+        }
+    }
+}
+
 /// Explicit soft/nonbreaking semantics and intact compounds outrank the ambiguous case-based fallback.
 fn narration_line_join(
     previous: &TextLine,
@@ -590,6 +609,14 @@ fn narration_line_join(
     }
     let previous_text = previous.text();
     let next_text = next.text();
+    visual_line_join(&previous_text, &next_text, compounds)
+}
+
+pub(crate) fn visual_line_join(
+    previous_text: &str,
+    next_text: &str,
+    compounds: &HashSet<String>,
+) -> LineJoin {
     let mut chars = previous_text.trim_end().chars();
     let Some(hyphen) = chars.next_back() else {
         return LineJoin::Space;
@@ -793,6 +820,20 @@ fn expanded_ligature(character: char) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_edges_preserve_large_chapter_headings() {
+        let page = layer(
+            0,
+            vec![
+                block(0, "Running Title\n", 30.0, 10.0),
+                block(1, "Chapter Title\n", 95.0, 18.0),
+                block(2, "A paragraph of body text.\n", 200.0, 10.0),
+                block(3, "More body text.\n", 215.0, 10.0),
+            ],
+        );
+        assert_eq!(reading_edges(page), vec!["Running Title"]);
+    }
 
     #[test]
     fn derived_body_ranges_keep_source_order_but_exclude_bottom_notes_and_furniture() {
