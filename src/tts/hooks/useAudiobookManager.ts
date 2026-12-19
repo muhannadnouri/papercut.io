@@ -169,6 +169,7 @@ export function useAudiobookManager({
     loadHtmlDocument,
     modelId: ttsModelId,
     selectedDoc,
+    pdfGeneration: uploadedDocuments.find(document => document.url === selectedDoc)?.ocrGeneration,
     onImportedMetadata: restoreImportedAudiobookMetadata,
   })
   const resolveTextTarget = usePreparedTextTarget({

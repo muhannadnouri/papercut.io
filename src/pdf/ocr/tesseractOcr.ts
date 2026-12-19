@@ -3,8 +3,49 @@ import type {
   Worker,
 } from 'tesseract.js'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
+import {
+  withPdfOcrCanvas,
+  type PdfOcrEngine,
+} from './pdfOcrEngine'
 
 export type PdfOcrLanguage = 'eng' | 'ara'
+
+const PDF_POINTS_PER_INCH = 72
+const TARGET_OCR_DPI = 300
+const MAX_OCR_RENDER_PIXELS = 9_000_000
+
+export function createTesseractPdfOcrEngine(language: PdfOcrLanguage, automaticLayout: boolean): PdfOcrEngine {
+  let worker: Promise<Worker> | undefined
+  let closing: Promise<void> | undefined
+  const getWorker = () => worker ??= createPdfOcrWorker(language, automaticLayout)
+  return {
+    id: 'tesseract',
+    async start() {
+      await getWorker()
+    },
+    async recognize(page, pageIndex, signal) {
+      const active = await getWorker()
+      const source = page.getViewport({ scale: 1 })
+      return withPdfOcrCanvas(page, pdfOcrRenderScale(source.width, source.height), signal,
+        (canvas) => recognizePdfPage(active, canvas, pageIndex, source.width, source.height))
+    },
+    async close() {
+      if (worker) {
+        await (closing ??= worker.then(async active => {
+          await active.terminate()
+        }))
+      }
+    },
+  }
+}
+
+/** Render at 300 DPI subject to a bounded per-page canvas. */
+export function pdfOcrRenderScale(width: number, height: number): number {
+  if (!(width > 0) || !(height > 0)) {
+    throw new Error('PDF page dimensions are invalid')
+  }
+  return Math.min(TARGET_OCR_DPI / PDF_POINTS_PER_INCH, Math.sqrt(MAX_OCR_RENDER_PIXELS / (width * height)))
+}
 
 function tesseractAssetRoot(): string {
   return new URL('tesseract/', document.baseURI).href

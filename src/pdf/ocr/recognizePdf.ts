@@ -1,8 +1,11 @@
-import type {
-  PDFDocumentLoadingTask,
-  PDFPageProxy,
-} from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { newPdfRecognitionAttempt } from './pdfRecognitionJob'
 import {
+  pdfTextVisibility,
+  visiblePdfTextContent,
+} from './pdfTextVisibility'
+import {
+  beginUploadedPdfRecognition,
+  discardUploadedPdfRecognition,
   finalizeUploadedPdf,
   getUploadedPdfAssetUrl,
   getUploadedPdfPageText,
@@ -14,20 +17,25 @@ import {
   loadPdfJs,
   pdfJsAssetRoot,
 } from '../pdfJs'
+import { pageTextLayer } from '../pdfImport'
 import {
   finalizedPdfTextStatus,
   hasPdfPageImages,
+  pdfImageRegions,
   hasUsableNativePdfText,
 } from './pdfOcrReadiness'
 import {
-  createPdfOcrWorker,
-  recognizePdfPage,
+  pdfOcrEngineOf,
+  throwIfPdfOcrAborted,
+  type PdfOcrEngine,
+} from './pdfOcrEngine'
+import {
+  createTesseractPdfOcrEngine,
   type PdfOcrLanguage,
 } from './tesseractOcr'
 
-const PDF_POINTS_PER_INCH = 72
-const TARGET_OCR_DPI = 300
-const MAX_OCR_RENDER_PIXELS = 9_000_000
+export { pdfOcrRenderScale } from './tesseractOcr'
+
 const LOW_OCR_CONFIDENCE = 0.5
 
 export const PDF_OCR_NO_TEXT = 'pdf-ocr-no-text'
@@ -63,11 +71,13 @@ interface PdfRecognitionOptions {
   signal?: AbortSignal
   onProgress?: (progress: PdfRecognitionProgress) => void
   improveIssues?: PdfRecognitionIssues
+  attempt?: string
+  engine?: PdfOcrEngine
 }
 
-/** Recognize only image-backed pages whose native extraction is not usable.
- * Existing native and blank page sidecars stay untouched, and finalization
- * rebuilds the shared page FTS only after the bounded pass succeeds. */
+/** Run one engine through the shared PDF page budget, storage and finalization.
+ * The default fills image-only pages. An explicit region-aware engine can also
+ * reconcile missing image text against an existing native layer. */
 export async function recognizePdfDocument(
   document: UploadedDocument,
   language: PdfOcrLanguage,
@@ -75,16 +85,41 @@ export async function recognizePdfDocument(
 ): Promise<PdfRecognitionResult> {
   if (document.sourceKind !== 'pdf' ||
       (document.textStatus !== 'recognition-required' &&
-        document.textStatus !== 'recognition-available')) {
+        document.textStatus !== 'recognition-available' &&
+        document.textStatus !== 'ready')) {
     throw new Error('Document does not support PDF text recognition')
   }
 
-  throwIfAborted(options.signal)
+  throwIfPdfOcrAborted(options.signal)
   options.onProgress?.({
     phase: 'preparing',
     pageNumber: 0,
     pageCount: document.sections,
   })
+  const attempt = options.attempt ?? newPdfRecognitionAttempt()
+  await beginUploadedPdfRecognition(document.url, attempt)
+  const discard = () => discardUploadedPdfRecognition(document.url, attempt).catch(() => undefined)
+  const abort = () => {
+    void discard()
+  }
+  options.signal?.addEventListener('abort', abort, { once: true })
+  try {
+    throwIfPdfOcrAborted(options.signal)
+    return await recognizePdfAttempt(document, language, options, attempt)
+  } catch (error) {
+    await discard()
+    throw error
+  } finally {
+    options.signal?.removeEventListener('abort', abort)
+  }
+}
+
+async function recognizePdfAttempt(
+  document: UploadedDocument,
+  language: PdfOcrLanguage,
+  options: PdfRecognitionOptions,
+  attempt: string,
+): Promise<PdfRecognitionResult> {
   const [pdfjs, sourceUrl] = await Promise.all([
     loadPdfJs(),
     getUploadedPdfAssetUrl(document.url),
@@ -97,19 +132,21 @@ export async function recognizePdfDocument(
     standardFontDataUrl: `${assetRoot}standard_fonts/`,
     wasmUrl: `${assetRoot}wasm/`,
   })
-  let worker: Awaited<ReturnType<typeof createPdfOcrWorker>> | undefined
-  let workerTermination: Promise<unknown> | undefined
+  const improvePages = new Set([
+    ...(options.improveIssues?.failedPages ?? []),
+    ...(options.improveIssues?.unrecognizedPages ?? []),
+    ...(options.improveIssues?.lowConfidencePages ?? []),
+  ])
+  const engine = options.engine ?? createTesseractPdfOcrEngine(language, improvePages.size > 0)
   const cancel = () => {
-    void loadingTask.destroy()
-    if (worker && !workerTermination) {
-      workerTermination = worker.terminate()
-    }
+    void loadingTask.destroy().catch(() => undefined)
+    void engine.close().catch(() => undefined)
   }
   options.signal?.addEventListener('abort', cancel, { once: true })
 
   try {
     const pdf = await loadingTask.promise
-    throwIfAborted(options.signal)
+    throwIfPdfOcrAborted(options.signal)
     let recognizedCharacters = 0
     let hasUsableText = false
     const issues: PdfRecognitionIssues = {
@@ -117,71 +154,118 @@ export async function recognizePdfDocument(
       unrecognizedPages: [],
       lowConfidencePages: [],
     }
-    const improvePages = new Set([
-      ...(options.improveIssues?.unrecognizedPages ?? []),
-      ...(options.improveIssues?.lowConfidencePages ?? []),
-    ])
-
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-      throwIfAborted(options.signal)
+      throwIfPdfOcrAborted(options.signal)
       const page = await pdf.getPage(pageNumber)
 
       try {
         const content = await page.getTextContent({ disableNormalization: true })
-        if (hasUsableNativePdfText(content)) {
+        const pageIndex = pageNumber - 1
+        const existing = await getUploadedPdfPageText(document.url, pageIndex).catch(() => null)
+        const existingQuality = existing ? pdfOcrPageQuality(existing) : null
+        const priorEngine = existing && pdfOcrEngineOf(existing)
+        const isFallback = engine.id === 'tesseract' && (priorEngine === 'myna' || improvePages.has(pageNumber))
+        if (engine.id === 'tesseract' && !isFallback && hasUsableNativePdfText(content)) {
           hasUsableText = true
           continue
         }
         const operatorList = await page.getOperatorList()
-        if (!hasPdfPageImages(operatorList.fnArray, pdfjs.OPS)) {
+        const hasImages = hasPdfPageImages(operatorList.fnArray, pdfjs.OPS)
+        const inspectPaint = engine.id === 'myna' || isFallback
+        let visibility = inspectPaint ? pdfTextVisibility(operatorList, pdfjs.OPS) : undefined
+        const mixed = visibility === 'mixed'
+        const sourceText = mixed ? visiblePdfTextContent(operatorList, pdfjs.OPS, content) : content
+        if (!sourceText) {
+          hasUsableText ||= Boolean(existingQuality?.characters)
+          issues.lowConfidencePages.push(pageNumber)
           continue
         }
-
-        const existing = await getUploadedPdfPageText(document.url, pageNumber - 1)
-          .catch(() => null)
-        const existingQuality = existing ? pdfOcrPageQuality(existing) : null
-        const improvingPage = improvePages.has(pageNumber)
-        if (!improvingPage && existingQuality &&
-            existingQuality.confidence !== null &&
-            existingQuality.characters > 0) {
-          recognizedCharacters += existingQuality.characters
-          if (existingQuality.confidence < LOW_OCR_CONFIDENCE) {
+        if (mixed) {
+          visibility = 'visible'
+        }
+        const nativeUsable = visibility !== 'hidden' && (mixed || hasUsableNativePdfText(sourceText))
+        hasUsableText ||= nativeUsable
+        const viewport = page.getViewport({ scale: 1 })
+        const native = nativeUsable
+          ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform, page)
+          : undefined
+        if (native && engine.id === 'tesseract') {
+          // Tesseract runs whole pages. Keep a previously recovered hybrid page
+          // intact when a fallback cannot replace it without losing visible text.
+          if (isFallback && hasImages) {
             issues.lowConfidencePages.push(pageNumber)
+          } else if (priorEngine === 'myna') {
+            await storeUploadedPdfPageText(document.url, native, attempt)
           }
           continue
         }
-
+        if (!hasImages && !(engine.id === 'myna' && (nativeUsable || visibility === 'hidden'))) {
+          continue
+        }
+        throwIfPdfOcrAborted(options.signal)
+        const staged = await getUploadedPdfPageText(document.url, pageIndex, attempt).catch(() => null)
+        const improvingPage = improvePages.has(pageNumber)
+        const retryTesseract = engine.id === 'tesseract' && priorEngine === 'tesseract' && improvingPage
         options.onProgress?.({
           phase: 'recognizing',
           pageNumber,
           pageCount: pdf.numPages,
         })
-        worker ??= await createPdfOcrWorker(language, improvePages.size > 0)
-        throwIfAborted(options.signal)
+        await engine.start?.()
+        throwIfPdfOcrAborted(options.signal)
+        const matchingEngine = (layer: PdfPageTextLayer) => pdfOcrEngineOf(layer) === engine.id &&
+          (engine.id !== 'myna' || (engine.layoutVersion !== undefined &&
+            layer.ocr?.modelRevision === engine.modelRevision && layer.ocr?.layoutVersion === engine.layoutVersion))
+        const reusable = staged && matchingEngine(staged) ? staged
+          : existing && matchingEngine(existing) && !improvingPage ? existing : null
+        if (reusable) {
+          const quality = pdfOcrPageQuality(reusable)
+          recognizedCharacters += quality.characters
+          if (quality.characters === 0) {
+            issues.unrecognizedPages.push(pageNumber)
+          }
+          if (reusable.ocr?.needsReview || (quality.confidence !== null && quality.confidence < LOW_OCR_CONFIDENCE)) {
+            issues.lowConfidencePages.push(pageNumber)
+          }
+          continue
+        }
         try {
-          const candidate = await recognizePage(page, worker, pageNumber - 1, options.signal)
-          const layer = improvingPage && existing && !isPdfOcrPageImprovement(existing, candidate)
+          const imageRegions = engine.id === 'myna' && native && visibility === 'visible' && hasImages
+            ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : []
+          const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, hasImages, imageRegions)
+          throwIfPdfOcrAborted(options.signal)
+          if (!candidate) {
+            if (!nativeUsable) {
+              issues.unrecognizedPages.push(pageNumber)
+            }
+            recognizedCharacters += existingQuality?.characters ?? 0
+            continue
+          }
+          const layer = retryTesseract && existing && !isPdfOcrPageImprovement(existing, candidate)
             ? existing
             : candidate
           const quality = pdfOcrPageQuality(layer)
           if (quality.characters === 0) {
             issues.unrecognizedPages.push(pageNumber)
+            // Myna can preserve a source preview when an illustrated page has
+            // no extractable text. Never replace an existing searchable layer.
+            if (candidate.ocr?.engine === 'myna' && !existingQuality?.characters) {
+              await storeUploadedPdfPageText(document.url, candidate, attempt)
+            }
             continue
           }
           if (layer === candidate) {
-            await storeUploadedPdfPageText(document.url, layer)
+            await storeUploadedPdfPageText(document.url, layer, attempt)
           }
           recognizedCharacters += quality.characters
-          if (quality.confidence !== null && quality.confidence < LOW_OCR_CONFIDENCE) {
+          if (layer.ocr?.needsReview || (quality.confidence !== null && quality.confidence < LOW_OCR_CONFIDENCE)) {
             issues.lowConfidencePages.push(pageNumber)
           }
         } catch (error) {
-          throwIfAborted(options.signal)
+          throwIfPdfOcrAborted(options.signal)
           console.warn(`Unable to recognize PDF page ${pageNumber}:`, error)
           issues.failedPages.push(pageNumber)
-          if (existingQuality &&
-              existingQuality.confidence !== null &&
-              existingQuality.characters > 0) {
+          if (priorEngine && existingQuality && existingQuality.characters > 0) {
             recognizedCharacters += existingQuality.characters
           }
         }
@@ -200,6 +284,7 @@ export async function recognizePdfDocument(
       pageNumber: pdf.numPages,
       pageCount: pdf.numPages,
     })
+    throwIfPdfOcrAborted(options.signal)
     const updated = await finalizeUploadedPdf(
       document.url,
       document.title,
@@ -211,6 +296,7 @@ export async function recognizePdfDocument(
           issues.unrecognizedPages.length > 0 ||
           issues.lowConfidencePages.length > 0,
       ),
+      attempt,
     )
     return {
       document: updated,
@@ -218,46 +304,8 @@ export async function recognizePdfDocument(
     }
   } finally {
     options.signal?.removeEventListener('abort', cancel)
-    if (workerTermination) {
-      await workerTermination.catch(() => undefined)
-    } else {
-      await worker?.terminate().catch(() => undefined)
-    }
-    await destroyLoadingTask(loadingTask)
-  }
-}
-
-/** Render one OCR page, releasing its bounded canvas before the next page. */
-async function recognizePage(
-  page: PDFPageProxy,
-  worker: Awaited<ReturnType<typeof createPdfOcrWorker>>,
-  pageIndex: number,
-  signal?: AbortSignal,
-): Promise<PdfPageTextLayer> {
-  const sourceViewport = page.getViewport({ scale: 1 })
-  const scale = pdfOcrRenderScale(sourceViewport.width, sourceViewport.height)
-  const viewport = page.getViewport({ scale })
-  const canvas = window.document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(viewport.width))
-  canvas.height = Math.max(1, Math.round(viewport.height))
-
-  try {
-    await page.render({
-      canvas,
-      viewport,
-      background: '#ffffff',
-    }).promise
-    throwIfAborted(signal)
-    return await recognizePdfPage(
-      worker,
-      canvas,
-      pageIndex,
-      sourceViewport.width,
-      sourceViewport.height,
-    )
-  } finally {
-    canvas.width = 0
-    canvas.height = 0
+    await engine.close().catch(() => undefined)
+    await loadingTask.destroy().catch(() => undefined)
   }
 }
 
@@ -295,6 +343,9 @@ export function isPdfOcrPageImprovement(
   existing: PdfPageTextLayer,
   candidate: PdfPageTextLayer,
 ): boolean {
+  if (existing.ocr || candidate.ocr) {
+    return false
+  }
   const current = pdfOcrPageQuality(existing)
   const next = pdfOcrPageQuality(candidate)
   const currentConfidence = current.confidence ?? -1
@@ -302,26 +353,4 @@ export function isPdfOcrPageImprovement(
   return next.characters >= current.characters &&
     nextConfidence >= currentConfidence &&
     (next.characters > current.characters || nextConfidence > currentConfidence)
-}
-
-/** Render ordinary pages at 300 DPI while bounding unusually large pages to
- * one 9-megapixel canvas, keeping peak OCR memory independent of page count. */
-export function pdfOcrRenderScale(width: number, height: number): number {
-  if (!(width > 0) || !(height > 0)) {
-    throw new Error('PDF page dimensions are invalid')
-  }
-  return Math.min(
-    TARGET_OCR_DPI / PDF_POINTS_PER_INCH,
-    Math.sqrt(MAX_OCR_RENDER_PIXELS / (width * height)),
-  )
-}
-
-function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) {
-    throw new DOMException('PDF text recognition cancelled', 'AbortError')
-  }
-}
-
-async function destroyLoadingTask(loadingTask: PDFDocumentLoadingTask): Promise<void> {
-  await loadingTask.destroy().catch(() => undefined)
 }

@@ -1,3 +1,4 @@
+import type { PdfOcrEngineId } from './pdfOcrEngine'
 import type { PdfRecognitionIssues } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { isUploadedPdfDocumentUrl } from '../../uploads/DocumentUploads'
@@ -12,10 +13,13 @@ export interface PdfRecognitionJob {
   documentUrl: string
   language: PdfOcrLanguage
   improveIssues?: PdfRecognitionIssues
+  engine?: PdfOcrEngineId
+  attempt?: string
+  generation?: number
   sessionId: string
 }
 
-/** Read the small recovery marker; recognized page payloads remain in native sidecars. */
+/** Read the small recovery marker; recognized page payloads remain in native storage. */
 export function getPdfRecognitionJob(): PdfRecognitionJob | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -36,17 +40,33 @@ export function savePdfRecognitionJob(
   documentUrl: string,
   language: PdfOcrLanguage,
   improveIssues?: PdfRecognitionIssues,
-): void {
+  engine?: PdfOcrEngineId,
+  generation?: number,
+): string {
+  const previous = getInterruptedPdfRecognitionJob()
+  const resume = previous?.documentUrl === documentUrl && previous.language === language &&
+    previous.generation === generation &&
+    (previous.engine ?? 'tesseract') === engine &&
+    JSON.stringify(previous.improveIssues) === JSON.stringify(improveIssues)
+  const attempt = (resume ? previous.attempt : undefined) ?? newPdfRecognitionAttempt()
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       documentUrl,
       language,
       improveIssues,
+      engine,
+      attempt,
+      generation,
       sessionId: SESSION_ID,
     } satisfies PdfRecognitionJob))
   } catch {
     // Recovery metadata is best effort; unavailable browser storage must not stop OCR.
   }
+  return attempt
+}
+
+export function newPdfRecognitionAttempt(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 }
 
 /** Clear only the matching job so stale cleanup cannot remove newer work. */
@@ -67,7 +87,10 @@ export function parsePdfRecognitionJob(value: unknown): PdfRecognitionJob | null
   const job = value as Partial<PdfRecognitionJob>
   if (typeof job.documentUrl !== 'string' || !isUploadedPdfDocumentUrl(job.documentUrl) ||
       (job.language !== 'eng' && job.language !== 'ara') ||
+      (job.engine !== undefined && job.engine !== 'tesseract' && job.engine !== 'myna') ||
       typeof job.sessionId !== 'string' ||
+      (job.attempt !== undefined && (typeof job.attempt !== 'string' || !job.attempt || job.attempt.length > 100)) ||
+      (job.generation !== undefined && (!Number.isSafeInteger(job.generation) || job.generation < 1)) ||
       !isRecognitionIssues(job.improveIssues)) {
     return null
   }

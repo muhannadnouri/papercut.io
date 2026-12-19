@@ -377,7 +377,8 @@ export function PdfViewer({
         if (!textLayer || !page) {
           return
         }
-        if (hasUsablePdfText(textLayer.textContent ?? '')) {
+        const usableNative = hasUsablePdfText(textLayer.textContent ?? '')
+        if (usableNative && !useOcrFind) {
           page.querySelector(`.${PDF_OCR_TEXT_LAYER_CLASS}`)?.remove()
           if (activeOcrFind?.match.pageIndex === pageNumber - 1) {
             highlightPendingOcrFind()
@@ -395,7 +396,7 @@ export function PdfViewer({
           .then((layer) => {
             // Missing or stale derived text must never prevent rendering the source PDF.
             if (!cancelled && page.isConnected && layer) {
-              if (textLayer.textContent?.trim() && !hasPdfOcrText(layer)) {
+              if (!hasPdfOcrText(layer)) {
                 page.querySelector(`.${PDF_OCR_TEXT_LAYER_CLASS}`)?.remove()
               } else {
                 const overlay = renderPdfOcrTextLayer(page, textLayer, layer)

@@ -1,3 +1,5 @@
+import { createNativeMynaPdfOcrEngine } from '../pdf/ocr/mynaOcr'
+import type { PdfOcrEngineId } from '../pdf/ocr/pdfOcrEngine'
 import {
   useCallback,
   useEffect,
@@ -75,6 +77,7 @@ export type DocumentImportStatus = {
   recognitionProgress?: PdfRecognitionProgress
   recognitionIssues?: PdfRecognitionIssues
   recognitionLanguage?: PdfOcrLanguage
+  recognitionEngine?: PdfOcrEngineId
   recognitionImprovementAttempted?: boolean
   documentUrl?: string
   cancelRequested?: boolean
@@ -192,7 +195,8 @@ export function useUploadedLibrary() {
         return
       }
       const document = library.documents.find((candidate) => candidate.url === interrupted.documentUrl)
-      if (!document || document.sourceKind !== 'pdf') {
+      if (!document || document.sourceKind !== 'pdf' ||
+          (interrupted.attempt && interrupted.generation !== document.ocrGeneration)) {
         clearPdfRecognitionJob(interrupted.documentUrl)
         return
       }
@@ -203,6 +207,7 @@ export function useUploadedLibrary() {
         documentUrl: document.url,
         message: PDF_OCR_INTERRUPTED,
         recognitionLanguage: interrupted.language,
+        recognitionEngine: interrupted.engine,
       })
     }).catch((err) => {
       console.warn('Unable to load uploaded documents:', err)
@@ -237,19 +242,23 @@ export function useUploadedLibrary() {
     recognitionLanguage: PdfOcrLanguage,
     signal: AbortSignal,
     improveIssues?: PdfRecognitionIssues,
+    recognitionEngine: PdfOcrEngineId = 'tesseract',
   ) => {
-    savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues)
+    const attempt = savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine, document.ocrGeneration)
     setDocumentImport({
       status: 'recognizing',
       format: 'pdf-ocr',
       title: document.title,
       documentUrl: document.url,
       recognitionLanguage,
+      recognitionEngine,
     })
     try {
       const recognition = await recognizePdfDocument(document, recognitionLanguage, {
         signal,
+        attempt,
         improveIssues,
+        engine: recognitionEngine === 'myna' ? createNativeMynaPdfOcrEngine() : undefined,
         onProgress: (recognitionProgress) => {
           setDocumentImport((current) => current.status === 'recognizing' && current.format === 'pdf-ocr'
             ? {
@@ -266,6 +275,7 @@ export function useUploadedLibrary() {
         documentUrl: recognition.document.url,
         recognitionIssues: recognition.issues,
         recognitionLanguage,
+        recognitionEngine,
         recognitionImprovementAttempted: Boolean(improveIssues),
       })
       return recognition
@@ -280,6 +290,7 @@ export function useUploadedLibrary() {
         documentUrl: document.url,
         recognitionIssues: err instanceof PdfRecognitionNoTextError ? err.issues : undefined,
         recognitionLanguage,
+        recognitionEngine,
       })
       return null
     } finally {
@@ -469,6 +480,7 @@ export function useUploadedLibrary() {
     documentUrl: string,
     recognitionLanguage: PdfOcrLanguage = 'eng',
     improveIssues?: PdfRecognitionIssues,
+    recognitionEngine?: PdfOcrEngineId,
   ): Promise<boolean> => {
     const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
     if (!document || !beginOperation()) {
@@ -482,7 +494,8 @@ export function useUploadedLibrary() {
       const resumeIssues = improveIssues ?? (pending?.documentUrl === documentUrl
         ? pending.improveIssues
         : undefined)
-      const recognition = await runPdfRecognition(document, recognitionLanguage, abort.signal, resumeIssues)
+      const engine = recognitionEngine ?? (pending?.documentUrl === documentUrl ? pending.engine : undefined)
+      const recognition = await runPdfRecognition(document, recognitionLanguage, abort.signal, resumeIssues, engine)
       if (!recognition) {
         return false
       }

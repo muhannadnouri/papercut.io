@@ -8,7 +8,10 @@ import {
 import { useTranslation } from 'react-i18next'
 import { isTauri } from '@tauri-apps/api/core'
 import './App.css'
-import type { ActionNoticeState } from './hooks/useActionNotice'
+import {
+  type ActionNoticeState,
+  useActionNotice,
+} from './hooks/useActionNotice'
 import { usePagefind } from './hooks/usePagefind'
 import { useSearch } from './hooks/useSearch'
 import { semanticSearchStatus } from './search-semantic/semanticSearchStatus'
@@ -24,6 +27,7 @@ import { useDocumentScanner } from './document-scanner/useDocumentScanner'
 import { ScanSetupDialog } from './document-scanner/ScanSetupDialog'
 import type { DocumentScanSetup } from './document-scanner/documentScanner'
 import { PdfRecognitionPrompt } from './pdf/ocr/PdfRecognitionPrompt'
+import { useMynaModel } from './pdf/ocr/useMynaModel'
 import { AudiobooksTab } from './components/AudiobooksTab/AudiobooksTab'
 import type { ReaderDocument } from './viewers/types'
 import { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
@@ -143,7 +147,7 @@ function App() {
   const [searchMode, setSearchMode] = useState<SearchMode>('all')
   const [searchResultView, setSearchResultView] = useState<SearchResultView>('keyword')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'reader-translation' | 'text-translation' | 'audio' | null>(null)
+  const [modelsOrigin, setModelsOrigin] = useState<'settings' | 'search' | 'translation' | 'reader-translation' | 'text-translation' | 'audio' | 'ocr' | null>(null)
   const [reopenSetupRequest, setReopenSetupRequest] = useState(0)
   const [searchSettingsOpen, setSearchSettingsOpen] = useState(false)
   const [userUploads, setUserUploads] = useState<UserUploadDocument[]>(() => getUserUploads())
@@ -265,6 +269,7 @@ function App() {
       sections: upload.sections,
       coverMediaType: upload.coverMediaType,
       textStatus: upload.textStatus,
+      ocrGeneration: upload.ocrGeneration,
     })),
     ...userUploads.map((upload) => ({
       title: upload.title,
@@ -352,6 +357,7 @@ function App() {
   })
   const { refresh: refreshTranslations } = translation
 
+  const mynaModel = useMynaModel(isTauri())
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
       translation={translation}
@@ -359,6 +365,8 @@ function App() {
         : modelsOrigin === 'reader-translation' || modelsOrigin === 'text-translation' ? 'translation' : modelsOrigin}
       searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
       voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
+      showOcr={isTauri()}
+      mynaModel={mynaModel}
       onClose={() => setModelsOrigin(null)}
       onBack={() => {
         switch (modelsOrigin) {
@@ -385,15 +393,18 @@ function App() {
     />
   )
 
-  const notice = audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
+  const readingCopyNotice = useActionNotice()
+  const notice = readingCopyNotice.noticeState ?? audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
     status: 'success' as const,
     message: t('translation.status.modelInstalledMessage'),
   } : null)
   const actionNotice = notice && <ActionNotice
     notice={notice}
-    dismissLabel={audiobookNotice ? t('tts.audiobooks.dismissNotice')
+    dismissLabel={readingCopyNotice.noticeState ? t('common.close')
+      : audiobookNotice ? t('tts.audiobooks.dismissNotice')
       : translation.actionNotice ? t('common.close') : t('translation.status.dismissModelInstall')}
-    onDismiss={audiobookNotice ? dismissAudiobookNotice
+    onDismiss={readingCopyNotice.noticeState ? readingCopyNotice.dismissNotice
+      : audiobookNotice ? dismissAudiobookNotice
       : translation.actionNotice ? translation.dismissActionNotice : translation.dismissModelInstalledNotice}
   />
 
@@ -419,6 +430,13 @@ function App() {
   const handleViewLibraryDocument = useCallback((url: string) => {
     return handleViewDocument(url, undefined, { restoreBookmark: true })
   }, [handleViewDocument])
+
+  const handleOpenPdfSource = useCallback((id: string, pageIndex: number) => {
+    const pdf = uploadedDocuments.find(document => document.sourceKind === 'pdf' && document.id === id)
+    if (pdf && pageIndex >= 0 && pageIndex < pdf.sections) {
+      void handleViewDocument(pdf.url, { pageIndex })
+    }
+  }, [handleViewDocument, uploadedDocuments])
 
   const handleCloseDocument = useCallback(() => {
     setTranslationSeedDocument(null)
@@ -486,7 +504,7 @@ function App() {
     await finishDocumentFileImport(await importDocumentPaths(paths))
   }, [finishDocumentFileImport, importDocumentPaths])
 
-  const eraseBlockedBy = libraryOperationBusy ? 'library' : audiobookActionBusy ? 'audio' : null
+  const eraseBlockedBy = libraryOperationBusy || mynaModel.busy ? 'library' : audiobookActionBusy ? 'audio' : null
 
   useOpenDocumentRequests({
     busy: libraryOperationBusy || audiobookActionBusy,
@@ -649,7 +667,7 @@ function App() {
       <>
         <div ref={readerContainerRef} inert={audiobookActionBusy ? true : undefined}>
           <DocumentViewer
-            key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
+            key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${selectedDocument?.ocrGeneration ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
             url={selectedDoc}
             format={selectedFormat}
             isTranslationDraft={Boolean(draft)}
@@ -718,12 +736,17 @@ function App() {
               <>
                 {selectedFormat === 'pdf' && selectedDocument && (
                   <PdfRecognitionPrompt
+                    key={selectedDocument.url}
                     documentUrl={selectedDocument.url}
                     textStatus={selectedDocument.textStatus}
                     status={documentImport}
                     onCancel={cancelDocumentBatch}
                     onRecognize={recognizeDocumentText}
+                    mynaInstalled={mynaModel.status?.installed}
+                    onManageOcr={mynaModel.status && !mynaModel.status.installed
+                      ? () => setModelsOrigin('ocr') : undefined}
                     onAccept={acceptRecognizedDocumentText}
+                    onExportNotice={readingCopyNotice.showNotice}
                   />
                 )}
                 <AudioControls
@@ -760,6 +783,7 @@ function App() {
             onSelectionIntent={audioControlsProps.canPlayAudiobook ? readerPlayback.selectionActions : undefined}
             onTextTargetApiChange={readerPlayback.register}
             searchTarget={searchOpenTarget}
+            onOpenPdfSource={handleOpenPdfSource}
             restoreBookmark={restoreBookmark}
             loading={documentLoad.status === 'loading' && documentLoad.url === selectedDoc}
             restoringDocument={documentLoad.status === 'restoring' && documentLoad.url === selectedDoc}

@@ -1,0 +1,65 @@
+{
+  "hybrid-cargo": {
+    "fixture": "hybrid-cargo",
+    "title": "Dockside Dispatch — reading copy",
+    "lang": "en",
+    "dir": "ltr",
+    "sha256": "55f2f693a6e62136b89d865648984318efd0c5b956e5d7335d26585699c050b8"
+  },
+  "english-operations-scan": {
+    "fixture": "english-operations-scan",
+    "title": "North Pier Operations — reading copy",
+    "lang": "en",
+    "dir": "ltr",
+    "sha256": "9428c6c0ef854e0190f25f863c4ceaf66db2a42c853ff5c33147d65985e796be",
+    "page_notes": {
+      "0": ["The source preview includes printed page number 1, which OCR omitted."],
+      "1": ["The equation and note are shown as text. Check the source page for notation and note placement."]
+    },
+    "join": [
+      {"block": "p1-b7", "text": "After the last ferry, the watch team checked the temporary line [1] and packed the spare lamps"},
+      {"block": "p2-b1", "text": "before handing over the ledger to the night crew."}
+    ],
+    "furniture": [
+      {"block": "p1-b0", "text": "HARBOR OPERATIONS / FIELD BULLETIN"},
+      {"block": "p2-b0", "text": "HARBOR OPERATIONS / FIELD BULLETIN"},
+      {"block": "p2-b5", "text": "2"}
+    ],
+    "figures": [
+      {
+        "page_index": 1,
+        "caption": {"block": "p2-b2", "text": "Figure 1. Water rose across the shift."},
+        "bounds_pdf_points": [36, 100, 286, 205],
+        "alt": "Source crop of three increasing bars for dawn, noon and dusk."
+      }
+    ]
+  },
+  "french-notice-scan": {
+    "fixture": "french-notice-scan",
+    "title": "Avis du débarcadère — copie de lecture",
+    "lang": "fr",
+    "dir": "ltr",
+    "sha256": "e6efff9ea2ca69d85795523992b6ebccc95099aac1ed76d2a4db17f8fa866371",
+    "page_notes": {
+      "0": ["Known OCR error: the table reads 08:95 for Quai Sud. The source shows 08:05. Use the source value."]
+    }
+  },
+  "arabic-mixed": {
+    "fixture": "arabic-mixed",
+    "title": "سِجِلُّ الْمِينَاءِ — نسخة للقراءة",
+    "lang": "ar",
+    "dir": "rtl",
+    "sha256": "0478f5a759cedfc5cb63d36247822c1cbcff11333c8221ebceadf47590f39df4",
+    "page_notes": {
+      "0": ["OCR changed Arabic characters, punctuation and digits in this example. Use the source page to verify quotations and measurements."]
+    }
+  },
+  "partial": {
+    "fixture": "english-operations-scan",
+    "title": "North Pier Operations — partial reading copy",
+    "lang": "en",
+    "dir": "ltr",
+    "sha256": "9428c6c0ef854e0190f25f863c4ceaf66db2a42c853ff5c33147d65985e796be",
+    "limit": 1
+  }
+}

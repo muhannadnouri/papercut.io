@@ -1,4 +1,8 @@
-import { RetryIcon } from '../../components/icons'
+import type { PdfOcrEngineId } from './pdfOcrEngine'
+import {
+  RetryIcon,
+  StopIcon,
+} from '../../components/icons'
 import { Trans } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { ReactNode } from 'react'
@@ -6,10 +10,7 @@ import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
 import { PDF_OCR_NO_TEXT } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { PDF_OCR_INTERRUPTED } from './pdfRecognitionJob'
-import {
-  pdfRecognitionActionPageCount,
-  pdfRecognitionIssueAction,
-} from './pdfRecognitionPromptState'
+import { pdfRecognitionIssueAction } from './pdfRecognitionPromptState'
 import './PdfRecognitionStatus.css'
 
 /** Present the shared OCR progress, cancellation, review, and acceptance lifecycle. */
@@ -28,6 +29,7 @@ export function PdfRecognitionStatus({
     documentUrl: string,
     language: PdfOcrLanguage,
     issues?: NonNullable<DocumentImportStatus['recognitionIssues']>,
+    engine?: PdfOcrEngineId,
   ) => void | Promise<boolean>
   onAccept: (documentUrl: string) => void | Promise<boolean>
   showDocumentTitle?: boolean
@@ -41,40 +43,46 @@ export function PdfRecognitionStatus({
     (issues?.unrecognizedPages.length ?? 0) +
     (issues?.lowConfidencePages.length ?? 0)
   const issueAction = pdfRecognitionIssueAction(issues)
-  const actionPageCount = pdfRecognitionActionPageCount(issues)
-  let message: ReactNode
+  const percent = progress?.phase === 'recognizing' && progress.pageCount > 0
+    ? Math.round(progress.pageNumber * 100 / progress.pageCount)
+    : null
+  let message: ReactNode = null
 
   if (recognizing && status.cancelRequested) {
     message = t('library.status.stoppingRecognition')
   } else if (recognizing && progress?.phase === 'recognizing') {
-    message = <Trans i18nKey="library.status.recognizingPage" values={{
-      title,
+    const values = {
       current: progress.pageNumber,
       total: progress.pageCount,
-    }} components={{ title: <bdi /> }} />
+    }
+    message = showDocumentTitle
+      ? <Trans i18nKey="library.status.recognizingPage" values={{
+        ...values,
+        title,
+      }} components={{ title: <bdi /> }} />
+      : t('reader.pdf.recognizingPage', values)
   } else if (recognizing && progress?.phase === 'indexing') {
-    message = <Trans i18nKey="library.status.indexingRecognition" values={{ title }} components={{ title: <bdi /> }} />
+    message = showDocumentTitle
+      ? <Trans i18nKey="library.status.indexingRecognition" values={{ title }} components={{ title: <bdi /> }} />
+      : t('reader.pdf.indexingRecognition')
   } else if (recognizing) {
-    message = <Trans i18nKey="library.status.preparingRecognition" values={{ title }} components={{ title: <bdi /> }} />
-  } else if (status.status === 'recognized' && issueAction === 'retry') {
-    message = <Trans i18nKey="library.status.recognitionNeedsRetry" values={{
-      title,
-      count: actionPageCount,
-    }} components={{ title: <bdi /> }} />
-  } else if (status.status === 'recognized' && issueAction === 'accept') {
-    message = (
-      <span className="pdf-recognition-outcome">
-        <strong>{t('library.status.recognitionReviewComplete')}</strong>
-        {showDocumentTitle && <bdi className="pdf-recognition-outcome-title" title={title}>{title}</bdi>}
-        <span>{t('library.status.recognitionPagesToReview', { count: actionPageCount })}</span>
-      </span>
-    )
+    message = showDocumentTitle
+      ? <Trans i18nKey="library.status.preparingRecognition" values={{ title }} components={{ title: <bdi /> }} />
+      : t('reader.pdf.preparingRecognition')
+  } else if (status.status === 'recognized' && issueAction) {
+    message = showDocumentTitle && <bdi className="pdf-recognition-outcome-title" title={title}>{title}</bdi>
   } else if (status.status === 'recognized') {
-    message = <Trans i18nKey="library.status.recognitionComplete" values={{ title }} components={{ title: <bdi /> }} />
+    message = showDocumentTitle
+      ? <Trans i18nKey="library.status.recognitionComplete" values={{ title }} components={{ title: <bdi /> }} />
+      : t('reader.pdf.recognitionComplete')
   } else if (status.status === 'cancelled') {
-    message = <Trans i18nKey="library.status.recognitionCancelled" values={{ title }} components={{ title: <bdi /> }} />
+    message = showDocumentTitle
+      ? <Trans i18nKey="library.status.recognitionCancelled" values={{ title }} components={{ title: <bdi /> }} />
+      : t('reader.pdf.recognitionCancelled')
   } else if (status.message === PDF_OCR_INTERRUPTED) {
-    message = <Trans i18nKey="library.status.recognitionInterrupted" values={{ title }} components={{ title: <bdi /> }} />
+    message = showDocumentTitle
+      ? <Trans i18nKey="library.status.recognitionInterrupted" values={{ title }} components={{ title: <bdi /> }} />
+      : t('reader.pdf.recognitionInterrupted')
   } else {
     message = status.message === PDF_OCR_NO_TEXT
       ? t('library.status.recognitionNoText')
@@ -82,32 +90,36 @@ export function PdfRecognitionStatus({
   }
 
   return (
-    <div className="document-batch-status">
-      <div className="document-batch-status-row">
-        <span role="status" aria-atomic="true">{message}</span>
+    <div className="pdf-recognition-status">
+      {(message || recognizing) && <div className="pdf-recognition-status-row">
+        <span className="pdf-recognition-message" role="status" aria-atomic="true">
+          {recognizing && percent === null && <span className="spinner" aria-hidden="true" />}
+          {message}
+        </span>
         {recognizing && (
           <button
             type="button"
-            className="document-batch-cancel"
+            className="job-cancel-button"
             disabled={status.cancelRequested}
             onClick={() => void onCancel()}
           >
+            <StopIcon />
             {status.cancelRequested ? t('library.status.stopping') : t('common.cancel')}
           </button>
         )}
-      </div>
-      {recognizing && (
-        <progress
-          className="document-batch-progress"
+      </div>}
+      {recognizing && percent !== null && (
+        <div className="pdf-recognition-progress" role="progressbar"
           aria-label={t('library.status.recognitionProgressLabel')}
-          max={progress?.pageCount || undefined}
-          value={progress?.phase === 'recognizing' ? progress.pageNumber : undefined}
-        />
+          aria-valuenow={percent}
+          data-progress-sweeping={!status.cancelRequested && percent < 100 ? '' : undefined}>
+          <span style={{ width: percent + '%' }} />
+        </div>
       )}
       {!recognizing && issueCount > 0 && issues && (
         <div className="pdf-recognition-review">
-          <details className={`document-batch-failures pdf-recognition-issues pdf-recognition-issues-${issueAction}`}>
-            <summary>{t('library.status.recognitionIssues', { count: issueCount })}</summary>
+          <details className={`pdf-recognition-issues pdf-recognition-issues-${issueAction}`}>
+            <summary>{t('library.status.recognitionPagesToReview', { count: issueCount })}</summary>
             <ul>
               {issues.failedPages.length > 0 && (
                 <li>{t('library.status.recognitionFailedPages', { pages: issues.failedPages.join(', ') })}</li>
@@ -120,7 +132,7 @@ export function PdfRecognitionStatus({
               )}
             </ul>
           </details>
-          {issueAction === 'accept' && !status.recognitionImprovementAttempted && (
+          {issueAction === 'accept' && !status.recognitionImprovementAttempted && status.recognitionEngine !== 'myna' && (
             <p className="pdf-recognition-review-help">
               {t('library.status.recognitionRetryHelp')}
             </p>
@@ -130,8 +142,8 @@ export function PdfRecognitionStatus({
               {issueAction === 'retry' && (
                 <button
                   type="button"
-                  className="document-batch-cancel pdf-recognition-action pdf-recognition-action-secondary"
-                  onClick={() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng')}
+                  className="pdf-recognition-action"
+                  onClick={() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', undefined, status.recognitionEngine)}
                 >
                   <RetryIcon />
                   {t('library.status.retryRecognitionPages')}
@@ -139,33 +151,43 @@ export function PdfRecognitionStatus({
               )}
               {status.status === 'recognized' && issueAction === 'accept' && (
                 <>
-                  {!status.recognitionImprovementAttempted && (
+                  <button
+                    type="button"
+                    className="pdf-recognition-action pdf-recognition-action-primary"
+                    onClick={() => void onAccept(retryDocumentUrl)}
+                  >
+                    <CheckIcon />
+                    {t('library.status.useRecognizedText')}
+                  </button>
+                  {!status.recognitionImprovementAttempted && status.recognitionEngine !== 'myna' && (
                     <button
                       type="button"
-                      className="document-batch-cancel pdf-recognition-action pdf-recognition-action-secondary"
+                      className="pdf-recognition-action"
                       onClick={() => void onRecognize(
                         retryDocumentUrl,
                         status.recognitionLanguage ?? 'eng',
                         issues,
+                        status.recognitionEngine,
                       )}
                     >
                       <RetryIcon />
                       {t('library.status.improveRecognitionPages')}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="document-batch-cancel pdf-recognition-action pdf-recognition-action-primary"
-                    onClick={() => void onAccept(retryDocumentUrl)}
-                  >
-                    <CheckIcon />
-                    {t('library.status.useRecognizedText')}
-                  </button>
                 </>
+              )}
+              {status.recognitionEngine === 'myna' && (
+                <button type="button"
+                  className="pdf-recognition-action"
+                  onClick={() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', issues, 'tesseract')}
+                >
+                  <RetryIcon />
+                  {t('library.status.retryWithTesseract')}
+                </button>
               )}
             </div>
           )}
-          {issueAction === 'accept' && (
+          {showDocumentTitle && issueAction === 'accept' && (
             <p className="pdf-recognition-accept-help">
               {t('library.status.recognitionAcceptHelp')}
             </p>

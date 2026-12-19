@@ -1,20 +1,31 @@
 //! PDF-owned source and derived page-text storage.
 //!
-//! PDF.js extraction and rendering live in the frontend. This module owns only
-//! the native storage boundary so the PDF architecture can be removed without
-//! spreading binary-format details through the HTML/EPUB pipeline.
+//! PDF.js extraction and rendering live in the frontend. Native PDF storage
+//! and OCR belong here so the HTML and EPUB paths stay independent.
 
-mod index;
+pub(super) mod index;
+#[cfg(feature = "myna-ocr-linked")]
+pub(crate) mod myna;
 pub(super) mod narration;
 pub(super) mod page_text;
 mod source;
 
 pub(crate) use index::{
-    finalize_pdf_index, get_pdf_narration_segments, get_pdf_page_text_layer, pdf_has_ocr_text,
-    store_pdf_page_text, PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest,
+    begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
+    get_pdf_page_text_layer, pdf_has_ocr_text, pdf_reading_text, store_pdf_page_text,
+    PdfFinalizeRequest, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
+    PdfRecognitionRequest,
 };
-pub(crate) use narration::PdfNarrationSegment;
-pub(crate) use page_text::PageTextLayer;
+pub(crate) use narration::{
+    collect_compounds, reading_continues, visual_line_join, LineJoin, PdfNarrationSegment,
+    ReadingSeamEdges, ReadingStyles,
+};
+#[cfg(feature = "myna-ocr-linked")]
+pub(crate) use page_text::catalog_number;
+pub(crate) use page_text::{
+    heading_label_tail, page_number, predominantly_arabic, ContentsPage, PageTextLayer,
+    ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
+};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;
 pub(crate) use source::{

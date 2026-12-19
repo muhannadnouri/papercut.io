@@ -40,7 +40,8 @@ pub(crate) fn list_uploads<R: Runtime>(
     let db = open_db(app)?;
     let mut stmt = db
         .prepare(
-            "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting \
+            "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting, \
+             (SELECT NULLIF(generation, 0) FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id) \
              FROM uploaded_documents ORDER BY imported_at_ms DESC",
         )
         .map_err(db_err)?;
@@ -57,7 +58,8 @@ pub(crate) fn find_upload_by_id(
     id: &str,
 ) -> Result<Option<UploadedDocument>, String> {
     db.query_row(
-        "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting \
+        "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting, \
+             (SELECT NULLIF(generation, 0) FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id) \
          FROM uploaded_documents WHERE id = ?1",
         [id],
         uploaded_document_from_row,
@@ -92,6 +94,7 @@ fn uploaded_document_from_row(row: &Row<'_>) -> rusqlite::Result<UploadedDocumen
         sections: row.get::<_, i64>(8)? as usize,
         cover_media_type: row.get(9)?,
         text_status: row.get(10)?,
+        ocr_generation: row.get(12)?,
     })
 }
 
@@ -124,7 +127,10 @@ pub(crate) fn open_db<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Connectio
 pub(super) fn open_db_in(root: &std::path::Path) -> Result<Connection, String> {
     std::fs::create_dir_all(root)
         .map_err(|err| format!("Failed to create upload storage {}: {err}", root.display()))?;
-    let mut db = Connection::open(root.join("search.sqlite3")).map_err(db_err)?;
+    initialize_database(Connection::open(root.join("search.sqlite3")).map_err(db_err)?)
+}
+
+fn initialize_database(mut db: Connection) -> Result<Connection, String> {
     db.busy_timeout(Duration::from_secs(5)).map_err(db_err)?;
     db.execute_batch(
         "PRAGMA journal_mode = WAL;
@@ -161,6 +167,27 @@ pub(super) fn open_db_in(root: &std::path::Path) -> Result<Connection, String> {
            heading TEXT,
            text TEXT NOT NULL,
            body_ranges TEXT,
+           FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
+         );
+         CREATE TABLE IF NOT EXISTS uploaded_pdf_ocr_state (
+           document_id TEXT PRIMARY KEY REFERENCES uploaded_documents(id) ON DELETE CASCADE,
+           attempt TEXT,
+           generation INTEGER NOT NULL DEFAULT 0,
+           has_ocr INTEGER,
+           incomplete INTEGER
+         );
+         CREATE TABLE IF NOT EXISTS uploaded_pdf_ocr_layers (
+           document_id TEXT NOT NULL REFERENCES uploaded_documents(id) ON DELETE CASCADE,
+           attempt TEXT NOT NULL,
+           page_index INTEGER NOT NULL,
+           layer BLOB NOT NULL,
+           PRIMARY KEY(document_id, attempt, page_index)
+         );
+         CREATE TABLE IF NOT EXISTS uploaded_pdf_reading_layout (
+           document_id TEXT NOT NULL,
+           page_index INTEGER NOT NULL,
+           layout TEXT NOT NULL,
+           PRIMARY KEY(document_id, page_index),
            FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
          );
          CREATE VIRTUAL TABLE IF NOT EXISTS uploaded_document_fts USING fts5(
@@ -446,7 +473,7 @@ pub(super) fn rebuild_search_content_batch(
     if safe_id && kind == "pdf" {
         for (_, _, _, page) in &original {
             if let Some(layer) =
-                page.and_then(|page| super::pdf::page_text::read_page_text_layer(&dir, page).ok())
+                page.and_then(|page| super::pdf::index::committed_layer(db, &id, &dir, page).ok())
             {
                 for key in super::pdf::narration::edge_keys(layer) {
                     *counts.entry(key).or_insert(0usize) += 1;
@@ -467,7 +494,7 @@ pub(super) fn rebuild_search_content_batch(
                 .clone()
                 .unwrap_or_default()
         } else if safe_id && kind == "pdf" {
-            page.and_then(|page| super::pdf::page_text::read_page_text_layer(&dir, page).ok())
+            page.and_then(|page| super::pdf::index::committed_layer(db, &id, &dir, page).ok())
                 .and_then(|layer| {
                     let (source, ranges) =
                         super::pdf::narration::search_content(layer.clone(), &repeated);
@@ -1263,8 +1290,8 @@ mod tests {
 
     use super::{
         backfill_pdf_text_status, delete_document_rows, ensure_schema_columns, find_upload_by_id,
-        open_db_in, rebuild_search_form_batch, rebuild_spelling_batch, update_document_title,
-        upsert_document, PdfTextStatus, MAX_TITLE_CHARS,
+        initialize_database, open_db_in, rebuild_search_form_batch, rebuild_spelling_batch,
+        update_document_title, upsert_document, PdfTextStatus, MAX_TITLE_CHARS,
     };
     use crate::document_uploads::parsed::{ParsedDocument, ParsedSection};
 
@@ -1317,18 +1344,21 @@ mod tests {
             page_index: 0,
             width: 400.0,
             height: 800.0,
+            ocr: None,
             blocks: vec![
                 super::super::pdf::page_text::PageTextBlock {
                     text: "Ferry routes.".into(),
                     bounds: [20.0, 100.0, 200.0, 12.0],
                     order: 0,
                     confidence: None,
+                    styles: Vec::new(),
                 },
                 super::super::pdf::page_text::PageTextBlock {
                     text: "Citation.".into(),
                     bounds: [20.0, 700.0, 150.0, 8.0],
                     order: 1,
                     confidence: None,
+                    styles: Vec::new(),
                 },
             ],
         };
@@ -2398,80 +2428,9 @@ mod tests {
         );
     }
 
-    /// Minimal in-memory schema for `upsert_document` without booting a Tauri app.
     fn test_db() -> Connection {
-        let db = Connection::open_in_memory().expect("open test db");
-        db.execute_batch(
-            "PRAGMA foreign_keys = ON;
-             CREATE TABLE uploaded_documents (
-               id TEXT PRIMARY KEY,
-               url TEXT NOT NULL UNIQUE,
-               title TEXT NOT NULL,
-               original_file_name TEXT,
-               format TEXT NOT NULL,
-               source_kind TEXT NOT NULL DEFAULT 'html',
-               imported_at_ms INTEGER NOT NULL,
-               bytes INTEGER NOT NULL,
-               sections INTEGER NOT NULL,
-               cover_media_type TEXT,
-               text_status TEXT NOT NULL DEFAULT 'ready',
-               source_formatting TEXT
-             );
-             CREATE TABLE uploaded_sections (
-               id INTEGER PRIMARY KEY AUTOINCREMENT,
-               document_id TEXT NOT NULL,
-               ordinal INTEGER NOT NULL,
-               page_index INTEGER,
-               heading TEXT,
-               text TEXT NOT NULL,
-               body_ranges TEXT,
-               FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
-             );
-             CREATE VIRTUAL TABLE uploaded_document_fts USING fts5(
-               document_id UNINDEXED,
-               section_id UNINDEXED,
-               title,
-               heading,
-               text
-             );
-             CREATE VIRTUAL TABLE uploaded_document_search_fts USING fts5(
-               document_id UNINDEXED,
-               section_id UNINDEXED,
-               title,
-               heading,
-               text
-             );
-             CREATE TABLE uploaded_spelling_terms (
-               document_id TEXT NOT NULL,
-               term TEXT NOT NULL,
-               source INTEGER NOT NULL,
-               PRIMARY KEY(document_id, term, source),
-               FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
-             );
-             CREATE TABLE uploaded_spelling_indexed (
-               document_id TEXT PRIMARY KEY,
-               FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE
-             );
-             CREATE TABLE uploaded_folders (
-               id TEXT PRIMARY KEY,
-               parent_id TEXT,
-               name TEXT NOT NULL,
-               depth INTEGER NOT NULL,
-               sort_order INTEGER NOT NULL,
-               created_at_ms INTEGER NOT NULL,
-               updated_at_ms INTEGER NOT NULL,
-               FOREIGN KEY(parent_id) REFERENCES uploaded_folders(id) ON DELETE CASCADE
-             );
-             CREATE TABLE uploaded_document_locations (
-               document_id TEXT PRIMARY KEY,
-               folder_id TEXT,
-               sort_order INTEGER NOT NULL,
-               FOREIGN KEY(document_id) REFERENCES uploaded_documents(id) ON DELETE CASCADE,
-               FOREIGN KEY(folder_id) REFERENCES uploaded_folders(id) ON DELETE SET NULL
-             );",
-        )
-        .expect("create schema");
-        db
+        initialize_database(Connection::open_in_memory().expect("open test db"))
+            .expect("create schema")
     }
 
     /// Build small parsed documents whose section count/text can prove FTS rebuild behavior.

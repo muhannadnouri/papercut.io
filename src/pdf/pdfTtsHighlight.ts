@@ -1,5 +1,9 @@
 import type { PDFViewer } from 'pdfjs-dist/legacy/web/pdf_viewer.mjs'
 import type { PdfTtsSourceSpan } from '../tts/types'
+import {
+  pdfOcrDisplayRanges,
+  renderedPdfOcrTextLayer,
+} from './ocr/pdfOcrTextLayer'
 
 const PDF_TTS_HIGHLIGHT_LAYER_CLASS = 'pdf-tts-highlight-layer'
 
@@ -25,7 +29,7 @@ export function clearPdfTtsHighlight(doc: Document): void {
 }
 
 /**
- * Map persisted PDF.js item offsets onto the currently rendered text layers.
+ * Map persisted text offsets onto the active native or OCR text layer.
  *
  * PDF.js virtualizes pages, so absent text layers are skipped and this function
  * is called again on `textlayerrendered`. Its pinned TextHighlighter mapping is
@@ -43,45 +47,49 @@ export function applyPdfTtsHighlight(
   const pageRects = new Map<HTMLElement, PdfTtsHighlightRect[]>()
 
   for (const span of spans) {
-    const pageView = pdfViewer.getPageView(span.pageIndex) as PdfPageViewWithTextMapping | undefined
-    const mapping = pageView?._textHighlighter
+    const pageView = pdfViewer.getPageView(span.pageIndex)
+    const mapping = (pageView as PdfPageViewWithTextMapping | undefined)?._textHighlighter
+    const overlay = pageView?.div && renderedPdfOcrTextLayer(pageView.div, span.pageIndex + 1)
     const node = mapping?.textDivs?.[span.blockOrder]
     const sourceText = mapping?.textContentItemsStr?.[span.blockOrder]
-    if (!node?.isConnected || sourceText === undefined) {
-      continue
-    }
+    const positions = overlay ? pdfOcrDisplayRanges(overlay, span.blockOrder, span.startOffset, span.endOffset)
+      : node?.isConnected && sourceText !== undefined ? [{
+        node,
+        start: Math.min(span.startOffset, sourceText.length),
+        end: Math.min(span.endOffset, sourceText.length),
+      }] : []
 
-    const start = textPoint(node, Math.min(span.startOffset, sourceText.length))
-    const end = textPoint(node, Math.min(span.endOffset, sourceText.length))
-    if (!start || !end) {
-      continue
-    }
-
-    const range = doc.createRange()
-    range.setStart(start.node, start.offset)
-    range.setEnd(end.node, end.offset)
-    if (range.collapsed) {
-      continue
-    }
-    firstRange ??= range
-
-    const page = start.node.parentElement?.closest<HTMLElement>('.page')
-    if (!page) {
-      continue
-    }
-    const rects = pageRects.get(page) ?? []
-    for (const rect of range.getClientRects()) {
-      if (rect.width <= 0 || rect.height <= 0) {
+    for (const position of positions) {
+      const start = textPoint(position.node, position.start)
+      const end = textPoint(position.node, position.end)
+      if (!start || !end) {
         continue
       }
-      rects.push({
-        bottom: rect.bottom,
-        left: rect.left,
-        right: rect.right,
-        top: rect.top,
-      })
+      const range = doc.createRange()
+      range.setStart(start.node, start.offset)
+      range.setEnd(end.node, end.offset)
+      if (range.collapsed) {
+        continue
+      }
+      firstRange ??= range
+
+      const page = start.node.parentElement?.closest<HTMLElement>('.page')
+      if (!page) {
+        continue
+      }
+      const rects = pageRects.get(page) ?? []
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) {
+          rects.push({
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+          })
+        }
+      }
+      pageRects.set(page, rects)
     }
-    pageRects.set(page, rects)
   }
 
   for (const [page, rects] of pageRects) {

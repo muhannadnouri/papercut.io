@@ -6,7 +6,9 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-use super::page_text::{PageTextBlock, PageTextLayer};
+use super::page_text::{
+    catalog_number, trim_text_styles, PageTextBlock, PageTextLayer, TextStyleRun,
+};
 
 const SAME_LINE_Y_TOLERANCE: f32 = 0.45;
 const WRAPPED_LINE_GAP_FACTOR: f32 = 0.9;
@@ -42,6 +44,7 @@ struct SourcePiece {
     page_index: u32,
     block_order: u32,
     text: String,
+    styles: Vec<TextStyleRun>,
 }
 
 #[derive(Clone, Debug)]
@@ -74,7 +77,7 @@ struct SegmentBuilder {
 }
 
 #[derive(PartialEq)]
-enum LineJoin {
+pub(crate) enum LineJoin {
     Space,
     Joined,
     RemoveHyphen,
@@ -92,17 +95,7 @@ pub(crate) fn reconstruct_narration_segments<E>(
     let mut compounds = HashSet::new();
     for page_index in 0..page_count {
         for line in page_lines(read_page(page_index)?) {
-            for token in line
-                .text()
-                .split(|ch| !is_word_character(ch) && !is_compound_hyphen(ch))
-            {
-                let parts = token.split(is_compound_hyphen).collect::<Vec<_>>();
-                for pair in parts.windows(2) {
-                    if !pair[0].is_empty() && !pair[1].is_empty() {
-                        compounds.insert(compound_key(pair[0], pair[1]));
-                    }
-                }
-            }
+            collect_compounds(&line.text(), &mut compounds);
         }
     }
 
@@ -180,6 +173,112 @@ pub(crate) fn edge_keys(page: PageTextLayer) -> std::collections::HashSet<String
         .filter(|line| edge(line))
         .map(|line| edge_key(&line.text()))
         .filter(|key| key.chars().count() >= 4)
+        .collect()
+}
+
+/// Exact visual-line text is the key so reconstructed or ambiguous text
+/// never inherits a style from an unrelated native span.
+pub(crate) type ReadingStyles = std::collections::HashMap<String, Vec<TextStyleRun>>;
+
+pub(crate) fn reading_styles(page: PageTextLayer) -> ReadingStyles {
+    let mut result = ReadingStyles::new();
+    let mut seen = HashSet::new();
+    for line in page_lines(page) {
+        let text = line.text();
+        let key = text.trim().to_owned();
+        if !seen.insert(key.clone()) {
+            result.remove(&key);
+            continue;
+        }
+        let mut offset = 0;
+        let mut styles = Vec::new();
+        for piece in line.pieces {
+            styles.extend(piece.styles.into_iter().map(|mut run| {
+                run.start += offset;
+                run.end += offset;
+                run
+            }));
+            offset += piece.text.len();
+        }
+        trim_text_styles(&text, &mut styles);
+        if !styles.is_empty() {
+            result.insert(key, styles);
+        }
+    }
+    result
+}
+
+/// Exact boundary lines provide geometry evidence for reading-copy joins.
+#[derive(Default)]
+pub(crate) struct ReadingSeamEdges {
+    pub(crate) top: HashSet<String>,
+    pub(crate) bottom: HashSet<String>,
+}
+
+pub(crate) fn reading_seam_edges(page: PageTextLayer) -> ReadingSeamEdges {
+    let mut edges = ReadingSeamEdges::default();
+    for line in page_lines(page) {
+        // A short line in the running-header band may be a damaged header.
+        if line.top <= line.page_height * PAGE_EDGE_RATIO
+            && (line.top >= line.page_height * 0.09 || line.text().split_whitespace().count() >= 6)
+        {
+            edges.top.insert(line.text().trim().to_owned());
+        }
+        if line.bottom >= line.page_height * (1.0 - PAGE_EDGE_RATIO) {
+            edges.bottom.insert(line.text().trim().to_owned());
+        }
+    }
+    edges
+}
+
+/// Use the same sentence-ending policy as PDF narration. Geometry permits
+/// punctuation and capitalized continuations that the legacy text-only rule missed.
+pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool) -> bool {
+    let previous = previous.trim_end();
+    let next = next.trim_start();
+    if ends_sentence(previous) || catalog_number(next).is_some() {
+        return false;
+    }
+    let last = previous.chars().next_back();
+    let legacy = last.is_some_and(|c| {
+        c.is_alphabetic() || matches!(c, '-' | '\u{2010}' | '\u{2011}' | '\u{ad}')
+    }) && next.starts_with(char::is_lowercase);
+    let first = next
+        .trim_start_matches(['"', '\'', '“', '‘', '«', '('])
+        .chars()
+        .next();
+    let continued_capital = last.is_some_and(|c| ",;:،؛—–".contains(c))
+        || previous
+            .split_whitespace()
+            .last()
+            .is_some_and(|word| word.starts_with(char::is_uppercase));
+    legacy
+        || (at_page_edges
+            && previous.split_whitespace().count() >= 4
+            && next.split_whitespace().count() >= 2
+            && first.is_some_and(|c| c.is_alphabetic() && (!c.is_uppercase() || continued_capital))
+            && last.is_some_and(|c| c.is_alphanumeric() || ",;:،؛—–-‐‑)]’”".contains(c)))
+}
+
+/// Candidate running furniture in page margins, excluding larger display text.
+pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
+    let lines = page_lines(page);
+    if lines.len() < 4 {
+        return Vec::new();
+    }
+    let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
+    heights.sort_by(f32::total_cmp);
+    let typical = heights[heights.len() / 2];
+    lines
+        .iter()
+        .filter(|line| line.top < line.page_height * 0.16 || line.bottom > line.page_height * 0.87)
+        .filter(|line| {
+            let text = line.text();
+            line.height <= typical * 1.2
+                && (text.split_whitespace().count() <= 8
+                    || (edge(line) && text.chars().count() <= 512))
+        })
+        .map(TextLine::text)
         .collect()
 }
 
@@ -465,6 +564,7 @@ fn page_lines(mut page: PageTextLayer) -> Vec<TextLine> {
                 page_index: page.page_index,
                 block_order: block.order,
                 text,
+                styles: block.styles,
             });
         }
 
@@ -579,6 +679,18 @@ fn compound_key(before: &str, after: &str) -> String {
     ComposingNormalizer::new_nfc().normalize(&key).into_owned()
 }
 
+/// Collect intact spelling evidence while visual line boundaries still exist.
+pub(crate) fn collect_compounds(text: &str, compounds: &mut HashSet<String>) {
+    for token in text.split(|ch| !is_word_character(ch) && !is_compound_hyphen(ch)) {
+        let parts = token.split(is_compound_hyphen).collect::<Vec<_>>();
+        for pair in parts.windows(2) {
+            if !pair[0].is_empty() && !pair[1].is_empty() {
+                compounds.insert(compound_key(pair[0], pair[1]));
+            }
+        }
+    }
+}
+
 /// Explicit soft/nonbreaking semantics and intact compounds outrank the ambiguous case-based fallback.
 fn narration_line_join(
     previous: &TextLine,
@@ -590,6 +702,14 @@ fn narration_line_join(
     }
     let previous_text = previous.text();
     let next_text = next.text();
+    visual_line_join(&previous_text, &next_text, compounds)
+}
+
+pub(crate) fn visual_line_join(
+    previous_text: &str,
+    next_text: &str,
+    compounds: &HashSet<String>,
+) -> LineJoin {
     let mut chars = previous_text.trim_end().chars();
     let Some(hyphen) = chars.next_back() else {
         return LineJoin::Space;
@@ -793,6 +913,72 @@ fn expanded_ligature(character: char) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reading_copy_joins_unfinished_sentences_with_edge_evidence() {
+        assert!(reading_continues(
+            "The party crossed the river,",
+            "Following the northern road",
+            true
+        ));
+        assert!(!reading_continues(
+            "The party crossed the river,",
+            "Following the northern road",
+            false
+        ));
+        assert!(!reading_continues(
+            "The party crossed the river.",
+            "Following the northern road",
+            true
+        ));
+        assert!(!reading_continues(
+            "The party crossed the river",
+            "A separate paragraph begins",
+            true
+        ));
+        assert!(!reading_continues(
+            "The title and its author name",
+            "Book 2 Another Title",
+            true
+        ));
+        assert!(reading_continues(
+            "هذه جملة عربية طويلة،",
+            "تستمر في الصفحة التالية",
+            true
+        ));
+        assert!(!reading_continues(
+            "هذه جملة عربية طويلة؟",
+            "تستمر في الصفحة التالية",
+            true
+        ));
+    }
+
+    #[test]
+    fn export_edges_preserve_large_chapter_headings() {
+        let page = layer(
+            0,
+            vec![
+                block(
+                    0,
+                    "A Long Running Header With Multiple Contributors And More Words\n",
+                    30.0,
+                    10.0,
+                ),
+                block(1, "Chapter Title\n", 95.0, 18.0),
+                block(
+                    2,
+                    "A long sentence near the upper margin that belongs to the body.\n",
+                    110.0,
+                    10.0,
+                ),
+                block(3, "More body text.\n", 215.0, 10.0),
+            ],
+        );
+        assert_eq!(
+            reading_edges(page),
+            vec!["A Long Running Header With Multiple Contributors And More Words"]
+        );
+    }
 
     #[test]
     fn derived_body_ranges_keep_source_order_but_exclude_bottom_notes_and_furniture() {
@@ -1595,6 +1781,7 @@ mod tests {
             page_index,
             width: 600.0,
             height: 800.0,
+            ocr: None,
             blocks,
         }
     }
@@ -1605,6 +1792,7 @@ mod tests {
             bounds: [40.0, top, 500.0, height],
             order,
             confidence: None,
+            styles: Vec::new(),
         }
     }
 

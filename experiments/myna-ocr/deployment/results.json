@@ -1,0 +1,56 @@
+{
+  "runtime": {
+    "myna": "1.0.0",
+    "model_revision": "cb972d4a26b23913321752586b580e673c678feb",
+    "onnxruntime_python": "1.32.0",
+    "python": "3.12.14",
+    "os": "Linux x86-64",
+    "cpu": "Intel Core Ultra 5 325",
+    "threads": 1,
+    "native_helpers": false
+  },
+  "footprint": {
+    "model_files": 46,
+    "model_bytes": 71002044,
+    "model_tar_bz2_bytes": 53646665,
+    "wheelhouse_bytes": 118186548,
+    "installed_fallback_site_packages_bytes": 337200723
+  },
+  "app_ort_probe": {
+    "ort_version": "1.28.2",
+    "library_sha256": "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e",
+    "graphs_initialized": 21,
+    "graphs_total": 21
+  },
+  "indexed_page": {
+    "fixture": "english-operations-scan",
+    "zero_based_page": 1,
+    "equivalent_adapter_inputs": true
+  },
+  "stress": [
+    {
+      "pages": 100,
+      "source_sha256": "248857b31399991c3872caacdcb0d1c234402f3efe3e70ac0200477580081eb5",
+      "worker_seconds": 18.332,
+      "peak_rss_kib": 412440,
+      "output_bytes": 3553739
+    },
+    {
+      "pages": 500,
+      "source_sha256": "af8c4fff1e96611b3d2b84a364502af54d4a30810220ea4715f1230d2ad5514b",
+      "worker_seconds": 89.141,
+      "peak_rss_kib": 407740,
+      "output_bytes": 17769458
+    }
+  ],
+  "reduced_math": {
+    "model_bytes": 63528606,
+    "matching_pages": 5,
+    "fixtures": [
+      "hybrid-cargo",
+      "english-operations-scan",
+      "rotated-scan",
+      "arabic-mixed"
+    ]
+  }
+}

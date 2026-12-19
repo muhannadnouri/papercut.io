@@ -16,6 +16,44 @@ const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 
 static NEXT_TEMP_FILE: AtomicUsize = AtomicUsize::new(0);
 
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "camelCase")]
+pub(crate) enum ReadingBlock {
+    Paragraph(Vec<String>),
+    Heading {
+        text: String,
+        secondary: bool,
+    },
+    Figure {
+        caption: String,
+        jpeg: String,
+    },
+    List(Vec<String>),
+    Contents(Vec<(String, ContentsPage)>),
+    PagePreview {
+        jpeg: String,
+        #[serde(default)]
+        art: bool,
+    },
+    Footnote {
+        number: u16,
+        text: String,
+    },
+    Table {
+        rows: Vec<Vec<Option<String>>>,
+        headers: usize,
+    },
+}
+
+/// Keep the original OCR token when a contents destination is uncertain.
+/// Numeric values retain the existing serialized representation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum ContentsPage {
+    Number(u32),
+    Uncertain(String),
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PageTextLayer {
@@ -23,7 +61,32 @@ pub(crate) struct PageTextLayer {
     pub(crate) page_index: u32,
     pub(crate) width: f32,
     pub(crate) height: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ocr: Option<PageOcr>,
     pub(crate) blocks: Vec<PageTextBlock>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "engine")]
+pub(crate) enum PageOcr {
+    #[serde(rename = "myna", rename_all = "camelCase")]
+    Myna {
+        model_revision: String,
+        text_rotation: u16,
+        #[serde(default)]
+        layout_version: u8,
+        #[serde(default)]
+        needs_review: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reading_layout: Option<Vec<ReadingBlock>>,
+    },
+}
+
+impl PageTextLayer {
+    pub(crate) fn has_ocr_text(&self) -> bool {
+        (self.ocr.is_some() && !self.blocks.is_empty())
+            || self.blocks.iter().any(|block| block.confidence.is_some())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +97,88 @@ pub(crate) struct PageTextBlock {
     pub(crate) bounds: [f32; 4],
     pub(crate) order: u32,
     pub(crate) confidence: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) styles: Vec<TextStyleRun>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct TextStyleRun {
+    /// UTF-8 byte offsets into the containing text block.
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) flags: u8,
+}
+
+pub(crate) const STYLE_BOLD: u8 = 1;
+pub(crate) const STYLE_ITALIC: u8 = 2;
+pub(crate) const STYLE_SUPERSCRIPT: u8 = 4;
+
+/// Decimal page labels may use either Arabic digit set or Western digits.
+pub(crate) fn page_number(text: &str) -> Option<u32> {
+    let mut digits = text.chars().filter(|c| !c.is_whitespace());
+    let digit = |c: char| match c {
+        '٠'..='٩' => Some(c as u32 - '٠' as u32),
+        '۰'..='۹' => Some(c as u32 - '۰' as u32),
+        _ => c.to_digit(10),
+    };
+    let first = digit(digits.next()?)?;
+    digits.try_fold(first, |number, c| {
+        number.checked_mul(10)?.checked_add(digit(c)?)
+    })
+}
+
+/// Arabic script is shared by multiple languages. Detect script without
+/// guessing whether a document is Arabic, Persian, Urdu, or another language.
+pub(crate) fn predominantly_arabic(text: impl Iterator<Item = char>) -> bool {
+    use icu_properties::{props::Script, CodePointMapData};
+    let script = CodePointMapData::<Script>::new();
+    let (mut arabic, mut other) = (0, 0);
+    for c in text.filter(|c| c.is_alphabetic()) {
+        if script.get(c) == Script::Arabic {
+            arabic += 1;
+        } else {
+            other += 1;
+        }
+    }
+    arabic >= 3 && arabic > other
+}
+
+/// Repeated publisher numbering separates title/author entries in a catalog.
+pub(crate) fn catalog_number(text: &str) -> Option<u32> {
+    let mut words = text.split_whitespace();
+    if !matches!(
+        words.next()?.to_lowercase().as_str(),
+        "book" | "libro" | "livre" | "band" | "volume" | "tome"
+    ) {
+        return None;
+    }
+    let number = words.next()?.trim_end_matches(['.', ':']).parse().ok()?;
+    words.next()?;
+    Some(number)
+}
+
+pub(crate) fn heading_label_tail(text: &str) -> Option<&str> {
+    let (prefix, rest) = text.trim().split_once('.')?;
+    (!prefix.is_empty()
+        && ((!prefix.chars().any(char::is_whitespace) && page_number(prefix).is_some())
+            || prefix.chars().all(|ch| "IVXLCDM".contains(ch))))
+    .then_some(rest.trim())
+}
+
+/// Clip and rebase ranges when a visual line's surrounding whitespace is removed.
+pub(crate) fn trim_text_styles(text: &str, styles: &mut Vec<TextStyleRun>) {
+    let start = text.len() - text.trim_start().len();
+    let end = text.trim_end().len();
+    styles.retain_mut(|run| {
+        let left = run.start.max(start);
+        let right = run.end.min(end);
+        if left >= right {
+            return false;
+        }
+        run.start = left - start;
+        run.end = right - start;
+        true
+    });
 }
 
 /// Persist one rebuildable page layer. The per-page cap prevents malformed
@@ -42,13 +187,7 @@ pub(crate) fn write_page_text_layer(
     upload_dir: &Path,
     layer: &PageTextLayer,
 ) -> Result<(), String> {
-    validate(layer)?;
-    let bytes = serde_json::to_vec(layer)
-        .map_err(|err| format!("Failed to serialize PDF page text: {err}"))?;
-    if bytes.len() as u64 > MAX_LAYER_BYTES {
-        return Err("PDF page text layer exceeds the 4 MB storage limit".into());
-    }
-
+    let bytes = encode_layer(layer)?;
     let path = layer_path(upload_dir, layer.page_index);
     let parent = path
         .parent()
@@ -56,6 +195,17 @@ pub(crate) fn write_page_text_layer(
     fs::create_dir_all(parent)
         .map_err(|err| format!("Failed to create PDF page text directory: {err}"))?;
     write_atomically(&path, &bytes)
+}
+
+pub(crate) fn encode_layer(layer: &PageTextLayer) -> Result<Vec<u8>, String> {
+    validate(layer)?;
+    let bytes = serde_json::to_vec(layer)
+        .map_err(|err| format!("Failed to serialize PDF page text: {err}"))?;
+    if bytes.len() as u64 > MAX_LAYER_BYTES {
+        return Err("PDF page text layer exceeds the 4 MB storage limit".into());
+    }
+
+    Ok(bytes)
 }
 
 /// Read one page layer with a decompressed byte cap and revalidate every value;
@@ -72,10 +222,14 @@ pub(crate) fn read_page_text_layer(
         .take(MAX_LAYER_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|err| format!("Failed to read PDF page text: {err}"))?;
+    decode_layer(&bytes, page_index)
+}
+
+pub(crate) fn decode_layer(bytes: &[u8], page_index: u32) -> Result<PageTextLayer, String> {
     if bytes.len() as u64 > MAX_LAYER_BYTES {
         return Err("PDF page text layer exceeds the 4 MB storage limit".into());
     }
-    let layer: PageTextLayer = serde_json::from_slice(&bytes)
+    let layer: PageTextLayer = serde_json::from_slice(bytes)
         .map_err(|err| format!("Failed to parse PDF page text: {err}"))?;
     validate(&layer)?;
     if layer.page_index != page_index {
@@ -119,7 +273,8 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), String> {
 ///
 /// The viewer reads this tiny derived marker when choosing its Find adapter,
 /// avoiding an O(page count) sidecar scan every time a PDF is opened.
-pub(crate) fn sync_ocr_text_marker(upload_dir: &Path, present: bool) -> Result<(), String> {
+#[cfg(test)]
+fn sync_ocr_text_marker(upload_dir: &Path, present: bool) -> Result<(), String> {
     let path = upload_dir.join(PAGE_TEXT_DIR).join(OCR_TEXT_MARKER_FILE);
     if present {
         let parent = path
@@ -148,7 +303,7 @@ pub(crate) fn has_ocr_text_marker(upload_dir: &Path) -> bool {
 /// Enforce the sidecar trust boundary on both writes and reads. Derived files
 /// may be stale or damaged, so a successful write in an older app version is
 /// not treated as proof that the data remains valid.
-fn validate(layer: &PageTextLayer) -> Result<(), String> {
+pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if layer.schema_version != SCHEMA_VERSION {
         return Err(format!(
             "Unsupported PDF page text schema version {}",
@@ -165,8 +320,45 @@ fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if layer.blocks.len() > MAX_BLOCKS {
         return Err("PDF page text layer contains too many blocks".into());
     }
+    if let Some(PageOcr::Myna {
+        model_revision,
+        text_rotation,
+        reading_layout,
+        ..
+    }) = &layer.ocr
+    {
+        if reading_layout.as_ref().is_some_and(|layout| {
+            let images = layout.iter().filter(|block| matches!(block, ReadingBlock::Figure { caption, .. } if caption.is_empty())).count();
+            images > 16 || layout.len() > layer.blocks.len().saturating_add(1 + images)
+                || layout.iter().any(|block| match block {
+                    ReadingBlock::Figure { jpeg, .. } | ReadingBlock::PagePreview { jpeg, .. } => {
+                        jpeg.len() > 250_000
+                            || !jpeg.starts_with("/9j/")
+                            || !jpeg
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
+                    }
+                    ReadingBlock::Table { rows, headers } => {
+                        rows.len() < 3
+                            || *headers >= rows.len()
+                            || rows[0].len() < 2
+                            || rows[0].len() > 8
+                            || rows.iter().any(|row| row.len() != rows[0].len())
+                    }
+                    _ => false,
+                })
+        }) {
+            return Err("PDF reading copy layout is invalid".into());
+        }
+        if model_revision.len() != 40
+            || !model_revision.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || !matches!(text_rotation, 0 | 90 | 180 | 270)
+        {
+            return Err("PDF page OCR provenance is invalid".into());
+        }
+    }
     let mut text_bytes = 0usize;
-    for block in &layer.blocks {
+    for (index, block) in layer.blocks.iter().enumerate() {
         if block.bounds.iter().any(|value| !value.is_finite())
             || block.bounds[2] < 0.0
             || block.bounds[3] < 0.0
@@ -175,6 +367,33 @@ fn validate(layer: &PageTextLayer) -> Result<(), String> {
                 .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
         {
             return Err("PDF page text block metadata is invalid".into());
+        }
+        let mut previous_end = 0;
+        for run in &block.styles {
+            if run.start < previous_end
+                || run.start >= run.end
+                || !block.text.is_char_boundary(run.start)
+                || !block.text.is_char_boundary(run.end)
+                || run.flags == 0
+                || run.flags & !(STYLE_BOLD | STYLE_ITALIC | STYLE_SUPERSCRIPT) != 0
+            {
+                return Err("PDF text formatting range is invalid".into());
+            }
+            previous_end = run.end;
+        }
+        if layer.ocr.is_some() {
+            let [x, y, width, height] = block.bounds;
+            if x < 0.0
+                || y < 0.0
+                || width <= 0.0
+                || height <= 0.0
+                || x + width > layer.width + 0.001
+                || y + height > layer.height + 0.001
+                || block.confidence.is_some()
+                || block.order as usize != index
+            {
+                return Err("PDF page OCR block coordinates or confidence are invalid".into());
+            }
         }
         text_bytes = text_bytes
             .checked_add(block.text.len())
@@ -207,11 +426,13 @@ mod tests {
             page_index: 3,
             width: 612.0,
             height: 792.0,
+            ocr: None,
             blocks: vec![PageTextBlock {
                 text: "Readable text".into(),
                 bounds: [10.0, 20.0, 100.0, 12.0],
                 order: 0,
                 confidence: None,
+                styles: Vec::new(),
             }],
         };
 
@@ -243,6 +464,15 @@ mod tests {
         assert!(has_ocr_text_marker(&dir));
         sync_ocr_text_marker(&dir, false).expect("remove OCR marker");
         assert!(!has_ocr_text_marker(&dir));
+
+        let mut malformed_style = layer.clone();
+        malformed_style.blocks[0].text = "Café".into();
+        malformed_style.blocks[0].styles = vec![TextStyleRun {
+            start: 0,
+            end: 4,
+            flags: STYLE_ITALIC,
+        }];
+        assert!(write_page_text_layer(&dir, &malformed_style).is_err());
 
         let mut invalid = layer;
         invalid.width = f32::NAN;

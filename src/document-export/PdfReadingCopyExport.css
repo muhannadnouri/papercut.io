@@ -1,0 +1,62 @@
+.pdf-recognition-reading-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  margin-block-start: 0.65rem;
+  padding-block-start: 0.6rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.pdf-recognition-reading-copy p {
+  flex: 1 1 9rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.pdf-recognition-prompt-export {
+  background: var(--surface-accent-strong);
+}
+
+.pdf-reading-copy-options {
+  flex: 1 1 100%;
+  font-size: 0.85rem;
+}
+
+.pdf-reading-copy-options summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.pdf-reading-copy-options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  border: 0;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.pdf-reading-copy-options legend {
+  margin-block-end: 0.3rem;
+  color: var(--text-muted);
+}
+
+.pdf-reading-copy-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.pdf-reading-copy-options input {
+  accent-color: var(--accent-text);
+  margin: 0;
+}
+
+.pdf-reading-copy-source-links {
+  flex-basis: 100%;
+}

@@ -395,7 +395,7 @@ fn export_library(
         &audiobook_ids,
         &|| Ok(()),
     )?;
-    copy_temp_to_destination(&app, &temp_path, destination)
+    crate::document_export::copy_staged_file(&app, &temp_path, destination)
         .map_err(|error| LibraryTransferError::with_code("export-location", error))?;
     Ok(Some(result))
 }
@@ -1546,6 +1546,7 @@ pub(crate) fn initialize_storage<R: Runtime>(app: &tauri::AppHandle<R>) -> Resul
         .map_err(|err| format!("Failed to resolve app cache directory: {err}"))?;
     create_private_directory(&cache)?;
     cleanup_orphaned_transfer_files(&cache);
+    crate::document_export::cleanup_orphaned_exports(&cache);
     Ok(())
 }
 
@@ -1611,7 +1612,7 @@ pub(crate) fn transfer_cache_dir<R: Runtime>(app: &tauri::AppHandle<R>) -> Resul
 /// App-owned roots are the local-user confidentiality boundary for document,
 /// audiobook, and transfer data. Mobile sandboxes and Windows ACLs remain
 /// platform-owned; Unix needs an explicit owner-only mode.
-fn create_private_directory(path: &Path) -> Result<(), String> {
+pub(crate) fn create_private_directory(path: &Path) -> Result<(), String> {
     fs::create_dir_all(path).map_err(|err| {
         format!(
             "Failed to create private app directory {}: {err}",
@@ -1812,65 +1813,6 @@ fn ensure_restore_space(
     ensure_available_space(&app_data, required)
 }
 
-/// Commit local paths by rename. Android's create-document picker returns a new
-/// provider document, so its URI must be written through the granted handle.
-pub(crate) fn copy_temp_to_destination<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    temp_path: &Path,
-    destination: FilePath,
-) -> Result<(), String> {
-    let mut input = BufReader::new(
-        File::open(temp_path)
-            .map_err(|error| format!("Failed to open temporary package: {error}"))?,
-    );
-    #[cfg(not(target_os = "ios"))]
-    {
-        // A file URL is also a local destination. Content URIs cannot be renamed this way.
-        if let Ok(path) = destination.clone().into_path() {
-            return replace_export_file(&mut input, &path);
-        }
-    }
-    let copy_result = (|| {
-        let mut options = OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        let output = app
-            .fs()
-            .open(destination.clone(), options)
-            .map_err(|err| format!("Failed to open selected library export destination: {err}"))?;
-        let mut output = BufWriter::new(output);
-        std::io::copy(&mut input, &mut output)
-            .map_err(|err| format!("Failed to write selected library export: {err}"))?;
-        output
-            .flush()
-            .map_err(|err| format!("Failed to finish selected library export: {err}"))
-    })();
-    release_picker_access(app, destination);
-    copy_result
-}
-
-/// Stage in the destination directory so a failed write leaves the old backup
-/// intact and the final rename stays on the same filesystem.
-#[cfg(any(not(target_os = "ios"), test))]
-fn replace_export_file(input: &mut impl Read, destination: &Path) -> Result<(), String> {
-    let directory = destination
-        .parent()
-        .ok_or("Invalid library export destination")?;
-    let mut staged = tempfile::Builder::new()
-        .prefix(".papercut-export-")
-        .tempfile_in(directory)
-        .map_err(|error| format!("Failed to stage library export: {error}"))?;
-    std::io::copy(input, staged.as_file_mut())
-        .map_err(|error| format!("Failed to write selected library export: {error}"))?;
-    staged
-        .as_file()
-        .sync_all()
-        .map_err(|error| format!("Failed to finish selected library export: {error}"))?;
-    staged
-        .persist(destination)
-        .map_err(|error| format!("Failed to replace selected library export: {}", error.error))?;
-    Ok(())
-}
-
 /// Stage a picker-owned source into app cache because ZIP needs seekable input
 /// while Android and iOS pickers may return provider-backed handles.
 fn copy_source_to_temp<R: Runtime>(
@@ -1963,10 +1905,21 @@ mod tests {
         let destination = directory.path().join("backup.papercut-library");
         fs::write(&destination, b"previous backup").unwrap();
         let mut partial = b"incomplete replacement".as_slice().chain(FailedRead);
-        assert!(replace_export_file(&mut partial, &destination).is_err());
+        assert!(
+            crate::document_export::write_local_file(&destination, |file| {
+                std::io::copy(&mut partial, file)
+                    .map(|_| ())
+                    .map_err(crate::document_export::save_error)
+            })
+            .is_err()
+        );
         assert_eq!(fs::read(&destination).unwrap(), b"previous backup");
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
-        replace_export_file(&mut b"new backup".as_slice(), &destination).unwrap();
+        crate::document_export::write_local_file(&destination, |file| {
+            file.write_all(b"new backup")
+                .map_err(crate::document_export::save_error)
+        })
+        .unwrap();
         assert_eq!(fs::read(destination).unwrap(), b"new backup");
     }
 
@@ -2226,6 +2179,7 @@ mod tests {
             sections: 1,
             cover_media_type: None,
             text_status: "ready".into(),
+            ocr_generation: None,
         }
     }
 

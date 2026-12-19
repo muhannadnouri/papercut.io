@@ -47,11 +47,3 @@ export function pdfRecognitionIssueAction(
   }
   return null
 }
-
-/** Count only pages handled by the action currently offered to the user. */
-export function pdfRecognitionActionPageCount(issues?: PdfRecognitionIssues): number {
-  return pdfRecognitionIssueAction(issues) === 'retry'
-    ? issues?.failedPages.length ?? 0
-    : (issues?.unrecognizedPages.length ?? 0) +
-      (issues?.lowConfidencePages.length ?? 0)
-}

@@ -325,6 +325,36 @@ textarea {
   font: inherit;
 }
 
+.job-cancel-button {
+  justify-self: start;
+  min-height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--control-surface);
+  color: var(--danger-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.job-cancel-button:focus-visible {
+  border-color: var(--danger-border);
+  background: var(--surface-danger);
+}
+
+.job-cancel-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .job-cancel-button:hover:not(:disabled) {
+    border-color: var(--danger-border);
+    background: var(--surface-danger);
+  }
+}
+
 input,
 select,
 textarea {
@@ -332,14 +362,14 @@ textarea {
   color: var(--text-heading);
 }
 
-:is(.translation-progress-meter, .audio-progress-meter) {
+:is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress) {
   height: 0.5rem;
   overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--border);
 }
 
-:is(.translation-progress-meter, .audio-progress-meter) > span {
+:is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress) > span {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -347,7 +377,7 @@ textarea {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.translation-progress-meter, .audio-progress-meter) > span {
+  :is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress) > span {
     transition: width 0.2s linear;
   }
 

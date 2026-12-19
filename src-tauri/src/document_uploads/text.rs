@@ -100,7 +100,7 @@ fn plain_text_body(text: &str) -> String {
     output
 }
 
-fn escape_html_text(value: &str) -> String {
+pub(crate) fn escape_html_text(value: &str) -> String {
     value
         .replace('&', "&amp;")
         .replace('<', "&lt;")
