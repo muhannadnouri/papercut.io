@@ -34,6 +34,9 @@ export function PdfRecognitionStatus({
   onCancel,
   onRecognize,
   onDone,
+  onDiscard,
+  onManageOcr,
+  busy,
   onReview,
   onRetry,
   showDocumentTitle = false,
@@ -48,10 +51,14 @@ export function PdfRecognitionStatus({
     engine?: PdfOcrEngineId,
   ) => void | Promise<boolean>
   onDone?: () => void
+  onDiscard?: () => Promise<void>
+  onManageOcr?: () => void
+  busy?: boolean
   onReview?: (page: number) => void
   onRetry?: () => void
   showDocumentTitle?: boolean
 }) {
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [retryLanguage, setRetryLanguage] = useState<PdfOcrLanguage>()
   const [libraryPage, setLibraryPage] = useState<number>()
   const progress = status.recognitionProgress
@@ -132,7 +139,8 @@ export function PdfRecognitionStatus({
           onClose={() => setLibraryPage(undefined)} />, document.body,
       )}
       {(message || recognizing) && <div className="pdf-recognition-status-row">
-        <span className="pdf-recognition-message" role="status" aria-atomic="true">
+        <span className="pdf-recognition-message" role={showDocumentTitle ? undefined : 'status'}
+          aria-live={percent !== null && !status.cancelRequested ? 'off' : undefined}>
           {recognizing && percent === null && <span className="spinner" aria-hidden="true" />}
           {message}
           {status.retrySummary && <> {t('reader.pdf.retrySummary', status.retrySummary)}</>}
@@ -145,10 +153,35 @@ export function PdfRecognitionStatus({
             onClick={() => void onCancel()}
           >
             <StopIcon />
-            {status.cancelRequested ? t('library.status.stopping') : t('common.cancel')}
+            {t('common.cancel')}
           </button>
         )}
       </div>}
+      {status.message === PDF_OCR_INTERRUPTED && retryDocumentUrl && onDiscard && <>
+        <div className="pdf-recognition-actions">
+          <button type="button" className="pdf-recognition-action pdf-recognition-action-primary" disabled={busy}
+            onClick={onManageOcr ?? (() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', undefined, status.recognitionEngine))}>
+            {t(onManageOcr ? 'reader.pdf.manageOcrModels' : 'library.status.resumeRecognition')}
+          </button>
+          <button type="button" className="pdf-recognition-action" disabled={busy} onClick={() => setConfirmDiscard(true)}>
+            {t('library.status.discardProgress')}
+          </button>
+        </div>
+        {status.discardFailed && <span role="alert">{t('library.status.discardFailed')}</span>}
+        {confirmDiscard && createPortal(
+          <AppDialog title={t('library.status.discardProgress')} description={t('library.status.discardConfirm')}
+            onCancel={() => setConfirmDiscard(false)}
+            actions={<>
+              <button type="button" className="app-dialog-cancel" onClick={() => setConfirmDiscard(false)}>
+                {t('common.cancel')}
+              </button>
+              <button type="button" className="app-dialog-danger" disabled={busy} onClick={() => {
+                setConfirmDiscard(false)
+                void onDiscard()
+              }}>{t('library.status.discardProgress')}</button>
+            </>} />, document.body,
+        )}
+      </>}
       {recognizing && percent !== null && (
         <div className="pdf-recognition-progress" role="progressbar"
           aria-label={t('library.status.recognitionProgressLabel')}

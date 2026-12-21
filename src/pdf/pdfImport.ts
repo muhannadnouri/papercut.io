@@ -62,19 +62,26 @@ export async function indexImportedPdfs(
         cancelled: true,
       }
     }
-    options.onProgress?.({
+    const report = (page?: number, pages?: number) => options.onProgress?.({
       phase: 'importing',
       stage: 'extractingPdfText',
-      processed: completed.length + failures.length,
+      pdf: {
+        current: index + 1,
+        total: pending.length,
+        page,
+        pages,
+      },
+      processed: result.processed,
       total: result.selected,
       imported: Math.max(0, completed.length - result.alreadyInLibrary.length),
       alreadyInLibrary: result.alreadyInLibrary.length,
       failed: failures.length,
-      fileName: document.title,
+      fileName: options.titleOverride ?? document.title,
     })
+    report()
 
     try {
-      completed.push(await extractAndIndexPdf(document, options.signal, options.titleOverride))
+      completed.push(await extractAndIndexPdf(document, report, options.signal, options.titleOverride))
     } catch (error) {
       await deleteUploadedDocument(document.url).catch(() => undefined)
       if (options.signal?.aborted) {
@@ -102,6 +109,7 @@ export async function indexImportedPdfs(
 
 async function extractAndIndexPdf(
   document: UploadedDocument,
+  report: (page: number, pages: number) => void,
   signal?: AbortSignal,
   titleOverride?: string,
 ): Promise<UploadedDocument> {
@@ -125,6 +133,7 @@ async function extractAndIndexPdf(
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       throwIfAborted(signal)
+      report(pageNumber, pdf.numPages)
       let page
       let layer: PdfPageTextLayer
       try {

@@ -40,6 +40,7 @@ interface DocumentsPanelStatus {
   /** Keep Manage-owned operations with the controls that started them. */
   manageContext?: boolean
   onDismiss?: () => void
+  onPause?: (paused: boolean) => void
 }
 
 interface DocumentsPanelProps {
@@ -178,14 +179,32 @@ export function DocumentsPanel({
   const hasFolderTree = bundledDocs.length > 0 ||
     (showUploadedTree && uploadDocs.length > 0)
 
-  const renderStatus = (item: DocumentsPanelStatus, index: number) => (
-    item.message && item.status !== 'idle' ? (
+  const renderStatus = (item: DocumentsPanelStatus, index: number) => {
+    const icon = item.status === 'error' || item.status === 'warning' ? '!'
+      : item.status === 'info' || item.status === 'cancelled' ? 'i'
+        : ['recognized', 'imported', 'deleted'].includes(item.status) ? '✓' : null
+    const updatePause = (node: HTMLElement) => item.onPause?.(
+      node.matches(':hover, :focus-within') || Boolean(node.querySelector('details[open]')),
+    )
+    return item.message && item.status !== 'idle' ? (
       <div
         key={item.status + index}
         className={'document-import-status document-import-' + item.status}
         role={item.status === 'error' ? 'alert' : 'status'}
-        aria-live={item.status === 'error' ? 'assertive' : 'polite'}
+        onPointerEnter={() => item.onPause?.(true)}
+        onPointerLeave={event => updatePause(event.currentTarget)}
+        onFocus={() => item.onPause?.(true)}
+        onBlur={event => updatePause(event.currentTarget)}
+        ref={node => {
+          if (!node || !item.onPause) {
+            return
+          }
+          const update = () => updatePause(node)
+          node.addEventListener('toggle', update, true)
+          return () => node.removeEventListener('toggle', update, true)
+        }}
       >
+        {icon && <span className="document-notice-icon" aria-hidden="true">{icon}</span>}
         <div className="document-import-status-content">{item.message}</div>
         {item.onDismiss && (
           <button
@@ -200,7 +219,7 @@ export function DocumentsPanel({
         )}
       </div>
     ) : null
-  )
+  }
 
   if (documentsLoading) {
     return (

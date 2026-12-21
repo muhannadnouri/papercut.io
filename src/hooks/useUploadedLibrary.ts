@@ -27,7 +27,6 @@ import {
   PDF_OCR_INTERRUPTED,
   clearPdfRecognitionJob,
   getInterruptedPdfRecognitionJob,
-  getPdfRecognitionJob,
   savePdfRecognitionJob,
 } from '../pdf/ocr/pdfRecognitionJob'
 import {
@@ -98,6 +97,11 @@ export type DocumentImportStatus = {
   cancelRequested?: boolean
   cancelError?: string
   libraryRefreshFailed?: boolean
+  refreshing?: boolean
+  finishingSaved?: boolean
+  deletingFolder?: boolean
+  discardFailed?: boolean
+  recognitionDeferred?: boolean
 }
 
 interface DocumentCollectionImportOptions {
@@ -106,24 +110,31 @@ interface DocumentCollectionImportOptions {
   onAdmitted?: () => void
 }
 
-/** Keep import limitations visible until dismissed, even when readable text was imported. */
-export function shouldAutoDismissDocumentImport(status: DocumentImportStatus): boolean {
+export function libraryNoticeTone(status: DocumentImportStatus) {
+  const { batchResult: batch, deleteResult: deletion } = status
+  if (status.message === PDF_OCR_INTERRUPTED || status.recognitionDeferred ||
+    (status.status === 'recognized' && pdfReviewPageCount(status.recognitionIssues) > 0) ||
+    batch?.imported.some(doc => doc.sourceFormatting?.warnings.length ||
+      Object.values(doc.importImageWarnings ?? {}).some(count => count > 0)) ||
+    (batch?.failures.length && batch.imported.length) ||
+    (deletion?.failures.length && deletion.deleted.length)) {
+    return 'warning'
+  }
+  if (status.status === 'error' || batch?.failures.length || deletion?.failures.length) {
+    return 'error'
+  }
   if (status.libraryRefreshFailed) {
-    return false
+    return status.status === 'idle' ? 'error' : 'warning'
   }
-  if (status.status === 'recognized') {
-    return pdfReviewPageCount(status.recognitionIssues) === 0
+  if (status.status === 'cancelled' || batch?.alreadyInLibrary?.length) {
+    return 'info'
   }
-  if (status.status !== 'imported' && status.status !== 'cancelled') {
-    return false
-  }
-  const hasImageWarnings = status.batchResult?.imported.some((document) =>
-    Object.values(document.importImageWarnings ?? {}).some((count) => count > 0),
-  )
-  const hasFormattingWarnings = status.batchResult?.imported.some((document) =>
-    (document.sourceFormatting?.warnings.length ?? 0) > 0,
-  )
-  return !status.batchResult?.failures.length && !hasImageWarnings && !hasFormattingWarnings
+  return status.status
+}
+
+export function shouldAutoDismissDocumentImport(status: DocumentImportStatus): boolean {
+  const tone = libraryNoticeTone(status)
+  return tone === 'imported' || tone === 'deleted' || tone === 'recognized' || tone === 'info'
 }
 
 export function shouldRecognizeImportedScan(
@@ -176,7 +187,7 @@ export function useUploadedLibrary() {
   const [inventoryLoaded, setInventoryLoaded] = useState(false)
   const inventoryRead = useRef(0)
   const appliedInventoryRead = useRef(0)
-  const checkedInterruptedRecognition = useRef(false)
+  const [pausedNotice, setPausedNotice] = useState<DocumentImportStatus>()
   const operationInProgressRef = useRef(false)
   const importCancellation = useRef<ImportCancellation | null>(null)
 
@@ -187,6 +198,7 @@ export function useUploadedLibrary() {
       return false
     }
     operationInProgressRef.current = true
+    setPausedNotice(undefined)
     setOperationInProgress(true)
     return true
   }, [])
@@ -299,10 +311,9 @@ export function useUploadedLibrary() {
   // Recovery waits until a current operation has released the shared notice.
   useEffect(() => {
     if (!inventoryLoaded || operationInProgress || documentImport.status !== 'idle' ||
-      documentImport.libraryRefreshFailed || checkedInterruptedRecognition.current) {
+      documentImport.libraryRefreshFailed) {
       return
     }
-    checkedInterruptedRecognition.current = true
     const interrupted = getInterruptedPdfRecognitionJob()
     if (!interrupted) {
       return
@@ -325,25 +336,41 @@ export function useUploadedLibrary() {
   }, [documentImport.libraryRefreshFailed, documentImport.status, inventoryLoaded, operationInProgress, uploadedDocuments])
 
   useEffect(() => {
-    if (!shouldAutoDismissDocumentImport(documentImport)) {
+    if (operationInProgress || pausedNotice === documentImport || !shouldAutoDismissDocumentImport(documentImport)) {
       return
     }
     const timer = window.setTimeout(() => {
       setDocumentImport((current) => current === documentImport ? { status: 'idle' } : current)
     }, IMPORT_NOTICE_MS)
     return () => window.clearTimeout(timer)
-  }, [documentImport])
+  }, [documentImport, pausedNotice, operationInProgress])
 
   const dismissDocumentImportStatus = useCallback(() => {
-    if (documentImport.message === PDF_OCR_INTERRUPTED && documentImport.documentUrl) {
-      const job = getInterruptedPdfRecognitionJob()
-      if (job?.documentUrl === documentImport.documentUrl && job.attempt) {
-        void discardUploadedPdfRecognition(job.documentUrl, job.attempt).catch(error => console.warn('Could not discard OCR pages', error))
-      }
-      clearPdfRecognitionJob(documentImport.documentUrl)
+    setPausedNotice(undefined)
+    setDocumentImport(current => current.message === PDF_OCR_INTERRUPTED ? current : { status: 'idle' })
+  }, [])
+
+  const discardRecognition = useCallback(async () => {
+    const job = getInterruptedPdfRecognitionJob()
+    if (documentImport.message !== PDF_OCR_INTERRUPTED || !job ||
+      job.documentUrl !== documentImport.documentUrl || !beginOperation()) {
+      return
     }
-    setDocumentImport({ status: 'idle' })
-  }, [documentImport])
+    try {
+      if (job.attempt) {
+        await discardUploadedPdfRecognition(job.documentUrl, job.attempt)
+      }
+      clearPdfRecognitionJob(job.documentUrl)
+      setDocumentImport({ status: 'idle' })
+    } catch {
+      setDocumentImport(current => ({
+        ...current,
+        discardFailed: true,
+      }))
+    } finally {
+      endOperation()
+    }
+  }, [documentImport, beginOperation, endOperation])
 
   /** Keep automatic scan OCR and manual recognition on the same progress and
    * error lifecycle; callers remain responsible for refreshing their own data. */
@@ -354,13 +381,6 @@ export function useUploadedLibrary() {
     improveIssues?: PdfRecognitionIssues,
     recognitionEngine: PdfOcrEngineId = 'tesseract',
   ) => {
-    // The recovery marker has one slot. Release the previous document’s staged
-    // pages before replacing it. Same-document attempts are handled by begin.
-    const previous = getInterruptedPdfRecognitionJob()
-    if (previous?.attempt && previous.documentUrl !== document.url) {
-      await discardUploadedPdfRecognition(previous.documentUrl, previous.attempt).catch(error => console.warn('Could not discard OCR pages', error))
-      clearPdfRecognitionJob(previous.documentUrl)
-    }
     const attempt = savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine, document.ocrGeneration)
     setDocumentImport({
       status: 'recognizing',
@@ -463,14 +483,16 @@ export function useUploadedLibrary() {
       cancellation.phase = 'native'
       const nativeResult = await importer()
       cancellation.phase = 'frontend'
+      const finishingSaved = nativeResult.cancelled || cancellation.nativeCancelPending
       cancellation.nativeCancelPending = false
       // A native Cancel can arrive after the last copy. Index what reached disk
       // unless the user cancels the new phase too.
-      setDocumentImport(current => current.cancelRequested || current.cancelError ? {
+      setDocumentImport(current => ({
         ...current,
         cancelRequested: false,
         cancelError: undefined,
-      } : current)
+        finishingSaved,
+      }))
       let batchResult = await indexImportedPdfs(nativeResult, {
         signal: abort.signal,
         titleOverride: options.titleOverride,
@@ -483,14 +505,16 @@ export function useUploadedLibrary() {
             : current)
         },
       })
-      const recognitionLanguage = batchResult.cancelled ? null : scanOcrLanguage(options.recognitionLanguage)
+      const recognitionLanguage = finishingSaved || batchResult.cancelled || abort.signal.aborted
+        ? null : scanOcrLanguage(options.recognitionLanguage)
       const recognitionCandidate = recognitionLanguage
         ? batchResult.imported.find((document) => shouldRecognizeImportedScan(
           document,
           options.recognitionLanguage,
         ))
         : undefined
-      if (recognitionCandidate && recognitionLanguage) {
+      const recognitionDeferred = Boolean(recognitionCandidate && getInterruptedPdfRecognitionJob())
+      if (recognitionCandidate && recognitionLanguage && !recognitionDeferred) {
         const recognition = await runPdfRecognition(
           recognitionCandidate,
           recognitionLanguage,
@@ -525,6 +549,10 @@ export function useUploadedLibrary() {
       const importedDocuments = batchResult.imported.length > 0
       if (importedDocuments) {
         applyConfirmedImports(batchResult.imported)
+        setDocumentImport(current => ({
+          ...current,
+          refreshing: true,
+        }))
       }
       const libraryRefreshFailed = importedDocuments && !await refreshLibraryAfterMutation()
       setDocumentImport({
@@ -533,12 +561,14 @@ export function useUploadedLibrary() {
           : batchResult.cancelled ? 'cancelled' : 'imported',
         format,
         batchResult,
+        recognitionDeferred,
         libraryRefreshFailed,
       })
       return batchResult
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      const cancelled = message.toLowerCase().includes('cancelled')
+      const cancelled = cancellation.abort.signal.aborted || message.toLowerCase().includes('cancelled') ||
+        (err instanceof DOMException && err.name === 'AbortError')
       setDocumentImport({
         status: cancelled ? 'cancelled' : 'error',
         format,
@@ -649,12 +679,19 @@ export function useUploadedLibrary() {
       nativeCancelPending: false,
     }
     try {
-      const pending = getPdfRecognitionJob()
-      const resumeIssues = improveIssues ?? (pending?.documentUrl === documentUrl
-        ? pending.improveIssues
-        : undefined)
-      const engine = recognitionEngine ?? (pending?.documentUrl === documentUrl ? pending.engine : undefined)
-      const recognition = await runPdfRecognition(document, recognitionLanguage, abort.signal, resumeIssues, engine)
+      // Restoring the idle state reveals the only pending recovery notice.
+      const pending = getInterruptedPdfRecognitionJob()
+      if (pending && pending.documentUrl !== document.url) {
+        setDocumentImport({ status: 'idle' })
+        return false
+      }
+      const recognition = await runPdfRecognition(
+        document,
+        pending?.language ?? recognitionLanguage,
+        abort.signal,
+        pending ? pending.improveIssues : improveIssues,
+        pending ? pending.engine ?? 'tesseract' : recognitionEngine,
+      )
       if (!recognition) {
         return false
       }
@@ -690,6 +727,7 @@ export function useUploadedLibrary() {
         setDocumentImport(current => ({
           ...current,
           cancelRequested: false,
+          cancelError: '',
         }))
       }
     } catch (err) {
@@ -763,6 +801,7 @@ export function useUploadedLibrary() {
     setDocumentImport({
       status: 'deleting',
       format: 'delete-batch',
+      deletingFolder: Boolean(folderId),
     })
     let unlisten: (() => void) | undefined
     try {
@@ -791,6 +830,7 @@ export function useUploadedLibrary() {
         : {
           status: deleteResult.failures.length > 0 ? 'error' : 'deleted',
           format: 'delete-batch',
+          deletingFolder: Boolean(folderId),
           deleteResult,
           libraryRefreshFailed,
         })
@@ -881,6 +921,8 @@ export function useUploadedLibrary() {
     deleteDocuments,
     deleteLibraryFolder,
     dismissDocumentImportStatus,
+    discardRecognition,
+    setPausedNotice,
     documentImport,
     importDocumentBatch,
     importDocumentFolder,

@@ -18,6 +18,7 @@
 }
 
 .pdf-recognition-message .spinner {
+  display: inline-block;
   width: 0.8rem;
   height: 0.8rem;
   margin-inline-end: 0.4rem;
@@ -25,17 +26,7 @@
 }
 
 .pdf-recognition-status-row .job-cancel-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
   margin-inline-start: auto;
-}
-
-.pdf-recognition-status-row .job-cancel-button svg {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  fill: currentcolor;
 }
 
 .pdf-recognition-outcome-title {

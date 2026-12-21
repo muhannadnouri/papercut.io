@@ -84,15 +84,6 @@
   height: 0.625rem;
 }
 
-.document-import-btn-busy .document-import-btn-label {
-  visibility: hidden;
-}
-
-.document-import-btn-spinner {
-  border-block-color: currentcolor;
-  justify-self: center;
-}
-
 .document-import-btn:focus-visible {
   border-color: transparent;
   background: var(--surface-accent);
@@ -249,7 +240,8 @@
   align-items: flex-start;
   gap: 0.65rem;
   margin: 0.55rem 1.25rem;
-  padding: 0.55rem 0.65rem 0.55rem 0.8rem;
+  padding-block: 0.55rem;
+  padding-inline: 0.8rem 0.65rem;
   border: 1px solid transparent;
   border-radius: var(--radius-compact);
   background: var(--control-surface);
@@ -271,6 +263,26 @@
   color: var(--success);
 }
 
+.document-import-warning {
+  background: var(--surface-warning);
+  color: var(--warning-strong);
+}
+
+.document-import-info {
+  background: var(--surface-muted);
+}
+
+.document-notice-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
 .document-import-error {
   background: var(--surface-danger);
   color: var(--danger);
@@ -282,6 +294,7 @@
   flex: 0 0 auto;
   width: 1.75rem;
   height: 1.75rem;
+  margin-block: -0.25rem;
   padding: 0;
   border: 0;
   border-radius: var(--radius-compact);
@@ -313,90 +326,41 @@
 }
 
 .document-batch-status-message {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
   min-width: 0;
 }
 
-.document-batch-spinner {
-  width: 0.9rem;
-  height: 0.9rem;
-  margin-top: 0.08rem;
+.document-batch-status-row .job-cancel-button {
+  flex-shrink: 0;
 }
 
-/* Short imports keep the stable file/count message; reveal volatile backend
- * detail only when one stage lasts long enough to be useful. */
-.document-batch-stage {
+.document-batch-spinner {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-inline-end: 0.45rem;
+  vertical-align: middle;
+}
+
+.document-batch-detail {
   display: block;
-  visibility: hidden;
   margin-top: 0.2rem;
-  color: var(--text-soft);
-  font-size: 0.85rem;
-  font-weight: 500;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+/* Keep rapid parser stages quiet without hiding the file name. */
+.document-batch-stage {
+  visibility: hidden;
   animation: reveal-import-stage 0s 700ms forwards;
 }
 
 @keyframes reveal-import-stage {
-  to {
-    visibility: visible;
-  }
-}
-
-.document-batch-cancel {
-  flex-shrink: 0;
-  min-height: 1.9rem;
-  padding: 0 0.65rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-compact);
-  background: var(--control-surface);
-  color: var(--accent-text);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.document-batch-cancel:focus-visible {
-  border-color: transparent;
-  background: var(--surface-accent);
-  outline: none;
-  box-shadow: 0 0 0 3px var(--shadow-focus);
-}
-
-.document-batch-cancel:disabled {
-  color: var(--text-soft);
-  cursor: wait;
-}
-
-.document-batch-progress {
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 0.55rem;
-  overflow: hidden;
-  border: 0;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--accent);
-}
-
-.document-batch-progress::-webkit-progress-bar {
-  background: var(--surface-muted);
-}
-
-.document-batch-progress::-webkit-progress-value {
-  border-radius: 999px;
-  background: var(--accent);
-}
-
-.document-batch-progress::-moz-progress-bar {
-  border-radius: 999px;
-  background: var(--accent);
+  to { visibility: visible; }
 }
 
 .document-batch-failures summary {
   width: fit-content;
-  color: var(--danger);
+  color: inherit;
   cursor: pointer;
   font-weight: 600;
 }
@@ -768,11 +732,6 @@
     color: var(--accent-text);
   }
 
-  .document-batch-cancel:hover:not(:disabled) {
-    border-color: transparent;
-    background: var(--surface-accent);
-  }
-
   .author-group-header:hover,
   .document-item:hover {
     background: var(--surface-hover);
@@ -943,7 +902,8 @@
     flex-direction: column;
   }
 
-  .document-batch-cancel {
+  .document-batch-status-row .job-cancel-button {
+    justify-content: center;
     width: 100%;
     min-height: 2.5rem;
   }

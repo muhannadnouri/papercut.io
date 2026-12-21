@@ -193,17 +193,24 @@ it.each([true, false])('retains artwork or stronger text on weak retries (art %s
 
 it('indexes the rest of a PDF after one unreadable page', async () => {
   getPage.mockRejectedValueOnce(new Error('unreadable page'))
+  const onProgress = vi.fn()
   await indexImportedPdfs({
-    selected: 1,
-    processed: 1,
-    imported: [{
+    selected: 2,
+    processed: 2,
+    imported: [document, {
       ...document,
       sections: 0,
     }],
-    alreadyInLibrary: [],
+    alreadyInLibrary: ['Existing.pdf'],
     failures: [],
     cancelled: false,
-  })
+  }, { onProgress })
+  expect(onProgress.mock.calls.map(([event]) => [event.processed, event.pdf.current, event.pdf.total, event.pdf.page])).toEqual([
+    [2, 1, 1, undefined],
+    [2, 1, 1, 1],
+    [2, 1, 1, 2],
+    [2, 1, 1, 3],
+  ])
   expect(storeUploadedPdfPageText).toHaveBeenCalledTimes(3)
   expect(finalizeUploadedPdf).toHaveBeenCalledOnce()
 })

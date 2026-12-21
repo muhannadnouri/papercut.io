@@ -116,7 +116,7 @@ export function PdfRecognitionPrompt({
   const operationBusy = job.status === 'importing' || job.status === 'recognizing' || job.status === 'deleting'
   const noText = ownsStatus && status.message === PDF_OCR_NO_TEXT
   const savedLanguage = ownsStatus ? status.recognitionLanguage : undefined
-  const activeLanguage = language ?? savedLanguage ?? 'eng'
+  const activeLanguage = (status.message === PDF_OCR_INTERRUPTED ? savedLanguage : language ?? savedLanguage) ?? 'eng'
   const indicator = pdfRecognitionIndicatorState(status, documentUrl, textStatus)
   const interrupted = ownsStatus && status.message === PDF_OCR_INTERRUPTED
 
@@ -183,42 +183,43 @@ export function PdfRecognitionPrompt({
     setView(next)
   }
 
-  const recognitionForm = (
-    <div className="pdf-recognition-prompt-form">
-      {mynaInstalled && <div className="pdf-recognition-prompt-language">
-        <span id={engineLabelId}>{t('reader.pdf.recognitionEngine')}</span>
-        <AppSelect value={activeEngine} ariaLabelledBy={engineLabelId} disabled={interrupted || operationBusy}
-          options={[{
-            value: 'tesseract',
-            label: 'Tesseract',
-          }, {
-            value: 'myna',
-            label: 'Myna',
-          }]}
-          onChange={(value) => setEngine(value as PdfOcrEngineId)} />
-      </div>}
-      {activeEngine === 'tesseract' && <div className="pdf-recognition-prompt-language">
-        <RecognitionLanguage value={activeLanguage} disabled={interrupted || operationBusy} onChange={setLanguage} />
-      </div>}
-      <div className="pdf-recognition-actions">
-        <button
-          type="button"
-          className="pdf-recognition-action pdf-recognition-prompt-primary pdf-recognition-action-primary"
-          disabled={operationBusy || (activeEngine === 'myna' && !mynaInstalled)}
-          onClick={() => {
-            if (!overview) {
-              nextFocus.current = 'h2'
-              setView('overview')
-            }
-            void onRecognize(documentUrl, activeLanguage, retry ? issues : undefined, activeEngine)
-          }}
-        >
-          <TextRecognitionIcon />
-          <span>{recognitionAction()}</span>
-        </button>
+  const recognitionForm = !live && job.message === PDF_OCR_INTERRUPTED
+    ? <p>{t('library.status.recognitionDeferred')}</p> : (
+      <div className="pdf-recognition-prompt-form">
+        {mynaInstalled && <div className="pdf-recognition-prompt-language">
+          <span id={engineLabelId}>{t('reader.pdf.recognitionEngine')}</span>
+          <AppSelect value={activeEngine} ariaLabelledBy={engineLabelId} disabled={interrupted || operationBusy}
+            options={[{
+              value: 'tesseract',
+              label: 'Tesseract',
+            }, {
+              value: 'myna',
+              label: 'Myna',
+            }]}
+            onChange={(value) => setEngine(value as PdfOcrEngineId)} />
+        </div>}
+        {activeEngine === 'tesseract' && <div className="pdf-recognition-prompt-language">
+          <RecognitionLanguage value={activeLanguage} disabled={interrupted || operationBusy} onChange={setLanguage} />
+        </div>}
+        <div className="pdf-recognition-actions">
+          <button
+            type="button"
+            className="pdf-recognition-action pdf-recognition-prompt-primary pdf-recognition-action-primary"
+            disabled={operationBusy || (activeEngine === 'myna' && !mynaInstalled)}
+            onClick={() => {
+              if (!overview) {
+                nextFocus.current = 'h2'
+                setView('overview')
+              }
+              void onRecognize(documentUrl, activeLanguage, retry ? issues : undefined, activeEngine)
+            }}
+          >
+            <TextRecognitionIcon />
+            <span>{recognitionAction()}</span>
+          </button>
+        </div>
       </div>
-    </div>
-  )
+    )
 
   const result = ownsStatus && status.status !== 'idle' && (
     <PdfRecognitionStatus status={status} t={t} onCancel={onCancel} onRecognize={onRecognize}

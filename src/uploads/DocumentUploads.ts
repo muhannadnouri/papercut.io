@@ -156,6 +156,10 @@ export type UploadedDocumentImportStage =
 export interface UploadedDocumentBatchProgress {
   phase: 'importing' | 'completed' | 'cancelled'
   stage?: UploadedDocumentImportStage | null
+  pdf?: { current: number;
+    total: number;
+    page?: number;
+    pages?: number }
   processed: number
   total: number
   imported: number

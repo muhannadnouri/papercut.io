@@ -681,3 +681,28 @@ it.each(['gallery', 'list'])('keeps single-document Delete available in the %s f
   await act(() => row!.querySelector<HTMLButtonElement>('.document-row-action-danger')!.click())
   expect(singleDelete).toHaveBeenCalledExactlyOnceWith(uploads[1])
 })
+
+it('pauses a notice for keyboard focus and while its file list is expanded', async () => {
+  const onPause = vi.fn()
+  await render({
+    importStatuses: [{
+      status: 'info',
+      message: <details><summary>Already in Library</summary>Book.pdf</details>,
+      onPause,
+    }],
+  })
+  const summary = host.querySelector('summary')!
+  const details = host.querySelector('details')!
+  await act(() => summary.focus())
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await act(() => {
+    details.open = true
+    summary.blur()
+  })
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await act(() => {
+    details.open = false
+    details.dispatchEvent(new Event('toggle'))
+  })
+  expect(onPause).toHaveBeenLastCalledWith(false)
+})

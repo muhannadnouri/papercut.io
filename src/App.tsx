@@ -164,6 +164,8 @@ function App() {
     cancelDocumentBatch,
     createLibraryFolder,
     dismissDocumentImportStatus,
+    discardRecognition,
+    setPausedNotice,
     documentImport,
     importDocumentPaths,
     importDocumentPhotos,
@@ -832,6 +834,10 @@ function App() {
             onDeleteDocument={handleDeleteUploadedDocument}
             onDeleteDocuments={handleDeleteUploadedDocuments}
             onDeleteLibraryFolder={handleDeleteUploadedLibraryFolder}
+            onManageOcr={documentImport.recognitionEngine === 'myna' && !mynaModel.status?.installed
+              ? () => setModelsOrigin('ocr') : undefined}
+            onDiscardRecognition={discardRecognition}
+            onNoticePause={paused => setPausedNotice(paused ? documentImport : undefined)}
             onDismissDocumentImportStatus={dismissDocumentImportStatus}
             onMoveLibraryItems={moveLibraryItems}
             onRecognizeDocument={recognizeDocumentText}

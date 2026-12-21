@@ -47,7 +47,7 @@ function renderImportButton(
 }
 
 describe('document import progress', () => {
-  it('replaces the disabled import label with an accessible spinner', () => {
+  it('keeps the disabled import label visible without duplicating the activity indicator', () => {
     const html = renderImportButton([{
       id: 'files',
       label: 'Files',
@@ -59,8 +59,8 @@ describe('document import progress', () => {
     }])
 
     expect(html).toContain('aria-label="Importing documents"')
-    expect(html).toContain('document-import-btn-spinner')
-    expect(html).toContain('document-import-btn-label" aria-hidden="true"')
+    expect(html).not.toContain('document-import-btn-spinner')
+    expect(html).toContain('document-import-btn-label"')
   })
 
   it('shows the generic busy state for drop and Open With imports', () => {
@@ -74,8 +74,8 @@ describe('document import progress', () => {
     }])
 
     expect(html).toContain('aria-label="library.import.importingBatch"')
-    expect(html).toContain('document-import-btn-busy')
-    expect(html).toContain('document-import-btn-spinner')
+    expect(html).toContain('data-disabled="true"')
+    expect(html).not.toContain('document-import-btn-spinner')
   })
 })
 

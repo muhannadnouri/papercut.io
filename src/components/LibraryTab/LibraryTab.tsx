@@ -12,8 +12,12 @@ import {
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
 import {
   isDocumentBatchImportFormat,
+  libraryNoticeTone,
+  shouldAutoDismissDocumentImport,
   type DocumentImportStatus,
 } from '../../hooks/useUploadedLibrary'
+import { StopIcon } from '../icons'
+import { PDF_OCR_INTERRUPTED } from '../../pdf/ocr/pdfRecognitionJob'
 import { PdfRecognitionStatus } from '../../pdf/ocr/PdfRecognitionStatus'
 import type { PdfOcrLanguage } from '../../pdf/ocr/tesseractOcr'
 import type { DocumentInfo } from '../../types/search'
@@ -64,6 +68,9 @@ interface LibraryTabProps {
   onDeleteDocuments: (docs: DocumentInfo[]) => Promise<UploadedDocumentDeleteBatchResult | null>
   onDeleteLibraryFolder: (folderId: string) => Promise<UploadedDocumentDeleteBatchResult | null>
   onDismissDocumentImportStatus: () => void
+  onManageOcr?: () => void
+  onDiscardRecognition: () => Promise<void>
+  onNoticePause: (paused: boolean) => void
   onFilterChange: (value: string) => void
   onCancelDocumentBatch: () => void | Promise<void>
   onImportDocumentBatch: () => void | Promise<void>
@@ -112,6 +119,9 @@ export function LibraryTab({
   onDeleteDocuments,
   onDeleteLibraryFolder,
   onDismissDocumentImportStatus,
+  onDiscardRecognition,
+  onManageOcr,
+  onNoticePause,
   onFilterChange,
   onCancelDocumentBatch,
   onImportDocumentBatch,
@@ -139,6 +149,11 @@ export function LibraryTab({
     onCancelDocumentBatch,
     onRecognizeDocument,
     allDocuments,
+    {
+      onDiscard: onDiscardRecognition,
+      busy: operationBusy,
+      onManageOcr,
+    },
   )
   const statusMessage = documentImport.libraryRefreshFailed
     ? <>{operationMessage}<p>{t('library.status.refreshFailed')}</p></>
@@ -241,10 +256,11 @@ export function LibraryTab({
           // { id: 'pdf', label: 'PDF', detail: 'Import PDFs when text extraction support lands', future: true },
         ]}
         importStatuses={statusMessage ? [{
-          status: documentImport.status === 'idle' ? 'error' : documentImport.status,
+          status: libraryNoticeTone(documentImport),
+          onPause: shouldAutoDismissDocumentImport(documentImport) ? onNoticePause : undefined,
           message: statusMessage,
           manageContext: documentImport.format === 'delete-batch',
-          onDismiss: operationBusy ? undefined : onDismissDocumentImportStatus,
+          onDismiss: operationBusy || documentImport.message === PDF_OCR_INTERRUPTED ? undefined : onDismissDocumentImportStatus,
         }] : []}
         libraryOperationBusy={operationBusy}
         libraryOrganization={libraryOrganization}
@@ -312,9 +328,21 @@ function documentImportStatusMessage(
     improveIssues?: DocumentImportStatus['recognitionIssues'],
   ) => void | Promise<boolean>,
   documents: DocumentInfo[],
+  recovery: {
+    onDiscard: () => Promise<void>
+    busy: boolean
+    onManageOcr?: () => void
+  },
 ): ReactNode {
   if (status.status === 'idle') {
     return null
+  }
+  if (status.status === 'error' && status.format !== 'pdf-ocr' && !status.deleteResult && !status.batchResult) {
+    const deleting = status.format === 'delete-batch' || !status.format
+    return <>
+      <strong>{t(deleting ? 'library.status.deleteError' : 'library.status.importError')}</strong>
+      {status.message && <bdi className="document-batch-detail">{status.message}</bdi>}
+    </>
   }
   if (status.format === 'delete-batch') {
     return <DocumentBatchDeleteStatus status={status} t={t} documents={documents} />
@@ -325,6 +353,7 @@ function documentImportStatusMessage(
       t={t}
       onCancel={onCancelBatch}
       onRecognize={onRecognizeDocument}
+      {...recovery}
       showDocumentTitle
     />
   }
@@ -334,11 +363,8 @@ function documentImportStatusMessage(
   if (status.status === 'cancelled') {
     return t('library.status.cancelled')
   }
-  if (status.status === 'error') {
-    return status.message ?? null
-  }
   if (status.status === 'importing' && status.format === 'paste') {
-    return t('library.pasteText.saving')
+    return <><Activity />{t('library.pasteText.saving')}</>
   }
 
   const title = status.title ?? ''
@@ -346,16 +372,34 @@ function documentImportStatusMessage(
     return <Trans i18nKey="library.status.imported" values={{ title }} components={{ title: <bdi /> }} />
   }
   if (status.status === 'deleting') {
-    return <Trans i18nKey="library.status.deleting" values={{ title }} components={{ title: <bdi /> }} />
+    return <><Activity /><Trans i18nKey="library.status.deleting" values={{ title }} components={{ title: <bdi /> }} /></>
   }
 
   const storage = formatStorageSize(status.bytesFreed)
   return storage
     ? <Trans i18nKey="library.status.deletedWithStorage" values={{
       title,
-      storage,
+      storage: '\u2066' + storage + '\u2069',
     }} components={{ title: <bdi /> }} />
     : <Trans i18nKey="library.status.deleted" values={{ title }} components={{ title: <bdi /> }} />
+}
+
+function Activity() {
+  return <span className="spinner document-batch-spinner" aria-hidden="true" />
+}
+
+function FileMeter({ processed, total, label }: {
+  processed: number
+  total: number
+  label: string
+}) {
+  return (
+    <div className="document-batch-progress" role="progressbar" aria-label={label}
+      aria-valuemin={0} aria-valuemax={total} aria-valuenow={processed}
+      data-progress-sweeping={processed < total ? '' : undefined}>
+      <span style={{ width: (processed / total) * 100 + '%' }} />
+    </div>
+  )
 }
 
 /** Present native delete progress and retain readable titles for partial failures. */
@@ -374,42 +418,53 @@ function DocumentBatchDeleteStatus({
   const deleting = status.status === 'deleting'
   const total = progress?.total ?? 0
   const processed = progress?.processed ?? 0
-  const titlesByUrl = new Map(documents.map((doc) => [doc.url, doc.title]))
-
-  const message = deleting
-    ? total > 0
-      ? t('library.status.deleteBatchProgress', {
+  const storage = formatStorageSize(result?.bytesFreed)
+  const deleted = result?.deleted.length ?? 0
+  const documentsLabel = (count: number) => t('search.scope.documentCount', { count })
+  const titles = new Map(documents.map(doc => [doc.url, doc.title]))
+  const title = progress?.documentUrl && titles.get(progress.documentUrl)
+  const updating = total > 0 && processed === total
+  const meter = total > 1 && !updating
+  let message: string | undefined
+  if (deleting) {
+    if (updating) {
+      message = t('library.status.refreshing')
+    } else if (status.deletingFolder && !meter) {
+      message = t('library.status.deletingFolder')
+    } else if (meter) {
+      message = t('library.status.deleteBatchProgress', {
         processed,
         total,
       })
-      : t('library.status.preparingDeleteBatch')
-    : result
-      ? t('library.status.deleteBatchComplete', {
-        deleted: result.deleted.length,
-        failed: failures.length,
-      })
-      : status.message
+    } else {
+      message = t(total ? 'library.status.deleteSingle' : 'library.status.preparingDeleteBatch')
+    }
+  } else if (result) {
+    message = [
+      status.deletingFolder && t(failures.length ? 'library.status.folderKept' : 'library.status.folderDeleted'),
+      deleted && t('library.status.deleteBatchComplete', { documents: documentsLabel(deleted) }),
+      failures.length && (deleted ? t('library.status.failed', { count: failures.length })
+        : t('library.status.deleteFailed', { documents: documentsLabel(failures.length) })),
+      storage && t('library.status.freed', { storage: '\u2066' + storage + '\u2069' }),
+    ].filter(Boolean).join(' · ')
+  }
 
   return (
     <div className="document-batch-status">
-      <div className="document-batch-status-row">
-        <span>{message}</span>
+      <div>
+        {deleting && !meter && <Activity />}
+        <strong>{deleting && meter && status.deletingFolder && <>{t('library.status.deletingFolder')} · </>}{message}</strong>
+        {deleting && title && <bdi className="document-batch-detail">{title}</bdi>}
       </div>
-      {deleting && (
-        <progress
-          className="document-batch-progress"
-          aria-label={t('library.status.deleteBatchProgressLabel')}
-          max={total || undefined}
-          value={total ? processed : undefined}
-        />
-      )}
+      {deleting && meter && <FileMeter processed={processed} total={total}
+        label={t('library.status.deleteBatchProgressLabel')} />}
       {failures.length > 0 && (
         <details className="document-batch-failures">
-          <summary>{t('library.status.failedDeletes', { count: failures.length })}</summary>
+          <summary>{t('library.status.failedDeletes')}</summary>
           <ul>
             {failures.map((failure) => (
               <li key={failure.documentUrl}>
-                <bdi>{titlesByUrl.get(failure.documentUrl) ?? failure.documentUrl}</bdi>:{' '}
+                <bdi>{titles.get(failure.documentUrl) ?? failure.documentUrl}</bdi>:{' '}
                 <span dir="auto">{failure.error}</span>
               </li>
             ))}
@@ -445,31 +500,30 @@ function DocumentBatchImportStatus({
     (document.sourceFormatting?.warnings.length ?? 0) > 0,
   )
   const added = Math.max(0, (result?.imported.length ?? 0) - alreadyInLibrary.length)
+  const singleDuplicate = alreadyInLibrary.length === 1 && !added && !failures.length && !result?.cancelled
   const importing = status.status === 'importing'
   const total = progress?.total ?? 0
   const processed = progress?.processed ?? 0
-  const current = progress?.fileName ? Math.min(processed + 1, total) : processed
-  const stageMessage = progress?.stage ? t(IMPORT_STAGE_KEYS[progress.stage]) : null
-
+  const pdf = progress?.pdf
+  const meter = importing && !pdf && !status.refreshing && !status.cancelRequested && total > 1
+  const stage = progress?.stage && !pdf ? t(IMPORT_STAGE_KEYS[progress.stage]) : null
+  const countLabel = (count: number) => t('search.scope.documentCount', { count })
   let message: ReactNode
-  if (importing && status.cancelRequested) {
-    message = t('library.status.stoppingBatch')
-  } else if (importing && total > 0) {
-    message = (
-      <>
-        {t(progress?.fileName ? 'library.status.importingBatchProgress' : 'library.status.batchProgress', {
-          current,
-          processed,
-          total,
-        })}
-        {progress?.fileName ? <> · <bdi>{progress.fileName}</bdi></> : null}
-        {stageMessage ? (
-          <span key={progress?.stage} className="document-batch-stage">
-            {stageMessage}
-          </span>
-        ) : null}
-      </>
-    )
+  if (importing && status.refreshing) {
+    message = t('library.status.refreshing')
+  } else if (importing && status.cancelRequested) {
+    message = t(pdf || !total ? 'library.status.stopping' : 'library.status.stoppingBatch')
+  } else if (importing && pdf) {
+    message = t('library.status.pdfProgress', {
+      current: pdf.current,
+      total: pdf.total,
+    })
+  } else if (importing && total) {
+    message = total === 1 ? t('library.status.singleImport')
+      : t('library.status.batchProgress', {
+        processed,
+        total,
+      })
   } else if (importing) {
     message = t(status.format === 'scan'
       ? 'library.status.capturingPages'
@@ -479,52 +533,55 @@ function DocumentBatchImportStatus({
           ? 'library.status.preparingDrop'
           : status.format === 'open'
             ? 'library.status.preparingOpen'
-            : 'library.status.preparingBatch')
+            : status.format === 'folder' ? 'library.status.preparingFolder' : 'library.status.preparingBatch')
+  } else if (singleDuplicate) {
+    message = <>{t('library.status.alreadyPresent')} · <bdi>{alreadyInLibrary[0]}</bdi></>
   } else if (result) {
-    const messageKey = result.cancelled
-      ? 'library.status.batchCancelled'
-      : added === 0 && alreadyInLibrary.length > 0 && failures.length === 0
-        ? 'library.status.batchNoChanges'
-        : 'library.status.batchComplete'
-    message = t(messageKey, {
-      imported: added,
-      already: alreadyInLibrary.length,
-      failed: failures.length,
-    })
+    message = [
+      result.cancelled && t('library.status.batchCancelled'),
+      added && t('library.status.batchComplete', { documents: countLabel(added) }),
+      alreadyInLibrary.length && t('library.status.duplicates', { count: alreadyInLibrary.length }),
+      failures.length && (added || alreadyInLibrary.length ? t('library.status.failed', { count: failures.length })
+        : t('library.status.importFailed', { documents: countLabel(failures.length) })),
+    ].filter(Boolean).join(' · ') || t('library.status.batchNoChanges')
   } else {
-    message = status.status === 'error' ? status.message : t('library.status.cancelled')
+    message = t('library.status.cancelled')
   }
 
   return (
     <div className="document-batch-status">
       <div className="document-batch-status-row">
         <div className="document-batch-status-message">
-          {importing && <span className="spinner document-batch-spinner" aria-hidden="true" />}
-          <span>{message}</span>
+          {importing && !meter && <Activity />}
+          <strong>{message}</strong>
+          {importing && !status.refreshing && !status.cancelRequested && <>
+            {status.finishingSaved && pdf && <span className="document-batch-detail">{t('library.status.finishingSaved')}</span>}
+            {progress?.fileName && <span className="document-batch-detail" aria-live="off">
+              <bdi>{progress.fileName}</bdi>
+              {stage && <span key={progress.stage} className="document-batch-stage"> · {stage}</span>}
+              {pdf?.page && <> · {t('library.status.pageProgress', {
+                current: pdf.page,
+                total: pdf.pages,
+              })}</>}
+            </span>}
+          </>}
         </div>
-        {importing && (
-          <button
-            type="button"
-            className="document-batch-cancel"
-            disabled={status.cancelRequested}
-            onClick={() => void onCancel()}
-          >
-            {t(status.cancelRequested ? 'library.status.stopping' : 'common.cancel')}
+        {importing && !status.refreshing && (
+          <button type="button" className="job-cancel-button" disabled={status.cancelRequested}
+            onClick={() => void onCancel()}>
+            <StopIcon />
+            {t('common.cancel')}
           </button>
         )}
       </div>
-      {importing && status.cancelError && <p role="alert" dir="auto">{status.cancelError}</p>}
-      {importing && (
-        <progress
-          className="document-batch-progress"
-          aria-label={t('library.status.batchProgressLabel')}
-          max={total || undefined}
-          value={total ? processed : undefined}
-        />
-      )}
+      {status.recognitionDeferred && <span>{t('library.status.recognitionDeferred')}</span>}
+      {importing && status.cancelError !== undefined && <div role="alert">
+        {t('library.status.cancelFailed')} {status.cancelError && <bdi>{status.cancelError}</bdi>}
+      </div>}
+      {meter && <FileMeter processed={processed} total={total} label={t('library.status.batchProgressLabel')} />}
       {failures.length > 0 && (
         <details className="document-batch-failures">
-          <summary>{t('library.status.failedFiles', { count: failures.length })}</summary>
+          <summary>{t('library.status.failedFiles')}</summary>
           <ul>
             {failures.map((failure, index) => (
               <li key={`${failure.fileName}-${index}`}>
@@ -535,7 +592,7 @@ function DocumentBatchImportStatus({
         </details>
       )}
       {imageWarnings.length > 0 && (
-        <details className="document-batch-failures" open>
+        <details className="document-batch-failures">
           <summary>{t('imageIssues.summary', { count: imageWarningCount })}</summary>
           <ul>
             {imageWarnings.map((document) => (
@@ -548,7 +605,7 @@ function DocumentBatchImportStatus({
         </details>
       )}
       {formattingWarnings.length > 0 && (
-        <details className="document-batch-failures" open>
+        <details className="document-batch-failures">
           <summary>{t('library.status.sourceFormattingWarnings')}</summary>
           <p>{t('library.status.sourceFormattingWarning')}</p>
           <ul>
@@ -561,9 +618,9 @@ function DocumentBatchImportStatus({
           )}
         </details>
       )}
-      {alreadyInLibrary.length > 0 && (
+      {!singleDuplicate && alreadyInLibrary.length > 0 && (
         <details className="document-batch-existing">
-          <summary>{t('library.status.alreadyInLibraryFiles', { count: alreadyInLibrary.length })}</summary>
+          <summary>{t('library.status.alreadyInLibraryFiles')}</summary>
           <ul>
             {alreadyInLibrary.map((fileName, index) => (
               <li key={`${fileName}-${index}`}><bdi>{fileName}</bdi></li>
