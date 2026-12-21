@@ -6,7 +6,7 @@
 .app-dialog.pdf-review > .app-dialog-body {
   grid-template-columns: minmax(0, 1fr);
   flex-shrink: 1;
-  min-height: 8rem;
+  min-height: min(8rem, 30dvh);
   overflow: auto;
 }
 
@@ -120,12 +120,22 @@
   line-height: 1.5;
 }
 
+.pdf-review-panes p > span {
+  display: block;
+  min-height: 1.5em;
+  text-align: start;
+}
+
 .pdf-review-panes section {
   overflow: auto;
   max-height: 60dvh;
 }
 
 @media (max-width: 44rem) {
+  .app-dialog.pdf-review > .app-dialog-body {
+    grid-auto-rows: max-content;
+  }
+
   .pdf-review-nav,
   .pdf-review-toolbar form {
     width: 100%;
@@ -148,6 +158,11 @@
 
   .pdf-review-panes {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdf-review-panes section {
+    overflow: visible;
+    max-height: none;
   }
 
   .pdf-review-panes h3,

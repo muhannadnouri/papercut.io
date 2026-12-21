@@ -706,3 +706,24 @@ it('pauses a notice for keyboard focus and while its file list is expanded', asy
   })
   expect(onPause).toHaveBeenLastCalledWith(false)
 })
+
+it('releases the notice timer when leaving Library with duplicate details expanded', async () => {
+  const onPause = vi.fn()
+  const importStatuses = [{
+    status: 'info',
+    message: <details><summary>Duplicates</summary>Book</details>,
+    onPause,
+  }]
+  await render({ importStatuses })
+  const details = host.querySelector('details')!
+  await act(() => {
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+  })
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await act(() => root.render(null))
+  expect(onPause).toHaveBeenLastCalledWith(false)
+  await render({ importStatuses })
+  expect(host.querySelector('details')!.open).toBe(false)
+  expect(onPause).toHaveBeenLastCalledWith(false)
+})

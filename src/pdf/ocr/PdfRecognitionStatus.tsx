@@ -27,6 +27,14 @@ import { AppSelect } from '../../components/AppSelect/AppSelect'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
 import './PdfRecognitionStatus.css'
 
+export type PdfRecognitionHandler = (
+  documentUrl: string,
+  language: PdfOcrLanguage,
+  improveIssues?: DocumentImportStatus['recognitionIssues'],
+  engine?: PdfOcrEngineId,
+  intent?: 'resume',
+) => void | Promise<boolean>
+
 /** Present the shared OCR progress, cancellation, review, and retry lifecycle. */
 export function PdfRecognitionStatus({
   status,
@@ -43,12 +51,7 @@ export function PdfRecognitionStatus({
   status: DocumentImportStatus
   t: TFunction
   onCancel: () => void | Promise<void>
-  onRecognize: (
-    documentUrl: string,
-    language: PdfOcrLanguage,
-    issues?: NonNullable<DocumentImportStatus['recognitionIssues']>,
-    engine?: PdfOcrEngineId,
-  ) => void | Promise<boolean>
+  onRecognize: PdfRecognitionHandler
   onDiscard?: () => Promise<void>
   onManageOcr?: () => void
   busy?: boolean
@@ -71,8 +74,9 @@ export function PdfRecognitionStatus({
   const failuresOnly = issues?.failedPages.length === issueCount
   const uncertainOnly = issues?.lowConfidencePages.length === issueCount
   const singlePage = issues?.failedPages[0] ?? issues?.unrecognizedPages[0] ?? issues?.lowConfidencePages[0]
-  const percent = progress?.phase === 'recognizing' && progress.pageCount > 0
-    ? Math.round(progress.pageNumber * 100 / progress.pageCount)
+  const percent = progress?.phase === 'recognizing' && progress.targets && progress.targets > 1 &&
+    progress.completed !== undefined && progress.completed < progress.targets
+    ? Math.floor(progress.completed * 100 / progress.targets)
     : null
   let message: ReactNode = null
 
@@ -162,10 +166,11 @@ export function PdfRecognitionStatus({
           </button>
         )}
       </div>}
+      {status.resumeFailed && <span role="alert">{t('library.status.resumeFailed')}</span>}
       {status.message === PDF_OCR_INTERRUPTED && retryDocumentUrl && onDiscard && <>
         <div className="pdf-recognition-actions">
           <button type="button" className="pdf-recognition-action pdf-recognition-action-primary" disabled={busy}
-            onClick={onManageOcr ?? (() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', undefined, status.recognitionEngine))}>
+            onClick={onManageOcr ?? (() => void onRecognize(retryDocumentUrl, status.recognitionLanguage ?? 'eng', undefined, status.recognitionEngine, 'resume'))}>
             {t(onManageOcr ? 'reader.pdf.manageOcrModels' : 'library.status.resumeRecognition')}
           </button>
           <button type="button" className="pdf-recognition-action" disabled={busy} onClick={() => setConfirmDiscard(true)}>

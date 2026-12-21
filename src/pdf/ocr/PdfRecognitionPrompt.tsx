@@ -30,6 +30,7 @@ import {
 } from '../../uploads/DocumentUploads'
 import {
   PdfRecognitionStatus,
+  type PdfRecognitionHandler,
   RecognitionLanguage,
 } from './PdfRecognitionStatus'
 import {
@@ -66,12 +67,7 @@ export function PdfRecognitionPrompt({
   textStatus?: UploadedDocumentTextStatus
   status: DocumentImportStatus
   onCancel: () => void | Promise<void>
-  onRecognize: (
-    documentUrl: string,
-    language: PdfOcrLanguage,
-    improveIssues?: DocumentImportStatus['recognitionIssues'],
-    engine?: PdfOcrEngineId,
-  ) => void | Promise<boolean>
+  onRecognize: PdfRecognitionHandler
   review?: PdfReview
   exportOpen?: boolean
   onCloseExport: () => void
@@ -211,7 +207,11 @@ export function PdfRecognitionPrompt({
                 nextFocus.current = 'h2'
                 setView('overview')
               }
-              void onRecognize(documentUrl, activeLanguage, retry ? issues : undefined, activeEngine)
+              if (interrupted) {
+                void onRecognize(documentUrl, activeLanguage, undefined, activeEngine, 'resume')
+              } else {
+                void onRecognize(documentUrl, activeLanguage, retry ? issues : undefined, activeEngine)
+              }
             }}
           >
             <TextRecognitionIcon />

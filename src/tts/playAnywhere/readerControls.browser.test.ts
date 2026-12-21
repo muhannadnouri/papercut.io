@@ -78,22 +78,23 @@ beforeAll(async () => {
       document.documentElement.dir=i18n.dir();
       window.__TAURI_INTERNALS__={
         invoke:async (command,args)=>command==='document_uploads_get_pdf_page_text'
-          ? {blocks:[{order:1,text:'page '+(args.request.pageIndex+1)},{order:0,text:'Recognized '}]} : true,
+          ? {blocks:[{order:1,text:'page '+(args.request.pageIndex+1)+'\\n'+
+            'هذه الصفحة تضم ١٢٣ كلمة، واسم PDF باللغة الإنجليزية.\\n'.repeat(35)+'End of page.'},{order:0,text:'Recognized '}]} : true,
         convertFileSrc:()=>URL.createObjectURL(new Blob([
           '%PDF-1.4\\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\\n',
           '2 0 obj << /Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R] >> endobj\\n',
-          '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
-          '4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
-          '5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
-          '6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
-          'trailer << /Size 5 /Root 1 0 R >>\\n%%EOF'
+          '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\\n',
+          '4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\\n',
+          '5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\\n',
+          '6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\\n',
+          'trailer << /Size 7 /Root 1 0 R >>\\n%%EOF'
         ],{type:'application/pdf'}))
       };
       const noop=()=>{};
       const job={format:'pdf-ocr', title:'Synthetic long document title', documentUrl:'/uploads/aa.pdf', recognitionEngine:'myna'};
       function Fixture() {
         const [status,setStatus]=React.useState(textStatus === 'recognition-available' ? {...job, status:'recognizing',
-          recognitionProgress:{phase:'recognizing',pageNumber:43,pageCount:160}} : {status:'idle',message:''});
+          recognitionProgress:{phase:'recognizing',pageNumber:43,pageCount:160,completed:42,targets:160}} : {status:'idle',message:''});
         window.ocrSaving=()=>setStatus({...job,status:'recognizing',recognitionProgress:{phase:'indexing',pageNumber:160,pageCount:160}});
         window.ocrShowReview=(issues)=>setStatus({...job,status:'recognized',recognitionIssues:issues || {
           failedPages:[],unrecognizedPages:[1],lowConfidencePages:[2,3,4,5,6]}});
@@ -251,7 +252,7 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     const frame = join(directory, `ocr-popover-${locale}.html`)
     writeFileSync(frame, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
       <style>${css}</style><div id="header-fixture"></div>
-      <div class="translation-progress-meter" aria-hidden="true" style="position:absolute;visibility:hidden;width:100%"><span style="width:27%"></span></div>
+      <div class="translation-progress-meter" aria-hidden="true" style="position:absolute;visibility:hidden;width:100%"><span style="width:26%"></span></div>
       <span id="danger-sample" aria-hidden="true" style="color:var(--danger-accent)"></span>
       <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
       (async()=>{
@@ -306,7 +307,7 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     }, resolve('.cache/myna-ocr/ui-review', `popover-${locale}.png`))
     expect(result).toMatchObject({
       matchesTranslation: true,
-      percent: '27',
+      percent: '26',
       sweeping: true,
       direction: locale === 'ar' ? 'rtl' : 'ltr',
       titleRepeated: false,
@@ -387,7 +388,9 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     [390, 'en', 'light'],
     [320, 'ar', 'dark'],
     [1024, 'en', 'dark'],
-  ] as const)('compares affected OCR pages at %ipx in %s (%s)', async (width, locale, theme) => {
+    [360, 'ar', 'light', 320],
+    [390, 'en', 'dark', 320],
+  ] as const)('compares affected OCR pages at %ipx in %s (%s)', async (width, locale, theme, height: number = 600) => {
     const frame = join(directory, `ocr-review-${locale}-${theme}.html`)
     writeFileSync(frame, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
       <style>${css}</style><div id="header-fixture"></div>
@@ -409,6 +412,7 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
           parent.postMessage({type:'capture-result',result:{error:dialog.textContent}},'*');
           return;
         }
+        if (${height} < 600) document.documentElement.style.fontSize='20px';
         const narrow=${width}<704;
         const visible=element=>element.getBoundingClientRect().width>0;
         const original=visible(panes.querySelector('img')) && visible(panes.querySelector('p'))!==narrow;
@@ -431,6 +435,17 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         await go('٣');
         const choices=dialog.querySelectorAll('.pdf-review-hint button');
         const nearby=choices.length===2;
+        const lines=dialog.querySelectorAll('.pdf-review-panes p span');
+        const bilingual=getComputedStyle(lines[0]).direction==='ltr' && getComputedStyle(lines[1]).direction==='rtl' &&
+          getComputedStyle(lines[lines.length-1]).direction==='ltr';
+        const reachable=[field,...choices,dialog.querySelector('.pdf-review-nav button'),
+          ...(narrow?[dialog.querySelector('.pdf-review-switch button')]:[]),
+          lines[lines.length-1],dialog.querySelector('.app-dialog-submit')].every(el=>{
+          el.scrollIntoView({block:'center'});
+          const box=el.getBoundingClientRect();
+          return box.width>0 && box.top>=0 && box.bottom<=innerHeight+1 &&
+            el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+        });
         const fits=[dialog,dialog.querySelector('.app-dialog-body'),field.form].every(el=>el.scrollWidth<=el.clientWidth+1);
         choices[1]?.click();
         await new Promise(requestAnimationFrame);
@@ -439,12 +454,15 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         const first=dialog.querySelector('.pdf-review-nav button:first-child').disabled;
         dialog.querySelector('.app-dialog-submit').click();
         await new Promise(requestAnimationFrame);
-        parent.postMessage({type:'capture-result',result:{original,recognized,keptPane,invalid,nearby,last,first,fits,closed:!dialog.isConnected,focus:document.activeElement.matches('.pdf-recognition-trigger')}},'*');
+        parent.postMessage({type:'capture-result',result:{original,recognized,keptPane,bilingual,reachable,invalid,nearby,last,first,fits,closed:!dialog.isConnected,focus:document.activeElement.matches('.pdf-recognition-trigger')}},'*');
       })();</script>`)
     expect(await runBrowserFixture(directory, frame, {
       width,
       mobile: true,
+      height,
     })).toEqual({
+      bilingual: true,
+      reachable: true,
       original: true,
       recognized: true,
       keptPane: true,

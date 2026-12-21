@@ -632,7 +632,7 @@ function App() {
                     pageCount={selectedDocument.sections}
                     legacyImport={selectedDocument.source === 'upload' && !selectedDocument.ocrGeneration}
                     textStatus={selectedDocument.textStatus}
-                    status={documentImport}
+                    status={library.recognitionStatus}
                     onCancel={cancelDocumentBatch}
                     onRecognize={recognizeDocumentText}
                     mynaInstalled={mynaModel.status?.installed}

@@ -4,6 +4,7 @@ import type { PdfOcrEngineId } from '../pdf/ocr/pdfOcrEngine'
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
@@ -27,6 +28,7 @@ import {
   PDF_OCR_INTERRUPTED,
   clearPdfRecognitionJob,
   getInterruptedPdfRecognitionJob,
+  newPdfRecognitionAttempt,
   savePdfRecognitionJob,
 } from '../pdf/ocr/pdfRecognitionJob'
 import {
@@ -101,6 +103,7 @@ export type DocumentImportStatus = {
   finishingSaved?: boolean
   deletingFolder?: boolean
   discardFailed?: boolean
+  resumeFailed?: boolean
   recognitionDeferred?: boolean
 }
 
@@ -308,23 +311,20 @@ export function useUploadedLibrary() {
     }
   }, [refreshUploadedLibrary])
 
-  // Recovery waits until a current operation has released the shared notice.
-  useEffect(() => {
-    if (!inventoryLoaded || operationInProgress || documentImport.status !== 'idle' ||
-      documentImport.libraryRefreshFailed) {
-      return
-    }
-    const interrupted = getInterruptedPdfRecognitionJob()
+  // A Library notice can temporarily hide recovery. The viewer must still
+  // offer the saved operation instead of letting a new retry replace it.
+  const interrupted = useMemo(() => inventoryLoaded && !operationInProgress && documentImport.status !== 'recognizing'
+    ? getInterruptedPdfRecognitionJob() : null, [inventoryLoaded, operationInProgress, documentImport.status])
+  const recovery = useMemo<DocumentImportStatus | undefined>(() => {
     if (!interrupted) {
       return
     }
     const document = uploadedDocuments.find(candidate => candidate.url === interrupted.documentUrl)
     if (!document || document.sourceKind !== 'pdf' ||
         (interrupted.attempt && interrupted.generation !== document.ocrGeneration)) {
-      clearPdfRecognitionJob(interrupted.documentUrl)
       return
     }
-    setDocumentImport({
+    return {
       status: 'error',
       format: 'pdf-ocr',
       title: document.title,
@@ -332,8 +332,16 @@ export function useUploadedLibrary() {
       message: PDF_OCR_INTERRUPTED,
       recognitionLanguage: interrupted.language,
       recognitionEngine: interrupted.engine,
-    })
-  }, [documentImport.libraryRefreshFailed, documentImport.status, inventoryLoaded, operationInProgress, uploadedDocuments])
+    }
+  }, [interrupted, uploadedDocuments])
+
+  useEffect(() => {
+    if (interrupted && !recovery) {
+      clearPdfRecognitionJob(interrupted.documentUrl)
+    } else if (recovery && documentImport.status === 'idle' && !documentImport.libraryRefreshFailed) {
+      setDocumentImport(recovery)
+    }
+  }, [documentImport, interrupted, recovery])
 
   useEffect(() => {
     if (operationInProgress || pausedNotice === documentImport || !shouldAutoDismissDocumentImport(documentImport)) {
@@ -380,8 +388,9 @@ export function useUploadedLibrary() {
     signal: AbortSignal,
     improveIssues?: PdfRecognitionIssues,
     recognitionEngine: PdfOcrEngineId = 'tesseract',
+    attempt = newPdfRecognitionAttempt(),
   ) => {
-    const attempt = savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine, document.ocrGeneration)
+    let opened = false
     setDocumentImport({
       status: 'recognizing',
       format: 'pdf-ocr',
@@ -394,6 +403,10 @@ export function useUploadedLibrary() {
       const recognition = await recognizePdfDocument(document, recognitionLanguage, {
         signal,
         attempt,
+        onStarted: () => {
+          opened = true
+          savePdfRecognitionJob(document.url, recognitionLanguage, attempt, improveIssues, recognitionEngine, document.ocrGeneration)
+        },
         improveIssues,
         engine: recognitionEngine === 'myna' ? createNativeMynaPdfOcrEngine() : undefined,
         onProgress: (recognitionProgress) => {
@@ -405,6 +418,7 @@ export function useUploadedLibrary() {
             : current)
         },
       })
+      clearPdfRecognitionJob(document.url)
       setDocumentImport({
         status: 'recognized',
         format: 'pdf-ocr',
@@ -417,6 +431,19 @@ export function useUploadedLibrary() {
       })
       return recognition
     } catch (err) {
+      if (!opened && getInterruptedPdfRecognitionJob()?.documentUrl === document.url) {
+        setDocumentImport({
+          status: 'error',
+          format: 'pdf-ocr',
+          title: document.title,
+          documentUrl: document.url,
+          message: PDF_OCR_INTERRUPTED,
+          recognitionLanguage,
+          recognitionEngine,
+          resumeFailed: !signal.aborted,
+        })
+        return null
+      }
       const cancelled = signal.aborted || (err instanceof DOMException && err.name === 'AbortError')
       const message = err instanceof Error ? err.message : String(err)
       setDocumentImport({
@@ -429,9 +456,10 @@ export function useUploadedLibrary() {
         recognitionLanguage,
         recognitionEngine,
       })
+      if (opened) {
+        clearPdfRecognitionJob(document.url)
+      }
       return null
-    } finally {
-      clearPdfRecognitionJob(document.url)
     }
   }, [])
 
@@ -666,6 +694,7 @@ export function useUploadedLibrary() {
     recognitionLanguage: PdfOcrLanguage = 'eng',
     improveIssues?: PdfRecognitionIssues,
     recognitionEngine?: PdfOcrEngineId,
+    intent?: 'resume',
   ): Promise<boolean> => {
     const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
     if (!document || !beginOperation()) {
@@ -681,7 +710,8 @@ export function useUploadedLibrary() {
     try {
       // Restoring the idle state reveals the only pending recovery notice.
       const pending = getInterruptedPdfRecognitionJob()
-      if (pending && pending.documentUrl !== document.url) {
+      if (pending ? intent !== 'resume' || pending.documentUrl !== document.url ||
+        (pending.attempt && pending.generation !== document.ocrGeneration) : intent === 'resume') {
         setDocumentImport({ status: 'idle' })
         return false
       }
@@ -691,6 +721,7 @@ export function useUploadedLibrary() {
         abort.signal,
         pending ? pending.improveIssues : improveIssues,
         pending ? pending.engine ?? 'tesseract' : recognitionEngine,
+        pending?.attempt,
       )
       if (!recognition) {
         return false
@@ -822,7 +853,7 @@ export function useUploadedLibrary() {
         removeConfirmedFolderTree(folderId)
       }
       const libraryRefreshFailed = !await refreshLibraryAfterMutation()
-      setDocumentImport(deleteResult.selected === 0
+      setDocumentImport(deleteResult.selected === 0 && !folderId
         ? {
           status: 'idle',
           libraryRefreshFailed,
@@ -923,6 +954,7 @@ export function useUploadedLibrary() {
     dismissDocumentImportStatus,
     discardRecognition,
     setPausedNotice,
+    recognitionStatus: documentImport.message === PDF_OCR_INTERRUPTED ? documentImport : recovery ?? documentImport,
     documentImport,
     importDocumentBatch,
     importDocumentFolder,

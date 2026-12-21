@@ -165,7 +165,9 @@ function Comparison({ pdf, documentUrl, page, original }: {
       </section>
       <section data-active={!original}>
         <h3>{t('reader.pdf.recognized')}</h3>
-        <p dir="auto">{result.text ?? t('reader.pdf.reviewError')}{result.text === '' && t('reader.pdf.pageEmpty')}</p>
+        <p>{result.text ? result.text.split(/\r\n?|\n/).map((line, index) =>
+          <span key={index} dir="auto">{line}</span>,
+        ) : t(result.text === null ? 'reader.pdf.reviewError' : 'reader.pdf.pageEmpty')}</p>
       </section>
     </div>
   )

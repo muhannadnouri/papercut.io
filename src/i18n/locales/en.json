@@ -506,6 +506,7 @@
       "freed": "Freed {{storage}}",
       "discardProgress": "Discard Saved Progress",
       "discardConfirm": "You’ll lose the text recognized so far. The PDF will stay in your Library.",
+      "resumeFailed": "Couldn’t resume text recognition. Your progress is still saved. Try again.",
       "discardFailed": "Couldn’t discard saved progress. Try again.",
       "recognitionDeferred": "Text recognition hasn’t started. Resume or discard the previous job in Library first."
     },

@@ -18,8 +18,10 @@ import {
 } from '../../hooks/useUploadedLibrary'
 import { StopIcon } from '../icons'
 import { PDF_OCR_INTERRUPTED } from '../../pdf/ocr/pdfRecognitionJob'
-import { PdfRecognitionStatus } from '../../pdf/ocr/PdfRecognitionStatus'
-import type { PdfOcrLanguage } from '../../pdf/ocr/tesseractOcr'
+import {
+  PdfRecognitionStatus,
+  type PdfRecognitionHandler,
+} from '../../pdf/ocr/PdfRecognitionStatus'
 import type { DocumentInfo } from '../../types/search'
 import type {
   UploadedDocumentDeleteBatchResult,
@@ -80,11 +82,7 @@ interface LibraryTabProps {
   onImportPastedText: (title: string, text: string) => Promise<void>
   onScanDocument: () => void | Promise<void>
   onMoveLibraryItems: (documentIds: string[], folderIds: string[], folderId: string | null) => void | Promise<void>
-  onRecognizeDocument: (
-    documentUrl: string,
-    language?: PdfOcrLanguage,
-    improveIssues?: DocumentImportStatus['recognitionIssues'],
-  ) => void | Promise<boolean>
+  onRecognizeDocument: PdfRecognitionHandler
   onRenameLibraryFolder: (folderId: string, name: string) => void | Promise<void>
   onToggleAuthor: (author: string) => void
   onToggleShow: () => void
@@ -322,11 +320,7 @@ function documentImportStatusMessage(
   status: DocumentImportStatus,
   t: TFunction,
   onCancelBatch: () => void | Promise<void>,
-  onRecognizeDocument: (
-    documentUrl: string,
-    language?: PdfOcrLanguage,
-    improveIssues?: DocumentImportStatus['recognitionIssues'],
-  ) => void | Promise<boolean>,
+  onRecognizeDocument: PdfRecognitionHandler,
   documents: DocumentInfo[],
   recovery: {
     onDiscard: () => Promise<void>

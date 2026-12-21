@@ -36,7 +36,7 @@ it.each(['en', 'ar'])('resumes interrupted OCR or explicitly confirms discard (%
     const [resumeButton, discardButton] = host.querySelectorAll('button')
     expect(resumeButton.textContent).toBe(locale === 'ar' ? 'استئناف التعرّف على النص' : 'Resume Recognition')
     await act(() => resumeButton.click())
-    expect(resume).toHaveBeenCalledWith(documentUrl, 'ara', undefined, 'myna')
+    expect(resume).toHaveBeenCalledWith(documentUrl, 'ara', undefined, 'myna', 'resume')
     await act(() => discardButton.click())
     await act(() => document.querySelector<HTMLButtonElement>('.app-dialog-cancel')!.click())
     expect(discard).not.toHaveBeenCalled()
@@ -100,6 +100,46 @@ it.each(['en', 'ar'])('keeps Library review compact and retries only the flagged
     await render(mixed)
     expect(host.querySelector('button')).toBeNull()
     expect(host.textContent).toContain(i18n.t('reader.pdf.reviewUnavailable'))
+  } finally {
+    await act(() => root.unmount())
+    host.remove()
+    await changeAppLocale('en')
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['en', 'ar'])('shows activity for a single retry and completed work for sparse targets (%s)', async locale => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  await changeAppLocale(locale)
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const render = (completed: number, targets: number, pageCount = 380) =>
+    act(() => root.render(<PdfRecognitionStatus t={i18n.t} onCancel={vi.fn()} onRecognize={vi.fn()}
+      status={{
+        status: 'recognizing',
+        format: 'pdf-ocr',
+        recognitionProgress: {
+          phase: 'recognizing',
+          pageNumber: pageCount,
+          pageCount,
+          completed,
+          targets,
+        },
+      }} />))
+  try {
+    for (const count of [1, 380]) {
+      await render(0, 1, count)
+      expect(host.querySelector('.spinner')).toBeTruthy()
+      expect(host.querySelector('[role="progressbar"]')).toBeNull()
+    }
+    await render(1, 2)
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('50')
+    expect(host.textContent).toContain(i18n.t('reader.pdf.recognizingPage', {
+      current: 380,
+      total: 380,
+    }))
+    await render(1999, 2000, 2000)
+    expect(host.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('99')
   } finally {
     await act(() => root.unmount())
     host.remove()

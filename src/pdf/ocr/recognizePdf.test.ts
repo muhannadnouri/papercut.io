@@ -7,6 +7,7 @@ import {
 import { indexImportedPdfs } from '../pdfImport'
 import { recognizePdfDocument } from './recognizePdf'
 import {
+  beginUploadedPdfRecognition,
   finalizeUploadedPdf,
   getUploadedPdfPageText,
   storeUploadedPdfPageText,
@@ -68,6 +69,43 @@ const document = {
 } as const
 
 beforeEach(() => vi.clearAllMocks())
+
+it('leaves recovery untouched until native storage has opened', async () => {
+  const onStarted = vi.fn()
+  vi.mocked(beginUploadedPdfRecognition).mockRejectedValueOnce(new Error('locked'))
+  await expect(recognizePdfDocument(document, 'ara', {
+    engine: engine(),
+    onStarted,
+  })).rejects.toThrow('locked')
+  expect(onStarted).not.toHaveBeenCalled()
+  await recognizePdfDocument(document, 'ara', {
+    engine: engine(),
+    onStarted,
+  })
+  expect(onStarted).toHaveBeenCalledOnce()
+})
+
+it.each([
+  [[3], [[3, 0, 1]]],
+  [[1, 3], [[1, 0, 2], [3, 1, 2]]],
+  [[], [[1, 0, 3], [2, 1, 3], [3, 2, 3]]],
+] as const)('counts finished targets separately from PDF page numbers for %j', async (pages, expected) => {
+  const progress: number[][] = []
+  await recognizePdfDocument(document, 'eng', {
+    engine: engine(),
+    improveIssues: pages.length ? {
+      failedPages: [...pages],
+      lowConfidencePages: [],
+      unrecognizedPages: [],
+    } : undefined,
+    onProgress: event => {
+      if (event.phase === 'recognizing') {
+        progress.push([event.pageNumber, event.completed!, event.targets!])
+      }
+    },
+  })
+  expect(progress).toEqual(expected)
+})
 
 it('retries only affected pages and commits usable text with review metadata', async () => {
   const issues = {

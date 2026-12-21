@@ -281,6 +281,10 @@ it.each([true, false])('reconciles a folder subtree after deletion with refresh 
   })
   try {
     await act(() => view.library.deleteLibraryFolder(folder.id))
+    expect(view.library.documentImport).toMatchObject({
+      deletingFolder: true,
+      status: deleted ? 'deleted' : 'error',
+    })
     expect(view.library.uploadedLibraryOrganization.folders).toEqual(deleted ? [sibling] : [folder, child, sibling])
     expect(view.library.documentImport.libraryRefreshFailed).toBe(true)
   } finally {
@@ -425,6 +429,10 @@ it('offers interrupted OCR recovery after a Library operation overtakes the star
     await act(() => view.library.importPastedText('Test book', 'Example text'))
     await act(() => startup.resolve([]))
     expect(view.library.documentImport.status).toBe('imported')
+    expect(view.library.recognitionStatus).toMatchObject({
+      message: PDF_OCR_INTERRUPTED,
+      documentUrl: pdf.url,
+    })
     await act(() => view.library.dismissDocumentImportStatus())
     expect(view.library.documentImport).toMatchObject({
       format: 'pdf-ocr',
@@ -565,7 +573,26 @@ it('protects interrupted pages from another PDF and resumes the original Arabic 
     expect(uploads.discardUploadedPdfRecognition).not.toHaveBeenCalled()
     expect(view.library.documentImport.message).toBe(PDF_OCR_INTERRUPTED)
     await act(async () => {
-      expect(await view.library.recognizeDocumentText(pdf.url)).toBe(true)
+      expect(await view.library.recognizeDocumentText(pdf.url, 'eng', {
+        failedPages: [1],
+        lowConfidencePages: [],
+        unrecognizedPages: [],
+      })).toBe(false)
+    })
+    expect(recognizePdfDocument).not.toHaveBeenCalled()
+    const resume = () => view.library.recognizeDocumentText(pdf.url, 'ara', undefined, 'tesseract', 'resume')
+    vi.mocked(recognizePdfDocument).mockRejectedValueOnce(new Error('database locked'))
+    await act(async () => {
+      expect(await resume()).toBe(false)
+    })
+    expect(localStorage.getItem(marker)).toContain('saved-page-job')
+    expect(view.library.recognitionStatus).toMatchObject({
+      message: PDF_OCR_INTERRUPTED,
+      resumeFailed: true,
+    })
+    vi.mocked(recognizePdfDocument).mockClear()
+    await act(async () => {
+      expect(await resume()).toBe(true)
     })
     expect(recognizePdfDocument).toHaveBeenCalledExactlyOnceWith(pdf, 'ara', expect.objectContaining({ attempt: 'saved-page-job' }))
     expect(localStorage.getItem(marker)).toBeNull()

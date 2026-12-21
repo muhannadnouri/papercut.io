@@ -206,6 +206,23 @@ describe('Library progress', () => {
     })).not.toContain('job-cancel-button')
   })
 
+  it('confirms removal of a folder containing no documents', () => {
+    const html = imported([], {
+      status: 'deleted',
+      format: 'delete-batch',
+      deletingFolder: true,
+      deleteResult: {
+        selected: 0,
+        processed: 0,
+        deleted: [],
+        failures: [],
+        bytesFreed: 0,
+      },
+    })
+    expect(html).toContain('library.status.folderDeleted')
+    expect(html).not.toContain('library.status.deleteBatchComplete')
+  })
+
   it('only shows a meter for multi-document deletion', () => {
     const active = {
       status: 'deleting',

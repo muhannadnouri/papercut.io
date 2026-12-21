@@ -39,16 +39,11 @@ export function getInterruptedPdfRecognitionJob(): PdfRecognitionJob | null {
 export function savePdfRecognitionJob(
   documentUrl: string,
   language: PdfOcrLanguage,
+  attempt: string,
   improveIssues?: PdfRecognitionIssues,
   engine?: PdfOcrEngineId,
   generation?: number,
-): string {
-  const previous = getInterruptedPdfRecognitionJob()
-  const resume = previous?.documentUrl === documentUrl && previous.language === language &&
-    previous.generation === generation &&
-    (previous.engine ?? 'tesseract') === engine &&
-    JSON.stringify(previous.improveIssues) === JSON.stringify(improveIssues)
-  const attempt = (resume ? previous.attempt : undefined) ?? newPdfRecognitionAttempt()
+): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       documentUrl,
@@ -62,7 +57,6 @@ export function savePdfRecognitionJob(
   } catch {
     // Recovery metadata is best effort; unavailable browser storage must not stop OCR.
   }
-  return attempt
 }
 
 export function newPdfRecognitionAttempt(): string {

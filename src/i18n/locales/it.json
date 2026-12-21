@@ -513,6 +513,7 @@
       "freed": "Spazio liberato: {{storage}}",
       "discardProgress": "Elimina avanzamento salvato",
       "discardConfirm": "I risultati salvati verranno eliminati. Il PDF resterà nella biblioteca.",
+      "resumeFailed": "Impossibile riprendere il riconoscimento del testo. I tuoi progressi sono ancora salvati. Riprova.",
       "discardFailed": "Impossibile eliminare i progressi. Riprova.",
       "recognitionDeferred": "Riconoscimento non avviato. Riprendi o elimina il lavoro precedente nella biblioteca."
     },
