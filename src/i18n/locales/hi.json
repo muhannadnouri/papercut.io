@@ -1094,6 +1094,7 @@
       "improveSearchable": "और टेक्स्ट पहचानें",
       "makeSearchable": "खोजने योग्य बनाएँ",
       "documentActions": "दस्तावेज़ के विकल्प",
+      "imageOnlyExport": "कोई टेक्स्ट पहचाना नहीं गया। आप पेज की इमेज HTML में एक्सपोर्ट कर सकते हैं।",
       "partialExport": "कुछ टेक्स्ट गायब या गलत हो सकता है।",
       "exportNeedsText": "निर्यात से पहले PDF का टेक्स्ट पहचानें।",
       "exportBusy": "मौजूदा काम पूरा होने दें।",

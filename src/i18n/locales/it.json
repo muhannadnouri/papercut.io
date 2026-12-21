@@ -1102,6 +1102,7 @@
       "improveSearchable": "Riconosci altro testo",
       "makeSearchable": "Attiva la ricerca",
       "documentActions": "Azioni documento",
+      "imageOnlyExport": "Nessun testo riconosciuto. Puoi esportare le immagini delle pagine in HTML.",
       "partialExport": "Il testo potrebbe essere incompleto o impreciso.",
       "exportNeedsText": "Riconosci il testo del PDF prima di esportare.",
       "exportBusy": "Attendi la fine dell’operazione in corso.",

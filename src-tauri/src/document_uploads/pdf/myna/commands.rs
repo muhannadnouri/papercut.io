@@ -352,15 +352,14 @@ fn decode_png(png: &str, layer: &PageTextLayer) -> Result<DynamicImage, String> 
     let (width, height) = reader()
         .into_dimensions()
         .map_err(|error| error.to_string())?;
-    if u64::from(width) * u64::from(height) > MAX_DETECTOR_PIXELS as u64
+    let exceeds_budget = u64::from(width) * u64::from(height) > MAX_DETECTOR_PIXELS as u64
         || width > 4096
-        || height > 4096
-        || ((f64::from(width) / f64::from(height))
-            / (f64::from(layer.width) / f64::from(layer.height))
-            - 1.0)
-            .abs()
-            > 0.02
-    {
+        || height > 4096;
+    // Allow rounding when PDF points are mapped to integer pixel dimensions.
+    let raster_aspect = f64::from(width) / f64::from(height);
+    let page_aspect = f64::from(layer.width) / f64::from(layer.height);
+    let distorted = (raster_aspect / page_aspect - 1.0).abs() > 0.02;
+    if exceeds_budget || distorted {
         return Err("Myna input raster does not match the source page.".into());
     }
     let mut reader = reader();
@@ -414,6 +413,8 @@ fn recognize_layer_checked(
     let visual = !blank_page
         && !ordered.is_empty()
         && layout::has_unrepresented_art(raster, &lines, native.width, native.height);
+    let missing_images = has_native_images && !cropped_images;
+    let needs_preview = !blank_page && (needs_review || visual || missing_images);
     if !blank_page && ordered.is_empty() {
         // A failed recognition can look like an illustration. Preserve the
         // full source page and keep it in the review list.
@@ -421,8 +422,7 @@ fn recognize_layer_checked(
             .ok_or("Could not preserve the unrecognized PDF page.")?;
         reading_layout = vec![ReadingBlock::PagePreview { jpeg, art: true }];
         needs_review = true;
-    } else if !blank_page
-        && (needs_review || visual || (has_native_images && !cropped_images))
+    } else if needs_preview
         && !reading_layout
             .iter()
             .any(|block| matches!(block, ReadingBlock::Figure { .. }))

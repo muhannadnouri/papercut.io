@@ -202,6 +202,12 @@ impl PageReader {
                 }
             }
             let mut number_confirmed = false;
+            // Page numbers near the edges need independent confirmation before
+            // they can become destinations for Arabic contents links.
+            let near_margin = layout_bounds[0] < native.width * 0.22
+                || layout_bounds[2] > native.width * 0.78
+                || layout_bounds[1] < native.height * 0.13
+                || layout_bounds[3] > native.height * 0.87;
             if predominantly_arabic(result.0.chars())
                 && result.1 < 0.9
                 && (arabic_page || (!short && result.0.split_whitespace().count() >= 3))
@@ -212,13 +218,7 @@ impl PageReader {
                         result = alternate;
                     }
                 }
-            } else if arabic_page
-                && !predominantly_arabic(result.0.chars())
-                && (layout_bounds[0] < native.width * 0.22
-                    || layout_bounds[2] > native.width * 0.78
-                    || layout_bounds[1] < native.height * 0.13
-                    || layout_bounds[3] > native.height * 0.87)
-            {
+            } else if arabic_page && !predominantly_arabic(result.0.chars()) && near_margin {
                 let variants = [
                     self.arabic_crop(gray, &line, 1.3)?,
                     self.arabic_crop(gray, &line, 1.6)?,

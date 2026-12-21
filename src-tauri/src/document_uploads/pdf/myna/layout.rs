@@ -475,6 +475,22 @@ fn number_cell(text: &str) -> bool {
             .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%[]()٫٬:/".contains(c))
 }
 
+/// Merge adjacent display lines only when their alignment and type size match.
+/// Numbered entries are separate link destinations even when styled identically.
+fn continues_display_heading(old: &Line, line: &Line, unit: f32) -> bool {
+    let numbered = heading_label_tail(&line.text).is_some() || catalog_number(&line.text).is_some();
+    if numbered || !(is_bold(line) || is_uppercase(line)) {
+        return false;
+    }
+    let a = old.layout_bounds;
+    let b = line.layout_bounds;
+    let close = (b[1] - a[3]).abs() <= unit * 0.65;
+    let same_size = (height(old) - height(line)).abs() <= unit * 0.25;
+    let left_aligned = (a[0] - b[0]).abs() <= unit * 0.6;
+    let centered = (a[0] + a[2] - b[0] - b[2]).abs() <= unit * 1.5;
+    close && same_size && (left_aligned || centered)
+}
+
 fn text_blocks<'a>(
     mut lines: Vec<&'a Line>,
     unit: f32,
@@ -540,21 +556,11 @@ fn text_blocks<'a>(
             blocks.push(ReadingBlock::List(std::mem::take(&mut items)));
         }
         let above = &ordered[..index];
-        // Adjacent display lines may form one heading, but numbered outline
-        // entries are independent destinations even when they share a style.
-        if paragraph.is_empty()
-            && heading_label_tail(&line.text).is_none()
-            && catalog_number(&line.text).is_none()
-            && (is_bold(line) || is_uppercase(line))
-            && above.last().is_some_and(|old| {
-                let a = old.layout_bounds;
-                let b = line.layout_bounds;
-                (b[1] - a[3]).abs() <= unit * 0.65
-                    && ((a[0] - b[0]).abs() <= unit * 0.6
-                        || (a[0] + a[2] - b[0] - b[2]).abs() <= unit * 1.5)
-                    && (height(old) - height(line)).abs() <= unit * 0.25
-            })
-        {
+        let continues_heading = paragraph.is_empty()
+            && above
+                .last()
+                .is_some_and(|old| continues_display_heading(old, line, unit));
+        if continues_heading {
             if let Some(ReadingBlock::Heading { text, .. }) = blocks.last_mut() {
                 text.push(' ');
                 text.push_str(&line.text);
@@ -577,25 +583,28 @@ fn text_blocks<'a>(
             });
             previous = None;
         } else {
-            if (catalog && catalog_number(&line.text).is_some())
-                || native_note_number(line, unit, raster.map(|(_, _, height)| height)).is_some()
-                || previous.is_some_and(|old| {
-                    let a = old.layout_bounds;
-                    let b = line.layout_bounds;
-                    let overlap = a[2].min(b[2]) - a[0].max(b[0]);
-                    let indent = if rtl { a[2] - b[2] } else { b[0] - a[0] };
-                    let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
-                    !same_row(old, line, 0.5)
-                        && (b[1] - a[3] > 0.95 * unit
-                            || overlap <= 0.0
-                            || b[1] < a[1]
-                            || (indent > 0.8 * unit && previous_ends)
-                            || (index_page
-                                && navigation_entry(&old.text)
-                                && line.text.starts_with(char::is_alphabetic))
-                            || (indent < -0.8 * unit && (index_page || bibliography)))
-                })
-            {
+            let starts_entry = catalog && catalog_number(&line.text).is_some();
+            let starts_note =
+                native_note_number(line, unit, raster.map(|(_, _, height)| height)).is_some();
+            let paragraph_break = previous.is_some_and(|old| {
+                if same_row(old, line, 0.5) {
+                    return false;
+                }
+                let a = old.layout_bounds;
+                let b = line.layout_bounds;
+                let overlap = a[2].min(b[2]) - a[0].max(b[0]);
+                let indent = if rtl { a[2] - b[2] } else { b[0] - a[0] };
+                let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
+                let new_column = overlap <= 0.0 || b[1] < a[1];
+                let extra_spacing = b[1] - a[3] > 0.95 * unit;
+                let indented_sentence = indent > 0.8 * unit && previous_ends;
+                let new_subject = index_page
+                    && navigation_entry(&old.text)
+                    && line.text.starts_with(char::is_alphabetic);
+                let hanging_indent = indent < -0.8 * unit && (index_page || bibliography);
+                new_column || extra_spacing || indented_sentence || new_subject || hanging_indent
+            });
+            if starts_entry || starts_note || paragraph_break {
                 flush_paragraph(&mut paragraph, blocks);
             }
             paragraph.push(line.text.clone());
@@ -656,9 +665,11 @@ fn heading(line: &Line, unit: f32, above: &[&Line], below: Option<&Line>) -> Opt
     let bold = is_bold(line);
     let uppercase =
         is_uppercase(line) && line.text.chars().filter(|c| c.is_alphabetic()).count() >= 8;
-    if (line.text.split_whitespace().count() > 10 && !(uppercase && bold))
+    let looks_like_prose = line.text.split_whitespace().count() > 10
+        || line.text.ends_with(['.', ';', '?', '!', '؟', '؛']);
+    let display_style = uppercase && bold;
+    if (looks_like_prose && !display_style)
         || line.text.starts_with(char::is_lowercase)
-        || (line.text.ends_with(['.', ';', '?', '!', '؟', '؛']) && !(uppercase && bold))
         || !line.text.chars().any(char::is_alphabetic)
     {
         return None;
@@ -909,15 +920,15 @@ fn order_reference_columns<'a>(
             .iter()
             .filter(|line| line.layout_bounds[2] > cut)
             .count();
-        if left.len() >= 5
-            && right.len() >= 5
-            && crossings <= lines.len() / 16
-            && overlapping_columns(&left, &right, unit)
-            && best
-                .as_ref()
-                .is_none_or(|(score, _, _)| (crossings, step.abs()) < *score)
-        {
-            best = Some(((crossings, step.abs()), left, right));
+        let enough_lines = left.len() >= 5 && right.len() >= 5;
+        let clear_gutter = crossings <= lines.len() / 16;
+        // Prefer fewer split lines, then the cut closest to the page center.
+        let score = (crossings, step.abs());
+        let better_cut = best
+            .as_ref()
+            .is_none_or(|(previous, _, _)| score < *previous);
+        if enough_lines && clear_gutter && better_cut && overlapping_columns(&left, &right, unit) {
+            best = Some((score, left, right));
         }
     }
     let Some((_, mut left, mut right)) = best else {

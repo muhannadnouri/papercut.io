@@ -18,6 +18,8 @@ use tauri::Runtime;
 #[derive(Clone, serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct ReadingCopyOptions {
+    #[serde(skip)]
+    text_sources: Vec<&'static str>,
     continuous: bool,
     show_source_page_links: bool,
     navigation: PdfNavigation,
@@ -28,6 +30,7 @@ pub(crate) struct ReadingCopyOptions {
 impl Default for ReadingCopyOptions {
     fn default() -> Self {
         Self {
+            text_sources: Vec::new(),
             continuous: false,
             show_source_page_links: false,
             navigation: PdfNavigation::default(),
@@ -113,8 +116,9 @@ fn write_copy<W: Write + Seek>(
     file: W,
     text: PdfReadingText,
     source: &mut impl Read,
-    options: ReadingCopyOptions,
+    mut options: ReadingCopyOptions,
 ) -> Result<u64, String> {
+    options.text_sources = text.text_sources;
     let mut pages: Vec<_> = text
         .pages
         .iter()
@@ -296,7 +300,8 @@ fn selection(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<
         let mut bytes = 0usize;
         for (&page, jpeg) in images {
             bytes = bytes.saturating_add(jpeg.len());
-            if page == 0 || page > count || included[page - 1] || bytes > 64 * 1024 * 1024 {
+            let unselected_page = (1..=count).contains(&page) && !included[page - 1];
+            if !unselected_page || bytes > 64 * 1024 * 1024 {
                 return Err(invalid());
             }
             let data = STANDARD.decode(jpeg).map_err(|_| invalid())?;

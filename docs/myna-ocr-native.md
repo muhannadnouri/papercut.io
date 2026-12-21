@@ -32,6 +32,9 @@ Myna improves recognition and where the existing paths perform better.
 4. Choose **Export as HTML** on the PDF toolbar or in **Document Actions**.
    PDFs with usable indexed text can export directly. For a scan, start text
    recognition in the dialog. Export settings appear when the text is ready.
+   If Myna found only images, you can still export its page previews. You can
+   cancel while Papercut prepares page images. Once the save dialog opens,
+   use its controls to finish or cancel the save.
    The ZIP contains `reading.html` and the complete original `original.pdf`.
    Extract both files together to open source links in a browser. Choose
    page-by-page or continuous reading, and optionally show a source link on
@@ -50,7 +53,14 @@ target is clear, and joins clear paragraph continuations. Both reading layouts
 use the same note styling and reference return links. PDF page labels and
 meaningful bookmarks are used when available. Reciprocal PDF links with an
 unambiguous number can provide additional note-destination evidence.
-The **Reading Copy Information** panel records selected pages, omissions,
+Library Transfer carries the original PDF. Recognized text, layout and the
+review list stay on the device. Run recognition again on the receiving device
+to rebuild them.
+
+The **Reading Copy Information** panel lists known text sources for the selected
+pages. A retry can leave a mix of original PDF text, Tesseract and Myna OCR.
+Source labels describe whole pages and do not identify the engine for each word.
+The panel also records selected pages, omissions,
 image pages, and pages to review, with links to their locations and the original
 PDF. Uncertain contents page numbers are marked with a dotted underline.
 Review warnings remain available after closing the recognition notice.

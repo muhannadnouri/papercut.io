@@ -245,13 +245,20 @@ export function pageTextLayer(
     const [x, y, w, h] = block.bounds
     const superscript = /^\d{1,3}$/.test(item.str.trim()) && [index - 2, index - 1, index + 1, index + 2].some(neighbor => {
       const other = blocks[neighbor]
-      if (!other || !other.text.trim() || (neighbor < index && items.slice(neighbor, index).some(item => item.hasEOL))) {
+      if (!other?.text.trim()) {
+        return false
+      }
+      const onPreviousLine = neighbor < index && items.slice(neighbor, index).some(item => item.hasEOL)
+      if (onPreviousLine) {
         return false
       }
       const [ox, oy, ow, oh] = other.bounds
       const distance = Math.min(Math.abs(x + w - ox), Math.abs(ox + ow - x))
       const rise = oy + oh - y - h
-      return h <= oh * 0.8 && rise >= oh * 0.15 && rise <= oh * 0.8 && distance <= oh * 0.6
+      const smaller = h <= oh * 0.8
+      const raised = rise >= oh * 0.15 && rise <= oh * 0.8
+      const adjacent = distance <= oh * 0.6
+      return smaller && raised && adjacent
     })
     const flags = (bold ? 1 : 0) | (italic ? 2 : 0) | (superscript ? 4 : 0)
     if (flags) {

@@ -34,6 +34,11 @@ export function pdfRecognitionIndicatorState(
   return textStatus === 'recognition-required' ? 'attention' : 'none'
 }
 
+/** The native finalizer enforces one review reason per page. */
+export function pdfReviewPageCount(issues?: PdfRecognitionIssues) {
+  return issues ? issues.failedPages.length + issues.unrecognizedPages.length + issues.lowConfidencePages.length : 0
+}
+
 /** Retry technical failures, but keep uncertain pages available for review. */
 export function pdfRecognitionIssueAction(
   issues?: PdfRecognitionIssues,

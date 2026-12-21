@@ -63,8 +63,10 @@ export function useAudiobookDocument({
     chunks: TtsChunk[];
     source: 'canonical' | 'unverified-import'
   } | null>(null)
-  const chunks = prepared?.documentUrl === selectedDoc && prepared.docContent === docContent && prepared.modelId === modelId && prepared.pdfGeneration === pdfGeneration
-    ? prepared.chunks : null
+  // OCR can replace the text without changing the document URL or HTML.
+  const sameDocument = prepared?.documentUrl === selectedDoc && prepared.docContent === docContent
+  const currentRecording = sameDocument && prepared.modelId === modelId && prepared.pdfGeneration === pdfGeneration
+  const chunks = currentRecording ? prepared.chunks : null
   const canonicalChunks = prepared?.source === 'canonical' ? chunks : null
   const setChunks = useCallback((value: TtsChunk[] | null, source: 'canonical' | 'unverified-import' = 'canonical') => {
     setPrepared(value ? {
@@ -86,7 +88,8 @@ export function useAudiobookDocument({
   const getPdfSegments = useCallback((documentUrl: string): Promise<PdfReadableSegment[]> => {
     const generation = documentUrl === selectedDoc ? pdfGeneration : undefined
     const previous = pdfSegmentsRef.current
-    if (documentUrl === selectedDoc && previous?.documentUrl === documentUrl && previous.generation === generation) {
+    const sameRevision = previous?.documentUrl === documentUrl && previous.generation === generation
+    if (documentUrl === selectedDoc && sameRevision) {
       return previous.promise
     }
 

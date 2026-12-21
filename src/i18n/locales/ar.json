@@ -1126,6 +1126,7 @@
       "improveSearchable": "التعرّف على مزيد من النص",
       "makeSearchable": "تفعيل البحث",
       "documentActions": "إجراءات المستند",
+      "imageOnlyExport": "لم يتم التعرّف على أي نص. يمكنك تصدير صور الصفحات بصيغة HTML.",
       "partialExport": "قد يكون بعض النص مفقودًا أو غير دقيق.",
       "exportNeedsText": "تعرّف على نص ملف PDF قبل التصدير.",
       "exportBusy": "انتظر حتى تنتهي العملية الحالية.",

@@ -480,7 +480,8 @@ function App() {
     savedAudiobookDocumentUrls,
   })
 
-  const eraseBlockedBy = libraryOperationBusy || mynaModel.busy ? 'library' : audiobookActionBusy ? 'audio' : null
+  const libraryStorageBusy = libraryOperationBusy || mynaModel.busy
+  const eraseBlockedBy = libraryStorageBusy ? 'library' : audiobookActionBusy ? 'audio' : null
 
   useOpenDocumentRequests({
     busy: libraryOperationBusy || audiobookActionBusy,

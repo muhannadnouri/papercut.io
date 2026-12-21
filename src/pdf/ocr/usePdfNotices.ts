@@ -1,3 +1,4 @@
+import { pdfReviewPageCount } from './pdfRecognitionPromptState'
 import {
   useEffect,
   useRef,
@@ -18,22 +19,28 @@ export function usePdfNotices(documentImport: DocumentImportStatus, selectedDoc:
   useEffect(() => {
     const previous = previousJob.current
     previousJob.current = documentImport
-    if (previous.status !== 'recognizing' || documentImport.status !== 'recognized' ||
-        !selectedDoc || documentImport.documentUrl !== selectedDoc || exportUrl === selectedDoc) {
+    const justFinished = previous.status === 'recognizing' && documentImport.status === 'recognized'
+    const readingThisPdf = selectedDoc && documentImport.documentUrl === selectedDoc
+    if (!justFinished || !readingThisPdf || exportUrl === selectedDoc) {
       return
     }
     const issues = documentImport.recognitionIssues
-    const count = (issues?.failedPages.length ?? 0) + (issues?.unrecognizedPages.length ?? 0) +
-      (issues?.lowConfidencePages.length ?? 0)
+    const count = pdfReviewPageCount(issues)
+    const failed = Boolean(issues?.failedPages.length)
+    let message = t('reader.pdf.recognitionComplete')
+    if (issues?.imageOnly) {
+      message = t('reader.pdf.imageOnlyExport')
+    } else if (documentImport.retrySummary) {
+      message = t('reader.pdf.retrySummary', documentImport.retrySummary)
+    } else if (count) {
+      message = t(failed ? 'reader.pdf.incomplete' : 'reader.pdf.finished')
+    }
+    if (count) {
+      message += ' ' + t('library.status.recognitionPagesToReview', { count })
+    }
     showPdfNotice({
-      status: issues?.failedPages.length ? 'error' : 'success',
-      message: documentImport.retrySummary
-        ? [t('reader.pdf.retrySummary', documentImport.retrySummary),
-          count ? t('library.status.recognitionPagesToReview', { count }) : ''].join(' ').trim()
-        : count
-          ? [t(issues?.failedPages.length ? 'reader.pdf.incomplete' : 'reader.pdf.finished'),
-            t('library.status.recognitionPagesToReview', { count })].join(' ')
-          : t('reader.pdf.recognitionComplete'),
+      status: failed ? 'error' : 'success',
+      message,
     })
   }, [documentImport, selectedDoc, exportUrl, showPdfNotice, t])
   return pdfNotice

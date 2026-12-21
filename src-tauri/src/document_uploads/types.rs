@@ -35,6 +35,8 @@ pub(crate) struct UploadedDocument {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PdfReview {
+    #[serde(default)]
+    pub(crate) image_only: bool,
     pub(crate) failed_pages: Vec<u32>,
     pub(crate) unrecognized_pages: Vec<u32>,
     pub(crate) low_confidence_pages: Vec<u32>,

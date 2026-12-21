@@ -65,7 +65,8 @@ async function readOutline(pdf: PDFDocumentProxy) {
   }
   await visit(await pdf.getOutline(), 0)
   // Flat automatic per-page bookmarks add no chapter navigation.
-  if (outline.length === pdf.numPages && outline.every(item => item.depth === 0) && new Set(outline.map(item => item.page)).size === pdf.numPages) {
+  const flatOutline = outline.length === pdf.numPages && outline.every(item => item.depth === 0)
+  if (flatOutline && new Set(outline.map(item => item.page)).size === pdf.numPages) {
     return []
   }
   return outline
@@ -169,14 +170,18 @@ async function readNotes(pdf: PDFDocumentProxy, linkType: number, selected?: num
       }))
       .filter(candidate => candidate.distance <= 50)
       .sort((a, b) => a.distance - b.distance)
-    return candidates.length && (candidates.length === 1 || candidates[0].distance + 2 < candidates[1].distance)
-      ? candidates[0].other : undefined
+    const [closest, runnerUp] = candidates
+    const ambiguous = runnerUp && closest.distance + 2 >= runnerUp.distance
+    return ambiguous ? undefined : closest?.other
   }
   const pairs = links.flatMap(link => {
     const target = nearest(link)
-    return target && nearest(target) === link &&
-      (link.page < target.page || (link.page === target.page && link.rect[1] > target.rect[1]))
-      ? [[link, target]] : []
+    if (!target || nearest(target) !== link) {
+      return []
+    }
+    // PDF coordinates increase upward. Take only the forward half of each pair.
+    const belowMarker = link.page === target.page && link.rect[1] > target.rect[1]
+    return link.page < target.page || belowMarker ? [[link, target]] : []
   })
   const notes: PdfNavigation['notes'] = []
   for (const [link, target] of pairs) {
@@ -209,17 +214,23 @@ export async function openSourcePdf(documentUrl: string) {
   }
 }
 
-async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentProxy, linkType: number) => Promise<T>): Promise<T> {
+async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentProxy, linkType: number) => Promise<T>, signal?: AbortSignal): Promise<T> {
   const { task, linkType } = await openSourcePdf(documentUrl)
+  const cancel = () => {
+    void task.destroy().catch(() => undefined)
+  }
+  signal?.addEventListener('abort', cancel, { once: true })
   try {
+    signal?.throwIfAborted()
     return await consume(await task.promise, linkType)
   } finally {
+    signal?.removeEventListener('abort', cancel)
     await task.destroy()
   }
 }
 
 /** Read optional navigation from the actual PDF at export time. */
-export async function readPdfNavigation(documentUrl: string, selected?: number[]): Promise<PdfNavigation | undefined> {
+export async function readPdfNavigation(documentUrl: string, selected?: number[], signal?: AbortSignal): Promise<PdfNavigation | undefined> {
   try {
     return await withSourcePdf(documentUrl, async (pdf, linkType) => {
       const [labels, outline, notes] = await Promise.all([
@@ -235,7 +246,7 @@ export async function readPdfNavigation(documentUrl: string, selected?: number[]
         outline,
         notes,
       }
-    })
+    }, signal)
   } catch {
     return undefined
   }
@@ -257,25 +268,28 @@ export async function renderPage(pdf: PDFDocumentProxy, number: number, signal?:
 }
 
 /** Preserve unselected pages using the same bounded PDF rendering path as OCR. */
-export async function readPdfPageImages(documentUrl: string, pageCount: number, selected: number[]): Promise<Record<number, string>> {
+export async function readPdfPageImages(documentUrl: string, pageCount: number, selected: number[], signal?: AbortSignal, onProgress?: (count: number) => void): Promise<Record<number, string>> {
   return withSourcePdf(documentUrl, async pdf => {
     if (pdf.numPages !== pageCount) {
       throw new Error('PDF page count changed')
     }
     const included = new Set(selected)
     const images: Record<number, string> = {}
+    let completed = 0
     let bytes = 0
     for (let number = 1; number <= pageCount; number++) {
       if (included.has(number)) {
         continue
       }
-      const jpeg = await renderPage(pdf, number)
+      signal?.throwIfAborted()
+      const jpeg = await renderPage(pdf, number, signal)
       bytes += jpeg.length
       if (bytes > 64 * 1024 * 1024) {
         throw new RangeError('PDF page images exceed the export limit')
       }
       images[number] = jpeg
+      onProgress?.(++completed)
     }
     return images
-  })
+  }, signal)
 }

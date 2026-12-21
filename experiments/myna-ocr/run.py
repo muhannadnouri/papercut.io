@@ -291,8 +291,9 @@ def main():
     parser.add_argument("--timeout", type=float, default=120, help="worker wall time in seconds (default 120)")
     parser.add_argument("--native", action="store_true", help="use optional Myna C helpers")
     args = parser.parse_args()
-    if (not 1 <= args.pages <= 500 or not 1 <= args.threads <= 16
-            or not math.isfinite(args.timeout) or args.timeout <= 0):
+    within_limits = 1 <= args.pages <= 500 and 1 <= args.threads <= 16
+    valid_timeout = math.isfinite(args.timeout) and args.timeout > 0
+    if not within_limits or not valid_timeout:
         parser.error("use 1–500 pages, 1–16 threads and a positive finite timeout")
     args.pdf, args.models, args.out = (path.resolve() for path in (args.pdf, args.models, args.out))
     try:

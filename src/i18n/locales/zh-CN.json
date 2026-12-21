@@ -1086,6 +1086,7 @@
       "improveSearchable": "识别更多文字",
       "makeSearchable": "设为可搜索",
       "documentActions": "文档操作",
+      "imageOnlyExport": "未识别到文字。你可以将页面图片导出为 HTML。",
       "partialExport": "部分文字可能缺失或不准确。",
       "exportNeedsText": "导出前请先识别 PDF 中的文字。",
       "exportBusy": "请等待当前操作完成。",

@@ -85,13 +85,15 @@ export function parsePdfRecognitionJob(value: unknown): PdfRecognitionJob | null
     return null
   }
   const job = value as Partial<PdfRecognitionJob>
-  if (typeof job.documentUrl !== 'string' || !isUploadedPdfDocumentUrl(job.documentUrl) ||
-      (job.language !== 'eng' && job.language !== 'ara') ||
-      (job.engine !== undefined && job.engine !== 'tesseract' && job.engine !== 'myna') ||
-      typeof job.sessionId !== 'string' ||
-      (job.attempt !== undefined && (typeof job.attempt !== 'string' || !job.attempt || job.attempt.length > 100)) ||
-      (job.generation !== undefined && (!Number.isSafeInteger(job.generation) || job.generation < 1)) ||
-      !isRecognitionIssues(job.improveIssues)) {
+  const validDocument = typeof job.documentUrl === 'string' && isUploadedPdfDocumentUrl(job.documentUrl)
+  const knownLanguage = job.language === 'eng' || job.language === 'ara'
+  // Legacy recovery markers predate engine selection and staged pages.
+  const knownEngine = job.engine === undefined || job.engine === 'tesseract' || job.engine === 'myna'
+  const validAttempt = job.attempt === undefined ||
+    (typeof job.attempt === 'string' && job.attempt.length > 0 && job.attempt.length <= 100)
+  const validGeneration = job.generation === undefined || (Number.isSafeInteger(job.generation) && job.generation >= 1)
+  const validSession = typeof job.sessionId === 'string' && validAttempt && validGeneration
+  if (!validDocument || !knownLanguage || !knownEngine || !validSession || !isRecognitionIssues(job.improveIssues)) {
     return null
   }
   return job as PdfRecognitionJob

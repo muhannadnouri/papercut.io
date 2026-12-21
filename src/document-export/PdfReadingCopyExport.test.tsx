@@ -49,10 +49,8 @@ it('sends save outcomes to the app and keeps picker cancellation quiet', async (
   await click()
   expect(onNotice).not.toHaveBeenCalled()
   await click()
-  expect(onNotice).toHaveBeenLastCalledWith({
-    status: 'error',
-    message: 'reader.pdf.readingCopyExportFailed',
-  })
+  expect(onNotice).not.toHaveBeenCalled()
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe('reader.pdf.readingCopyExportFailed')
   await click()
   expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', {
     documentUrl,
@@ -95,7 +93,7 @@ it('passes native PDF navigation to the export writer when available', async () 
   vi.mocked(invoke).mockResolvedValue(true)
   await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={() => {}} />))
   await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
-  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl, undefined)
+  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl, undefined, expect.any(AbortSignal))
   expect(invoke).toHaveBeenCalledWith('export_pdf_reading_copy', {
     documentUrl,
     options: {
@@ -141,8 +139,8 @@ it('validates selected PDF pages and includes only the requested skipped-page im
   await act(async () => unselected.querySelectorAll<HTMLInputElement>('input')[0].click())
   expect(button.disabled).toBe(false)
   await act(async () => button.click())
-  expect(readPdfPageImages).toHaveBeenCalledWith(documentUrl, 3, [1, 3])
-  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl, [1, 3])
+  expect(readPdfPageImages).toHaveBeenCalledWith(documentUrl, 3, [1, 3], expect.any(AbortSignal), expect.any(Function))
+  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl, [1, 3], expect.any(AbortSignal))
   expect(invoke).toHaveBeenCalledWith('export_pdf_reading_copy', {
     documentUrl,
     options: {
@@ -161,13 +159,25 @@ it('explains export limits and warns about browser-only files after saving', asy
   await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={onNotice} />))
   const click = () => act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
   await click()
-  expect(onNotice).toHaveBeenLastCalledWith({
-    status: 'error',
-    message: 'reader.pdf.exportTooLarge',
-  })
+  expect(onNotice).not.toHaveBeenCalled()
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe('reader.pdf.exportTooLarge')
   await click()
   expect(onNotice).toHaveBeenLastCalledWith({
     status: 'success',
     message: 'reader.pdf.exportBrowserOnly',
   })
+})
+
+it('cancels preparation without opening the native picker or closing the options', async () => {
+  const onCancel = vi.fn()
+  vi.mocked(readPdfNavigation).mockImplementationOnce(async (_, __, signal) => {
+    await new Promise(resolve => signal?.addEventListener('abort', resolve))
+    return undefined
+  })
+  await act(async () => root.render(<PdfReadingCopyExport onCancel={onCancel} documentUrl={documentUrl} onNotice={() => {}} />))
+  await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
+  await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-cancel')!.click())
+  expect(invoke).not.toHaveBeenCalled()
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.disabled).toBe(false)
 })

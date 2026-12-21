@@ -1094,6 +1094,7 @@
       "improveSearchable": "Recognize More Text",
       "makeSearchable": "Make Searchable",
       "documentActions": "Document Actions",
+      "imageOnlyExport": "No text was recognized. You can export page images as HTML.",
       "partialExport": "Some text may be missing or inaccurate.",
       "exportNeedsText": "Recognize the text in this PDF before exporting.",
       "exportBusy": "Wait for the current operation to finish.",

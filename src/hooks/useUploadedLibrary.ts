@@ -1,3 +1,4 @@
+import { pdfReviewPageCount } from '../pdf/ocr/pdfRecognitionPromptState'
 import { createNativeMynaPdfOcrEngine } from '../pdf/ocr/mynaOcr'
 import type { PdfOcrEngineId } from '../pdf/ocr/pdfOcrEngine'
 import {
@@ -93,9 +94,7 @@ interface DocumentCollectionImportOptions {
 /** Keep import limitations visible until dismissed, even when readable text was imported. */
 export function shouldAutoDismissDocumentImport(status: DocumentImportStatus): boolean {
   if (status.status === 'recognized') {
-    return (status.recognitionIssues?.failedPages.length ?? 0) === 0 &&
-      (status.recognitionIssues?.unrecognizedPages.length ?? 0) === 0 &&
-      (status.recognitionIssues?.lowConfidencePages.length ?? 0) === 0
+    return pdfReviewPageCount(status.recognitionIssues) === 0
   }
   if (status.status !== 'imported' && status.status !== 'cancelled') {
     return false
@@ -249,6 +248,13 @@ export function useUploadedLibrary() {
     improveIssues?: PdfRecognitionIssues,
     recognitionEngine: PdfOcrEngineId = 'tesseract',
   ) => {
+    // The recovery marker has one slot. Release the previous document’s staged
+    // pages before replacing it. Same-document attempts are handled by begin.
+    const previous = getInterruptedPdfRecognitionJob()
+    if (previous?.attempt && previous.documentUrl !== document.url) {
+      await discardUploadedPdfRecognition(previous.documentUrl, previous.attempt).catch(error => console.warn('Could not discard OCR pages', error))
+      clearPdfRecognitionJob(previous.documentUrl)
+    }
     const attempt = savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine, document.ocrGeneration)
     setDocumentImport({
       status: 'recognizing',

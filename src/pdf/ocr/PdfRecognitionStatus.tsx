@@ -19,7 +19,10 @@ import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
 import { PDF_OCR_NO_TEXT } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { PDF_OCR_INTERRUPTED } from './pdfRecognitionJob'
-import { pdfRecognitionIssueAction } from './pdfRecognitionPromptState'
+import {
+  pdfRecognitionIssueAction,
+  pdfReviewPageCount,
+} from './pdfRecognitionPromptState'
 import { AppSelect } from '../../components/AppSelect/AppSelect'
 import { AppDialog } from '../../components/AppDialog/AppDialog'
 import './PdfRecognitionStatus.css'
@@ -56,9 +59,7 @@ export function PdfRecognitionStatus({
   const title = status.title ?? ''
   const issues = status.recognitionIssues
   const retryDocumentUrl = status.documentUrl
-  const issueCount = (issues?.failedPages.length ?? 0) +
-    (issues?.unrecognizedPages.length ?? 0) +
-    (issues?.lowConfidencePages.length ?? 0)
+  const issueCount = pdfReviewPageCount(issues)
   const issueAction = pdfRecognitionIssueAction(issues)
   const percent = progress?.phase === 'recognizing' && progress.pageCount > 0
     ? Math.round(progress.pageNumber * 100 / progress.pageCount)
@@ -89,8 +90,10 @@ export function PdfRecognitionStatus({
   } else if (status.status === 'recognized' && issueAction) {
     message = <>
       {showDocumentTitle && <bdi className="pdf-recognition-outcome-title">{title}</bdi>}
-      {t(issueAction === 'retry' ? 'reader.pdf.incomplete' : 'reader.pdf.finished')}
-      {' '}{t('reader.pdf.partialExport')}
+      {issues?.imageOnly ? t('reader.pdf.imageOnlyExport') : <>
+        {t(issueAction === 'retry' ? 'reader.pdf.incomplete' : 'reader.pdf.finished')}
+        {' '}{t('reader.pdf.partialExport')}
+      </>}
     </>
   } else if (status.status === 'recognized') {
     message = showDocumentTitle

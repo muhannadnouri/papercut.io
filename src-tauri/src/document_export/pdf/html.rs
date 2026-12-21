@@ -18,6 +18,377 @@ fn page_list(
     writeln!(writer, "</ul></li>")
 }
 
+/// An equals sign alone is common in prose. Require a second math symbol
+/// before asking the reader to compare the line with the original.
+fn contains_math(block: &ReadingBlock) -> bool {
+    let ReadingBlock::Paragraph(lines) = block else {
+        return false;
+    };
+    lines.iter().any(|line| {
+        let formula = line.contains('=') && line.contains(['×', '÷', '−']);
+        formula || line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠'])
+    })
+}
+
+/// Open the notice summary before page-specific counts. Source names are
+/// fixed labels from the committed selection, never values from the export form.
+fn write_copy_information(
+    writer: &mut impl Write,
+    selected_count: usize,
+    total: usize,
+    text_sources: &[&str],
+    warn: bool,
+) -> std::io::Result<()> {
+    if warn {
+        writeln!(
+            writer,
+            "<p>This reading copy may contain errors or missing content.</p>"
+        )?;
+    }
+    writeln!(
+        writer,
+        "<ul><li>Pages selected for conversion: {selected_count} of {}</li>",
+        total
+    )?;
+    if !text_sources.is_empty() {
+        writeln!(writer, "<li>Text sources: {}</li>", text_sources.join(", "))?;
+    }
+    Ok(())
+}
+
+/// Index every note before filtering links. An omitted destination must not
+/// redirect a reference to the same note number in another chapter.
+fn index_notes(
+    pages: &[Vec<ReadingBlock>],
+    included: &[bool],
+    native_notes: &[NativeNote],
+) -> NoteIndex {
+    let mut notes = NoteIndex {
+        excluded: included
+            .iter()
+            .enumerate()
+            .filter_map(|(index, keep)| (!keep).then_some(index + 1))
+            .collect(),
+        ..Default::default()
+    };
+    for (index, blocks) in pages.iter().enumerate() {
+        for (block_index, block) in blocks.iter().enumerate() {
+            if let ReadingBlock::Footnote { number, .. } = block {
+                notes
+                    .blocks
+                    .entry(*number)
+                    .or_default()
+                    .push((index + 1, block_index + 1));
+            }
+        }
+    }
+    for note in native_notes.iter().take(4000) {
+        if (1..=pages.len()).contains(&note.page) && (1..=pages.len()).contains(&note.target_page) {
+            notes
+                .native
+                .entry((note.page, note.number))
+                .and_modify(|page| {
+                    if *page != Some(note.target_page) {
+                        *page = None;
+                    }
+                })
+                .or_insert(Some(note.target_page));
+        }
+    }
+    notes
+}
+
+fn write_header(
+    writer: &mut impl Write,
+    title: &str,
+    language: &str,
+    direction: &str,
+    english: &str,
+) -> std::io::Result<()> {
+    writeln!(
+        writer,
+        r#"<!doctype html>
+<html lang="{language}"{direction}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+html {{ color-scheme: light dark }}
+body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-family: system-ui, sans-serif }}
+section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
+p {{ overflow-wrap: anywhere }}
+.table-scroll {{ overflow-x: auto }}
+figure {{ margin-inline: 0 }}
+figure img {{ max-width: 100%; height: auto }}
+.page-heading {{ font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em }}
+.printed-page {{ font-weight: 400 }}
+.page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
+.page-header {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1em }}
+.page-header .page-links {{ margin: 0 }}
+.export-note {{ border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }}
+.export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
+.export-note summary {{ cursor: pointer }}
+.export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
+.contents {{ list-style: none; padding: 0 }}
+.contents li {{ display: flex; justify-content: space-between; gap: 1em }}
+.uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
+.contents-note {{ font-size: 0.875em }}
+.contents li > :last-child {{ flex-shrink: 0; unicode-bidi: isolate }}
+[role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
+[role="doc-backlink"] {{ display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 0.25em }}
+:is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
+[lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
+[lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
+.page-preview img {{ width: auto; max-height: 36em }}
+table {{ border-collapse: collapse }}
+th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
+</style></head><body><main><h1 dir="auto">{title}</h1>
+<aside class="export-note" role="doc-notice" aria-label="Reading Copy Information" translate="no"{english}><h2 id="reading-copy-information">Reading Copy Information</h2>"#
+    )?;
+    Ok(())
+}
+
+/// Collect warnings before writing any book text. Counts and links use the
+/// original one-based PDF page numbers, even for a subset or continuous layout.
+fn write_review_notice(
+    writer: &mut impl Write,
+    pages: &[Vec<ReadingBlock>],
+    included: &[bool],
+    options: &ReadingCopyOptions,
+    review_pages: &[PdfPageReview],
+    partial: bool,
+    source_id: &str,
+    printed_pages: &HashMap<u32, Option<usize>>,
+    headings: &HashMap<String, Option<usize>>,
+) -> std::io::Result<()> {
+    let selected_count = included.iter().filter(|&&keep| keep).count();
+    let mut flagged = Vec::new();
+    let mut geometry = Vec::new();
+    let mut image_pages = Vec::new();
+    let mut preview_pages = Vec::new();
+    let mut omitted = Vec::new();
+    let mut empty = Vec::new();
+    let mut mathematical = Vec::new();
+    let mut uncertain_pages = Vec::new();
+    let mut uncertain_count = 0;
+    for (index, blocks) in pages.iter().enumerate() {
+        let page = index + 1;
+        if !included[index] {
+            if options.skipped_images.is_some() {
+                image_pages.push(page);
+            } else {
+                omitted.push(page);
+            }
+            continue;
+        }
+        match review_pages.get(index) {
+            Some(PdfPageReview::Blank) => continue,
+            Some(PdfPageReview::Flagged) => flagged.push(page),
+            Some(PdfPageReview::MissingGeometry) => geometry.push(page),
+            _ => {}
+        }
+        if blocks.is_empty() || matches!(blocks.as_slice(), [ReadingBlock::PagePreview { .. }]) {
+            empty.push(page);
+        }
+        if blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::PagePreview { .. }))
+        {
+            preview_pages.push(page);
+        }
+        if blocks.iter().any(contains_math) {
+            mathematical.push(page);
+        }
+        let uncertain = blocks
+            .iter()
+            .filter_map(|block| match block {
+                ReadingBlock::Contents(entries) => Some(entries),
+                _ => None,
+            })
+            .flatten()
+            .filter(|(label, destination)| {
+                contents_target(label, destination, printed_pages, headings, pages).1
+            })
+            .count();
+        if uncertain > 0 {
+            uncertain_pages.push(page);
+            uncertain_count += uncertain;
+        }
+    }
+    write_copy_information(
+        writer,
+        selected_count,
+        pages.len(),
+        &options.text_sources,
+        partial || !flagged.is_empty() || !geometry.is_empty() || !empty.is_empty(),
+    )?;
+    for (label, list) in [
+        ("Pages to review", &flagged),
+        ("Pages with unavailable layout details", &geometry),
+        ("Pages included as images", &image_pages),
+        ("Pages with source previews", &preview_pages),
+        ("Pages omitted", &omitted),
+        ("Pages with no recognized text", &empty),
+        ("Pages with mathematical notation to check", &mathematical),
+    ] {
+        if !list.is_empty() {
+            writeln!(writer, "<li>{label}: {}</li>", list.len())?;
+        }
+    }
+    if uncertain_count > 0 {
+        writeln!(
+            writer,
+            "<li>Unverified contents entries: {uncertain_count}</li>"
+        )?;
+    }
+    writeln!(writer, "</ul>")?;
+    if options
+        .skipped_images
+        .as_ref()
+        .is_some_and(|images| !images.is_empty())
+    {
+        writeln!(writer, "<p>Unselected pages are included as images. Their text cannot be searched, translated or read aloud.</p>")?;
+    }
+    if !mathematical.is_empty() {
+        writeln!(
+            writer,
+            "<p>Mathematical notation may contain recognition errors.</p>"
+        )?;
+    }
+    if uncertain_count > 0 {
+        writeln!(writer, "<p>Dotted page numbers could not be verified.</p>")?;
+    }
+    writeln!(
+        writer,
+        r##"<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a> · <a href="#reading-copy-start">Start Reading</a></p>"##
+    )?;
+    if [
+        &flagged,
+        &geometry,
+        &image_pages,
+        &preview_pages,
+        &omitted,
+        &empty,
+        &mathematical,
+        &uncertain_pages,
+    ]
+    .iter()
+    .any(|list| !list.is_empty())
+    {
+        writeln!(writer, "<details><summary>View Page Details</summary><ul>")?;
+        for (label, list) in [
+            ("Pages to review", &flagged),
+            ("Pages with unavailable layout details", &geometry),
+            ("Pages included as images", &image_pages),
+            ("Pages with source previews", &preview_pages),
+            ("Pages omitted", &omitted),
+            ("No text recognized", &empty),
+            ("Mathematical notation to check", &mathematical),
+            ("Unverified contents entries", &uncertain_pages),
+        ] {
+            page_list(writer, label, list, source_id)?;
+        }
+        writeln!(writer, "</ul></details>")?;
+    }
+    writeln!(writer, "</aside>")?;
+    Ok(())
+}
+
+/// Preserve the PDF bookmark hierarchy while removing unreachable pages.
+fn write_navigation(
+    writer: &mut impl Write,
+    pages: &[Vec<ReadingBlock>],
+    included: &[bool],
+    outlines: &[bool],
+    options: &ReadingCopyOptions,
+    english: &str,
+) -> std::io::Result<()> {
+    let contents_pages: Vec<_> = pages
+        .iter()
+        .enumerate()
+        .filter(|(index, blocks)| {
+            included[*index]
+                && blocks
+                    .iter()
+                    .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        })
+        .map(|(index, _)| index + 1)
+        .collect();
+    let native_outline: Vec<_> = options
+        .navigation
+        .outline
+        .iter()
+        .take(2000)
+        .filter(|entry| {
+            (1..=pages.len()).contains(&entry.page)
+                && (included[entry.page - 1] || options.skipped_images.is_some())
+                && !entry.title.trim().is_empty()
+                && entry.title.chars().count() <= 500
+                && entry.depth <= 12
+        })
+        .collect();
+    if !contents_pages.is_empty()
+        || outlines
+            .iter()
+            .zip(included)
+            .any(|(&outline, &keep)| outline && keep)
+        || !native_outline.is_empty()
+    {
+        writeln!(
+            writer,
+            "<nav{english} aria-label=\"Reading copy navigation\"><ul>"
+        )?;
+        for page in contents_pages {
+            writeln!(
+                writer,
+                r##"<li><a href="#page-{page}">Contents (PDF Page {page})</a></li>"##
+            )?;
+        }
+        for (index, &outline) in outlines.iter().enumerate() {
+            if outline && included[index] {
+                let page = index + 1;
+                writeln!(
+                    writer,
+                    r##"<li><a href="#page-{page}">Outline (PDF Page {page})</a></li>"##
+                )?;
+            }
+        }
+        if !native_outline.is_empty() {
+            writeln!(writer, "<li>PDF Bookmarks<ul>")?;
+            let mut depth = 0;
+            for (index, entry) in native_outline.iter().enumerate() {
+                let next_depth = if index == 0 {
+                    0
+                } else {
+                    entry.depth.min(depth + 1)
+                };
+                if index > 0 {
+                    if next_depth > depth {
+                        write!(writer, "<ul>")?;
+                    } else {
+                        write!(writer, "</li>")?;
+                        for _ in next_depth..depth {
+                            write!(writer, "</ul></li>")?;
+                        }
+                    }
+                }
+                depth = next_depth;
+                let title = escape_html_text(&entry.title);
+                let page = entry.page;
+                write!(
+                    writer,
+                    r##"<li><a href="#page-{page}" dir="auto">{title}</a>"##
+                )?;
+            }
+            write!(writer, "</li>")?;
+            for _ in 0..depth {
+                write!(writer, "</ul></li>")?;
+            }
+            writeln!(writer, "</ul></li>")?;
+        }
+        writeln!(writer, "</ul></nav>")?;
+    }
+    Ok(())
+}
+
 /// Keep source page indices stable across both layouts. Even if a paragraph
 /// continues across a page boundary, bookmarks and note backlinks must still
 /// address the original page. Resolve destinations before emitting the first link.
@@ -58,38 +429,7 @@ pub(super) fn write_html(
         ("und", "", "")
     };
     mark_cross_page_notes(&mut pages);
-    let mut notes = NoteIndex {
-        excluded: included
-            .iter()
-            .enumerate()
-            .filter_map(|(index, keep)| (!keep).then_some(index + 1))
-            .collect(),
-        ..Default::default()
-    };
-    for (index, blocks) in pages.iter().enumerate() {
-        for (block_index, block) in blocks.iter().enumerate() {
-            if let ReadingBlock::Footnote { number, .. } = block {
-                notes
-                    .blocks
-                    .entry(*number)
-                    .or_default()
-                    .push((index + 1, block_index + 1));
-            }
-        }
-    }
-    for note in options.navigation.notes.iter().take(4000) {
-        if (1..=pages.len()).contains(&note.page) && (1..=pages.len()).contains(&note.target_page) {
-            notes
-                .native
-                .entry((note.page, note.number))
-                .and_modify(|page| {
-                    if *page != Some(note.target_page) {
-                        *page = None;
-                    }
-                })
-                .or_insert(Some(note.target_page));
-        }
-    }
+    let notes = index_notes(&pages, &included, &options.navigation.notes);
     let mut compounds = HashSet::new();
     for block in pages.iter().flatten() {
         if let ReadingBlock::Paragraph(lines) = block {
@@ -195,266 +535,21 @@ pub(super) fn write_html(
             }
         }
     }
-    let selected_count = included.iter().filter(|&&keep| keep).count();
-    let mut flagged = Vec::new();
-    let mut geometry = Vec::new();
-    let mut image_pages = Vec::new();
-    let mut preview_pages = Vec::new();
-    let mut omitted = Vec::new();
-    let mut empty = Vec::new();
-    let mut mathematical = Vec::new();
-    let mut uncertain_pages = Vec::new();
-    let mut uncertain_count = 0;
-    for (index, blocks) in pages.iter().enumerate() {
-        let page = index + 1;
-        if !included[index] {
-            if options.skipped_images.is_some() {
-                image_pages.push(page);
-            } else {
-                omitted.push(page);
-            }
-            continue;
-        }
-        match review_pages.get(index) {
-            Some(PdfPageReview::Blank) => continue,
-            Some(PdfPageReview::Flagged) => flagged.push(page),
-            Some(PdfPageReview::MissingGeometry) => geometry.push(page),
-            _ => {}
-        }
-        if blocks.is_empty() || matches!(blocks.as_slice(), [ReadingBlock::PagePreview { .. }]) {
-            empty.push(page);
-        }
-        if blocks
-            .iter()
-            .any(|block| matches!(block, ReadingBlock::PagePreview { .. }))
-        {
-            preview_pages.push(page);
-        }
-        if blocks.iter().any(|block| matches!(block, ReadingBlock::Paragraph(lines)
-            if lines.iter().any(|line| line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠']) || (line.contains('=') && line.contains(['×', '÷', '−']))))) {
-            mathematical.push(page);
-        }
-        let uncertain = blocks
-            .iter()
-            .filter_map(|block| match block {
-                ReadingBlock::Contents(entries) => Some(entries),
-                _ => None,
-            })
-            .flatten()
-            .filter(|(label, destination)| {
-                contents_target(label, destination, &printed_pages, &headings, &pages).1
-            })
-            .count();
-        if uncertain > 0 {
-            uncertain_pages.push(page);
-            uncertain_count += uncertain;
-        }
-    }
+    write_header(writer, &title, language, direction, english)?;
+    write_review_notice(
+        writer,
+        &pages,
+        &included,
+        &options,
+        review_pages,
+        partial,
+        source_id,
+        &printed_pages,
+        &headings,
+    )?;
+    write_navigation(writer, &pages, &included, &outlines, &options, english)?;
+
     let mut continuations = vec![None; pages.len()];
-    writeln!(
-        writer,
-        r#"<!doctype html>
-<html lang="{language}"{direction}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title}</title>
-<style>
-html {{ color-scheme: light dark }}
-body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-family: system-ui, sans-serif }}
-section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
-p {{ overflow-wrap: anywhere }}
-.table-scroll {{ overflow-x: auto }}
-figure {{ margin-inline: 0 }}
-figure img {{ max-width: 100%; height: auto }}
-.page-heading {{ font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em }}
-.printed-page {{ font-weight: 400 }}
-.page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
-.page-header {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1em }}
-.page-header .page-links {{ margin: 0 }}
-.export-note {{ border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }}
-.export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
-.export-note summary {{ cursor: pointer }}
-.export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
-.contents {{ list-style: none; padding: 0 }}
-.contents li {{ display: flex; justify-content: space-between; gap: 1em }}
-.uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
-.contents-note {{ font-size: 0.875em }}
-.contents li > :last-child {{ flex-shrink: 0; unicode-bidi: isolate }}
-[role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
-[role="doc-backlink"] {{ display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 0.25em }}
-:is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
-[lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
-[lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
-.page-preview img {{ width: auto; max-height: 36em }}
-table {{ border-collapse: collapse }}
-th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
-</style></head><body><main><h1 dir="auto">{title}</h1>
-<aside class="export-note" role="doc-notice" aria-label="Reading Copy Information" translate="no"{english}><h2 id="reading-copy-information">Reading Copy Information</h2>
-<p>Generated by Papercut</p>"#
-    )?;
-    if partial || !flagged.is_empty() || !geometry.is_empty() || !empty.is_empty() {
-        writeln!(
-            writer,
-            "<p>This reading copy may contain errors or missing content.</p>"
-        )?;
-    }
-    writeln!(
-        writer,
-        "<ul><li>Pages selected for conversion: {selected_count} of {}</li>",
-        pages.len()
-    )?;
-    for (label, list) in [
-        ("Pages to review", &flagged),
-        ("Pages with unavailable layout details", &geometry),
-        ("Pages included as images", &image_pages),
-        ("Pages with source previews", &preview_pages),
-        ("Pages omitted", &omitted),
-        ("Pages with no recognized text", &empty),
-        ("Pages with mathematical notation to check", &mathematical),
-    ] {
-        if !list.is_empty() {
-            writeln!(writer, "<li>{label}: {}</li>", list.len())?;
-        }
-    }
-    if uncertain_count > 0 {
-        writeln!(
-            writer,
-            "<li>Unverified contents entries: {uncertain_count}</li>"
-        )?;
-    }
-    writeln!(writer, "</ul>")?;
-    if options
-        .skipped_images
-        .as_ref()
-        .is_some_and(|images| !images.is_empty())
-    {
-        writeln!(writer, "<p>Unselected pages are included as images. Their text cannot be searched, translated or read aloud.</p>")?;
-    }
-    if !mathematical.is_empty() {
-        writeln!(
-            writer,
-            "<p>Mathematical notation may contain recognition errors.</p>"
-        )?;
-    }
-    if uncertain_count > 0 {
-        writeln!(writer, "<p>Dotted page numbers could not be verified.</p>")?;
-    }
-    writeln!(
-        writer,
-        r##"<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a> · <a href="#reading-copy-start">Start Reading</a></p>"##
-    )?;
-    if [
-        &flagged,
-        &geometry,
-        &image_pages,
-        &preview_pages,
-        &omitted,
-        &empty,
-        &mathematical,
-        &uncertain_pages,
-    ]
-    .iter()
-    .any(|list| !list.is_empty())
-    {
-        writeln!(writer, "<details><summary>View Page Details</summary><ul>")?;
-        for (label, list) in [
-            ("Pages to review", &flagged),
-            ("Pages with unavailable layout details", &geometry),
-            ("Pages included as images", &image_pages),
-            ("Pages with source previews", &preview_pages),
-            ("Pages omitted", &omitted),
-            ("No text recognized", &empty),
-            ("Mathematical notation to check", &mathematical),
-            ("Unverified contents entries", &uncertain_pages),
-        ] {
-            page_list(writer, label, list, source_id)?;
-        }
-        writeln!(writer, "</ul></details>")?;
-    }
-    writeln!(writer, "</aside>")?;
-    let contents_pages: Vec<_> = pages
-        .iter()
-        .enumerate()
-        .filter(|(index, blocks)| {
-            included[*index]
-                && blocks
-                    .iter()
-                    .any(|block| matches!(block, ReadingBlock::Contents(_)))
-        })
-        .map(|(index, _)| index + 1)
-        .collect();
-    let native_outline: Vec<_> = options
-        .navigation
-        .outline
-        .iter()
-        .take(2000)
-        .filter(|entry| {
-            (1..=pages.len()).contains(&entry.page)
-                && (included[entry.page - 1] || options.skipped_images.is_some())
-                && !entry.title.trim().is_empty()
-                && entry.title.chars().count() <= 500
-                && entry.depth <= 12
-        })
-        .collect();
-    if !contents_pages.is_empty()
-        || outlines
-            .iter()
-            .zip(&included)
-            .any(|(&outline, &keep)| outline && keep)
-        || !native_outline.is_empty()
-    {
-        writeln!(
-            writer,
-            "<nav{english} aria-label=\"Reading copy navigation\"><ul>"
-        )?;
-        for page in contents_pages {
-            writeln!(
-                writer,
-                r##"<li><a href="#page-{page}">Contents (PDF Page {page})</a></li>"##
-            )?;
-        }
-        for (index, &outline) in outlines.iter().enumerate() {
-            if outline && included[index] {
-                let page = index + 1;
-                writeln!(
-                    writer,
-                    r##"<li><a href="#page-{page}">Outline (PDF Page {page})</a></li>"##
-                )?;
-            }
-        }
-        if !native_outline.is_empty() {
-            writeln!(writer, "<li>PDF Bookmarks<ul>")?;
-            let mut depth = 0;
-            for (index, entry) in native_outline.iter().enumerate() {
-                let next_depth = if index == 0 {
-                    0
-                } else {
-                    entry.depth.min(depth + 1)
-                };
-                if index > 0 {
-                    if next_depth > depth {
-                        write!(writer, "<ul>")?;
-                    } else {
-                        write!(writer, "</li>")?;
-                        for _ in next_depth..depth {
-                            write!(writer, "</ul></li>")?;
-                        }
-                    }
-                }
-                depth = next_depth;
-                let title = escape_html_text(&entry.title);
-                let page = entry.page;
-                write!(
-                    writer,
-                    r##"<li><a href="#page-{page}" dir="auto">{title}</a>"##
-                )?;
-            }
-            write!(writer, "</li>")?;
-            for _ in 0..depth {
-                write!(writer, "</ul></li>")?;
-            }
-            writeln!(writer, "</ul></li>")?;
-        }
-        writeln!(writer, "</ul></nav>")?;
-    }
     writeln!(writer, r#"<span id="reading-copy-start"></span>"#)?;
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
@@ -954,7 +1049,9 @@ fn write_table(
         for (column, cell) in cells.into_iter().enumerate() {
             let text = escape_html_text(cell.as_deref().unwrap_or(""));
             let (rowspan, colspan) = spans.as_ref().map_or((1, 1), |values| values[column]);
-            if index == 0 && colspan == 0 || index == 1 && rowspan == 2 {
+            let covered_by_previous_column = index == 0 && colspan == 0;
+            let covered_by_previous_row = index == 1 && rowspan == 2;
+            if covered_by_previous_column || covered_by_previous_row {
                 continue;
             }
             if index == 0 && rowspan == 2 {

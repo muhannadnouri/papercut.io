@@ -245,10 +245,12 @@ img {max-width: 100%; height: auto}
 
 def read_conversion(folder, pdf_hash, count):
     conversion = read(folder / "manifest.json")
-    if (conversion["source"]["sha256_before"] != pdf_hash or conversion["source"]["sha256_after"] != pdf_hash
-            or conversion["myna_version"] != "1.0.0" or conversion["model"] != MODEL
-            or conversion["runtime"]["native_loaded"] not in (None, [])
-            or conversion["runtime"]["native_requested"]):
+    source = conversion["source"]
+    runtime = conversion["runtime"]
+    same_pdf = source["sha256_before"] == pdf_hash == source["sha256_after"]
+    pinned_model = conversion["myna_version"] == "1.0.0" and conversion["model"] == MODEL
+    fallback_only = runtime["native_loaded"] in (None, []) and not runtime["native_requested"]
+    if not (same_pdf and pinned_model and fallback_only):
         raise ValueError("Conversion does not match this source PDF and fallback model")
     if count != conversion["document_pages"]:
         raise ValueError("Conversion does not have a matching PDF page count")

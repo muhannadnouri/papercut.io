@@ -65,7 +65,7 @@
   padding: 0.4rem 0.55rem;
 }
 
-.pdf-reading-copy-range .pdf-reading-copy-range-error {
+.pdf-recognition-reading-copy .pdf-reading-copy-range-error {
   color: var(--danger-accent);
 }
 

@@ -306,6 +306,41 @@ pub(crate) fn has_ocr_text_marker(upload_dir: &Path) -> bool {
         .is_file()
 }
 
+/// Text blocks bound the number of layout entries. Allow one page preview
+/// and up to 16 uncaptioned images, which have no matching text block.
+fn valid_reading_layout(layout: &[ReadingBlock], text_blocks: usize) -> bool {
+    let images = layout
+        .iter()
+        .filter(|block| {
+            matches!(block,
+        ReadingBlock::Figure { caption, .. } if caption.is_empty())
+        })
+        .count();
+    if images > 16 || layout.len() > text_blocks.saturating_add(1 + images) {
+        return false;
+    }
+    layout.iter().all(|block| match block {
+        ReadingBlock::Figure {
+            page_width_percent: Some(percent),
+            ..
+        } if !(1..=100).contains(percent) => false,
+        ReadingBlock::Figure { jpeg, .. } | ReadingBlock::PagePreview { jpeg, .. } => {
+            jpeg.len() <= 250_000
+                && jpeg.starts_with("/9j/")
+                && jpeg
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
+        }
+        ReadingBlock::Table { rows, headers } => {
+            let has_body = rows.len() >= 3 && *headers < rows.len();
+            has_body
+                && (2..=8).contains(&rows[0].len())
+                && rows.iter().all(|row| row.len() == rows[0].len())
+        }
+        _ => true,
+    })
+}
+
 /// Enforce the sidecar trust boundary on both writes and reads. Derived files
 /// may be stale or damaged, so a successful write in an older app version is
 /// not treated as proof that the data remains valid.
@@ -342,28 +377,10 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
         {
             return Err("Blank PDF page contains a text or reading layout.".into());
         }
-        if reading_layout.as_ref().is_some_and(|layout| {
-            let images = layout.iter().filter(|block| matches!(block, ReadingBlock::Figure { caption, .. } if caption.is_empty())).count();
-            images > 16 || layout.len() > layer.blocks.len().saturating_add(1 + images)
-                || layout.iter().any(|block| matches!(block, ReadingBlock::Figure { page_width_percent: Some(percent), .. } if !(1..=100).contains(percent)))
-                || layout.iter().any(|block| match block {
-                    ReadingBlock::Figure { jpeg, .. } | ReadingBlock::PagePreview { jpeg, .. } => {
-                        jpeg.len() > 250_000
-                            || !jpeg.starts_with("/9j/")
-                            || !jpeg
-                                .bytes()
-                                .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
-                    }
-                    ReadingBlock::Table { rows, headers } => {
-                        rows.len() < 3
-                            || *headers >= rows.len()
-                            || rows[0].len() < 2
-                            || rows[0].len() > 8
-                            || rows.iter().any(|row| row.len() != rows[0].len())
-                    }
-                    _ => false,
-                })
-        }) {
+        if reading_layout
+            .as_ref()
+            .is_some_and(|layout| !valid_reading_layout(layout, layer.blocks.len()))
+        {
             return Err("PDF reading copy layout is invalid".into());
         }
         if model_revision.len() != 40

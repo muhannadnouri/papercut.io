@@ -11,6 +11,7 @@ export type UploadedDocumentTextStatus =
   | 'recognition-required'
 
 export interface PdfReview {
+  imageOnly?: boolean
   failedPages: number[]
   unrecognizedPages: number[]
   lowConfidencePages: number[]
@@ -21,7 +22,8 @@ export interface PdfReview {
 export interface UploadedDocument {
   ocrReview?: PdfReview
   importImageWarnings?: Record<string, number>
-  sourceFormatting?: { policy: string; warnings: string[] }
+  sourceFormatting?: { policy: string;
+    warnings: string[] }
   id: string
   url: string
   title: string
@@ -173,6 +175,7 @@ export interface UploadedDocumentBatchResult {
 
 export interface PdfPageTextLayer {
   hasStructuredContent?: boolean
+  hasPreview?: boolean
   /** Version 2 has filtered native runs with different indices from PDF.js. */
   schemaVersion: 1 | 2
   pageIndex: number
@@ -185,13 +188,17 @@ export interface PdfPageTextLayer {
     layoutVersion?: number
     needsReview?: boolean
     blankPage?: boolean
+    readingLayout?: Array<{ kind: string;
+      value?: { art?: boolean } }>
   }
   blocks: Array<{
     text: string
     bounds: [number, number, number, number]
     order: number
     confidence: number | null
-    styles?: Array<{ start: number; end: number; flags: number }>
+    styles?: Array<{ start: number;
+      end: number;
+      flags: number }>
   }>
 }
 
@@ -473,18 +480,22 @@ export async function getUploadedPdfNarrationSegments(
 
 export async function beginUploadedPdfRecognition(documentUrl: string, attempt: string): Promise<void> {
   const invoke = await loadTauriInvoke()
-  await invoke<void>('document_uploads_begin_pdf_recognition', { request: {
-    documentUrl,
-    attempt,
-  } })
+  await invoke<void>('document_uploads_begin_pdf_recognition', {
+    request: {
+      documentUrl,
+      attempt,
+    },
+  })
 }
 
 export async function discardUploadedPdfRecognition(documentUrl: string, attempt: string): Promise<void> {
   const invoke = await loadTauriInvoke()
-  await invoke<void>('document_uploads_discard_pdf_recognition', { request: {
-    documentUrl,
-    attempt,
-  } })
+  await invoke<void>('document_uploads_discard_pdf_recognition', {
+    request: {
+      documentUrl,
+      attempt,
+    },
+  })
 }
 
 export async function getUploadedPdfPageText(

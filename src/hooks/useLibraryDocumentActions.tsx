@@ -65,9 +65,8 @@ export function useLibraryDocumentActions({
       return
     }
     setShowDocuments(true)
-    if (result.selected === 1 &&
-        result.imported.length === 1 &&
-        result.imported[0].sourceKind === 'html') {
+    const singleImport = result.selected === 1 && result.imported.length === 1
+    if (singleImport && result.imported[0].sourceKind === 'html') {
       await handleViewDocument(result.imported[0].url)
     }
   }, [handleViewDocument, setShowDocuments])

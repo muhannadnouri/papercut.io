@@ -98,7 +98,8 @@ class Markup(HTMLParser):
 
 def gold_units(block, furniture=True):
     _, role, content, *_ = block
-    if role == "figure" or not furniture and role in ("header", "footer"):
+    skip_furniture = not furniture and role in ("header", "footer")
+    if role == "figure" or skip_furniture:
         return []
     if role == "list":
         return content
@@ -128,8 +129,10 @@ def geometry(words, width, height):
     for text, (x0, y0, x1, y1), _ in words:
         count = sum(not char.isspace() for char in text)
         total += count
-        if all(map(math.isfinite, (x0, y0, x1, y1))) and (
-                -1 <= x0 < x1 <= width + 1 and -1 <= y0 < y1 <= height + 1):
+        # Permit a one-pixel rounding difference at the page edges.
+        finite = all(map(math.isfinite, (x0, y0, x1, y1)))
+        inside_page = -1 <= x0 < x1 <= width + 1 and -1 <= y0 < y1 <= height + 1
+        if finite and inside_page:
             valid += count
     return valid, total
 

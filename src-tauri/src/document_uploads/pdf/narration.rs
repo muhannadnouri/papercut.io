@@ -396,7 +396,9 @@ pub(crate) fn prepare_search_page(page: PageTextLayer) -> SearchPage {
             }
         }
         let note = line.top > line.page_height * 0.7 && line.height < typical * 0.85;
-        if !toc && !index_page && !note && !reference_start.is_some_and(|start| index >= start) {
+        let in_references = reference_start.is_some_and(|start| index >= start);
+        let body_prose = !(toc || index_page || note || in_references);
+        if body_prose {
             candidates.push((range, key));
         }
     }

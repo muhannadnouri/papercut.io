@@ -36,6 +36,7 @@ import {
   isPdfRecognitionStatusForDocument,
   pdfRecognitionIndicatorState,
   pdfRecognitionIssueAction,
+  pdfReviewPageCount,
 } from './pdfRecognitionPromptState'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { PDF_OCR_INTERRUPTED } from './pdfRecognitionJob'
@@ -141,24 +142,44 @@ export function PdfRecognitionPrompt({
     }
   }, [documentUrl, ready, review])
   const completed = hasOcr || (ownsStatus && status.status === 'recognized')
-  const showForm = !recognizing && (!overview || !completed || interrupted || noText || (ownsStatus && status.status === 'error'))
+  const needsRecovery = interrupted || noText || (ownsStatus && status.status === 'error')
+  const showForm = !recognizing && (!overview || !completed || needsRecovery)
   const issues = ownsStatus ? status.recognitionIssues : undefined
-  const issueCount = (issues?.failedPages.length ?? 0) +
-    (issues?.unrecognizedPages.length ?? 0) +
-    (issues?.lowConfidencePages.length ?? 0)
-  const label = indicator === 'running'
-    ? t('library.status.recognitionProgressLabel')
-    : indicator === 'error'
-      ? `${t('reader.pdf.textRecognition')}: ${noText ? t('library.status.recognitionNoText') : status.message}`
-      : indicator === 'attention'
-        ? issueCount > 0
-          ? `${t('reader.pdf.textRecognition')}: ${t('library.status.recognitionPagesToReview', { count: issueCount })}`
-          : `${t('reader.pdf.textRecognition')}: ${t(interrupted
-            ? 'library.status.resumeRecognition'
-            : 'reader.pdf.makeSearchable')}`
-        : t('reader.pdf.textRecognition')
+  const issueCount = pdfReviewPageCount(issues)
+  function toolbarLabel() {
+    const title = t('reader.pdf.textRecognition')
+    switch (indicator) {
+      case 'running':
+        return t('library.status.recognitionProgressLabel')
+      case 'error':
+        return `${title}: ${noText ? t('library.status.recognitionNoText') : status.message}`
+      case 'attention': {
+        const action = interrupted ? 'library.status.resumeRecognition' : 'reader.pdf.makeSearchable'
+        const detail = issueCount ? t('library.status.recognitionPagesToReview', { count: issueCount }) : t(action)
+        return `${title}: ${detail}`
+      }
+      default:
+        return title
+    }
+  }
+  const label = toolbarLabel()
+
+  function recognitionAction() {
+    if (interrupted) {
+      return t('library.status.resumeRecognition')
+    }
+    if (retry) {
+      return t('reader.pdf.retryAction')
+    }
+    if (exportOpen || !overview || ready || activeEngine === 'myna') {
+      return t('reader.pdf.recognizeText')
+    }
+    return t(recognitionAvailable ? 'reader.pdf.improveSearchable' : 'reader.pdf.makeSearchable')
+  }
+
   function openView(next: 'overview' | 'retry' | 'all') {
-    nextFocus.current = next === 'overview' ? (retry ? '.pdf-recognition-again' : '.pdf-recognition-all') : 'h2'
+    const returnFocus = retry ? '.pdf-recognition-again' : '.pdf-recognition-all'
+    nextFocus.current = next === 'overview' ? returnFocus : 'h2'
     setView(next)
   }
 
@@ -193,14 +214,7 @@ export function PdfRecognitionPrompt({
           }}
         >
           <TextRecognitionIcon />
-          <span>{t(interrupted
-            ? 'library.status.resumeRecognition'
-            : retry ? 'reader.pdf.retryAction'
-              : exportOpen || !overview || ready || activeEngine === 'myna'
-                ? 'reader.pdf.recognizeText'
-                : recognitionAvailable
-                  ? 'reader.pdf.improveSearchable'
-                  : 'reader.pdf.makeSearchable')}</span>
+          <span>{recognitionAction()}</span>
         </button>
       </div>
     </div>
@@ -220,11 +234,13 @@ export function PdfRecognitionPrompt({
       }}
       onRetry={() => openView('retry')} />
   )
-  const canExport = ready || recognitionAvailable
-  const showTrigger = recognitionRequired || recognitionAvailable || ownsStatus || (ready && (legacyImport || hasOcr || mynaInstalled))
+  const canExport = ready || recognitionAvailable || (recognitionRequired && review?.imageOnly)
+  const canRerun = ready && (legacyImport || hasOcr || mynaInstalled)
+  const showTrigger = recognitionRequired || recognitionAvailable || ownsStatus || canRerun
   const portal = typeof document === 'undefined' ? undefined : document.fullscreenElement ?? document.body
   const exportDialog = exportOpen && (canExport && !operationBusy
     ? <PdfReadingCopyExport documentUrl={documentUrl} pageCount={pageCount}
+      imageOnly={review?.imageOnly}
       partial={recognitionAvailable || Boolean(review || issueAction)}
       onCancel={onCloseExport} onNotice={notice => {
         if (notice.status === 'success') {
