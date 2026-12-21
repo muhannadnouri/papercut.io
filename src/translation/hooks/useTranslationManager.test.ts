@@ -83,6 +83,25 @@ async function begin(modelId = request.modelId) {
   return { running }
 }
 
+it('reports an unresolved superseded strict translation refresh', async () => {
+  let finishOlder!: () => void
+  let finishNewer!: () => void
+  mock.list.mockReturnValueOnce(new Promise(resolve => {
+    finishOlder = () => resolve([])
+  })).mockReturnValueOnce(new Promise(resolve => {
+    finishNewer = () => resolve([])
+  }))
+  await act(async () => {
+    const older = manager.refresh({ throwOnError: true })
+    const rejected = expect(older).rejects.toThrow('superseded')
+    const newer = manager.refresh()
+    finishOlder()
+    await rejected
+    finishNewer()
+    await newer
+  })
+})
+
 describe('translation manager cancellation ownership', () => {
   it('keeps the current job when start and resume arrive together or during cancellation', async () => {
     let first!: Promise<void>

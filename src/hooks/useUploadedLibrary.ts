@@ -174,6 +174,7 @@ export function useUploadedLibrary() {
   const [operationInProgress, setOperationInProgress] = useState(false)
   const [inventoryLoaded, setInventoryLoaded] = useState(false)
   const inventoryRead = useRef(0)
+  const appliedInventoryRead = useRef(0)
   const checkedInterruptedRecognition = useRef(false)
   const operationInProgressRef = useRef(false)
   const importCancellation = useRef<ImportCancellation | null>(null)
@@ -195,22 +196,26 @@ export function useUploadedLibrary() {
   }, [])
 
   /** Mount and explicit refresh share one read order. Apply documents and folders together. */
-  const refreshUploadedLibrary = useCallback(async () => {
+  const refreshUploadedLibrary = useCallback(async ({ requireReconciled = false }: { requireReconciled?: boolean } = {}) => {
     const request = ++inventoryRead.current
     let library: UploadedLibraryState
     try {
       library = await loadUploadedLibrary()
     } catch (err) {
-      if (request === inventoryRead.current) {
+      if (request === inventoryRead.current || (requireReconciled && appliedInventoryRead.current < request)) {
         throw err
       }
       return
     }
     if (request !== inventoryRead.current) {
+      if (requireReconciled && appliedInventoryRead.current < request) {
+        throw new Error('Library refresh was superseded before reconciliation')
+      }
       return
     }
     setUploadedDocuments(library.documents)
     setUploadedLibraryOrganization(library.organization)
+    appliedInventoryRead.current = request
 
     setInventoryLoaded(true)
   }, [])
@@ -218,7 +223,7 @@ export function useUploadedLibrary() {
   // A read failure after a committed write must not replace the write's outcome.
   const refreshLibraryAfterMutation = useCallback(async () => {
     try {
-      await refreshUploadedLibrary()
+      await refreshUploadedLibrary({ requireReconciled: true })
       return true
     } catch (err) {
       console.warn('Unable to refresh the Library after a change:', err)

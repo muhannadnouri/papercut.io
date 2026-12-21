@@ -264,6 +264,27 @@ it('keeps the accepted Library inventory when the startup read finishes last', a
   }
 })
 
+it('reports a strict refresh that was superseded before any newer inventory applied', async () => {
+  const view = await mount()
+  const older = deferred<uploads.UploadedDocument[]>()
+  const newer = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise)
+  try {
+    await act(async () => {
+      const refresh = view.library.refreshUploadedLibrary({ requireReconciled: true })
+      const rejected = expect(refresh).rejects.toThrow('superseded')
+      const next = view.library.refreshUploadedLibrary()
+      older.resolve([])
+      await rejected
+      newer.resolve([document])
+      await next
+    })
+    expect(view.library.uploadedDocuments).toEqual([document])
+  } finally {
+    await view.dispose()
+  }
+})
+
 it('discards an inventory read started before a confirmed rename', async () => {
   vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([document])
   const view = await mount()

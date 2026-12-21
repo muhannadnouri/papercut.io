@@ -777,3 +777,30 @@ it('reports current refresh errors to transfer callers and ignores superseded fa
     await harness.dispose()
   }
 })
+
+it.each([true, false])('requires reconciliation even when an older registry read succeeds: %s', async (olderSucceeds) => {
+  const harness = await mount()
+  try {
+    const failure = new Error('Registry unavailable')
+    let finishOlder!: () => void
+    let failNewer!: () => void
+    vi.mocked(api.listNativeSavedAudiobooks)
+      .mockReturnValueOnce(new Promise((resolve, reject) => {
+        finishOlder = () => olderSucceeds ? resolve([]) : reject(failure)
+      }))
+      .mockReturnValueOnce(new Promise((_resolve, reject) => {
+        failNewer = () => reject(failure)
+      }))
+    await act(async () => {
+      const older = harness.current.refreshSavedAudiobooks({ throwOnError: true })
+      const rejected = expect(older).rejects.toThrow()
+      const newer = harness.current.refreshSavedAudiobooks()
+      finishOlder()
+      await rejected
+      failNewer()
+      await newer
+    })
+  } finally {
+    await harness.dispose()
+  }
+})

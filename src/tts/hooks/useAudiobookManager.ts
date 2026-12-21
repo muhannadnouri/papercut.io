@@ -116,6 +116,7 @@ export function useAudiobookManager({
   const ttsDtype: TtsDtype = initialAudioPreferences.dtype
   const [savedAudiobooks, setSavedAudiobooks] = useState<SavedAudiobookRecord[]>([])
   const savedAudiobookRead = useRef(0)
+  const appliedAudiobookRead = useRef(0)
   const [audioSavedOnly, setAudioSavedOnly] = useState(initialAudioPreferences.audioSavedOnly)
   const { confirm: confirmAudiobookAction, dialog: confirmationDialog } = useAppConfirmation()
   const autoSelectedDocumentRef = useRef<string | null>(null)
@@ -218,14 +219,22 @@ export function useAudiobookManager({
     try {
       const records = await listNativeSavedAudiobooks()
       if (request !== savedAudiobookRead.current) {
+        // Starting a newer read is not evidence that it applied its inventory.
+        if (throwOnError && appliedAudiobookRead.current < request) {
+          throw new Error('Saved audiobook refresh was superseded before reconciliation')
+        }
         return
       }
       setSavedAudiobooks(previous => records.map(record => ({
         ...record,
         requiresRegeneration: previous.find(old => old.id === record.id && old.savedAt === record.savedAt)?.requiresRegeneration,
       })))
+      appliedAudiobookRead.current = request
     } catch (err) {
       if (request !== savedAudiobookRead.current) {
+        if (throwOnError && appliedAudiobookRead.current < request) {
+          throw err
+        }
         return
       }
       logTtsDiagnostic('[tts-native] saved audiobook registry failed', {
