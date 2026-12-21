@@ -31,6 +31,7 @@ pub(crate) enum ReadingBlock {
         page_width_percent: Option<u8>,
     },
     List(Vec<String>),
+    SectionBreak,
     Contents(Vec<(String, ContentsPage)>),
     PagePreview {
         jpeg: String,

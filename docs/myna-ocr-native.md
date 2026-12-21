@@ -57,12 +57,12 @@ Library Transfer carries the original PDF. Recognized text, layout and the
 review list stay on the device. Run recognition again on the receiving device
 to rebuild them.
 
-The **Reading Copy Information** panel lists known text sources for the selected
+The **About This HTML Copy** panel lists known text sources for the selected
 pages. A retry can leave a mix of original PDF text, Tesseract and Myna OCR.
 Source labels describe whole pages and do not identify the engine for each word.
-The panel also records selected pages, omissions,
-image pages, and pages to review, with links to their locations and the original
-PDF. Uncertain contents page numbers are marked with a dotted underline.
+**View Page Details** lists each affected page once, with links to the HTML
+and the original PDF. It also identifies omitted pages and pages included as
+images. Uncertain contents page numbers are marked with a dotted underline.
 Review warnings remain available after closing the recognition notice.
 Check exact wording, numbers, and diagrams against the PDF.
 

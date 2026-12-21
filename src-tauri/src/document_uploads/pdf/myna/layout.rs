@@ -527,6 +527,15 @@ fn text_blocks<'a>(
     let mut items = Vec::new();
     let mut previous: Option<&Line> = None;
     for (index, &line) in ordered.iter().enumerate() {
+        if section_break(&line.text) {
+            flush_paragraph(&mut paragraph, blocks);
+            if !items.is_empty() {
+                blocks.push(ReadingBlock::List(std::mem::take(&mut items)));
+            }
+            blocks.push(ReadingBlock::SectionBreak);
+            previous = None;
+            continue;
+        }
         if let Some(item) = bullet(&line.text) {
             flush_paragraph(&mut paragraph, blocks);
             items.push(item.to_owned());
@@ -633,6 +642,15 @@ fn flush_paragraph(paragraph: &mut Vec<String>, blocks: &mut Vec<ReadingBlock>) 
     if !paragraph.is_empty() {
         blocks.push(ReadingBlock::Paragraph(std::mem::take(paragraph)));
     }
+}
+
+/// A standalone ornament can start with the same marker as a list item.
+fn section_break(text: &str) -> bool {
+    text.trim() == "⁂"
+        || text
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .eq("***".chars())
 }
 
 fn bullet(text: &str) -> Option<&str> {
@@ -759,6 +777,37 @@ fn cropped_figure(caption: String, crop: &DynamicImage, page_width: u32) -> Opti
     })
 }
 
+/// PDF masks and artwork can paint the same area in several passes. The
+/// raster already contains their composite, so crop each area just once.
+/// Compare positions on this page only. Repeated logos elsewhere are valid.
+fn image_crops(regions: &[[f32; 4]]) -> Vec<[f32; 4]> {
+    let mut crops: Vec<[f32; 4]> = Vec::new();
+    for &[x, y, width, height] in regions {
+        if width <= 0.0 || height <= 0.0 {
+            continue;
+        }
+        let mut rect = [x, y, x + width, y + height];
+        // At most 16 regions. Recheck after a merge that expands the bounds.
+        while let Some(index) = crops.iter().position(|&[l, t, r, b]| {
+            let [left, top, right, bottom] = rect;
+            let overlap_x = (right.min(r) - left.max(l)).max(0.0);
+            let overlap_y = (bottom.min(b) - top.max(t)).max(0.0);
+            let smaller = ((right - left) * (bottom - top)).min((r - l) * (b - t));
+            overlap_x * overlap_y >= 0.9 * smaller
+        }) {
+            let [l, t, r, b] = crops.remove(index);
+            rect = [
+                l.min(rect[0]),
+                t.min(rect[1]),
+                r.max(rect[2]),
+                b.max(rect[3]),
+            ];
+        }
+        crops.push(rect);
+    }
+    crops
+}
+
 /// Preserve painted image objects from a visible native page, including
 /// small illustrations that fall below the general raster coverage threshold.
 pub(super) fn insert_native_images(
@@ -785,11 +834,11 @@ pub(super) fn insert_native_images(
     let sx = raster.width() as f32 / width;
     let sy = raster.height() as f32 / height;
     let mut inserted = false;
-    for &[x, y, w, h] in regions {
+    for [x, y, x_end, y_end] in image_crops(regions) {
         let left = (x * sx).floor().clamp(0.0, raster.width() as f32) as u32;
         let top = (y * sy).floor().clamp(0.0, raster.height() as f32) as u32;
-        let right = ((x + w) * sx).ceil().clamp(0.0, raster.width() as f32) as u32;
-        let bottom = ((y + h) * sy).ceil().clamp(0.0, raster.height() as f32) as u32;
+        let right = (x_end * sx).ceil().clamp(0.0, raster.width() as f32) as u32;
+        let bottom = (y_end * sy).ceil().clamp(0.0, raster.height() as f32) as u32;
         if right <= left || bottom <= top {
             continue;
         }
@@ -808,7 +857,7 @@ pub(super) fn insert_native_images(
                 first.is_some_and(|text| {
                     lines
                         .iter()
-                        .any(|line| line.text == text && line.bounds[1] >= y + h)
+                        .any(|line| line.text == text && line.bounds[1] >= y_end)
                 })
             })
             .unwrap_or(blocks.len());
@@ -1093,6 +1142,38 @@ mod tests {
             number_confirmed: true,
             low_contrast: false,
         }
+    }
+
+    #[test]
+    fn ornaments_separate_lists_without_consuming_real_bullets() {
+        for ornament in ["* * *", "***", "⁂"] {
+            let lines = [
+                line("* First", [10., 10., 55., 20.]),
+                line(ornament, [30., 25., 60., 35.]),
+                line("• Second", [10., 40., 65., 50.]),
+            ];
+            let (_, blocks) = analyze(&lines, false, None);
+            assert!(
+                matches!(blocks.as_slice(), [ReadingBlock::List(first), ReadingBlock::SectionBreak, ReadingBlock::List(second)]
+                if first == &["First"] && second == &["Second"]),
+                "{blocks:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn overlapping_layers_share_a_crop_but_repeated_art_keeps_its_position() {
+        let regions = [
+            [0., 0., 100., 100.],
+            [2., 1., 100., 100.],
+            [20., 20., 40., 40.],
+            [20., 20., 40., 40.],
+            [110., 20., 40., 40.],
+        ];
+        assert_eq!(
+            image_crops(&regions),
+            [[0., 0., 102., 101.], [110., 20., 150., 60.]]
+        );
     }
 
     #[test]

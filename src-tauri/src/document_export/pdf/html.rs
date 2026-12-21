@@ -1,23 +1,4 @@
 use super::*;
-fn page_list(
-    writer: &mut impl Write,
-    label: &str,
-    pages: &[usize],
-    source_id: &str,
-) -> std::io::Result<()> {
-    if pages.is_empty() {
-        return Ok(());
-    }
-    write!(writer, "<li>{label} ({})<ul>", pages.len())?;
-    for page in pages {
-        write!(
-            writer,
-            r##"<li><a href="#page-{page}">PDF Page {page}</a> · <a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Source Page {page}</a></li>"##
-        )?;
-    }
-    writeln!(writer, "</ul></li>")
-}
-
 /// An equals sign alone is common in prose. Require a second math symbol
 /// before asking the reader to compare the line with the original.
 fn contains_math(block: &ReadingBlock) -> bool {
@@ -37,21 +18,21 @@ fn write_copy_information(
     selected_count: usize,
     total: usize,
     text_sources: &[&str],
-    warn: bool,
+    partial: bool,
+    review_count: usize,
 ) -> std::io::Result<()> {
-    if warn {
-        writeln!(
-            writer,
-            "<p>This reading copy may contain errors or missing content.</p>"
-        )?;
+    if review_count > 0 {
+        writeln!(writer, "<p>Some text may be missing or incorrect. Compare the flagged pages with the original PDF.</p>")?;
+    } else if partial {
+        writeln!(writer, "<p>Some text may be missing or incorrect.</p>")?;
     }
     writeln!(
         writer,
-        "<ul><li>Pages selected for conversion: {selected_count} of {}</li>",
+        "<ul><li>Pages Selected: {selected_count} of {}</li>",
         total
     )?;
     if !text_sources.is_empty() {
-        writeln!(writer, "<li>Text sources: {}</li>", text_sources.join(", "))?;
+        writeln!(writer, "<li>Text Sources: {}</li>", text_sources.join(", "))?;
     }
     Ok(())
 }
@@ -114,6 +95,9 @@ fn write_header(
 html {{ color-scheme: light dark }}
 body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-family: system-ui, sans-serif }}
 section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
+hr.section-break {{ border: 0; text-align: center; margin-block: 1.5em }}
+hr.section-break::before {{ content: "* * *" }}
+.export-note details li {{ margin-block: .6em }}
 p {{ overflow-wrap: anywhere }}
 .table-scroll {{ overflow-x: auto }}
 figure {{ margin-inline: 0 }}
@@ -141,7 +125,7 @@ figure img {{ max-width: 100%; height: auto }}
 table {{ border-collapse: collapse }}
 th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
-<aside class="export-note" role="doc-notice" aria-label="Reading Copy Information" translate="no"{english}><h2 id="reading-copy-information">Reading Copy Information</h2>"#
+<aside class="export-note" role="doc-notice" aria-label="About This HTML Copy" translate="no"{english}><h2 id="reading-copy-information">About This HTML Copy</h2>"#
     )?;
     Ok(())
 }
@@ -160,42 +144,45 @@ fn write_review_notice(
     headings: &HashMap<String, Option<usize>>,
 ) -> std::io::Result<()> {
     let selected_count = included.iter().filter(|&&keep| keep).count();
-    let mut flagged = Vec::new();
-    let mut geometry = Vec::new();
-    let mut image_pages = Vec::new();
-    let mut preview_pages = Vec::new();
-    let mut omitted = Vec::new();
-    let mut empty = Vec::new();
-    let mut mathematical = Vec::new();
-    let mut uncertain_pages = Vec::new();
-    let mut uncertain_count = 0;
+    let mut details = Vec::new();
+    let mut review_count = 0;
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
         if !included[index] {
-            if options.skipped_images.is_some() {
-                image_pages.push(page);
+            let reason = if options.skipped_images.is_some() {
+                "Included as an image"
             } else {
-                omitted.push(page);
-            }
+                "Omitted from this copy"
+            };
+            details.push((page, reason.to_owned()));
             continue;
         }
-        match review_pages.get(index) {
-            Some(PdfPageReview::Blank) => continue,
-            Some(PdfPageReview::Flagged) => flagged.push(page),
-            Some(PdfPageReview::MissingGeometry) => geometry.push(page),
-            _ => {}
+        let review = review_pages.get(index);
+        if review == Some(&PdfPageReview::Blank) {
+            continue;
         }
-        if blocks.is_empty() || matches!(blocks.as_slice(), [ReadingBlock::PagePreview { .. }]) {
-            empty.push(page);
-        }
-        if blocks
+        let mut reasons = Vec::new();
+        let preview = blocks
             .iter()
-            .any(|block| matches!(block, ReadingBlock::PagePreview { .. }))
-        {
-            preview_pages.push(page);
+            .any(|block| matches!(block, ReadingBlock::PagePreview { .. }));
+        let no_text = blocks.iter().all(|block| match block {
+            ReadingBlock::PagePreview { .. } => true,
+            ReadingBlock::Figure { caption, .. } => caption.is_empty(),
+            _ => false,
+        });
+        if preview {
+            reasons.push("PDF preview included");
+        }
+        if no_text {
+            reasons.push("No text recognized");
+        } else if review == Some(&PdfPageReview::Flagged) {
+            reasons.push("Check recognized text");
+        }
+        if review == Some(&PdfPageReview::MissingGeometry) {
+            reasons.push("Layout information unavailable");
         }
         if blocks.iter().any(contains_math) {
-            mathematical.push(page);
+            reasons.push("Check mathematical notation");
         }
         let uncertain = blocks
             .iter()
@@ -204,13 +191,19 @@ fn write_review_notice(
                 _ => None,
             })
             .flatten()
-            .filter(|(label, destination)| {
+            .any(|(label, destination)| {
                 contents_target(label, destination, printed_pages, headings, pages).1
-            })
-            .count();
-        if uncertain > 0 {
-            uncertain_pages.push(page);
-            uncertain_count += uncertain;
+            });
+        if uncertain {
+            reasons.push("Check dotted page numbers in the contents");
+        }
+        // A preview alone is informational. Count a page only once even if
+        // several checks apply, and show the same reasons in both layouts.
+        if reasons.len() > usize::from(preview) {
+            review_count += 1;
+        }
+        if !reasons.is_empty() {
+            details.push((page, reasons.join(". ")));
         }
     }
     write_copy_information(
@@ -218,26 +211,11 @@ fn write_review_notice(
         selected_count,
         pages.len(),
         &options.text_sources,
-        partial || !flagged.is_empty() || !geometry.is_empty() || !empty.is_empty(),
+        partial,
+        review_count,
     )?;
-    for (label, list) in [
-        ("Pages to review", &flagged),
-        ("Pages with unavailable layout details", &geometry),
-        ("Pages included as images", &image_pages),
-        ("Pages with source previews", &preview_pages),
-        ("Pages omitted", &omitted),
-        ("Pages with no recognized text", &empty),
-        ("Pages with mathematical notation to check", &mathematical),
-    ] {
-        if !list.is_empty() {
-            writeln!(writer, "<li>{label}: {}</li>", list.len())?;
-        }
-    }
-    if uncertain_count > 0 {
-        writeln!(
-            writer,
-            "<li>Unverified contents entries: {uncertain_count}</li>"
-        )?;
+    if review_count > 0 {
+        writeln!(writer, "<li>Pages to Review: {review_count}</li>")?;
     }
     writeln!(writer, "</ul>")?;
     if options
@@ -247,44 +225,17 @@ fn write_review_notice(
     {
         writeln!(writer, "<p>Unselected pages are included as images. Their text cannot be searched, translated or read aloud.</p>")?;
     }
-    if !mathematical.is_empty() {
-        writeln!(
-            writer,
-            "<p>Mathematical notation may contain recognition errors.</p>"
-        )?;
-    }
-    if uncertain_count > 0 {
-        writeln!(writer, "<p>Dotted page numbers could not be verified.</p>")?;
-    }
     writeln!(
         writer,
-        r##"<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Source PDF</a> · <a href="#reading-copy-start">Start Reading</a></p>"##
+        r##"<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Original PDF</a> · <a href="#reading-copy-start">Start Reading</a></p>"##
     )?;
-    if [
-        &flagged,
-        &geometry,
-        &image_pages,
-        &preview_pages,
-        &omitted,
-        &empty,
-        &mathematical,
-        &uncertain_pages,
-    ]
-    .iter()
-    .any(|list| !list.is_empty())
-    {
+    if !details.is_empty() {
         writeln!(writer, "<details><summary>View Page Details</summary><ul>")?;
-        for (label, list) in [
-            ("Pages to review", &flagged),
-            ("Pages with unavailable layout details", &geometry),
-            ("Pages included as images", &image_pages),
-            ("Pages with source previews", &preview_pages),
-            ("Pages omitted", &omitted),
-            ("No text recognized", &empty),
-            ("Mathematical notation to check", &mathematical),
-            ("Unverified contents entries", &uncertain_pages),
-        ] {
-            page_list(writer, label, list, source_id)?;
+        for (page, reason) in details {
+            writeln!(
+                writer,
+                r##"<li><a href="#page-{page}">PDF Page {page}</a> · {reason} · <a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Original Page {page}</a></li>"##
+            )?;
         }
         writeln!(writer, "</ul></details>")?;
     }
@@ -796,6 +747,9 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</figure>")?;
                 }
+                ReadingBlock::SectionBreak => {
+                    writeln!(writer, r#"<hr class="section-break" id="{id}">"#)?
+                }
                 ReadingBlock::List(items) => {
                     writeln!(
                         writer,
@@ -904,7 +858,7 @@ fn write_source_image(
     if link {
         write!(
             writer,
-            r#"<a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}" aria-label="Open Source Page {page}">"#
+            r#"<a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}" aria-label="Open Original Page {page}">"#
         )?;
     }
     let size = page_width_percent
@@ -929,7 +883,7 @@ fn write_source_page_link(
 ) -> std::io::Result<()> {
     writeln!(
         writer,
-        r#"<p class="page-links"{english}><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Source Page {page}</a></p>"#
+        r#"<p class="page-links"{english}><a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Original Page {page}</a></p>"#
     )
 }
 
