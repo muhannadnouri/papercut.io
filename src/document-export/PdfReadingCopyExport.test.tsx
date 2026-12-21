@@ -42,6 +42,11 @@ afterEach(async () => {
 })
 
 it('sends save outcomes to the app and keeps picker cancellation quiet', async () => {
+  vi.mocked(readPdfNavigation).mockImplementation(async (_url, _selected, signal) => {
+    // Early iOS 15 provides the aborted flag but no throwIfAborted method.
+    Object.defineProperty(signal, 'throwIfAborted', { value: undefined })
+    return undefined
+  })
   vi.mocked(invoke).mockResolvedValueOnce(null).mockRejectedValueOnce('disk error').mockResolvedValueOnce({ exceedsImportLimit: false })
   const onNotice = vi.fn()
   await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={onNotice} />))

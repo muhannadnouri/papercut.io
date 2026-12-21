@@ -67,7 +67,9 @@ it('uses native page labels, meaningful bookmarks, and reciprocal numeric note l
     promise: Promise.resolve(pdf),
     destroy,
   })
-  expect(await readPdfNavigation('/uploads/example.pdf')).toEqual({
+  const controller = new AbortController()
+  Object.defineProperty(controller.signal, 'throwIfAborted', { value: undefined })
+  expect(await readPdfNavigation('/uploads/example.pdf', undefined, controller.signal)).toEqual({
     labels: ['i', '1', '2'],
     outline: [
       {

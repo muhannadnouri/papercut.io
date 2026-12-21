@@ -137,6 +137,7 @@ describe('pdfOcrPageQuality', () => {
 
 it('releases the page when aborting a worker that never replies', async () => {
   const controller = new AbortController()
+  Object.defineProperty(controller.signal, 'reason', { value: undefined })
   const canvas = {
     width: 0,
     height: 0,

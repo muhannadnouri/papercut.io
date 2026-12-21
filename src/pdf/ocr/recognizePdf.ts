@@ -25,9 +25,9 @@ import {
 } from './pdfOcrReadiness'
 import {
   pdfOcrEngineOf,
-  throwIfPdfOcrAborted,
   type PdfOcrEngine,
 } from './pdfOcrEngine'
+import { throwIfPdfAborted } from '../pdfAbort'
 import {
   createTesseractPdfOcrEngine,
   type PdfOcrLanguage,
@@ -96,7 +96,7 @@ export async function recognizePdfDocument(
     throw new Error('Document does not support PDF text recognition')
   }
 
-  throwIfPdfOcrAborted(options.signal)
+  throwIfPdfAborted(options.signal)
   options.onProgress?.({
     phase: 'preparing',
     pageNumber: 0,
@@ -110,7 +110,7 @@ export async function recognizePdfDocument(
   }
   options.signal?.addEventListener('abort', abort, { once: true })
   try {
-    throwIfPdfOcrAborted(options.signal)
+    throwIfPdfAborted(options.signal)
     return await recognizePdfAttempt(document, language, options, attempt)
   } catch (error) {
     await discard()
@@ -158,7 +158,7 @@ async function recognizePdfAttempt(
 
   try {
     const pdf = await loadingTask.promise
-    throwIfPdfOcrAborted(options.signal)
+    throwIfPdfAborted(options.signal)
     const acceptedPages: number[] = []
     let hasPreview = false
     let hasUsableText = false
@@ -168,7 +168,7 @@ async function recognizePdfAttempt(
       lowConfidencePages: [],
     }
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-      throwIfPdfOcrAborted(options.signal)
+      throwIfPdfAborted(options.signal)
       const pageIndex = pageNumber - 1
       const existing = await readRecognitionLayer(document.url, pageIndex)
       const previousLength = existing ? pdfOcrPageQuality(existing).characters : 0
@@ -227,7 +227,7 @@ async function recognizePdfAttempt(
         })
         await engine.start?.()
         jobFailure = false
-        throwIfPdfOcrAborted(options.signal)
+        throwIfPdfAborted(options.signal)
         // Resumed and newly accepted pages must produce the same review list.
         function recordPage(layer: PdfPageTextLayer, quality: ReturnType<typeof pdfOcrPageQuality>) {
           if (quality.characters === 0) {
@@ -253,7 +253,7 @@ async function recognizePdfAttempt(
         const imageRegions = inspectNativeImages
           ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : []
         const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, hasImages, imageRegions)
-        throwIfPdfOcrAborted(options.signal)
+        throwIfPdfAborted(options.signal)
         if (!candidate) {
           if (!nativeUsable) {
             issues.unrecognizedPages.push(pageNumber)
@@ -285,7 +285,7 @@ async function recognizePdfAttempt(
         }
         recordPage(candidate, quality)
       } catch (error) {
-        throwIfPdfOcrAborted(options.signal)
+        throwIfPdfAborted(options.signal)
         if (jobFailure) {
           throw error
         }
@@ -318,7 +318,7 @@ async function recognizePdfAttempt(
       pageNumber: pdf.numPages,
       pageCount: pdf.numPages,
     })
-    throwIfPdfOcrAborted(options.signal)
+    throwIfPdfAborted(options.signal)
     const hasWarnings = issues.failedPages.length + issues.unrecognizedPages.length + issues.lowConfidencePages.length > 0
     const updated = await finalizeUploadedPdf(
       document.url,

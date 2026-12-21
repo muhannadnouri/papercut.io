@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
+import { throwIfPdfAborted } from '../pdfAbort'
 import {
-  throwIfPdfOcrAborted,
   withPdfOcrCanvas,
   type PdfOcrEngine,
 } from './pdfOcrEngine'
@@ -33,7 +33,7 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
       const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
       const png = await withPdfOcrCanvas(page, scale, signal, (canvas) =>
         canvas.toDataURL('image/png').slice('data:image/png;base64,'.length))
-      throwIfPdfOcrAborted(signal)
+      throwIfPdfAborted(signal)
       return invoke<PdfPageTextLayer | null>('myna_ocr_recognize', {
         job,
         page: {
