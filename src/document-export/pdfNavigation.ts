@@ -87,7 +87,8 @@ function distance(link: Link, target: Link) {
   return Math.hypot(Math.max(x0 - link.x, 0, link.x - x1), Math.max(y0 - link.y, 0, link.y - y1))
 }
 
-async function readNotes(pdf: PDFDocumentProxy, linkType: number) {
+async function readNotes(pdf: PDFDocumentProxy, linkType: number, selected?: number[]) {
+  const included = selected && new Set(selected)
   const annotations = await pdf.getAnnotationsByType(new Set([linkType]), new Set()) ?? []
   if (annotations.length > 4000) {
     return []
@@ -97,11 +98,14 @@ async function readNotes(pdf: PDFDocumentProxy, linkType: number) {
     const item = raw as { pageIndex: number,
       rect: number[],
       dest: unknown }
+    if (included && !included.has(item.pageIndex + 1)) {
+      continue
+    }
     if (!Array.isArray(item.rect) || item.rect.length !== 4 || !item.rect.every(Number.isFinite)) {
       continue
     }
     const target = await destination(pdf, item.dest).catch(() => undefined)
-    if (target?.dest[1]?.name !== 'XYZ') {
+    if (target?.dest[1]?.name !== 'XYZ' || (included && !included.has(target.page))) {
       continue
     }
     const [, , x, y] = target.dest
@@ -188,7 +192,7 @@ async function readNotes(pdf: PDFDocumentProxy, linkType: number) {
   return notes
 }
 
-async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentProxy, linkType: number) => Promise<T>): Promise<T> {
+export async function openSourcePdf(documentUrl: string) {
   const sourceUrl = await getUploadedPdfAssetUrl(documentUrl)
   const pdfjs = await loadPdfJs()
   const assetRoot = pdfJsAssetRoot()
@@ -199,21 +203,29 @@ async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentP
     standardFontDataUrl: `${assetRoot}standard_fonts/`,
     wasmUrl: `${assetRoot}wasm/`,
   })
+  return {
+    task,
+    linkType: pdfjs.AnnotationType.LINK,
+  }
+}
+
+async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentProxy, linkType: number) => Promise<T>): Promise<T> {
+  const { task, linkType } = await openSourcePdf(documentUrl)
   try {
-    return await consume(await task.promise, pdfjs.AnnotationType.LINK)
+    return await consume(await task.promise, linkType)
   } finally {
     await task.destroy()
   }
 }
 
 /** Read optional navigation from the actual PDF at export time. */
-export async function readPdfNavigation(documentUrl: string): Promise<PdfNavigation | undefined> {
+export async function readPdfNavigation(documentUrl: string, selected?: number[]): Promise<PdfNavigation | undefined> {
   try {
     return await withSourcePdf(documentUrl, async (pdf, linkType) => {
       const [labels, outline, notes] = await Promise.all([
         pdf.getPageLabels().catch(() => null),
         readOutline(pdf).catch(() => []),
-        readNotes(pdf, linkType).catch(() => []),
+        readNotes(pdf, linkType, selected).catch(() => []),
       ])
       if (!labels?.length && !outline.length && !notes.length) {
         return
@@ -226,6 +238,21 @@ export async function readPdfNavigation(documentUrl: string): Promise<PdfNavigat
     })
   } catch {
     return undefined
+  }
+}
+
+export async function renderPage(pdf: PDFDocumentProxy, number: number, signal?: AbortSignal) {
+  const page = await pdf.getPage(number)
+  try {
+    const { width, height } = page.getViewport({ scale: 1 })
+    const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
+    const image = await withPdfOcrCanvas(page, scale, signal, canvas => canvas.toDataURL('image/jpeg', 0.9))
+    if (!image.startsWith('data:image/jpeg;base64,')) {
+      throw new Error('Could not render PDF page')
+    }
+    return image.slice('data:image/jpeg;base64,'.length)
+  } finally {
+    page.cleanup()
   }
 }
 
@@ -242,23 +269,12 @@ export async function readPdfPageImages(documentUrl: string, pageCount: number, 
       if (included.has(number)) {
         continue
       }
-      const page = await pdf.getPage(number)
-      try {
-        const { width, height } = page.getViewport({ scale: 1 })
-        const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
-        const image = await withPdfOcrCanvas(page, scale, undefined, canvas => canvas.toDataURL('image/jpeg', 0.9))
-        if (!image.startsWith('data:image/jpeg;base64,')) {
-          throw new Error('Could not render PDF page')
-        }
-        const jpeg = image.slice('data:image/jpeg;base64,'.length)
-        bytes += jpeg.length
-        if (bytes > 64 * 1024 * 1024) {
-          throw new RangeError('PDF page images exceed the export limit')
-        }
-        images[number] = jpeg
-      } finally {
-        page.cleanup()
+      const jpeg = await renderPage(pdf, number)
+      bytes += jpeg.length
+      if (bytes > 64 * 1024 * 1024) {
+        throw new RangeError('PDF page images exceed the export limit')
       }
+      images[number] = jpeg
     }
     return images
   })

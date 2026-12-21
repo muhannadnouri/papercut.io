@@ -162,6 +162,7 @@ pub(crate) fn restore_transferred_pdf<R: Runtime>(
         cover_media_type: None,
         text_status: "processing".into(),
         ocr_generation: None,
+        ocr_review: None,
     })
 }
 
@@ -282,6 +283,7 @@ fn persist_unindexed_pdf<R: Runtime>(
         cover_media_type: None,
         text_status: "processing".into(),
         ocr_generation: None,
+        ocr_review: None,
     })
 }
 

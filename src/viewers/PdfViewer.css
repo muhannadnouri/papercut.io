@@ -78,7 +78,7 @@ html[dir="rtl"] .pdf-search-target-status {
   white-space: pre;
 }
 
-.pdf-viewer .page:has(> .pdf-ocr-text-layer[data-ocr-engine="myna"]) > .textLayer {
+.pdf-viewer .page:has(> .pdf-ocr-text-layer) > .textLayer {
   visibility: hidden;
 }
 

@@ -1,60 +1,47 @@
 .pdf-recognition-reading-copy {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.65rem;
-  margin-block-start: 0.65rem;
-  padding-block-start: 0.6rem;
-  border-block-start: 1px solid var(--border);
+  display: grid;
+  gap: 0.75rem;
+  font-size: 0.85rem;
 }
 
 .pdf-recognition-reading-copy p {
-  flex: 1 1 9rem;
   margin: 0;
   color: var(--text-muted);
   font-size: 0.8rem;
   line-height: 1.35;
 }
 
-.pdf-recognition-prompt-export {
-  background: var(--surface-accent-strong);
-}
-
-.pdf-reading-copy-options {
-  flex: 1 1 100%;
-  font-size: 0.85rem;
-}
-
-.pdf-reading-copy-options summary {
-  cursor: pointer;
-  color: var(--text-muted);
-}
-
-.pdf-reading-copy-options fieldset {
+.pdf-recognition-reading-copy fieldset {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem 0.8rem;
+  gap: 0.4rem 0.8rem;
   border: 0;
-  margin: 0.5rem 0 0;
+  margin: 0;
   padding: 0;
   min-inline-size: 0;
 }
 
-.pdf-reading-copy-options legend {
+.pdf-recognition-reading-copy legend {
   margin-block-end: 0.3rem;
-  color: var(--text-muted);
+  font-weight: 650;
 }
 
-.pdf-reading-copy-options label {
+.pdf-recognition-reading-copy label {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   cursor: pointer;
 }
 
-.pdf-reading-copy-options input {
+.pdf-recognition-reading-copy input {
   accent-color: var(--accent-text);
+  color-scheme: var(--color-scheme);
   margin: 0;
+}
+
+.pdf-recognition-reading-copy :focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
 }
 
 .pdf-reading-copy-source-links {
@@ -63,17 +50,33 @@
 
 .pdf-reading-copy-range {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.45rem;
   flex-basis: 100%;
-  min-width: 0;
+  min-inline-size: 0;
 }
+
 .pdf-reading-copy-range input[type="text"] {
-  width: 100%;
-  box-sizing: border-box;
+  inline-size: 100%;
   font: inherit;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.35rem;
+  border-radius: var(--radius-control);
   padding: 0.4rem 0.55rem;
+}
+
+.pdf-reading-copy-range .pdf-reading-copy-range-error {
+  color: var(--danger-accent);
+}
+
+.pdf-recognition-prompt-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+@media (pointer: coarse) {
+  .pdf-recognition-reading-copy fieldset label:has(input) {
+    min-block-size: 1.75rem;
+  }
 }

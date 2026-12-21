@@ -34,16 +34,16 @@ export function pdfRecognitionIndicatorState(
   return textStatus === 'recognition-required' ? 'attention' : 'none'
 }
 
-/** Retry technical failures, but let users accept usable partial or review-only OCR. */
+/** Retry technical failures, but keep uncertain pages available for review. */
 export function pdfRecognitionIssueAction(
   issues?: PdfRecognitionIssues,
-): 'retry' | 'accept' | null {
+): 'retry' | 'review' | null {
   if ((issues?.failedPages.length ?? 0) > 0) {
     return 'retry'
   }
   if ((issues?.unrecognizedPages.length ?? 0) > 0 ||
       (issues?.lowConfidencePages.length ?? 0) > 0) {
-    return 'accept'
+    return 'review'
   }
   return null
 }

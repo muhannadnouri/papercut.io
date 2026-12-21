@@ -41,7 +41,7 @@ pub(crate) fn list_uploads<R: Runtime>(
     let mut stmt = db
         .prepare(
             "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting, \
-             (SELECT NULLIF(generation, 0) FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id) \
+             (SELECT NULLIF(generation, 0) FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id), (SELECT review FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id) \
              FROM uploaded_documents ORDER BY imported_at_ms DESC",
         )
         .map_err(db_err)?;
@@ -59,7 +59,7 @@ pub(crate) fn find_upload_by_id(
 ) -> Result<Option<UploadedDocument>, String> {
     db.query_row(
         "SELECT id, url, title, original_file_name, format, source_kind, imported_at_ms, bytes, sections, cover_media_type, text_status, source_formatting, \
-             (SELECT NULLIF(generation, 0) FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id) \
+             (SELECT NULLIF(generation, 0) FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id), (SELECT review FROM uploaded_pdf_ocr_state WHERE document_id = uploaded_documents.id) \
          FROM uploaded_documents WHERE id = ?1",
         [id],
         uploaded_document_from_row,
@@ -95,6 +95,9 @@ fn uploaded_document_from_row(row: &Row<'_>) -> rusqlite::Result<UploadedDocumen
         cover_media_type: row.get(9)?,
         text_status: row.get(10)?,
         ocr_generation: row.get(12)?,
+        ocr_review: row
+            .get::<_, Option<String>>(13)?
+            .and_then(|raw| serde_json::from_str(&raw).ok()),
     })
 }
 
@@ -272,6 +275,12 @@ fn initialize_database(mut db: Connection) -> Result<Connection, String> {
             ));
         }
     }
+    ensure_column(
+        &tx,
+        "uploaded_pdf_ocr_state",
+        "review",
+        "ALTER TABLE uploaded_pdf_ocr_state ADD COLUMN review TEXT",
+    )?;
     ensure_schema_columns(&tx)?;
     if previous_schema_version < 6 {
         backfill_pdf_text_status(&tx)?;

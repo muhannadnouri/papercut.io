@@ -15,9 +15,22 @@ Myna improves recognition and where the existing paths perform better.
    Tesseract is available in the engine selector and as a retry after a Myna
    job flags pages. With Tesseract, choose the document language, then use
    **Make Searchable** for a scan or **Recognize More Text** for a hybrid.
-3. Use **Export Reading Copy** in the same menu. The ZIP contains
-   `reading.html` and the original `original.pdf`. Extract both files together
-   to open source links in a browser. Under **Export Options**, choose
+   For PDFs imported before recognition revisions were tracked, run text
+   recognition once to refresh mixed visible and hidden text before exporting.
+   Existing books are not reindexed automatically.
+3. Papercut saves usable text automatically. Open **Affected Pages** and
+   choose a page number to compare the PDF with the recognized text. On a
+   narrow screen, switch between **Original PDF** and **Recognized Text**.
+   **Retry Pages** processes only the affected pages. **Recognize Again**
+   runs the chosen engine across the document, even when warnings remain.
+   Papercut keeps the earlier result if switching engines would lose text
+   or replace structured content with plain text. **Done** closes the
+   notice and keeps the review list available.
+4. Choose **Export as HTML** on the PDF toolbar or in **Document Actions**.
+   PDFs with usable indexed text can export directly. For a scan, start text
+   recognition in the dialog. Export settings appear when the text is ready.
+   The ZIP contains `reading.html` and the complete original `original.pdf`.
+   Extract both files together to open source links in a browser. Choose
    page-by-page or continuous reading, and optionally show a source link on
    every page. Choose **Selected Pages** to enter PDF page numbers or ranges.
    Unselected pages can be included as rendered images or omitted. The original
@@ -25,7 +38,8 @@ Myna improves recognition and where the existing paths perform better.
    text for translation or narration. These options use committed recognition
    results and do not require another OCR job. When the HTML is imported or
    translated in Papercut, source links open the matching PDF if it is in the
-   Library.
+   Library. HTML files larger than 25 MB can open in a browser but exceed
+   Papercut’s import limit. Export fewer pages and omit the rest to reduce size.
 
 A reading copy can include headings, lists, tables, figures, and notes. Papercut
 keeps a source anchor for each page and block, links note references when their
@@ -36,7 +50,7 @@ unambiguous number can provide additional note-destination evidence.
 The **Reading Copy Information** panel records selected pages, omissions,
 image pages, and pages to review, with links to their locations and the original
 PDF. Uncertain contents page numbers are marked with a dotted underline.
-Review warnings remain available even after accepting the text for reading.
+Review warnings remain available after closing the recognition notice.
 Check exact wording, numbers, and diagrams against the PDF.
 
 ## Implementation
@@ -53,7 +67,12 @@ Check exact wording, numbers, and diagrams against the PDF.
 - [PDF indexing](../src-tauri/src/document_uploads/pdf/index.rs) stages OCR
   by attempt and publishes the page layers, Find and Library search rows,
   reading layout, and coverage in one SQLite transaction. Cancellation
-  discards staged work. Process interruption can resume it. Committed layers
+  discards staged work. A resumed job publishes only the page indices it
+  accepted. Dismissing the interruption discards its staged results.
+  New OCR layouts live in the committed page layer. File-backed pages
+  retain a separate snapshot for export if geometry becomes unavailable.
+  Filtered native pages use version 2 of the page layer so Find and narration
+  use the filtered coordinates instead of raw PDF.js item positions. Committed layers
   drive the reader overlay and the shared narration projection. The reader
   and narration cache refresh using the committed revision.
 - [Document export](../src-tauri/src/document_export/mod.rs) owns ZIP writing,

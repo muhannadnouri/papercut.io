@@ -6,7 +6,7 @@ use crate::document_uploads::pdf::{
 };
 use crate::document_uploads::{
     escape_html_text, get_pdf_source_path, pdf_reading_text, with_document_reference_lock,
-    PdfReadingText, MAX_PDF_UPLOAD_BYTES,
+    PdfReadingText, MAX_PDF_UPLOAD_BYTES, MAX_UPLOAD_BYTES,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
@@ -60,33 +60,47 @@ struct NativeNote {
     target_page: usize,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportResult {
+    exceeds_import_limit: bool,
+}
+
 #[tauri::command]
 pub async fn export_pdf_reading_copy<R: Runtime>(
     app: tauri::AppHandle<R>,
     window: tauri::WebviewWindow<R>,
     document_url: String,
     options: Option<ReadingCopyOptions>,
-) -> Result<bool, String> {
+) -> Result<Option<ExportResult>, String> {
     if window.label() != "main" {
         return Err("Export requires the main reader window.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
+        let options = options.unwrap_or_default();
         let (text, mut source) = with_document_reference_lock(|| {
-            let text = pdf_reading_text(&app, &document_url)?;
+            let text = pdf_reading_text(&app, &document_url, |count| {
+                page_mask(&options, count).map_err(save_error)
+            })?;
             let path = get_pdf_source_path(&app, &document_url)?;
             let file = File::open(path).map_err(save_error)?;
             Ok((text, file))
         })?;
-        let options = options.unwrap_or_default();
-        selection(&options, text.pages.len()).map_err(save_error)?;
-        save_zip(
+        let mut html_size = 0;
+        let saved = save_zip(
             &app,
             ZipExport {
                 title: "Export PDF Reading Copy",
                 file_name: "pdf-reading-copy.zip",
             },
-            |file| write_copy(file, &text, &mut source, options),
-        )
+            |file| {
+                html_size = write_copy(file, text, &mut source, options)?;
+                Ok(())
+            },
+        )?;
+        Ok(saved.then_some(ExportResult {
+            exceeds_import_limit: html_size > MAX_UPLOAD_BYTES,
+        }))
     })
     .await
     .map_err(save_error)?
@@ -94,17 +108,17 @@ pub async fn export_pdf_reading_copy<R: Runtime>(
 
 fn write_copy<W: Write + Seek>(
     file: W,
-    text: &PdfReadingText,
+    text: PdfReadingText,
     source: &mut impl Read,
     options: ReadingCopyOptions,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let mut pages: Vec<_> = text
         .pages
         .iter()
-        .zip(&text.layouts)
+        .zip(text.layouts)
         .map(|(page, layout)| {
             if let Some(layout) = layout {
-                return layout.clone();
+                return layout;
             }
             page.lines()
                 .map(str::trim)
@@ -259,6 +273,7 @@ pub(crate) fn write_reading_copy<W: Write + Seek>(
             ..Default::default()
         },
     )
+    .map(|_| ())
 }
 
 fn write_copy_with_metadata<W: Write + Seek>(
@@ -272,7 +287,7 @@ fn write_copy_with_metadata<W: Write + Seek>(
     styles: &[ReadingStyles],
     seam_edges: &[ReadingSeamEdges],
     options: ReadingCopyOptions,
-) -> Result<(), String> {
+) -> Result<u64, String> {
     let mut zip = zip::ZipWriter::new(file);
     let mut source = HashedSource {
         source,
@@ -293,8 +308,12 @@ fn write_copy_with_metadata<W: Write + Seek>(
             .compression_method(zip::CompressionMethod::Deflated),
     )
     .map_err(save_error)?;
+    let mut html = CountBytes {
+        writer: &mut zip,
+        bytes: 0,
+    };
     write_html(
-        &mut zip,
+        &mut html,
         title,
         &source_id,
         partial,
@@ -306,8 +325,26 @@ fn write_copy_with_metadata<W: Write + Seek>(
         options,
     )
     .map_err(save_error)?;
+    let bytes = html.bytes;
     zip.finish().map_err(save_error)?;
-    Ok(())
+    Ok(bytes)
+}
+
+struct CountBytes<W> {
+    writer: W,
+    bytes: u64,
+}
+
+impl<W: Write> Write for CountBytes<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let written = self.writer.write(buf)?;
+        self.bytes += written as u64;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.writer.flush()
+    }
 }
 
 struct HashedSource<'a, R> {
@@ -323,7 +360,7 @@ impl<R: Read> Read for HashedSource<'_, R> {
     }
 }
 
-fn selection(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<bool>> {
+fn page_mask(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<bool>> {
     let invalid = || {
         std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -346,8 +383,19 @@ fn selection(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<
         }
         included[page - 1] = true;
     }
+    Ok(included)
+}
+
+fn selection(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<bool>> {
+    let included = page_mask(options, count)?;
+    let invalid = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Invalid PDF page selection or page images",
+        )
+    };
     if let Some(images) = &options.skipped_images {
-        if images.len() != count - selected.len() {
+        if images.len() != included.iter().filter(|&&keep| !keep).count() {
             return Err(invalid());
         }
         let mut bytes = 0usize;
@@ -444,6 +492,8 @@ fn write_html(
     let arabic = predominantly_arabic(
         pages
             .iter()
+            .zip(&included)
+            .filter_map(|(page, &keep)| keep.then_some(page))
             .flatten()
             .filter_map(|block| match block {
                 ReadingBlock::Paragraph(lines) | ReadingBlock::List(lines) => {
@@ -619,11 +669,12 @@ fn write_html(
             continue;
         }
         match review_pages.get(index) {
+            Some(PdfPageReview::Blank) => continue,
             Some(PdfPageReview::Flagged) => flagged.push(page),
             Some(PdfPageReview::MissingGeometry) => geometry.push(page),
             _ => {}
         }
-        if blocks.is_empty() {
+        if blocks.is_empty() || matches!(blocks.as_slice(), [ReadingBlock::PagePreview { .. }]) {
             empty.push(page);
         }
         if blocks
@@ -790,6 +841,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
         .take(2000)
         .filter(|entry| {
             (1..=pages.len()).contains(&entry.page)
+                && (included[entry.page - 1] || options.skipped_images.is_some())
                 && !entry.title.trim().is_empty()
                 && entry.title.chars().count() <= 500
                 && entry.depth <= 12
@@ -877,6 +929,10 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
             }
             continue;
         }
+        if included[index] && review_pages.get(index) == Some(&PdfPageReview::Blank) {
+            writeln!(writer, r#"<span id="page-{page}"></span>"#)?;
+            continue;
+        }
         let continuation_on_this_page = continuations[index];
         if options.continuous {
             if continuation_on_this_page.is_none() {
@@ -928,6 +984,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                 jpeg,
                 "Image of PDF page",
                 options.show_source_page_links,
+                None,
             )?;
             writeln!(
                 writer,
@@ -1072,7 +1129,11 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                     write_outline_link(writer, text, outlines[index], &headings)?;
                     writeln!(writer, "</{tag}>")?;
                 }
-                ReadingBlock::Figure { caption, jpeg } => {
+                ReadingBlock::Figure {
+                    caption,
+                    jpeg,
+                    page_width_percent,
+                } => {
                     write!(writer, r#"<figure id="{id}">"#)?;
                     write_source_image(
                         writer,
@@ -1081,6 +1142,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         jpeg,
                         "Figure from PDF page",
                         options.show_source_page_links,
+                        *page_width_percent,
                     )?;
                     if !caption.is_empty() {
                         write!(
@@ -1144,6 +1206,7 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
                         jpeg,
                         "Image of PDF page",
                         options.show_source_page_links,
+                        None,
                     )?;
                     writeln!(writer, "</figure>")?;
                 }
@@ -1194,6 +1257,7 @@ fn write_source_image(
     jpeg: &str,
     alt: &str,
     link: bool,
+    page_width_percent: Option<u8>,
 ) -> std::io::Result<()> {
     if link {
         write!(
@@ -1201,9 +1265,12 @@ fn write_source_image(
             r#"<a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}" aria-label="Open Source Page {page}">"#
         )?;
     }
+    let size = page_width_percent
+        .map(|percent| format!(r#" style="width:{percent}%""#))
+        .unwrap_or_default();
     write!(
         writer,
-        r#"<img src="data:image/jpeg;base64,{}" alt="{alt} {page}">"#,
+        r#"<img src="data:image/jpeg;base64,{}" alt="{alt} {page}"{size}>"#,
         escape_html_text(jpeg)
     )?;
     if link {
@@ -1853,10 +1920,13 @@ mod tests {
             vec![ReadingBlock::Paragraph(vec![
                 "The work [1] continued".into()
             ])],
-            vec![ReadingBlock::Footnote {
-                number: 1,
-                text: "Excluded note.".into(),
-            }],
+            vec![
+                ReadingBlock::Paragraph(vec!["نص عربي ".repeat(30)]),
+                ReadingBlock::Footnote {
+                    number: 1,
+                    text: "Excluded note.".into(),
+                },
+            ],
             vec![ReadingBlock::Paragraph(vec!["after the interval.".into()])],
         ];
         let mut image = Vec::new();
@@ -1867,6 +1937,14 @@ mod tests {
             for include_images in [false, true] {
                 let options = ReadingCopyOptions {
                     continuous,
+                    navigation: PdfNavigation {
+                        outline: vec![OutlineEntry {
+                            title: "Skipped chapter".into(),
+                            page: 2,
+                            depth: 0,
+                        }],
+                        ..Default::default()
+                    },
                     selected_pages: Some(vec![1, 3]),
                     skipped_images: include_images
                         .then(|| HashMap::from([(2, STANDARD.encode(&image))])),
@@ -1895,6 +1973,8 @@ mod tests {
                     assert_eq!(html.matches(&format!(r#"id="page-{page}""#)).count(), 1);
                 }
                 assert!(!html.contains("Excluded note."));
+                assert!(html.contains(r#"<html lang="und">"#));
+                assert_eq!(html.contains("Skipped chapter"), include_images);
                 assert!(!html.contains(r##"href="#page-2-block-1" role="doc-noteref""##));
                 assert!(html.contains("Pages selected for conversion: 2 of 3"));
                 assert!(html.contains("Pages to review: 1"));
@@ -2090,6 +2170,7 @@ mod tests {
                 ReadingBlock::Figure {
                     caption: "A bridge".into(),
                     jpeg: "/9j/example".into(),
+                    page_width_percent: Some(15),
                 },
             ],
         ];
@@ -2144,12 +2225,52 @@ mod tests {
                 assert_eq!(html.contains("Open Source Page 2"), show_source_page_links);
                 assert!(html.contains("Open Source PDF"));
                 assert!(html.contains("data:image/jpeg;base64,/9j/example"));
+                assert!(html.contains(r#"style="width:15%""#));
                 assert_eq!(
                     html.matches("data-papercut-pdf-link=").count(),
                     if show_source_page_links { 5 } else { 1 }
                 );
                 assert_eq!(html.matches("through the valley and across").count(), 1);
             }
+        }
+    }
+
+    #[test]
+    fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
+        for continuous in [false, true] {
+            let mut html = Vec::new();
+            write_html(
+                &mut html,
+                "Manual",
+                "source",
+                true,
+                [
+                    vec![ReadingBlock::Paragraph(vec!["Body text.".into()])],
+                    vec![],
+                    vec![ReadingBlock::PagePreview {
+                        jpeg: "/9j/example".into(),
+                        art: true,
+                    }],
+                ],
+                &[],
+                &[
+                    PdfPageReview::Unflagged,
+                    PdfPageReview::Blank,
+                    PdfPageReview::Flagged,
+                ],
+                &[],
+                &[],
+                ReadingCopyOptions {
+                    continuous,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let html = String::from_utf8(html).unwrap();
+            assert!(html.contains(r#"<span id="page-2"></span>"#));
+            assert!(!html.contains("No text recognized on PDF page 2"));
+            assert!(html.contains("Pages with no recognized text: 1"));
+            assert!(html.contains(r#"<figure class="page-preview" id="page-3-block-1">"#));
         }
     }
 
@@ -2221,9 +2342,9 @@ mod tests {
                 "Last page".into(),
             ],
         };
-        write_copy(
+        let html_bytes = write_copy(
             &mut output,
-            &copy,
+            copy,
             &mut source.as_slice(),
             ReadingCopyOptions::default(),
         )
@@ -2241,6 +2362,7 @@ mod tests {
             .unwrap()
             .read_to_string(&mut html)
             .unwrap();
+        assert_eq!(html_bytes, html.len() as u64);
         assert!(html.contains("Example &lt;title&gt;"));
         assert!(html.contains("Recognized &lt;script&gt; &amp; مرحبا"));
         assert!(html.contains("This reading copy may contain errors or missing content."));

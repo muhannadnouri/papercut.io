@@ -158,7 +158,6 @@ function App() {
   const { pagefindRef, pagefindReady, allDocuments, documentsLoading } = usePagefind()
   const { confirm: confirmDocumentAction, dialog: documentConfirmationDialog } = useAppConfirmation()
   const {
-    acceptRecognizedDocumentText,
     cancelDocumentBatch,
     createLibraryFolder,
     deleteDocument: deleteUploadedLibraryDocument,
@@ -393,19 +392,40 @@ function App() {
     />
   )
 
-  const readingCopyNotice = useActionNotice()
-  const notice = readingCopyNotice.noticeState ?? audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
+  const [exportUrl, setExportUrl] = useState<string>()
+  const pdfNotice = useActionNotice()
+  const previousJob = useRef(documentImport)
+  const { showNotice: showPdfNotice } = pdfNotice
+  useEffect(() => {
+    const previous = previousJob.current
+    previousJob.current = documentImport
+    if (previous.status !== 'recognizing' || documentImport.status !== 'recognized' ||
+        !selectedDoc || documentImport.documentUrl !== selectedDoc || exportUrl === selectedDoc) {
+      return
+    }
+    const issues = documentImport.recognitionIssues
+    const count = (issues?.failedPages.length ?? 0) + (issues?.unrecognizedPages.length ?? 0) +
+      (issues?.lowConfidencePages.length ?? 0)
+    showPdfNotice({
+      status: issues?.failedPages.length ? 'error' : 'success',
+      message: count
+        ? [t(issues?.failedPages.length ? 'reader.pdf.incomplete' : 'reader.pdf.finished'),
+          t('library.status.recognitionPagesToReview', { count })].join(' ')
+        : t('reader.pdf.recognitionComplete'),
+    })
+  }, [documentImport, selectedDoc, exportUrl, showPdfNotice, t])
+  const notice = pdfNotice.noticeState ?? audiobookNotice ?? translation.actionNotice ?? (translation.showModelInstalledNotice ? {
     status: 'success' as const,
     message: t('translation.status.modelInstalledMessage'),
   } : null)
   const actionNotice = notice && <ActionNotice
     notice={notice}
-    dismissLabel={readingCopyNotice.noticeState ? t('common.close')
+    dismissLabel={pdfNotice.noticeState ? t('common.close')
       : audiobookNotice ? t('tts.audiobooks.dismissNotice')
-      : translation.actionNotice ? t('common.close') : t('translation.status.dismissModelInstall')}
-    onDismiss={readingCopyNotice.noticeState ? readingCopyNotice.dismissNotice
+        : translation.actionNotice ? t('common.close') : t('translation.status.dismissModelInstall')}
+    onDismiss={pdfNotice.noticeState ? pdfNotice.dismissNotice
       : audiobookNotice ? dismissAudiobookNotice
-      : translation.actionNotice ? translation.dismissActionNotice : translation.dismissModelInstalledNotice}
+        : translation.actionNotice ? translation.dismissActionNotice : translation.dismissModelInstalledNotice}
   />
 
   useEffect(() => {
@@ -439,6 +459,7 @@ function App() {
   }, [handleViewDocument, uploadedDocuments])
 
   const handleCloseDocument = useCallback(() => {
+    setExportUrl(undefined)
     setTranslationSeedDocument(null)
     closeDocumentAudio()
     clearSelectedDocument()
@@ -657,18 +678,13 @@ function App() {
     const quantization = modelName?.match(/ (Q4_K_M|Q8_0)$/)?.[1]
     const returnDraft = searchOpenTarget?.returnDraft
     const original = draft && libraryDocuments.find(doc => doc.url === draft.sourceDocumentUrl)
-    const recognitionIssueCount = documentImport.documentUrl === selectedDoc &&
-      documentImport.status === 'recognized'
-      ? (documentImport.recognitionIssues?.failedPages.length ?? 0) +
-        (documentImport.recognitionIssues?.unrecognizedPages.length ?? 0) +
-        (documentImport.recognitionIssues?.lowConfidencePages.length ?? 0)
-      : 0
     return (
       <>
         <div ref={readerContainerRef} inert={audiobookActionBusy ? true : undefined}>
           <DocumentViewer
-            key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${selectedDocument?.ocrGeneration ?? ''}:${recognitionIssueCount > 0 ? 'ocr-review' : ''}`}
+            key={`${selectedDoc}:${selectedDocument?.textStatus ?? ''}:${selectedDocument?.ocrGeneration ?? ''}`}
             url={selectedDoc}
+            onExportPdf={selectedFormat === 'pdf' && selectedDocument?.source === 'upload' ? () => setExportUrl(selectedDoc) : undefined}
             format={selectedFormat}
             isTranslationDraft={Boolean(draft)}
             readerNotice={draft && (
@@ -739,6 +755,7 @@ function App() {
                     key={selectedDocument.url}
                     documentUrl={selectedDocument.url}
                     pageCount={selectedDocument.sections}
+                    legacyImport={selectedDocument.source === 'upload' && !selectedDocument.ocrGeneration}
                     textStatus={selectedDocument.textStatus}
                     status={documentImport}
                     onCancel={cancelDocumentBatch}
@@ -746,8 +763,11 @@ function App() {
                     mynaInstalled={mynaModel.status?.installed}
                     onManageOcr={mynaModel.status && !mynaModel.status.installed
                       ? () => setModelsOrigin('ocr') : undefined}
-                    onAccept={acceptRecognizedDocumentText}
-                    onExportNotice={readingCopyNotice.showNotice}
+                    review={uploadedDocuments.find(doc => doc.url === selectedDoc)?.ocrReview}
+                    exportOpen={exportUrl === selectedDoc}
+                    onCloseExport={() => setExportUrl(undefined)}
+                    onDone={dismissDocumentImportStatus}
+                    onExportNotice={pdfNotice.showNotice}
                   />
                 )}
                 <AudioControls
@@ -935,7 +955,6 @@ function App() {
             onToggleShow={handleToggleLibraryDocuments}
             onFilterChange={setLibraryDocumentFilter}
             onAudioSavedOnlyChange={setAudioSavedOnly}
-            onAcceptRecognizedDocument={acceptRecognizedDocumentText}
             onCreateLibraryFolder={createLibraryFolder}
             onDeleteDocument={handleDeleteUploadedDocument}
             onDeleteDocuments={handleDeleteUploadedDocuments}

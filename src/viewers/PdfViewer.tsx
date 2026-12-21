@@ -118,6 +118,7 @@ function OutlineItems({
 export function PdfViewer({
   url,
   toolbarTarget,
+  onExportPdf,
   searchTarget,
   pdfTtsHighlightSpans,
   audioFollowPolicy,
@@ -390,7 +391,9 @@ export function PdfViewer({
         let request = ocrPageLayers.get(pageIndex)
         if (!request) {
           request = getUploadedPdfPageText(url, pageIndex).catch(() => null)
+          // Coalesce concurrent renders without retaining every visited page.
           ocrPageLayers.set(pageIndex, request)
+          void request.finally(() => ocrPageLayers.delete(pageIndex))
         }
         void request
           .then((layer) => {
@@ -644,6 +647,7 @@ export function PdfViewer({
 
   const controls = (
     <PdfControls
+      onExportPdf={onExportPdf}
       currentPage={currentPage}
       fitMode={fitMode}
       fullscreen={fullscreen}

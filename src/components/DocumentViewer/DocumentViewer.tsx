@@ -84,6 +84,7 @@ interface DocumentViewerProps {
   onViewOriginal?: (path?: string) => void
   isTranslationDraft?: boolean
   readerNotice?: ReactNode
+  onExportPdf?: () => void
   headerControls?: ReactNode
   beforeDocument?: ReactNode
   floatingControls?: ReactNode
@@ -116,6 +117,7 @@ export function DocumentViewer({
   onViewOriginal,
   onReturnToDraft,
   headerControls,
+  onExportPdf,
   beforeDocument,
   floatingControls,
   ttsHighlight,
@@ -784,6 +786,7 @@ export function DocumentViewer({
               content={content}
               contentRef={readerRef}
               htmlBodyRef={htmlOutline.bodyRef}
+              onExportPdf={onExportPdf}
               toolbarTarget={viewerToolbarTarget}
               searchTarget={searchTarget}
               pdfTtsHighlightSpans={pdfTtsHighlightSpans}

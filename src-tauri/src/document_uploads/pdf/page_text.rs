@@ -27,6 +27,8 @@ pub(crate) enum ReadingBlock {
     Figure {
         caption: String,
         jpeg: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page_width_percent: Option<u8>,
     },
     List(Vec<String>),
     Contents(Vec<(String, ContentsPage)>),
@@ -77,6 +79,8 @@ pub(crate) enum PageOcr {
         layout_version: u8,
         #[serde(default)]
         needs_review: bool,
+        #[serde(default)]
+        blank_page: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reading_layout: Option<Vec<ReadingBlock>>,
     },
@@ -84,7 +88,9 @@ pub(crate) enum PageOcr {
 
 impl PageTextLayer {
     pub(crate) fn has_ocr_text(&self) -> bool {
-        (self.ocr.is_some() && !self.blocks.is_empty())
+        // Version 2 uses filtered native runs, which also require indexed Find.
+        self.schema_version == 2
+            || (self.ocr.is_some() && !self.blocks.is_empty())
             || self.blocks.iter().any(|block| block.confidence.is_some())
     }
 }
@@ -304,7 +310,7 @@ pub(crate) fn has_ocr_text_marker(upload_dir: &Path) -> bool {
 /// may be stale or damaged, so a successful write in an older app version is
 /// not treated as proof that the data remains valid.
 pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
-    if layer.schema_version != SCHEMA_VERSION {
+    if !matches!(layer.schema_version, SCHEMA_VERSION | 2) {
         return Err(format!(
             "Unsupported PDF page text schema version {}",
             layer.schema_version
@@ -324,12 +330,22 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
         model_revision,
         text_rotation,
         reading_layout,
+        blank_page,
         ..
     }) = &layer.ocr
     {
+        if *blank_page
+            && (!layer.blocks.is_empty()
+                || reading_layout
+                    .as_ref()
+                    .is_some_and(|layout| !layout.is_empty()))
+        {
+            return Err("Blank PDF page contains a text or reading layout.".into());
+        }
         if reading_layout.as_ref().is_some_and(|layout| {
             let images = layout.iter().filter(|block| matches!(block, ReadingBlock::Figure { caption, .. } if caption.is_empty())).count();
             images > 16 || layout.len() > layer.blocks.len().saturating_add(1 + images)
+                || layout.iter().any(|block| matches!(block, ReadingBlock::Figure { page_width_percent: Some(percent), .. } if !(1..=100).contains(percent)))
                 || layout.iter().any(|block| match block {
                     ReadingBlock::Figure { jpeg, .. } | ReadingBlock::PagePreview { jpeg, .. } => {
                         jpeg.len() > 250_000

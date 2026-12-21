@@ -12,8 +12,8 @@ use super::organization::{create_folder, list_organization, move_items, rename_f
 use super::pdf::{
     begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
     get_pdf_page_text_layer, get_pdf_source_bytes, get_pdf_source_path, pdf_has_ocr_text,
-    store_pdf_page_text, PageTextLayer, PdfFinalizeRequest, PdfNarrationSegment,
-    PdfPageTextReadRequest, PdfPageTextRequest, PdfRecognitionRequest,
+    store_pdf_page_text, PdfFinalizeRequest, PdfNarrationSegment, PdfPageTextReadRequest,
+    PdfPageTextRequest, PdfPageTextResponse, PdfRecognitionRequest,
 };
 use super::pipeline::{delete_upload, get_cover, get_source, import_pasted_text};
 use super::search::{concordance_upload, find_pdf_text, search_uploads};
@@ -226,7 +226,7 @@ pub async fn document_uploads_get_pdf_narration_segments<R: Runtime>(
 pub async fn document_uploads_get_pdf_page_text<R: Runtime>(
     app: tauri::AppHandle<R>,
     request: PdfPageTextReadRequest,
-) -> Result<PageTextLayer, String> {
+) -> Result<PdfPageTextResponse, String> {
     tauri::async_runtime::spawn_blocking(move || get_pdf_page_text_layer(&app, request))
         .await
         .map_err(|err| format!("PDF page text read task failed: {err}"))?

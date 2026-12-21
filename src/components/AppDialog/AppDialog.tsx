@@ -34,6 +34,17 @@ interface AppDialogProps {
   onSubmit?: (event: FormEvent) => void
 }
 
+export function AppDialogBackButton({ disabled, onBack }: { disabled?: boolean;
+  onBack: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <button type="button" className="app-dialog-cancel app-dialog-back" disabled={disabled}
+      aria-label={t('common.back')} title={t('common.back')} onClick={onBack}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
+    </button>
+  )
+}
+
 export function AppDialog({ title, description, children, actions, className, showCloseButton = false, navigationDisabled = false, fallbackFocusRef, onBack, onCancel, onSubmit }: AppDialogProps) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -212,14 +223,7 @@ export function AppDialog({ title, description, children, actions, className, sh
     <>
       <header className="app-dialog-header">
         {(onBack || showCloseButton) && <div className="app-dialog-navigation">
-          {onBack && <button type="button" className="app-dialog-cancel app-dialog-back" disabled={navigationDisabled}
-            aria-label={t('common.back')} title={t('common.back')} onClick={() => {
-              if (!navigationDisabled) {
-                onBack()
-              }
-            }}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14" /></svg>
-          </button>}
+          {onBack && <AppDialogBackButton disabled={navigationDisabled} onBack={onBack} />}
           {showCloseButton && <button type="button" className="app-dialog-cancel app-dialog-close"
             disabled={navigationDisabled} aria-label={t('common.close')} title={t('common.close')} onClick={dismiss}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M6 18 18 6" /></svg>

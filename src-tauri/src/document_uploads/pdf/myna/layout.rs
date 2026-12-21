@@ -562,12 +562,9 @@ fn text_blocks<'a>(
                 continue;
             }
         }
-        if let Some(jpeg) = figure(line, above, unit, raster) {
+        if let Some(figure) = figure(line, above, unit, raster) {
             flush_paragraph(&mut paragraph, blocks);
-            blocks.push(ReadingBlock::Figure {
-                caption: line.text.clone(),
-                jpeg,
-            });
+            blocks.push(figure);
             previous = None;
         } else if let Some(secondary) = (!catalog || catalog_number(&line.text).is_none())
             .then(|| heading(line, unit, above, ordered.get(index + 1).copied()))
@@ -691,7 +688,7 @@ fn figure(
     above: &[&Line],
     unit: f32,
     raster: Option<(&DynamicImage, f32, f32)>,
-) -> Option<String> {
+) -> Option<ReadingBlock> {
     let (image, width, height) = raster?;
     let mut words = caption.text.split_whitespace();
     let label = words.next()?.to_ascii_lowercase();
@@ -736,7 +733,19 @@ fn figure(
         return None;
     }
     let crop = image.crop_imm(left, top, right - left, bottom - top);
-    preview_jpeg(&crop)
+    cropped_figure(caption.text.clone(), &crop, image.width())
+}
+
+fn cropped_figure(caption: String, crop: &DynamicImage, page_width: u32) -> Option<ReadingBlock> {
+    Some(ReadingBlock::Figure {
+        caption,
+        jpeg: preview_jpeg(crop)?,
+        page_width_percent: Some(
+            (100.0 * crop.width() as f32 / page_width as f32)
+                .round()
+                .clamp(1.0, 100.0) as u8,
+        ),
+    })
 }
 
 /// Preserve painted image objects from a visible native page, including
@@ -774,7 +783,7 @@ pub(super) fn insert_native_images(
             continue;
         }
         let image = raster.crop_imm(left, top, right - left, bottom - top);
-        let Some(jpeg) = preview_jpeg(&image) else {
+        let Some(figure) = cropped_figure(String::new(), &image, raster.width()) else {
             continue;
         };
         let position = blocks
@@ -792,13 +801,7 @@ pub(super) fn insert_native_images(
                 })
             })
             .unwrap_or(blocks.len());
-        blocks.insert(
-            position,
-            ReadingBlock::Figure {
-                caption: String::new(),
-                jpeg,
-            },
-        );
+        blocks.insert(position, figure);
         inserted = true;
     }
     inserted
@@ -832,7 +835,19 @@ pub(super) fn has_unrepresented_art(
 }
 
 pub(super) fn preview_jpeg(image: &DynamicImage) -> Option<String> {
-    let crop = image.thumbnail(640, 640).to_rgb8();
+    bounded_jpeg(image, 640)
+}
+
+pub(super) fn full_page_jpeg(image: &DynamicImage) -> Option<String> {
+    bounded_jpeg(image, 1280).or_else(|| preview_jpeg(image))
+}
+
+fn bounded_jpeg(image: &DynamicImage, max_side: u32) -> Option<String> {
+    let crop = if image.width().max(image.height()) > max_side {
+        image.thumbnail(max_side, max_side).into_rgb8()
+    } else {
+        image.to_rgb8()
+    };
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80)
         .encode_image(&crop)
@@ -1318,9 +1333,17 @@ mod tests {
             100.,
             &[[5., 85., 10., 10.]]
         ));
-        assert!(
-            matches!(blocks.last(), Some(ReadingBlock::Figure { caption, .. }) if caption.is_empty())
-        );
+        let Some(ReadingBlock::Figure {
+            caption,
+            jpeg,
+            page_width_percent: Some(10),
+        }) = blocks.last()
+        else {
+            panic!("expected a figure at one tenth of the PDF page width");
+        };
+        assert!(caption.is_empty());
+        let decoded = image::load_from_memory(&STANDARD.decode(jpeg).unwrap()).unwrap();
+        assert_eq!(decoded.dimensions(), (10, 10));
     }
 
     #[test]

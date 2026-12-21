@@ -4,6 +4,8 @@ import {
 } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useTranslation } from 'react-i18next'
+import '../components/AppDialog/AppDialog.css'
+import { AppDialog } from '../components/AppDialog/AppDialog'
 import { ExportIcon } from '../components/icons'
 import type { ActionNoticeState } from '../hooks/useActionNotice'
 import {
@@ -13,9 +15,11 @@ import {
 import { parseReadingCopyPages } from './pdfPageSelection'
 import './PdfReadingCopyExport.css'
 
-export function PdfReadingCopyExport({ documentUrl, pageCount, onNotice }: {
+export function PdfReadingCopyExport({ documentUrl, pageCount, partial, onCancel, onNotice }: {
   documentUrl: string
   pageCount?: number
+  partial?: boolean
+  onCancel: () => void
   onNotice: (notice: ActionNoticeState) => void
 }) {
   const { t } = useTranslation()
@@ -32,15 +36,17 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, onNotice }: {
   const [includeImages, setIncludeImages] = useState(true)
   const selected = selectPages && pageCount ? parseReadingCopyPages(range, pageCount) : undefined
   const invalidRange = selectPages && !selected
+  const remaining = selected && pageCount ? pageCount - selected.length : 0
+  const hasRangeError = invalidRange && range.trim().length > 0
 
   async function exportCopy() {
     setSaving(true)
     try {
-      const navigation = await readPdfNavigation(documentUrl)
-      const skippedImages = selected && includeImages && pageCount && selected.length < pageCount
+      const navigation = await readPdfNavigation(documentUrl, selected)
+      const skippedImages = selected && includeImages && pageCount && remaining > 0
         ? await readPdfPageImages(documentUrl, pageCount, selected)
         : undefined
-      if (await invoke<boolean>('export_pdf_reading_copy', {
+      const saved = await invoke<{ exceedsImportLimit: boolean } | null>('export_pdf_reading_copy', {
         documentUrl,
         options: {
           continuous,
@@ -49,18 +55,24 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, onNotice }: {
           ...(skippedImages ? { skippedImages } : {}),
           ...(navigation ? { navigation } : {}),
         },
-      })) {
+      })
+      if (saved) {
         onNotice({
           status: 'success',
-          message: t('reader.pdf.readingCopyExported'),
+          message: t(saved.exceedsImportLimit ? 'reader.pdf.exportBrowserOnly' : 'reader.pdf.readingCopyExported'),
         })
       }
     } catch (error) {
+      console.warn('PDF export failed', error)
+      const reason = String(error)
+      const message = error instanceof RangeError ? 'reader.pdf.readingCopyImageLimitExceeded'
+        : reason.includes('exceeds the export limit') ? 'reader.pdf.exportTooLarge'
+          : reason.includes('No finalized text') ? 'reader.pdf.exportNoText'
+            : reason.includes('Could not save the export') ? 'reader.pdf.exportSaveFailed'
+              : 'reader.pdf.readingCopyExportFailed'
       onNotice({
         status: 'error',
-        message: t(error instanceof RangeError
-          ? 'reader.pdf.readingCopyImageLimitExceeded'
-          : 'reader.pdf.readingCopyExportFailed'),
+        message: t(message),
       })
     } finally {
       setSaving(false)
@@ -68,31 +80,18 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, onNotice }: {
   }
 
   return (
-    <div className="pdf-recognition-reading-copy">
-      <button type="button" className="pdf-recognition-action pdf-recognition-prompt-export"
-        aria-describedby={descriptionId} disabled={saving || invalidRange} onClick={() => void exportCopy()}>
-        <ExportIcon className="pdf-recognition-icon" />
-        {t(saving ? 'common.exporting' : 'reader.pdf.exportReadingCopy')}
-      </button>
-      <p id={descriptionId}>{t('reader.pdf.readingCopyExportDescription')}</p>
-      <details className="pdf-reading-copy-options">
-        <summary>{t('reader.pdf.readingCopyExportOptions')}</summary>
-        <fieldset disabled={saving}>
-          <legend>{t('reader.pdf.readingCopyLayout')}</legend>
-          <label>
-            <input type="radio" name={layoutId} checked={!continuous} onChange={() => setContinuous(false)} />
-            {t('reader.pdf.readingCopyPageByPage')}
-          </label>
-          <label>
-            <input type="radio" name={layoutId} checked={continuous} onChange={() => setContinuous(true)} />
-            {t('reader.pdf.readingCopyContinuous')}
-          </label>
-          <label className="pdf-reading-copy-source-links">
-            <input type="checkbox" checked={showSourcePageLinks}
-              onChange={event => setShowSourcePageLinks(event.target.checked)} />
-            {t('reader.pdf.readingCopySourcePageLinks')}
-          </label>
-        </fieldset>
+    <AppDialog title={t('reader.pdf.readingCopyExportOptions')} onCancel={onCancel} navigationDisabled={saving}
+      actions={<>
+        <button type="button" className="app-dialog-cancel" disabled={saving} onClick={onCancel}>{t('common.cancel')}</button>
+        <button type="button" className="app-dialog-submit pdf-recognition-prompt-export"
+          aria-describedby={descriptionId} disabled={saving || invalidRange} onClick={() => void exportCopy()}>
+          <ExportIcon className="pdf-recognition-icon" />
+          {t(saving ? 'common.exporting' : 'reader.pdf.exportReadingCopy')}
+        </button>
+      </>}>
+      <div className="pdf-recognition-reading-copy">
+        {partial && <p>{t('reader.pdf.partialExport')}</p>}
+        <p id={descriptionId}>{t('reader.pdf.readingCopyExportDescription')}</p>
         {pageCount && pageCount > 0 ? (
           <fieldset disabled={saving}>
             <legend>{t('reader.pdf.readingCopyPageSelection')}</legend>
@@ -104,13 +103,17 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, onNotice }: {
                 <input id={rangeId} type="text" value={range} placeholder="1–5, 8"
                   aria-invalid={invalidRange || undefined} aria-describedby={`${rangeId}-hint`}
                   onChange={event => setRange(event.target.value)} />
-                <p id={`${rangeId}-hint`} role="status">{selected
-                  ? t('reader.pdf.readingCopySelectedCount', {
+                <span id={`${rangeId}-hint`} hidden>{t('reader.pdf.readingCopyRangeHint', { total: pageCount })}</span>
+                <p role="status" className={hasRangeError ? 'pdf-reading-copy-range-error' : undefined}>{selected
+                  ? t(remaining > 0
+                    ? includeImages ? 'reader.pdf.readingCopySummaryImages' : 'reader.pdf.readingCopySummaryOmitted'
+                    : 'reader.pdf.readingCopySelectedCount', {
                     selected: selected.length,
                     total: pageCount,
+                    remaining,
                   })
-                  : t('reader.pdf.readingCopyRangeHint', { total: pageCount })}</p>
-                {selected?.length !== pageCount && (
+                  : t(hasRangeError ? 'reader.pdf.readingCopyInvalidRange' : 'reader.pdf.readingCopyRangeHint', { total: pageCount })}</p>
+                {remaining > 0 && (
                   <fieldset>
                     <legend>{t('reader.pdf.readingCopyUnselectedPages')}</legend>
                     <label><input type="radio" name={skippedId} checked={includeImages} onChange={() => setIncludeImages(true)} />{t('reader.pdf.readingCopyIncludeImages')}</label>
@@ -122,7 +125,22 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, onNotice }: {
             )}
           </fieldset>
         ) : null}
-      </details>
-    </div>
+        <fieldset disabled={saving}>
+          <legend>{t('reader.pdf.readingCopyLayout')}</legend>
+          <label>
+            <input type="radio" name={layoutId} checked={!continuous} onChange={() => setContinuous(false)} />
+            {t('reader.pdf.readingCopyPageByPage')}
+          </label>
+          <label>
+            <input type="radio" name={layoutId} checked={continuous} onChange={() => setContinuous(true)} />
+            {t('reader.pdf.readingCopyContinuous')}
+          </label>
+          <label className="pdf-reading-copy-source-links">
+            <input type="checkbox" checked={showSourcePageLinks} onChange={event => setShowSourcePageLinks(event.target.checked)} disabled={saving} />
+            {t('reader.pdf.readingCopySourcePageLinks')}
+          </label>
+        </fieldset>
+      </div>
+    </AppDialog>
   )
 }

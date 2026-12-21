@@ -56,12 +56,15 @@
   cursor: pointer;
 }
 
-.pdf-recognition-issues-accept summary {
-  color: var(--warning-strong);
-}
-
-.pdf-recognition-issues-retry summary {
-  color: var(--danger);
+.pdf-recognition-issues li button {
+  color: var(--accent-text);
+  background: transparent;
+  text-decoration: underline;
+  font: inherit;
+  border: none;
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  cursor: pointer;
 }
 
 .pdf-recognition-issues ul {
@@ -70,13 +73,6 @@
   color: var(--text-muted);
   font-size: 0.85rem;
   overflow-wrap: anywhere;
-}
-
-.pdf-recognition-review-help,
-.pdf-recognition-accept-help {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 0.85rem;
 }
 
 .pdf-recognition-actions {

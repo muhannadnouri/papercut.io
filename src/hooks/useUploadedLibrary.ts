@@ -30,11 +30,11 @@ import {
 } from '../pdf/ocr/pdfRecognitionJob'
 import {
   cancelDocumentBatch as cancelDocumentBatchSource,
+  discardUploadedPdfRecognition,
   createUploadedLibraryFolder,
   deleteUploadedDocument,
   deleteUploadedDocuments,
   deleteUploadedLibraryFolder,
-  finalizeUploadedPdf,
   getUploadedLibraryOrganization,
   importDocumentBatch as importDocumentBatchSource,
   importDocumentFolder as importDocumentFolderSource,
@@ -78,7 +78,6 @@ export type DocumentImportStatus = {
   recognitionIssues?: PdfRecognitionIssues
   recognitionLanguage?: PdfOcrLanguage
   recognitionEngine?: PdfOcrEngineId
-  recognitionImprovementAttempted?: boolean
   documentUrl?: string
   cancelRequested?: boolean
 }
@@ -230,6 +229,10 @@ export function useUploadedLibrary() {
 
   const dismissDocumentImportStatus = useCallback(() => {
     if (documentImport.message === PDF_OCR_INTERRUPTED && documentImport.documentUrl) {
+      const job = getInterruptedPdfRecognitionJob()
+      if (job?.documentUrl === documentImport.documentUrl && job.attempt) {
+        void discardUploadedPdfRecognition(job.documentUrl, job.attempt).catch(error => console.warn('Could not discard OCR pages', error))
+      }
       clearPdfRecognitionJob(documentImport.documentUrl)
     }
     setDocumentImport({ status: 'idle' })
@@ -276,7 +279,6 @@ export function useUploadedLibrary() {
         recognitionIssues: recognition.issues,
         recognitionLanguage,
         recognitionEngine,
-        recognitionImprovementAttempted: Boolean(improveIssues),
       })
       return recognition
     } catch (err) {
@@ -510,47 +512,6 @@ export function useUploadedLibrary() {
     }
   }, [beginOperation, endOperation, runPdfRecognition, uploadedDocuments])
 
-  /** Accept persisted partial or review-only OCR and rebuild the normal PDF index without
-   * rerunning the deterministic recognizer or changing the source PDF. */
-  const acceptRecognizedDocumentText = useCallback(async (documentUrl: string): Promise<boolean> => {
-    const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
-    if (!document || !beginOperation()) {
-      return false
-    }
-
-    try {
-      const updated = await finalizeUploadedPdf(
-        document.url,
-        document.title,
-        document.sections,
-        undefined,
-        'ready',
-      )
-      clearPdfRecognitionJob(document.url)
-      setUploadedDocuments((documents) => documents.map((candidate) => (
-        candidate.id === updated.id ? updated : candidate
-      )))
-      setDocumentImport({
-        status: 'recognized',
-        format: 'pdf-ocr',
-        title: updated.title,
-        documentUrl: updated.url,
-      })
-      return true
-    } catch (err) {
-      setDocumentImport({
-        status: 'error',
-        format: 'pdf-ocr',
-        title: document.title,
-        documentUrl: document.url,
-        message: err instanceof Error ? err.message : String(err),
-      })
-      return false
-    } finally {
-      endOperation()
-    }
-  }, [beginOperation, endOperation, uploadedDocuments])
-
   /** Abort frontend work before awaiting anything so the UI immediately explains cleanup;
    * native imports still stop safely between files when no frontend controller exists. */
   const cancelDocumentBatch = useCallback(async (): Promise<void> => {
@@ -731,7 +692,6 @@ export function useUploadedLibrary() {
   }, [runOrganizationMutation])
 
   return {
-    acceptRecognizedDocumentText,
     createLibraryFolder,
     cancelDocumentBatch,
     deleteDocument,

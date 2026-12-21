@@ -3,9 +3,11 @@ use super::{
     page::{PageReader, TextVisibility},
     MAX_DETECTOR_PIXELS,
 };
-use crate::document_uploads::pdf::page_text::{validate, PageOcr, PageTextBlock, PageTextLayer};
+use crate::document_uploads::pdf::page_text::{
+    validate, PageOcr, PageTextBlock, PageTextLayer, ReadingBlock,
+};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use image::{DynamicImage, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, GenericImageView, ImageFormat, ImageReader, Limits};
 use serde::{Deserialize, Serialize};
 use std::{
     io::Cursor,
@@ -22,7 +24,7 @@ pub(crate) struct MynaState {
     active: Mutex<Option<Arc<Job>>>,
     work: Mutex<()>,
     installing: Mutex<()>,
-    cancel_install: AtomicBool,
+    download: Mutex<Option<(u32, Arc<AtomicBool>)>>,
 }
 
 impl MynaState {
@@ -32,7 +34,9 @@ impl MynaState {
                 job.cancelled.store(true, Ordering::Relaxed);
             }
         }
-        self.cancel_install.store(true, Ordering::Relaxed);
+        if let Ok(Some((_, cancelled))) = self.download.lock().as_deref() {
+            cancelled.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -61,7 +65,7 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-pub(super) const LAYOUT_VERSION: u8 = 4;
+pub(super) const LAYOUT_VERSION: u8 = 5;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -135,20 +139,33 @@ pub(crate) async fn myna_ocr_install<R: Runtime>(
     progress: Channel<ModelProgress>,
 ) -> Result<(), String> {
     main_window(&window)?;
-    background(move || {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let state = app.state::<MynaState>();
+    {
+        let mut download = lock(&state.download)?;
+        if download.is_some() {
+            return Err("Myna is already downloading.".into());
+        }
+        *download = Some((progress.id(), cancelled.clone()));
+    }
+    let total = models::download_bytes();
+    let _ = progress.send(ModelProgress {
+        status: "downloading",
+        downloaded_bytes: 0,
+        total_bytes: total,
+        percent: 0,
+    });
+    let worker = app.clone();
+    let result = background(move || {
+        let app = worker;
         let state = app.state::<MynaState>();
-        let _installing = state
-            .installing
-            .try_lock()
-            .map_err(|_| "Myna is already downloading.")?;
-        state.cancel_install.store(false, Ordering::Relaxed);
+        let _installing = lock(&state.installing)?;
         let _work = lock(&state.work)?;
         if lock(&state.active)?.is_some() {
             return Err("Wait for text recognition to finish before installing Myna.".into());
         }
-        let total = models::download_bytes();
-        let mut last_percent = None;
-        models::install(&root(&app)?, &state.cancel_install, |bytes, verifying| {
+        let mut last_percent = Some(0);
+        models::install(&root(&app)?, &cancelled, |bytes, verifying| {
             let percent = bytes * 100 / total;
             if last_percent != Some(percent) || verifying {
                 let _ = progress.send(ModelProgress {
@@ -165,18 +182,23 @@ pub(crate) async fn myna_ocr_install<R: Runtime>(
             }
         })
     })
-    .await
+    .await;
+    *lock(&state.download)? = None;
+    result
 }
 
 #[tauri::command]
 pub(crate) fn myna_ocr_cancel_install<R: Runtime>(
     window: WebviewWindow<R>,
     app: AppHandle<R>,
+    channel_id: u32,
 ) -> Result<(), String> {
     main_window(&window)?;
-    app.state::<MynaState>()
-        .cancel_install
-        .store(true, Ordering::Relaxed);
+    if let Some((id, cancelled)) = &*lock(&app.state::<MynaState>().download)? {
+        if *id == channel_id {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+    }
     Ok(())
 }
 
@@ -359,48 +381,61 @@ fn recognize_layer_checked(
     image_regions: &[[f32; 4]],
     check: impl Fn() -> Result<(), String>,
 ) -> Result<Option<PageTextLayer>, String> {
-    let (lines, rotation, deskewed, mut needs_review) = reader
-        .recognize(&raster.to_luma8(), native, visibility, &check)
-        .map_err(|error| error.to_string())?;
+    let blank_page = native.blocks.is_empty()
+        && raster
+            .pixels()
+            .all(|(_, _, pixel)| pixel.0[..3].iter().all(|&channel| channel >= 254));
+    let (lines, rotation, deskewed, mut needs_review) = if blank_page {
+        (Vec::new(), 0, false, false)
+    } else {
+        reader
+            .recognize(&raster.to_luma8(), native, visibility, &check)
+            .map_err(|error| error.to_string())?
+    };
     let (ordered, mut reading_layout) = layout::analyze(
         &lines,
         deskewed,
         (rotation == 0).then_some((raster, native.width, native.height)),
     );
     needs_review |= reading_layout.iter().any(|block| {
-        matches!(block, crate::document_uploads::pdf::ReadingBlock::Contents(entries)
+        matches!(block, ReadingBlock::Contents(entries)
             if entries.iter().any(|(_, destination)| matches!(destination, crate::document_uploads::pdf::ContentsPage::Uncertain(_))))
     });
     check()?;
-    let cropped_images = layout::insert_native_images(
-        &mut reading_layout,
-        &lines,
-        raster,
-        native.width,
-        native.height,
-        image_regions,
-    );
-    let visual = layout::has_unrepresented_art(raster, &lines, native.width, native.height);
-    if (needs_review || visual || (has_native_images && !cropped_images))
-        && !reading_layout.iter().any(|block| {
-            matches!(
-                block,
-                crate::document_uploads::pdf::ReadingBlock::Figure { .. }
-            )
-        })
+    let cropped_images = !ordered.is_empty()
+        && layout::insert_native_images(
+            &mut reading_layout,
+            &lines,
+            raster,
+            native.width,
+            native.height,
+            image_regions,
+        );
+    let visual = !blank_page
+        && !ordered.is_empty()
+        && layout::has_unrepresented_art(raster, &lines, native.width, native.height);
+    if !blank_page && ordered.is_empty() {
+        // A failed recognition can look like an illustration. Preserve the
+        // full source page and keep it in the review list.
+        let jpeg = layout::full_page_jpeg(raster)
+            .ok_or("Could not preserve the unrecognized PDF page.")?;
+        reading_layout = vec![ReadingBlock::PagePreview { jpeg, art: true }];
+        needs_review = true;
+    } else if !blank_page
+        && (needs_review || visual || (has_native_images && !cropped_images))
+        && !reading_layout
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Figure { .. }))
     {
         if let Some(jpeg) = layout::preview_jpeg(raster) {
             reading_layout.insert(
                 0,
-                crate::document_uploads::pdf::ReadingBlock::PagePreview {
+                ReadingBlock::PagePreview {
                     jpeg,
                     art: visual && native.blocks.is_empty(),
                 },
             );
         }
-    }
-    if ordered.is_empty() && reading_layout.is_empty() {
-        return Ok(None);
     }
     let mut layer = native.clone();
     layer.ocr = Some(PageOcr::Myna {
@@ -408,6 +443,7 @@ fn recognize_layer_checked(
         text_rotation: rotation,
         layout_version: LAYOUT_VERSION,
         needs_review: needs_review || (visual && !cropped_images),
+        blank_page,
         reading_layout: Some(reading_layout),
     });
     layer.blocks = ordered

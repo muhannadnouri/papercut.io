@@ -4,6 +4,7 @@ import {
 } from '@tauri-apps/api/core'
 import {
   useEffect,
+  useRef,
   useState,
 } from 'react'
 
@@ -24,6 +25,9 @@ interface MynaProgress {
 export function useMynaModel(enabled: boolean) {
   const [status, setStatus] = useState<MynaModelStatus>()
   const [busy, setBusy] = useState<'install' | 'remove'>()
+  const download = useRef<{ id: number;
+    ready: boolean;
+    pending: boolean } | null>(null)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState<MynaProgress | null>(null)
@@ -53,7 +57,23 @@ export function useMynaModel(enabled: boolean) {
     try {
       if (action === 'install') {
         const channel = new Channel<MynaProgress>()
-        channel.onmessage = setProgress
+        const job = {
+          id: channel.id,
+          ready: false,
+          pending: false,
+        }
+        download.current = job
+        channel.onmessage = value => {
+          if (download.current !== job) {
+            return
+          }
+          job.ready = true
+          setProgress(value)
+          if (job.pending) {
+            job.pending = false
+            void cancel()
+          }
+        }
         await invoke('myna_ocr_install', { progress: channel })
       } else {
         await invoke('myna_ocr_remove')
@@ -63,6 +83,7 @@ export function useMynaModel(enabled: boolean) {
         setError(String(failure))
       }
     } finally {
+      download.current = null
       try {
         setStatus(await invoke<MynaModelStatus>('myna_ocr_status'))
       } catch {
@@ -75,9 +96,17 @@ export function useMynaModel(enabled: boolean) {
   }
 
   async function cancel() {
+    const job = download.current
+    if (!job) {
+      return
+    }
     setStopping(true)
+    if (!job.ready) {
+      job.pending = true
+      return
+    }
     try {
-      await invoke('myna_ocr_cancel_install')
+      await invoke('myna_ocr_cancel_install', { channelId: job.id })
     } catch (failure) {
       setError(String(failure))
       setStopping(false)

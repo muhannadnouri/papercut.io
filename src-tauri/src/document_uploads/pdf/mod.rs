@@ -13,18 +13,18 @@ mod source;
 pub(crate) use index::{
     begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
     get_pdf_page_text_layer, pdf_has_ocr_text, pdf_reading_text, store_pdf_page_text,
-    PdfFinalizeRequest, PdfPageReview, PdfPageTextReadRequest, PdfPageTextRequest, PdfReadingText,
-    PdfRecognitionRequest,
+    PdfFinalizeRequest, PdfPageReview, PdfPageTextReadRequest, PdfPageTextRequest,
+    PdfPageTextResponse, PdfReadingText, PdfRecognitionRequest,
 };
 pub(crate) use narration::{
     collect_compounds, reading_continues, visual_line_join, LineJoin, PdfNarrationSegment,
     ReadingSeamEdges, ReadingStyles,
 };
 #[cfg(feature = "myna-ocr-linked")]
-pub(crate) use page_text::catalog_number;
+pub(crate) use page_text::{catalog_number, PageTextLayer};
 pub(crate) use page_text::{
-    heading_label_tail, page_number, predominantly_arabic, ContentsPage, PageTextLayer,
-    ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
+    heading_label_tail, page_number, predominantly_arabic, ContentsPage, ReadingBlock,
+    TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
 };
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;

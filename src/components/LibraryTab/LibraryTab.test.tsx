@@ -36,7 +36,6 @@ function imported(documents: UploadedDocument[]) {
     libraryOrganization: { folders: [], documentLocations: [] },
     savedAudiobookDocumentUrls: new Set(), showDocuments: false,
     onAudioSavedOnlyChange: () => undefined,
-    onAcceptRecognizedDocument: () => undefined,
     onCreateLibraryFolder: () => undefined,
     onDeleteDocument: () => undefined,
     onDeleteDocuments: async () => null,

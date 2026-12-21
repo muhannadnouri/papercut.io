@@ -2180,6 +2180,7 @@ mod tests {
             cover_media_type: None,
             text_status: "ready".into(),
             ocr_generation: None,
+            ocr_review: None,
         }
     }
 

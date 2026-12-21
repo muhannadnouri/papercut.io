@@ -23,7 +23,7 @@ describe('isPdfRecognitionStatusForDocument', () => {
     expect(isPdfRecognitionStatusForDocument({ status: 'idle' }, 'uploaded://pdf/one')).toBe(false)
   })
 
-  it('retries technical failures but accepts usable partial recognition', () => {
+  it('retries technical failures but reviews usable partial recognition', () => {
     const mixedIssues = {
       failedPages: [2],
       unrecognizedPages: [4],
@@ -35,7 +35,7 @@ describe('isPdfRecognitionStatusForDocument', () => {
       failedPages: [],
       unrecognizedPages: [2],
       lowConfidencePages: [1],
-    })).toBe('accept')
+    })).toBe('review')
     expect(pdfRecognitionIssueAction({
       failedPages: [],
       unrecognizedPages: [],

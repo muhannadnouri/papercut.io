@@ -1,3 +1,4 @@
+import { inspectPdfPage } from '../pdfImport'
 import { OPS } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import {
   expect,
@@ -23,7 +24,7 @@ it('distinguishes suppressed text and restores the enclosing rendering mode', ()
   }, OPS)).toBe('mixed')
 })
 
-it('keeps a short painted run and rejects a PDF.js item containing both paint modes', () => {
+it('keeps a short painted run and rejects a PDF.js item containing both paint modes', async () => {
   const pdf = {
     fnArray: [OPS.showText, OPS.setTextRenderingMode, OPS.showText],
     argsArray: [[[{ unicode: 'Galley' }]], [3], [[{ unicode: 'hidden' }]]],
@@ -42,7 +43,21 @@ it('keeps a short painted run and rejects a PDF.js item containing both paint mo
     styles: {},
     lang: null,
   }
-  expect(visiblePdfTextContent(pdf, OPS, content)?.items).toEqual([run('Galley')])
+  const inspect = (ops: typeof pdf, items: typeof content.items) => inspectPdfPage({
+    getTextContent: async () => ({
+      ...content,
+      items,
+    }),
+    getOperatorList: async () => ops,
+  } as unknown as Parameters<typeof inspectPdfPage>[0], OPS)
+  expect((await inspect(pdf, content.items)).content?.items).toEqual([run('Galley')])
+  expect((await inspect(pdf, [run('Galley hidden')])).content).toBeNull()
+  const hidden = await inspect({
+    fnArray: pdf.fnArray.slice(1),
+    argsArray: pdf.argsArray.slice(1),
+  }, [run('hidden')])
+  expect(hidden.visibility).toBe('hidden')
+  expect(hidden.content?.items).toEqual([run('hidden')])
   expect(visiblePdfTextContent(pdf, OPS, {
     ...content,
     items: [run('Galley hidden')],

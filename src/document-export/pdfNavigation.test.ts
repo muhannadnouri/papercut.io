@@ -89,6 +89,14 @@ it('uses native page labels, meaningful bookmarks, and reciprocal numeric note l
   })
   expect(cleanup).toHaveBeenCalledTimes(3)
   expect(destroy).toHaveBeenCalledOnce()
+  cleanup.mockClear()
+  getDocument.mockReturnValueOnce({
+    promise: Promise.resolve(pdf),
+    destroy,
+  })
+  const subset = await readPdfNavigation('/uploads/example.pdf', [2])
+  expect(subset?.notes).toEqual([])
+  expect(cleanup).not.toHaveBeenCalled()
 })
 
 it('discards automatic flat per-page bookmarks and tolerates missing metadata', async () => {

@@ -112,8 +112,8 @@ vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
 vi.mock('./components/DocumentViewer/DocumentViewer', () => ({
-  DocumentViewer: ({ readerNotice, appControls, headerControls, beforeDocument, content, url, onViewOriginal, onReturnToDraft }: ComponentProps<typeof DocumentViewer>) =>
-    <div>Reader surface{readerNotice}{appControls}{headerControls}{beforeDocument}<HtmlViewer url={url} content={content} />
+  DocumentViewer: ({ readerNotice, onExportPdf, appControls, headerControls, beforeDocument, content, url, onViewOriginal, onReturnToDraft }: ComponentProps<typeof DocumentViewer>) =>
+    <div>Reader surface{onExportPdf && <button className="test-html" onClick={onExportPdf} />}{readerNotice}{appControls}{headerControls}{beforeDocument}<HtmlViewer url={url} content={content} />
       {onViewOriginal && <button onClick={() => onViewOriginal(undefined)}>View Original</button>}
       {onReturnToDraft && <button onClick={onReturnToDraft}>Return to Draft</button>}
     </div>,
@@ -296,7 +296,7 @@ const recognizedPdf = {
   textStatus: 'ready',
 }
 
-it('closes the OCR popover and shows a dismissible app toast after exporting', async () => {
+it('exports independently of OCR and shows a dismissible app toast after exporting', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CSS', { escape: (value: string) => value })
   scene.selectedDoc = recognizedPdf.url
@@ -306,9 +306,9 @@ it('closes the OCR popover and shows a dismissible app toast after exporting', a
   const root = createRoot(document.body.appendChild(document.createElement('div')))
   try {
     await act(async () => root.render(<App />))
-    await act(async () => document.querySelector<HTMLButtonElement>('.pdf-recognition-trigger')!.click())
-    expect(document.querySelector('.pdf-recognition-popover')).not.toBeNull()
-    expect(document.querySelector('.pdf-recognition-prompt-copy p')).toBeNull()
+    await act(async () => document.querySelector<HTMLButtonElement>('.test-html')!.click())
+    expect(document.querySelector('.pdf-recognition-popover')).toBeNull()
+    expect(document.querySelector('.app-dialog')?.textContent).toContain(i18n.t('reader.pdf.readingCopyExportDescription'))
     await act(async () => document.querySelector<HTMLButtonElement>('.pdf-recognition-prompt-export')!.click())
     expect(document.querySelector('.pdf-recognition-popover')).toBeNull()
     const toast = document.querySelector('.app-action-toast')

@@ -66,7 +66,7 @@ export function pdfOcrDisplayRanges(overlay: HTMLElement, order: number, start: 
 
 /** Distinguish persisted OCR words from native PDF.js text blocks. */
 export function hasPdfOcrText(layer: PdfPageTextLayer): boolean {
-  return pdfOcrEngineOf(layer) !== undefined
+  return layer.schemaVersion === 2 || pdfOcrEngineOf(layer) !== undefined
 }
 
 /** Add selectable transparent OCR lines over one textless PDF.js page.

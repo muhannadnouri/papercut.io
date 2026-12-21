@@ -28,6 +28,18 @@ pub(crate) struct UploadedDocument {
     pub(crate) text_status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) ocr_generation: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) ocr_review: Option<PdfReview>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PdfReview {
+    pub(crate) failed_pages: Vec<u32>,
+    pub(crate) unrecognized_pages: Vec<u32>,
+    pub(crate) low_confidence_pages: Vec<u32>,
+    pub(crate) engine: String,
+    pub(crate) language: String,
 }
 
 /// One file that could not be imported while the rest of its batch continued.

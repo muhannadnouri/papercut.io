@@ -544,7 +544,10 @@ fn check_native_command_flow(
         invoke("myna_ocr_status", json!({})).unwrap()["installed"],
         false
     );
-    let snapshot = crate::document_uploads::pdf_reading_text(app.handle(), &document.url).unwrap();
+    let snapshot = crate::document_uploads::pdf_reading_text(app.handle(), &document.url, |n| {
+        Ok(vec![true; n])
+    })
+    .unwrap();
     assert!(snapshot.pages[0].contains("Delivery reference FP 2048"));
     assert!(snapshot.layouts[0].is_some());
 }

@@ -192,6 +192,12 @@ jobs:
           cargo audit --file src-tauri/Cargo.lock
           --ignore RUSTSEC-2026-0235 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0620
 
+      - name: Build PDF benchmark projector offline
+        working-directory: experiments/myna-ocr/benchmark/projector
+        run: |
+          cargo fetch --locked
+          cargo build --locked --offline
+
       - name: Rust tests
         run: |
           # Tauri validates this generated Linux bundle resource before tests run.

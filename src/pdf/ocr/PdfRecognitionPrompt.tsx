@@ -1,6 +1,9 @@
 import type { PdfOcrEngineId } from './pdfOcrEngine'
 import {
+  useEffect,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
 } from 'react'
 import {
@@ -10,13 +13,25 @@ import {
   Popover,
 } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
+import { createPortal } from 'react-dom'
+import {
+  AppDialog,
+  AppDialogBackButton,
+} from '../../components/AppDialog/AppDialog'
 import { AppSelect } from '../../components/AppSelect/AppSelect'
 import { PdfReadingCopyExport } from '../../document-export/PdfReadingCopyExport'
-import { usePdfReadingCopyAvailability } from '../../document-export/usePdfReadingCopyAvailability'
+import { PdfRecognitionReview } from './PdfRecognitionReview'
 import type { ActionNoticeState } from '../../hooks/useActionNotice'
 import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
-import type { UploadedDocumentTextStatus } from '../../uploads/DocumentUploads'
-import { PdfRecognitionStatus } from './PdfRecognitionStatus'
+import {
+  uploadedPdfHasOcrText,
+  type PdfReview,
+  type UploadedDocumentTextStatus,
+} from '../../uploads/DocumentUploads'
+import {
+  PdfRecognitionStatus,
+  RecognitionLanguage,
+} from './PdfRecognitionStatus'
 import {
   isPdfRecognitionStatusForDocument,
   pdfRecognitionIndicatorState,
@@ -31,17 +46,22 @@ import './PdfRecognitionPrompt.css'
 export function PdfRecognitionPrompt({
   documentUrl,
   pageCount,
+  legacyImport,
   textStatus,
-  status,
+  status: job,
+  exportOpen,
+  onCloseExport,
+  review,
   onCancel,
   onRecognize,
-  onAccept,
+  onDone,
   onExportNotice,
   mynaInstalled,
   onManageOcr,
 }: {
   documentUrl: string
   pageCount?: number
+  legacyImport?: boolean
   textStatus?: UploadedDocumentTextStatus
   status: DocumentImportStatus
   onCancel: () => void | Promise<void>
@@ -51,16 +71,38 @@ export function PdfRecognitionPrompt({
     improveIssues?: DocumentImportStatus['recognitionIssues'],
     engine?: PdfOcrEngineId,
   ) => void | Promise<boolean>
-  onAccept: (documentUrl: string) => void | Promise<boolean>
+  review?: PdfReview
+  exportOpen?: boolean
+  onCloseExport: () => void
+  onDone: () => void
   onExportNotice: (notice: ActionNoticeState) => void
   mynaInstalled?: boolean
   onManageOcr?: () => void
 }) {
   const { t } = useTranslation()
   const titleId = useId()
-  const languageLabelId = useId()
   const engineLabelId = useId()
   const [open, setOpen] = useState(false)
+  const [reviewPage, setReviewPage] = useState<number>()
+  const [view, setView] = useState<'overview' | 'retry' | 'all'>('overview')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const live = isPdfRecognitionStatusForDocument(job, documentUrl)
+  const status: DocumentImportStatus = !live && review ? {
+    status: 'recognized',
+    format: 'pdf-ocr',
+    documentUrl,
+    recognitionIssues: review,
+    recognitionLanguage: review.language,
+    recognitionEngine: review.engine,
+  } : job
+  const panelRef = useRef<HTMLDivElement>(null)
+  const nextFocus = useRef<string>(null)
+  useLayoutEffect(() => {
+    if (nextFocus.current) {
+      panelRef.current?.querySelector<HTMLElement>(nextFocus.current)?.focus()
+      nextFocus.current = null
+    }
+  }, [view])
   const [engine, setEngine] = useState<PdfOcrEngineId>('tesseract')
   const [language, setLanguage] = useState<PdfOcrLanguage>()
   const recognitionRequired = textStatus === 'recognition-required'
@@ -70,11 +112,10 @@ export function PdfRecognitionPrompt({
   const issueAction = ownsStatus && status.status === 'recognized'
     ? pdfRecognitionIssueAction(status.recognitionIssues)
     : null
-  const operationBusy = status.status === 'importing' || status.status === 'recognizing' ||
-    status.status === 'deleting'
+  const operationBusy = job.status === 'importing' || job.status === 'recognizing' || job.status === 'deleting'
   const noText = ownsStatus && status.message === PDF_OCR_NO_TEXT
   const savedLanguage = ownsStatus ? status.recognitionLanguage : undefined
-  const activeLanguage = (noText ? language ?? savedLanguage : savedLanguage ?? language) ?? 'eng'
+  const activeLanguage = language ?? savedLanguage ?? 'eng'
   const indicator = pdfRecognitionIndicatorState(status, documentUrl, textStatus)
   const interrupted = ownsStatus && status.message === PDF_OCR_INTERRUPTED
 
@@ -82,14 +123,25 @@ export function PdfRecognitionPrompt({
   const activeEngine = interrupted && status.recognitionEngine
     ? status.recognitionEngine
     : mynaInstalled ? engine : 'tesseract'
-  const readingCopy = usePdfReadingCopyAvailability(documentUrl, textStatus, operationBusy)
-  const showForm = (recognitionRequired || recognitionAvailable || (ready && (mynaInstalled || readingCopy)) || interrupted) &&
-    !recognizing && !issueAction
-
-  if (!recognitionRequired && !recognitionAvailable && !ownsStatus && !readingCopy && !showForm) {
-    return null
-  }
-
+  const overview = view === 'overview'
+  const retry = view === 'retry' && Boolean(issueAction)
+  const [hasOcr, setHasOcr] = useState(false)
+  useEffect(() => {
+    if (!ready || review) {
+      return
+    }
+    let current = true
+    void uploadedPdfHasOcrText(documentUrl).then(value => {
+      if (current) {
+        setHasOcr(value)
+      }
+    }).catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [documentUrl, ready, review])
+  const completed = hasOcr || (ownsStatus && status.status === 'recognized')
+  const showForm = !recognizing && (!overview || !completed || interrupted || noText || (ownsStatus && status.status === 'error'))
   const issues = ownsStatus ? status.recognitionIssues : undefined
   const issueCount = (issues?.failedPages.length ?? 0) +
     (issues?.unrecognizedPages.length ?? 0) +
@@ -105,121 +157,163 @@ export function PdfRecognitionPrompt({
             ? 'library.status.resumeRecognition'
             : 'reader.pdf.makeSearchable')}`
         : t('reader.pdf.textRecognition')
-  return (
-    <span className="pdf-recognition-control" title={label}>
-      <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-        <Button
-          className="pdf-recognition-trigger"
-          aria-label={label}
-          aria-busy={recognizing || undefined}
+  function openView(next: 'overview' | 'retry' | 'all') {
+    nextFocus.current = next === 'overview' ? (retry ? '.pdf-recognition-again' : '.pdf-recognition-all') : 'h2'
+    setView(next)
+  }
+
+  const recognitionForm = (
+    <div className="pdf-recognition-prompt-form">
+      {mynaInstalled && <div className="pdf-recognition-prompt-language">
+        <span id={engineLabelId}>{t('reader.pdf.recognitionEngine')}</span>
+        <AppSelect value={activeEngine} ariaLabelledBy={engineLabelId} disabled={interrupted || operationBusy}
+          options={[{
+            value: 'tesseract',
+            label: 'Tesseract',
+          }, {
+            value: 'myna',
+            label: 'Myna',
+          }]}
+          onChange={(value) => setEngine(value as PdfOcrEngineId)} />
+      </div>}
+      {activeEngine === 'tesseract' && <div className="pdf-recognition-prompt-language">
+        <RecognitionLanguage value={activeLanguage} disabled={interrupted || operationBusy} onChange={setLanguage} />
+      </div>}
+      <div className="pdf-recognition-actions">
+        <button
+          type="button"
+          className="pdf-recognition-action pdf-recognition-prompt-primary pdf-recognition-action-primary"
+          disabled={operationBusy || (activeEngine === 'myna' && !mynaInstalled)}
+          onClick={() => {
+            if (!overview) {
+              nextFocus.current = 'h2'
+              setView('overview')
+            }
+            void onRecognize(documentUrl, activeLanguage, retry ? issues : undefined, activeEngine)
+          }}
         >
           <TextRecognitionIcon />
-          {indicator === 'running' && (
-            <span className="spinner pdf-recognition-activity" aria-hidden="true" />
-          )}
-          {indicator === 'attention' && (
-            <span className="pdf-recognition-attention" aria-hidden="true" />
-          )}
-          {indicator === 'error' && (
-            <span className="pdf-recognition-attention pdf-recognition-error" aria-hidden="true" />
-          )}
-        </Button>
-        <Popover
-          className="pdf-recognition-popover"
-          placement="bottom end"
-          offset={6}
-          containerPadding={8}
-          shouldFlip
-        >
-          <Dialog className="pdf-recognition-prompt" aria-labelledby={titleId}>
-            <div className="pdf-recognition-prompt-copy">
-              <h2 id={titleId}>{t('reader.pdf.textRecognition')}</h2>
-              {!ownsStatus && showForm && (!ready || activeEngine === 'myna') && (
-                <p>{t(activeEngine === 'myna'
-                  ? 'reader.pdf.mynaRecognitionDescription'
-                  : recognitionAvailable
-                    ? 'reader.pdf.improveSearchableDescription'
-                    : 'reader.pdf.makeSearchableDescription')}</p>
-              )}
-            </div>
-            {ownsStatus && status.status !== 'idle' && (
-              <PdfRecognitionStatus
-                status={status}
-                t={t}
-                onCancel={onCancel}
-                onRecognize={onRecognize}
-                onAccept={onAccept}
-              />
+          <span>{t(interrupted
+            ? 'library.status.resumeRecognition'
+            : retry ? 'reader.pdf.retryAction'
+              : exportOpen || !overview || ready || activeEngine === 'myna'
+                ? 'reader.pdf.recognizeText'
+                : recognitionAvailable
+                  ? 'reader.pdf.improveSearchable'
+                  : 'reader.pdf.makeSearchable')}</span>
+        </button>
+      </div>
+    </div>
+  )
+
+  const result = ownsStatus && status.status !== 'idle' && (
+    <PdfRecognitionStatus status={status} t={t} onCancel={onCancel} onRecognize={onRecognize}
+      onReview={page => {
+        setReviewPage(page)
+        setOpen(false)
+      }}
+      onDone={() => {
+        if (live) {
+          onDone()
+        }
+        setOpen(false)
+      }}
+      onRetry={() => openView('retry')} />
+  )
+  const canExport = ready || recognitionAvailable
+  const showTrigger = recognitionRequired || recognitionAvailable || ownsStatus || (ready && (legacyImport || hasOcr || mynaInstalled))
+  const portal = typeof document === 'undefined' ? undefined : document.fullscreenElement ?? document.body
+  const exportDialog = exportOpen && (canExport && !operationBusy
+    ? <PdfReadingCopyExport documentUrl={documentUrl} pageCount={pageCount}
+      partial={recognitionAvailable || Boolean(review || issueAction)}
+      onCancel={onCloseExport} onNotice={notice => {
+        if (notice.status === 'success') {
+          onCloseExport()
+        }
+        onExportNotice(notice)
+      }} />
+    : <AppDialog title={t('reader.pdf.readingCopyExportOptions')} onCancel={onCloseExport} showCloseButton>
+      {recognizing || (ownsStatus && status.status !== 'recognized') ? result : null}
+      {!recognizing && <p>{t(operationBusy ? 'reader.pdf.exportBusy' : 'reader.pdf.exportNeedsText')}</p>}
+      {!operationBusy && recognitionRequired && recognitionForm}
+    </AppDialog>)
+
+  return (
+    <>
+      {exportDialog && portal && createPortal(exportDialog, portal)}
+      {reviewPage && issues && portal && createPortal(<PdfRecognitionReview documentUrl={documentUrl} issues={issues}
+        initialPage={reviewPage} onClose={() => {
+          setReviewPage(undefined)
+          trigger.current?.focus()
+        }} />, portal)}
+      {showTrigger && <span className="pdf-recognition-control" title={label}>
+        <DialogTrigger isOpen={open} onOpenChange={next => {
+          setOpen(next)
+          if (!next) {
+            setView('overview')
+          }
+        }}>
+          <Button
+            ref={trigger}
+            className="pdf-recognition-trigger"
+            aria-label={label}
+            aria-busy={recognizing || undefined}
+          >
+            <TextRecognitionIcon />
+            {indicator === 'running' && (
+              <span className="spinner pdf-recognition-activity" aria-hidden="true" />
             )}
-            {readingCopy && <PdfReadingCopyExport documentUrl={documentUrl} pageCount={pageCount} onNotice={notice => {
-              if (notice.status === 'success') {
-                setOpen(false)
-              }
-              onExportNotice(notice)
-            }} />}
-            {onManageOcr && !operationBusy && <div className="pdf-recognition-actions">
-              <button type="button" className="pdf-recognition-action" onClick={onManageOcr}>
-                {t('reader.pdf.manageOcrModels')}
-              </button>
-            </div>}
-            {showForm && (
-              <div className="pdf-recognition-prompt-form">
-                {mynaInstalled && <div className="pdf-recognition-prompt-language">
-                  <span id={engineLabelId}>{t('reader.pdf.recognitionEngine')}</span>
-                  <AppSelect value={activeEngine} ariaLabelledBy={engineLabelId} disabled={interrupted || operationBusy}
-                    options={[{
-                      value: 'tesseract',
-                      label: 'Tesseract',
-                    }, {
-                      value: 'myna',
-                      label: 'Myna',
-                    }]}
-                    onChange={(value) => setEngine(value as PdfOcrEngineId)} />
-                </div>}
-                {activeEngine === 'tesseract' && <div className="pdf-recognition-prompt-language">
-                  <span id={languageLabelId}>{t('library.scanSetup.textLanguage')}</span>
-                  <AppSelect
-                    value={activeLanguage}
-                    ariaLabelledBy={languageLabelId}
-                    disabled={ownsStatus && !noText}
-                    options={[
-                      {
-                        value: 'eng',
-                        label: t('library.scanSetup.english'),
-                      },
-                      {
-                        value: 'ara',
-                        label: t('library.scanSetup.arabic'),
-                      },
-                    ]}
-                    onChange={(value) => setLanguage(value as PdfOcrLanguage)}
-                  />
-                </div>}
-                <div className="pdf-recognition-actions">
-                  <button
-                    type="button"
-                    className="pdf-recognition-action pdf-recognition-action-primary pdf-recognition-prompt-primary"
-                    disabled={operationBusy || (activeEngine === 'myna' && !mynaInstalled)}
-                    onClick={() => void onRecognize(documentUrl, activeLanguage, undefined, activeEngine)}
-                  >
-                    <TextRecognitionIcon />
-                    <span>{t(interrupted
-                      ? 'library.status.resumeRecognition'
-                      : activeEngine === 'myna'
-                        ? 'reader.pdf.recognizeWithMyna'
-                        : ready
-                          ? 'reader.pdf.recognizeWithTesseract'
-                          : recognitionAvailable
-                            ? 'reader.pdf.improveSearchable'
-                            : 'reader.pdf.makeSearchable')}</span>
-                  </button>
+            {indicator === 'attention' && (
+              <span className="pdf-recognition-attention" aria-hidden="true" />
+            )}
+            {indicator === 'error' && (
+              <span className="pdf-recognition-attention pdf-recognition-error" aria-hidden="true" />
+            )}
+          </Button>
+          <Popover
+            className="pdf-recognition-popover"
+            UNSTABLE_portalContainer={portal && portal instanceof HTMLElement ? portal : undefined}
+            placement="bottom end"
+            offset={6}
+            containerPadding={8}
+            shouldFlip
+          >
+            <Dialog ref={panelRef} className="pdf-recognition-prompt" aria-labelledby={titleId}>
+              <div className="pdf-recognition-prompt-copy">
+                <div className="pdf-recognition-prompt-heading">
+                  {!overview && <div className="app-dialog-navigation">
+                    <AppDialogBackButton onBack={() => openView('overview')} />
+                  </div>}
+                  <h2 id={titleId} tabIndex={-1}>{t(overview
+                    ? 'reader.pdf.textRecognition' : retry ? 'reader.pdf.retryAction' : 'reader.pdf.recognizeAgain')}</h2>
                 </div>
+                {retry && <p>{t('reader.pdf.retryScope')}</p>}
+                {overview && showForm && !ownsStatus && (!ready || activeEngine === 'myna') && (
+                  <p>{t(activeEngine === 'myna'
+                    ? 'reader.pdf.mynaRecognitionDescription'
+                    : recognitionAvailable
+                      ? 'reader.pdf.improveSearchableDescription'
+                      : 'reader.pdf.makeSearchableDescription')}</p>
+                )}
               </div>
-            )}
-          </Dialog>
-        </Popover>
-      </DialogTrigger>
-    </span>
+              {overview && result}
+              {overview && completed && !showForm && (
+                <div className="pdf-recognition-actions">
+                  <button type="button" className="pdf-recognition-action pdf-recognition-again pdf-recognition-all" disabled={operationBusy}
+                    onClick={() => openView('all')}>{t('reader.pdf.recognizeAgainAction')}</button>
+                </div>
+              )}
+              {overview && onManageOcr && !operationBusy && <div className="pdf-recognition-actions">
+                <button type="button" className="pdf-recognition-action" onClick={onManageOcr}>
+                  {t('reader.pdf.manageOcrModels')}
+                </button>
+              </div>}
+              {showForm && recognitionForm}
+            </Dialog>
+          </Popover>
+        </DialogTrigger>
+      </span>}
+    </>
   )
 }
 

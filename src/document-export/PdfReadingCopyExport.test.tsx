@@ -12,21 +12,17 @@ import {
   it,
   vi,
 } from 'vitest'
-import { uploadedPdfHasOcrText } from '../uploads/DocumentUploads'
-import type { UploadedDocumentTextStatus } from '../uploads/DocumentUploads'
 import { PdfReadingCopyExport } from './PdfReadingCopyExport'
 import {
   readPdfNavigation,
   readPdfPageImages,
 } from './pdfNavigation'
-import { usePdfReadingCopyAvailability } from './usePdfReadingCopyAvailability'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 vi.mock('./pdfNavigation', () => ({
   readPdfNavigation: vi.fn(),
   readPdfPageImages: vi.fn(),
 }))
-vi.mock('../uploads/DocumentUploads', () => ({ uploadedPdfHasOcrText: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 const documentUrl = '/uploads/test.pdf'
@@ -45,30 +41,11 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function Reader({ status, busy = false }: {
-  status: UploadedDocumentTextStatus
-  busy?: boolean
-}) {
-  const available = usePdfReadingCopyAvailability(documentUrl, status, busy)
-  return available ? <PdfReadingCopyExport documentUrl={documentUrl} onNotice={() => {}} /> : null
-}
-
-it('offers export when a previously recognized PDF is reopened', async () => {
-  vi.mocked(uploadedPdfHasOcrText).mockResolvedValue(true)
-  await act(async () => root.render(<Reader status="recognition-required" />))
-  expect(container.querySelector('button')).toBeNull()
-  await act(async () => root.render(<Reader status="ready" />))
-  expect(vi.mocked(uploadedPdfHasOcrText)).toHaveBeenCalledWith(documentUrl)
-  expect(container.querySelector('button')?.textContent).toContain('reader.pdf.exportReadingCopy')
-  await act(async () => root.render(<Reader status="ready" busy />))
-  expect(container.querySelector('button')).toBeNull()
-})
-
 it('sends save outcomes to the app and keeps picker cancellation quiet', async () => {
-  vi.mocked(invoke).mockResolvedValueOnce(false).mockRejectedValueOnce('disk error').mockResolvedValueOnce(true)
+  vi.mocked(invoke).mockResolvedValueOnce(null).mockRejectedValueOnce('disk error').mockResolvedValueOnce({ exceedsImportLimit: false })
   const onNotice = vi.fn()
-  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} onNotice={onNotice} />))
-  const click = () => act(async () => container.querySelector('button')!.click())
+  await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={onNotice} />))
+  const click = () => act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
   await click()
   expect(onNotice).not.toHaveBeenCalled()
   await click()
@@ -93,13 +70,12 @@ it('sends save outcomes to the app and keeps picker cancellation quiet', async (
 
 it('exports a continuous reading copy without repeated source links', async () => {
   vi.mocked(invoke).mockResolvedValue(true)
-  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} onNotice={() => {}} />))
-  expect(container.querySelector('details')?.open).toBeFalsy()
+  await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={() => {}} />))
   await act(async () => {
     const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]')
     radios[1].click()
   })
-  await act(async () => container.querySelector('button')!.click())
+  await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
   expect(invoke).toHaveBeenLastCalledWith('export_pdf_reading_copy', {
     documentUrl,
     options: {
@@ -117,9 +93,9 @@ it('passes native PDF navigation to the export writer when available', async () 
   }
   vi.mocked(readPdfNavigation).mockResolvedValue(navigation)
   vi.mocked(invoke).mockResolvedValue(true)
-  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} onNotice={() => {}} />))
-  await act(async () => container.querySelector('button')!.click())
-  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl)
+  await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={() => {}} />))
+  await act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
+  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl, undefined)
   expect(invoke).toHaveBeenCalledWith('export_pdf_reading_copy', {
     documentUrl,
     options: {
@@ -133,21 +109,40 @@ it('passes native PDF navigation to the export writer when available', async () 
 it('validates selected PDF pages and includes only the requested skipped-page images', async () => {
   vi.mocked(invoke).mockResolvedValue(true)
   vi.mocked(readPdfPageImages).mockResolvedValue({ 2: 'jpeg' })
-  await act(async () => root.render(<PdfReadingCopyExport documentUrl={documentUrl} pageCount={3} onNotice={() => {}} />))
+  await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} pageCount={3} onNotice={() => {}} />))
   await act(async () => {
-    container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[3].click()
+    container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click()
   })
-  const button = container.querySelector<HTMLButtonElement>('button')!
+  const button = container.querySelector<HTMLButtonElement>('.app-dialog-submit')!
   expect(button.disabled).toBe(true)
   const input = container.querySelector<HTMLInputElement>('input[type="text"]')!
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-  await act(async () => {
-    setter.call(input, '1, 3')
+  const editRange = (value: string) => act(async () => {
+    setter.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+  const hint = document.getElementById(input.getAttribute('aria-describedby')!)!
+  expect(hint.textContent).toBe('reader.pdf.readingCopyRangeHint')
+  const feedback = container.querySelector('[role="status"]')!
+  expect(feedback.textContent).toBe('reader.pdf.readingCopyRangeHint')
+  await editRange('999')
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(feedback.textContent).toBe('reader.pdf.readingCopyInvalidRange')
+  expect(hint.textContent).toBe('reader.pdf.readingCopyRangeHint')
+  expect(container.textContent).not.toContain('reader.pdf.readingCopyUnselectedPages')
+  expect(button.disabled).toBe(true)
+  await editRange('1, 3')
+  expect(input.hasAttribute('aria-invalid')).toBe(false)
+  expect(feedback.textContent).toBe('reader.pdf.readingCopySummaryImages')
+  const unselected = [...container.querySelectorAll('fieldset')].find(group =>
+    group.querySelector('legend')?.textContent === 'reader.pdf.readingCopyUnselectedPages')!
+  await act(async () => unselected.querySelectorAll<HTMLInputElement>('input')[1].click())
+  expect(feedback.textContent).toBe('reader.pdf.readingCopySummaryOmitted')
+  await act(async () => unselected.querySelectorAll<HTMLInputElement>('input')[0].click())
   expect(button.disabled).toBe(false)
   await act(async () => button.click())
   expect(readPdfPageImages).toHaveBeenCalledWith(documentUrl, 3, [1, 3])
+  expect(readPdfNavigation).toHaveBeenCalledWith(documentUrl, [1, 3])
   expect(invoke).toHaveBeenCalledWith('export_pdf_reading_copy', {
     documentUrl,
     options: {
@@ -156,5 +151,23 @@ it('validates selected PDF pages and includes only the requested skipped-page im
       selectedPages: [1, 3],
       skippedImages: { 2: 'jpeg' },
     },
+  })
+})
+
+it('explains export limits and warns about browser-only files after saving', async () => {
+  const onNotice = vi.fn()
+  vi.mocked(invoke).mockRejectedValueOnce('PDF reading layout exceeds the export limit.')
+    .mockResolvedValueOnce({ exceedsImportLimit: true })
+  await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} onNotice={onNotice} />))
+  const click = () => act(async () => container.querySelector<HTMLButtonElement>('.app-dialog-submit')!.click())
+  await click()
+  expect(onNotice).toHaveBeenLastCalledWith({
+    status: 'error',
+    message: 'reader.pdf.exportTooLarge',
+  })
+  await click()
+  expect(onNotice).toHaveBeenLastCalledWith({
+    status: 'success',
+    message: 'reader.pdf.exportBrowserOnly',
   })
 })

@@ -79,6 +79,12 @@
   outline: none;
 }
 
+.pdf-recognition-prompt-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 .pdf-recognition-prompt-copy h2 {
   margin: 0;
   font-size: 1rem;
@@ -97,10 +103,14 @@
 
 .pdf-recognition-prompt-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   align-items: end;
   gap: 0.55rem;
   margin-top: 0.65rem;
+}
+
+.pdf-recognition-prompt-form > .pdf-recognition-actions {
+  grid-column: 1 / -1;
 }
 
 .pdf-recognition-prompt-language {

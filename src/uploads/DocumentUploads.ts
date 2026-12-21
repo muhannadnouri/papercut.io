@@ -10,7 +10,16 @@ export type UploadedDocumentTextStatus =
   | 'recognition-available'
   | 'recognition-required'
 
+export interface PdfReview {
+  failedPages: number[]
+  unrecognizedPages: number[]
+  lowConfidencePages: number[]
+  engine: 'myna' | 'tesseract'
+  language: 'eng' | 'ara'
+}
+
 export interface UploadedDocument {
+  ocrReview?: PdfReview
   importImageWarnings?: Record<string, number>
   sourceFormatting?: { policy: string; warnings: string[] }
   id: string
@@ -163,7 +172,9 @@ export interface UploadedDocumentBatchResult {
 }
 
 export interface PdfPageTextLayer {
-  schemaVersion: 1
+  hasStructuredContent?: boolean
+  /** Version 2 has filtered native runs with different indices from PDF.js. */
+  schemaVersion: 1 | 2
   pageIndex: number
   width: number
   height: number
@@ -173,6 +184,7 @@ export interface PdfPageTextLayer {
     textRotation: 0 | 90 | 180 | 270
     layoutVersion?: number
     needsReview?: boolean
+    blankPage?: boolean
   }
   blocks: Array<{
     text: string
@@ -532,6 +544,8 @@ export async function finalizeUploadedPdf(
   thumbnail?: number[],
   textStatus: Exclude<UploadedDocumentTextStatus, 'processing'> = 'ready',
   attempt?: string,
+  review?: PdfReview,
+  acceptedPages?: number[],
 ): Promise<UploadedDocument> {
   const invoke = await loadTauriInvoke()
   return invoke<UploadedDocument>('document_uploads_finalize_pdf', {
@@ -542,6 +556,8 @@ export async function finalizeUploadedPdf(
       thumbnail,
       textStatus,
       attempt,
+      review,
+      acceptedPages,
     },
   })
 }
