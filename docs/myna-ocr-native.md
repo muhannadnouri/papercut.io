@@ -115,9 +115,9 @@ attribution and source terms. Recheck the file inventory and notices when
 changing the snapshot or mirroring artifacts. [Upstream release](https://github.com/BevinV/myna-ocr/releases/tag/v1.0.0) · [Data inventory](https://github.com/BevinV/myna-ocr/blob/v1.0.0/DATA.md) · [Pinned snapshot](https://huggingface.co/greasebird/myna-ocr/tree/cb972d4a26b23913321752586b580e673c678feb).
 
 The native engine lets all supported packages use the same code and share the
-runtime dependency with other native features. The pinned Python fallback
-and frozen fixture corpus remain developer tools for regression checks. The
-experiment tools and their ignored outputs are outside the app package.
+runtime dependency with other native features. The Python worker and benchmark corpus
+are [archived in Git at `7b78adf0`](myna-ocr-benchmark.md#reproduce-the-archived-benchmarks).
+The app and CI run without them.
 
 ## Package verification
 

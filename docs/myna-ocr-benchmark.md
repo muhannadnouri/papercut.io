@@ -11,10 +11,10 @@ Tesseract as the default and offers the native Myna model as an option.
 
 ## Corpus and comparisons
 
-The [frozen corpus](../experiments/myna-ocr/fixtures/README.md) has 25 PDFs,
+The frozen corpus has 25 PDFs,
 29 readable or control pages, one password-protected page, and a malformed
-input. The [manifest](../experiments/myna-ocr/fixtures/manifest.json) records
-source provenance, licenses and SHA-256. The [gold data](../experiments/myna-ocr/fixtures/ground-truth.json)
+input. The archived manifest records
+source provenance, licenses and SHA-256. The ground truth
 records logical reading order, text, and structure. Related fixture variants
 and the small set of real scans limit generalization.
 
@@ -92,17 +92,11 @@ misclassified prose columns and some Arabic text as tables. The single-thread
 probe loaded the graphs in 0.15–0.18 s and measured about 84 MiB peak process
 RSS. These are isolated Python screening measurements, not additional native
 app memory or production timings. The optional graphs therefore stay outside
-the shipping model inventory. Reproduce with the pinned Python environment
-and the [layout probe](../experiments/myna-ocr/benchmark/layout_probe.py):
-
-```bash
-"$myna_python" experiments/myna-ocr/benchmark/layout_probe.py \
-  "$myna_capture" "$myna_models" "$myna_capture/layout-probe.json"
-```
+the shipping model inventory.
 
 ## Reading copies and translation
 
-The [review prototype](../experiments/myna-ocr/reading-copy/README.md) paired
+The review prototype paired
 filtered Myna HTML with source previews and reviewed passage joins. It
 preserved image text in the hybrid cargo fixture and exposed problems such
 as the French scan’s `08:95` for `08:05`, mixed Arabic order, incomplete pages,
@@ -120,7 +114,6 @@ arm preserved five cells and the three checked prose facts. Current extraction
 preserved zero table cells in both. The reference preserved six cells and a
 linked note in each. The two Myna inputs lacked that note link. These are two
 notices and measure source quality together with translation behavior.
-[Translation reproduction](../experiments/myna-ocr/translation/README.md).
 
 The reader acceptance exercise followed OCR hits through Find and Library
 search into PDF highlights and TTS. It covered hybrid image text, the second
@@ -128,41 +121,20 @@ page of an operations scan, a 90° page, mixed Latin/Arabic, and the Tesseract
 control. Current integration uses the same commit for OCR-derived geometry,
 search, narration, and export.
 
-## Reproduce
+## Reproduce the Archived Benchmarks
 
-Run from the repository root on Linux x86-64. Prepare the [pinned Python
-worker and models](../experiments/myna-ocr/README.md), build the
-[frozen corpus](../experiments/myna-ocr/fixtures/README.md), and run the
-[browser, projector and Python comparisons](../experiments/myna-ocr/benchmark/README.md).
-Use the `myna_stage3` directory reported by that run in the following recipe.
-The reference and capture directories can be reused for score-only reruns.
+Commit `7b78adf0d9884963a002972aedda20e0eded54f7` contains the Python worker,
+fixture generator, ground truth, licenses, checksums and scoring tools.
+Use a separate worktree so the benchmark runs against the matching app code.
 
 ```bash
-myna_cache="$PWD/.cache/myna-ocr"
-myna_python="$myna_cache/repro/venv/bin/python"
-myna_models="$myna_cache/repro/models"
-myna_corpus="$myna_cache/corpus"
-myna_library="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1"
-myna_reference=$(mktemp -d "$myna_cache/reference.XXXXXX")/tensors
-myna_capture=$(mktemp -d "$myna_cache/capture.XXXXXX")
-
-unshare --user --map-root-user --net "$myna_python" experiments/myna-ocr/native_parity.py \
-  --models "$myna_models" --stage3 "$myna_stage3" --out "$myna_reference"
-unshare --user --map-root-user --net env LD_LIBRARY_PATH="$myna_library" \
-  PAPERCUT_MYNA_MODELS="$myna_models" PAPERCUT_MYNA_REFERENCE="$myna_reference" \
-  cargo test --lib --manifest-path src-tauri/Cargo.toml --locked --offline \
-  --features myna-ocr-dynamic matches_python_detector_and_all_line_readers -- --ignored
-
-"$myna_python" experiments/myna-ocr/benchmark/native_pages.py \
-  "$myna_capture" "$myna_stage3" --corpus "$myna_corpus"
-node experiments/myna-ocr/benchmark/native_visibility.mjs "$myna_capture" "$myna_corpus"
-unshare --user --map-root-user --net env LD_LIBRARY_PATH="$myna_library" \
-  PAPERCUT_MYNA_MODELS="$myna_models" PAPERCUT_MYNA_PDF_CAPTURE="$myna_capture" \
-  PAPERCUT_MYNA_PDF_CORPUS="$myna_corpus" \
-  cargo test --lib --manifest-path src-tauri/Cargo.toml --locked --offline \
-  --features myna-ocr-dynamic recognize_full_corpus_pdfs -- --ignored
-"$myna_python" experiments/myna-ocr/benchmark/native_pages.py "$myna_capture" "$myna_stage3"
+git worktree add --detach ../papercut-myna-research 7b78adf0d9884963a002972aedda20e0eded54f7
+cd ../papercut-myna-research
 ```
+
+Follow **Reproduce** in that checkout’s `docs/myna-ocr-benchmark.md` for the
+Linux setup and parity commands. The archived instructions link to the
+individual experiments. Models and generated outputs must be prepared locally.
 
 The native archive scorer checks the original PDF hash, page links, global
 anchors, heading rank, ordered list contents, table grids, and figure-caption
