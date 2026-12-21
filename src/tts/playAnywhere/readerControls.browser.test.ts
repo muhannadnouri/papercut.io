@@ -81,9 +81,11 @@ beforeAll(async () => {
           ? {blocks:[{order:1,text:'page '+(args.request.pageIndex+1)},{order:0,text:'Recognized '}]} : true,
         convertFileSrc:()=>URL.createObjectURL(new Blob([
           '%PDF-1.4\\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\\n',
-          '2 0 obj << /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >> endobj\\n',
+          '2 0 obj << /Type /Pages /Count 4 /Kids [3 0 R 4 0 R 5 0 R 6 0 R] >> endobj\\n',
           '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
           '4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
+          '5 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
+          '6 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
           'trailer << /Size 5 /Root 1 0 R >>\\n%%EOF'
         ],{type:'application/pdf'}))
       };
@@ -93,7 +95,7 @@ beforeAll(async () => {
         const [status,setStatus]=React.useState(textStatus === 'recognition-available' ? {...job, status:'recognizing',
           recognitionProgress:{phase:'recognizing',pageNumber:43,pageCount:160}} : {status:'idle',message:''});
         window.ocrSaving=()=>setStatus({...job,status:'recognizing',recognitionProgress:{phase:'indexing',pageNumber:160,pageCount:160}});
-        window.ocrShowReview=()=>setStatus({...job,status:'recognized',recognitionIssues:{
+        window.ocrShowReview=(issues)=>setStatus({...job,status:'recognized',recognitionIssues:issues || {
           failedPages:[],unrecognizedPages:[1],lowConfidencePages:[2,3,4,5,6]}});
         const [exportOpen,setExportOpen]=React.useState(false);
         const [readiness,setReadiness]=React.useState(textStatus);
@@ -277,8 +279,9 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         window.ocrSaving();
         while(dialog.querySelector('.pdf-recognition-progress')) await new Promise(requestAnimationFrame);
         const savingLocked=!dialog.querySelector('.job-cancel-button');
-        window.ocrShowReview();
-        const summary=await wait('.pdf-recognition-issues summary');
+        window.ocrShowReview({failedPages:[],unrecognizedPages:[],lowConfidencePages:Array.from({length:302},(_,i)=>i+1)});
+        await wait('.pdf-review-open');
+        const summary=dialog.querySelector('.pdf-recognition-message');
         const row=dialog.querySelector('.pdf-recognition-actions');
         const buttons=[...row.querySelectorAll('button')];
         const [first,second]=buttons.map(button=>button.getBoundingClientRect());
@@ -287,6 +290,7 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
           titleCount:dialog.querySelectorAll('h2,h3,strong').length,
           summaries:dialog.querySelectorAll('summary').length,
           reviewLabel:summary.textContent,
+          done:!!dialog.querySelector('.pdf-recognition-footer button:last-child'),
           actionCount:buttons.length,
           sideBySide:first.top===second.top,
           compact:Math.max(first.width,second.width)<row.clientWidth,
@@ -312,7 +316,9 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
       savingLocked: true,
       fullRerun: true,
       titleCount: 1,
-      summaries: 1,
+      summaries: 0,
+      done: true,
+      reviewCount: 0,
       actionCount: 2,
       compact: true,
       fits: true,
@@ -320,10 +326,9 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     if (locale === 'en') {
       expect(result).toMatchObject({
         sideBySide: true,
-        reviewLabel: 'Affected Pages (6)',
-        acceptLabel: 'Done',
+        reviewLabel: 'Recognition complete. 302 pages may have missing or inaccurate text.',
+        acceptLabel: 'Review Pages',
         isolated: true,
-        reviewCount: 6,
       })
     }
   })
@@ -395,9 +400,8 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         document.documentElement.dataset.theme=${JSON.stringify(theme)};
         await ReaderControls.mountOcrPanel(${JSON.stringify(locale)},'ready');
         (await wait('.pdf-recognition-trigger')).click();
-        window.ocrShowReview();
-        (await wait('summary')).click();
-        (await wait('.pdf-recognition-issues button')).click();
+        window.ocrShowReview({failedPages:[4],unrecognizedPages:[1],lowConfidencePages:[2]});
+        (await wait('.pdf-review-open')).click();
         const dialog=await wait('.pdf-review');
         await wait('.pdf-review-panes,.pdf-review p[role=status][aria-busy=false]');
         const panes=dialog.querySelector('.pdf-review-panes');
@@ -413,10 +417,29 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         const recognized=visible(panes.querySelector('p')) && panes.textContent.includes('Recognized page 1');
         dialog.querySelector('.pdf-review-nav button:last-child').click();
         while(!dialog.textContent.includes('Recognized page 2')) await new Promise(requestAnimationFrame);
-        const fits=dialog.scrollWidth<=dialog.clientWidth+1;
+        const keptPane=visible(dialog.querySelector('.pdf-review-panes p'));
+        const field=dialog.querySelector('input');
+        const go=async number=>{
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,number);
+          field.dispatchEvent(new Event('input',{bubbles:true}));
+          await new Promise(requestAnimationFrame);
+          field.form.requestSubmit();
+          await new Promise(requestAnimationFrame);
+        };
+        await go('5');
+        const invalid=field.getAttribute('aria-invalid')==='true';
+        await go('٣');
+        const choices=dialog.querySelectorAll('.pdf-review-hint button');
+        const nearby=choices.length===2;
+        const fits=[dialog,dialog.querySelector('.app-dialog-body'),field.form].every(el=>el.scrollWidth<=el.clientWidth+1);
+        choices[1]?.click();
+        await new Promise(requestAnimationFrame);
+        const last=dialog.querySelector('.pdf-review-nav button:last-child').disabled;
+        await go('۱');
+        const first=dialog.querySelector('.pdf-review-nav button:first-child').disabled;
         dialog.querySelector('.app-dialog-submit').click();
         await new Promise(requestAnimationFrame);
-        parent.postMessage({type:'capture-result',result:{original,recognized,fits,closed:!dialog.isConnected}},'*');
+        parent.postMessage({type:'capture-result',result:{original,recognized,keptPane,invalid,nearby,last,first,fits,closed:!dialog.isConnected,focus:document.activeElement.matches('.pdf-recognition-trigger')}},'*');
       })();</script>`)
     expect(await runBrowserFixture(directory, frame, {
       width,
@@ -424,6 +447,12 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     })).toEqual({
       original: true,
       recognized: true,
+      keptPane: true,
+      invalid: true,
+      nearby: true,
+      first: true,
+      last: true,
+      focus: true,
       fits: true,
       closed: true,
     })

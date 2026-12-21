@@ -38,32 +38,21 @@
   white-space: nowrap;
 }
 
-.pdf-recognition-issues summary {
-  width: fit-content;
-  max-width: 100%;
-  color: var(--text-body);
-  font-size: 0.875rem;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.pdf-recognition-issues li button {
-  color: var(--accent-text);
-  background: transparent;
-  text-decoration: underline;
-  font: inherit;
-  border: none;
-  min-inline-size: 2rem;
-  min-block-size: 2rem;
-  cursor: pointer;
-}
-
-.pdf-recognition-issues ul {
-  margin: 0.35rem 0 0;
+.pdf-recognition-issues {
+  margin: 0;
   padding-inline-start: 1.25rem;
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.pdf-recognition-footer {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.65rem;
+}
+
+.pdf-recognition-footer .pdf-recognition-all {
+  margin-inline-end: auto;
+  background: transparent;
 }
 
 .pdf-recognition-actions {
@@ -118,13 +107,8 @@
 
 @media (pointer: coarse) {
   .pdf-recognition-action,
-  .pdf-recognition-status-row .job-cancel-button,
-  .pdf-recognition-issues summary {
+  .pdf-recognition-status-row .job-cancel-button {
     min-height: 2.75rem;
-  }
-
-  .pdf-recognition-issues summary {
-    align-content: center;
   }
 }
 
