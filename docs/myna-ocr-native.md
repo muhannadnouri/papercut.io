@@ -23,6 +23,9 @@ Myna improves recognition and where the existing paths perform better.
    narrow screen, switch between **Original PDF** and **Recognized Text**.
    **Retry Pages** processes only the affected pages. **Recognize Again**
    runs the chosen engine across the document, even when warnings remain.
+   After a retry, Papercut reports how many pages it updated and how many
+   it left unchanged. An update means the app saved a new result. It does
+   not guarantee that every word is correct.
    Papercut keeps the earlier result if switching engines would lose text
    or replace structured content with plain text. **Done** closes the
    notice and keeps the review list available.
@@ -73,11 +76,16 @@ Check exact wording, numbers, and diagrams against the PDF.
   retain a separate snapshot for export if geometry becomes unavailable.
   Filtered native pages use version 2 of the page layer so Find and narration
   use the filtered coordinates instead of raw PDF.js item positions. Committed layers
-  drive the reader overlay and the shared narration projection. The reader
+  drive the reader overlay and the shared narration projection.
+  Indexing reads each layer once, then uses repeated page edges to exclude
+  running headers from body search while keeping their literal text. The reader
   and narration cache refresh using the committed revision.
 - [Document export](../src-tauri/src/document_export/mod.rs) owns ZIP writing,
   platform save pickers, and the mobile staging directory. PDF reading copies
-  and translation pairs use that shared code. The [HTML importer](../src-tauri/src/document_uploads/html/sanitize.rs)
+  and translation pairs use that shared code. PDF-specific logic lives in
+  [HTML rendering](../src-tauri/src/document_export/pdf/html.rs),
+  [navigation](../src-tauri/src/document_export/pdf/navigation.rs) and
+  [footnotes](../src-tauri/src/document_export/pdf/notes.rs). The [HTML importer](../src-tauri/src/document_uploads/html/sanitize.rs)
   converts the archive’s companion links to content-addressed Library links.
   Navigation resolves an exact existing PDF ID and a valid page number.
 

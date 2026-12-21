@@ -1066,6 +1066,7 @@
       "preparingRecognition": "Preparazione delle pagine…",
       "recognizingPage": "Riconoscimento della pagina {{current, number}} di {{total, number}}",
       "indexingRecognition": "Aggiunta del testo alla ricerca…",
+      "retrySummary": "Pagine aggiornate: {{updated}} · Invariate: {{unchanged}}",
       "recognitionComplete": "Ora puoi cercare in questo PDF.",
       "recognitionCancelled": "Riconoscimento del testo annullato.",
       "recognitionInterrupted": "Il riconoscimento si è interrotto prima della fine. Puoi riprendere dall’ultima pagina completata.",

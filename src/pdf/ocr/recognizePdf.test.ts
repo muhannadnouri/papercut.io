@@ -221,13 +221,17 @@ it('actually runs a hybrid page retry and preserves native words', async () => {
     }),
   } as unknown as typeof page)
   const worker = engine()
-  await recognizePdfDocument(document, 'eng', {
+  const result = await recognizePdfDocument(document, 'eng', {
     engine: worker,
     improveIssues: {
       failedPages: [],
       unrecognizedPages: [],
       lowConfidencePages: [1],
     },
+  })
+  expect(result.retrySummary).toEqual({
+    updated: 0,
+    unchanged: 1,
   })
   expect(worker.recognize).toHaveBeenCalledOnce()
   expect(storeUploadedPdfPageText).not.toHaveBeenCalled()

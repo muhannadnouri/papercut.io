@@ -533,19 +533,9 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
         find_upload_by_id(&tx, &id)?.ok_or_else(|| "PDF upload metadata is missing".to_string())?;
     let title = normalized_title(request.title.as_deref(), &existing.title);
     let dir = upload_dir(app, &id)?;
-    let mut sections = Vec::with_capacity(request.page_count as usize);
+    let mut projections = Vec::with_capacity(request.page_count as usize);
     let mut has_ocr_text = false;
 
-    let mut counts = std::collections::HashMap::new();
-    for page_index in 0..request.page_count {
-        for key in super::narration::edge_keys(committed_layer(&tx, &id, &dir, page_index)?) {
-            *counts.entry(key).or_insert(0usize) += 1;
-        }
-    }
-    let repeated = counts
-        .into_iter()
-        .filter_map(|(key, count)| (count >= 3).then_some(key))
-        .collect();
     tx.execute(
         "DELETE FROM uploaded_pdf_reading_layout WHERE document_id=?1",
         [&id],
@@ -571,14 +561,17 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
             }
         };
         has_ocr_text |= layer.has_ocr_text();
-        let (text, body_ranges) = super::narration::search_content(layer, &repeated);
-        sections.push(ParsedSection {
+        projections.push(super::narration::prepare_search_page(layer));
+    }
+    let sections = super::narration::finish_search_pages(projections)
+        .enumerate()
+        .map(|(page_index, (text, body_ranges))| ParsedSection {
             heading: None,
             text,
-            page_index: Some(page_index),
+            page_index: Some(page_index as u32),
             body_ranges: Some(body_ranges),
-        });
-    }
+        })
+        .collect();
 
     let cover = match request.thumbnail {
         Some(bytes) => {

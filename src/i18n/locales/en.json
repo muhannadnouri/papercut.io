@@ -1058,6 +1058,7 @@
       "preparingRecognition": "Preparing Pages…",
       "recognizingPage": "Recognizing Page {{current, number}} of {{total, number}}",
       "indexingRecognition": "Adding Text to Search…",
+      "retrySummary": "Pages updated: {{updated}} · Unchanged: {{unchanged}}",
       "recognitionComplete": "You can now search this PDF and read it aloud.",
       "recognitionCancelled": "Text Recognition Cancelled.",
       "recognitionInterrupted": "Text recognition stopped early. You can resume from the last finished page.",

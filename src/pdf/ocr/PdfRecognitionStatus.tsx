@@ -132,6 +132,7 @@ export function PdfRecognitionStatus({
         <span className="pdf-recognition-message" role="status" aria-atomic="true">
           {recognizing && percent === null && <span className="spinner" aria-hidden="true" />}
           {message}
+          {status.retrySummary && <> {t('reader.pdf.retrySummary', status.retrySummary)}</>}
         </span>
         {recognizing && progress?.phase !== 'indexing' && (
           <button

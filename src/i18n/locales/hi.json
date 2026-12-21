@@ -1058,6 +1058,7 @@
       "preparingRecognition": "पृष्ठ तैयार किए जा रहे हैं…",
       "recognizingPage": "{{total, number}} में से पृष्ठ {{current, number}} का टेक्स्ट पहचाना जा रहा है",
       "indexingRecognition": "टेक्स्ट को खोज में जोड़ा जा रहा है…",
+      "retrySummary": "अपडेट किए गए पेज: {{updated}} · बिना बदलाव के: {{unchanged}}",
       "recognitionComplete": "अब आप इस PDF में खोज सकते हैं।",
       "recognitionCancelled": "टेक्स्ट पहचान रद्द की गई।",
       "recognitionInterrupted": "टेक्स्ट पहचान बीच में रुक गई। आप आखिरी पूरे हुए पृष्ठ से फिर शुरू कर सकते हैं।",

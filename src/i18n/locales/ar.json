@@ -1090,6 +1090,7 @@
       "preparingRecognition": "جارٍ تجهيز الصفحات…",
       "recognizingPage": "جارٍ التعرّف على نص الصفحة {{current, number}} من {{total, number}}",
       "indexingRecognition": "جارٍ إضافة النص إلى البحث…",
+      "retrySummary": "الصفحات المحدّثة: {{updated}} · دون تغيير: {{unchanged}}",
       "recognitionComplete": "يمكنك الآن البحث في ملف PDF هذا.",
       "recognitionCancelled": "أُلغي التعرّف على النص.",
       "recognitionInterrupted": "توقّف التعرّف على النص قبل اكتماله. يمكنك الاستئناف من آخر صفحة اكتملت معالجتها.",

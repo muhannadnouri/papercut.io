@@ -5,6 +5,7 @@ code_checks=false
 desktop_packaging=false
 desktop_smoke=false
 ios_packaging=false
+pdf_projector=false
 silma_runtime=false
 
 # Write every output so a skipped job and a failed routing step stay distinguishable.
@@ -14,6 +15,7 @@ emit_outputs() {
   echo "desktop_packaging=$desktop_packaging" >> "$GITHUB_OUTPUT"
   echo "desktop_smoke=$desktop_smoke" >> "$GITHUB_OUTPUT"
   echo "ios_packaging=$ios_packaging" >> "$GITHUB_OUTPUT"
+  echo "pdf_projector=$pdf_projector" >> "$GITHUB_OUTPUT"
   echo "silma_runtime=$silma_runtime" >> "$GITHUB_OUTPUT"
 }
 
@@ -21,6 +23,7 @@ if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
   code_checks=true
   case "$VALIDATION_SCOPE" in
     full)
+      pdf_projector=true
       android_packaging=true
       desktop_packaging=true
       ios_packaging=true
@@ -61,6 +64,11 @@ fi
 # Read NUL-delimited Git paths so whitespace and non-ASCII filenames route correctly.
 while IFS= read -r -d '' path; do
   printf 'Changed: %q\n' "$path"
+  case "$path" in
+    experiments/myna-ocr/benchmark/projector/* | src-tauri/src/document_uploads/pdf/narration.rs | src-tauri/src/document_uploads/pdf/page_text.rs)
+      pdf_projector=true
+      ;;
+  esac
   # Keep the required workflow present, but skip its runner-heavy job
   # only for known content/metadata surfaces that cannot affect the app.
   case "$path" in

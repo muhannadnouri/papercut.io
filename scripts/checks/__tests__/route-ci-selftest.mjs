@@ -13,6 +13,7 @@ const jobs = [
   'desktop_packaging',
   'desktop_smoke',
   'ios_packaging',
+  'pdf_projector',
   'silma_runtime',
 ]
 
@@ -39,6 +40,8 @@ function route(t, { paths = [], event = 'pull_request', scope = '' }) {
 }
 
 const prCases = [
+  ['PDF projector', ['experiments/myna-ocr/benchmark/projector/main.rs'], ['code_checks', 'pdf_projector']],
+  ['PDF projection input', ['src-tauri/src/document_uploads/pdf/page_text.rs'], ['android_packaging', 'code_checks', 'desktop_packaging', 'desktop_smoke', 'ios_packaging', 'pdf_projector']],
   ['no changed paths', [], []],
   ['docs and site', ['docs/offline-translation.md', 'site/index.html'], []],
   ['desktop helpers', ['scripts/lib/macos/sherpa.js'], ['code_checks', 'desktop_packaging', 'desktop_smoke']],
@@ -67,7 +70,7 @@ const dispatchCases = [
   ['cheap', ['code_checks']],
   ['desktop', ['code_checks', 'desktop_packaging']],
   ['desktop-smoke', ['desktop_smoke']],
-  ['full', ['android_packaging', 'code_checks', 'desktop_packaging', 'ios_packaging', 'silma_runtime']],
+  ['full', ['android_packaging', 'code_checks', 'desktop_packaging', 'ios_packaging', 'pdf_projector', 'silma_runtime']],
   ['mobile', ['android_packaging', 'code_checks', 'ios_packaging']],
   ['silma-runtime', ['code_checks', 'silma_runtime']],
 ]

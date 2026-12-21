@@ -50,6 +50,8 @@ export type PdfRecognitionIssues = Omit<PdfReview, 'engine' | 'language'>
 export interface PdfRecognitionResult {
   document: UploadedDocument
   issues: PdfRecognitionIssues
+  retrySummary?: { updated: number;
+    unchanged: number }
 }
 
 export class PdfRecognitionNoTextError extends Error {
@@ -109,6 +111,12 @@ export async function recognizePdfDocument(
   }
 }
 
+/**
+ * An interrupted attempt may still contain obsolete staged rows. Add a zero-based
+ * page index to acceptedPages only after storing or validating it in this run.
+ * Review lists use one-based PDF numbers. Retry totals describe committed changes,
+ * not accuracy. A newly saved page can still need review.
+ */
 async function recognizePdfAttempt(
   document: UploadedDocument,
   language: PdfOcrLanguage,
@@ -301,6 +309,10 @@ async function recognizePdfAttempt(
     return {
       document: updated,
       issues,
+      retrySummary: improvePages.size ? {
+        updated: acceptedPages.length,
+        unchanged: improvePages.size - acceptedPages.length,
+      } : undefined,
     }
   } finally {
     options.signal?.removeEventListener('abort', cancel)

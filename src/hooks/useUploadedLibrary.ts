@@ -17,6 +17,7 @@ import {
   PDF_OCR_NO_TEXT,
   PdfRecognitionNoTextError,
   recognizePdfDocument,
+  type PdfRecognitionResult,
   type PdfRecognitionIssues,
   type PdfRecognitionProgress,
 } from '../pdf/ocr/recognizePdf'
@@ -75,6 +76,7 @@ export type DocumentImportStatus = {
   deleteProgress?: UploadedDocumentDeleteBatchProgress
   deleteResult?: UploadedDocumentDeleteBatchResult
   recognitionProgress?: PdfRecognitionProgress
+  retrySummary?: PdfRecognitionResult['retrySummary']
   recognitionIssues?: PdfRecognitionIssues
   recognitionLanguage?: PdfOcrLanguage
   recognitionEngine?: PdfOcrEngineId
@@ -277,6 +279,7 @@ export function useUploadedLibrary() {
         title: recognition.document.title,
         documentUrl: recognition.document.url,
         recognitionIssues: recognition.issues,
+        retrySummary: recognition.retrySummary,
         recognitionLanguage,
         recognitionEngine,
       })

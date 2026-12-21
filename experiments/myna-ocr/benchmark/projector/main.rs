@@ -5,7 +5,6 @@ mod narration;
 #[path = "../../../../src-tauri/src/document_uploads/pdf/page_text.rs"]
 mod page_text;
 
-use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 
@@ -26,26 +25,20 @@ struct Input {
     documents: Vec<Document>,
 }
 
+/// Replay both inputs through production indexing. Scoring a separate copy of
+/// the header or range rules would hide regressions in the reader.
 fn projection(layers: &[PageTextLayer]) -> Value {
-    let mut counts = HashMap::new();
-    for (index, layer) in layers.iter().enumerate() {
-        assert_eq!(layer.page_index, index as u32);
-        for key in narration::edge_keys(layer.clone()) {
-            *counts.entry(key).or_insert(0usize) += 1;
-        }
-    }
-    let repeated = counts
-        .into_iter()
-        .filter(|(_, count)| *count >= 3)
-        .map(|(key, _)| key)
-        .collect();
-    let pages = layers
+    let projected = layers
         .iter()
-        .map(|layer| {
-            let (text, body_ranges) = narration::search_content(layer.clone(), &repeated);
-            json!({"index": layer.page_index, "text": text, "body_ranges_utf8": body_ranges})
+        .enumerate()
+        .map(|(index, layer)| {
+            assert_eq!(layer.page_index, index as u32);
+            narration::prepare_search_page(layer.clone())
         })
-        .collect::<Vec<_>>();
+        .collect();
+    let pages = narration::finish_search_pages(projected).enumerate().map(|(index,(text,body_ranges))| {
+        json!({"index": index, "text": text, "body_ranges_utf8": body_ranges})
+    }).collect::<Vec<_>>();
     let narration = narration::reconstruct_narration_segments(layers.len() as u32, |index| {
         Ok::<_, std::convert::Infallible>(layers[index as usize].clone())
     })

@@ -301,7 +301,22 @@ pub(crate) fn search_content(
     page: PageTextLayer,
     repeated: &std::collections::HashSet<String>,
 ) -> (String, Vec<std::ops::Range<usize>>) {
+    prepare_search_page(page).finish(repeated)
+}
+
+/// Retain only the projected text and candidate ranges until all running headers are known.
+pub(crate) struct SearchPage {
+    text: String,
+    ranges: Vec<(std::ops::Range<usize>, Option<String>)>,
+    edges: std::collections::HashSet<String>,
+}
+
+/// Keep literal text intact for Find and source mapping. Defer the decision
+/// about running headers until we have evidence from the whole book. This
+/// lets the caller drop each decoded layer, including images, after one read.
+pub(crate) fn prepare_search_page(page: PageTextLayer) -> SearchPage {
     let (text, mapped) = search_text_lines(page, true);
+    let mut edges = std::collections::HashSet::new();
     // shortcut: small bottom captions can resemble notes; refine against annotated layout failures.
     let mut heights = mapped
         .iter()
@@ -369,30 +384,69 @@ pub(crate) fn search_content(
         }
     });
     let index_page = subject_index(&values);
-    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
-    for (index, (line, range)) in mapped.iter().enumerate() {
-        let value = line.text();
-        let note = line.top > line.page_height * 0.7 && line.height < typical * 0.85;
-        let furniture = edge(line)
-            && (repeated.contains(&edge_key(&value))
-                || value.trim().chars().all(|ch| ch.is_numeric()));
-        if toc
-            || index_page
-            || note
-            || furniture
-            || reference_start.is_some_and(|start| index >= start)
-        {
-            continue;
-        }
-        if let Some(previous) = ranges.last_mut() {
-            if text[previous.end..range.start].trim().is_empty() {
-                previous.end = range.end;
+    let mut candidates = Vec::new();
+    for (index, (line, range)) in mapped.into_iter().enumerate() {
+        let key = edge(&line).then(|| edge_key(&values[index]));
+        if let Some(key) = &key {
+            if key.chars().count() >= 4 {
+                edges.insert(key.clone());
+            }
+            if values[index].trim().chars().all(|ch| ch.is_numeric()) {
                 continue;
             }
         }
-        ranges.push(range.clone());
+        let note = line.top > line.page_height * 0.7 && line.height < typical * 0.85;
+        if !toc && !index_page && !note && !reference_start.is_some_and(|start| index >= start) {
+            candidates.push((range, key));
+        }
     }
-    (text, ranges)
+    SearchPage {
+        text,
+        ranges: candidates,
+        edges,
+    }
+}
+
+/// Count distinct pages, so a title at both edges of one page casts one vote.
+/// Merge adjacent body ranges only after excluding repeated edges. A merge
+/// across an excluded line would put the header back into body search.
+pub(crate) fn finish_search_pages(
+    mut pages: Vec<SearchPage>,
+) -> impl Iterator<Item = (String, Vec<std::ops::Range<usize>>)> {
+    let mut counts = std::collections::HashMap::new();
+    for page in &mut pages {
+        for key in page.edges.drain() {
+            *counts.entry(key).or_insert(0usize) += 1;
+        }
+    }
+    let repeated = counts
+        .into_iter()
+        .filter_map(|(key, count)| (count >= 3).then_some(key))
+        .collect();
+    pages.into_iter().map(move |page| page.finish(&repeated))
+}
+
+impl SearchPage {
+    fn finish(
+        self,
+        repeated: &std::collections::HashSet<String>,
+    ) -> (String, Vec<std::ops::Range<usize>>) {
+        let text = self.text;
+        let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+        for (range, key) in self.ranges {
+            if key.is_some_and(|key| repeated.contains(&key)) {
+                continue;
+            }
+            if let Some(previous) = ranges.last_mut() {
+                if text[previous.end..range.start].trim().is_empty() {
+                    previous.end = range.end;
+                    continue;
+                }
+            }
+            ranges.push(range);
+        }
+        (text, ranges)
+    }
 }
 
 /// Printed references need a dated, quoted title after an author separator, not merely numbers or domains.
@@ -1050,6 +1104,30 @@ mod tests {
             edge_keys(layer(0, vec![block(0, "Harbor Guide | 14", 760.0, 10.0)])),
             edge_keys(layer(1, vec![block(0, "Harbor Guide | 15", 760.0, 10.0)]))
         );
+    }
+
+    #[test]
+    fn running_headers_need_three_distinct_pages_and_keep_literal_offsets() {
+        for count in [2, 3] {
+            let pages = (0..count)
+                .map(|index| {
+                    prepare_search_page(layer(
+                        index,
+                        vec![
+                            block(0, "Harbor Guide", 12.0, 10.0),
+                            block(1, "Main text", 350.0, 12.0),
+                            block(2, "Harbor Guide", 760.0, 10.0),
+                        ],
+                    ))
+                })
+                .collect();
+            for (text, ranges) in finish_search_pages(pages) {
+                assert_eq!(text.matches("Harbor Guide").count(), 2);
+                let body = ranges.iter().map(|r| &text[r.clone()]).collect::<String>();
+                assert_eq!(body.contains("Harbor Guide"), count == 2);
+                assert!(body.contains("Main text"));
+            }
+        }
     }
 
     #[test]

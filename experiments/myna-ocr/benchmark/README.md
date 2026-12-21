@@ -7,9 +7,10 @@ the C helpers disabled. See the [results](../../../docs/myna-ocr-benchmark.md).
 
 Use the repository's locked npm packages, Chromium, the matching ChromeDriver,
 Rust and Linux network namespaces. Prepare the default npm PDF/OCR assets as shown
-below. If the projector's
-locked Rust dependencies are absent from the local cache, fetch them before
-running the offline build.
+below. The projector calls Papercut's production search and narration code.
+CI compiles it for pull requests that change the projector or its shared
+Rust modules, and for full manual runs. CI does not run the OCR benchmark.
+If needed, fetch the locked Rust dependencies before building offline.
 
 ```sh
 myna_bench="$PWD/experiments/myna-ocr/benchmark"

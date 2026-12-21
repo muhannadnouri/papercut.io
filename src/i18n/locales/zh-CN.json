@@ -1050,6 +1050,7 @@
       "preparingRecognition": "正在准备页面…",
       "recognizingPage": "正在识别第 {{current, number}} 页，共 {{total, number}} 页",
       "indexingRecognition": "正在将文字加入搜索索引…",
+      "retrySummary": "已更新页数: {{updated}} · 未更改页数: {{unchanged}}",
       "recognitionComplete": "现在可以在此 PDF 中搜索了。",
       "recognitionCancelled": "已取消文字识别。",
       "recognitionInterrupted": "文字识别提前停止。可以从上次完成的页面继续。",
