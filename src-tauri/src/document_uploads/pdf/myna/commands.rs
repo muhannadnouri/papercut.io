@@ -65,7 +65,7 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-pub(super) const LAYOUT_VERSION: u8 = 6;
+pub(super) const LAYOUT_VERSION: u8 = 7;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -391,7 +391,7 @@ fn recognize_layer_checked(
             .recognize(&raster.to_luma8(), native, visibility, &check)
             .map_err(|error| error.to_string())?
     };
-    let (ordered, mut reading_layout) = layout::analyze(
+    let (ordered, mut reading_layout, mut covered) = layout::analyze(
         &lines,
         deskewed,
         (rotation == 0).then_some((raster, native.width, native.height)),
@@ -401,7 +401,7 @@ fn recognize_layer_checked(
             if entries.iter().any(|(_, destination)| matches!(destination, crate::document_uploads::pdf::ContentsPage::Uncertain(_))))
     });
     check()?;
-    let cropped_images = !ordered.is_empty()
+    let all_images_covered = !ordered.is_empty()
         && layout::insert_native_images(
             &mut reading_layout,
             &lines,
@@ -409,12 +409,15 @@ fn recognize_layer_checked(
             native.width,
             native.height,
             image_regions,
+            &mut covered,
         );
     let visual = !blank_page
         && !ordered.is_empty()
-        && layout::has_unrepresented_art(raster, &lines, native.width, native.height);
-    let missing_images = has_native_images && !cropped_images;
-    let needs_preview = !blank_page && (needs_review || visual || missing_images);
+        && layout::has_unrepresented_art(raster, &lines, native.width, native.height, &covered);
+    let missing_images = has_native_images && !all_images_covered;
+    // A captioned figure covers only its own crop. Preserve artwork elsewhere.
+    let needs_preview =
+        !blank_page && (visual || missing_images || (needs_review && covered.is_empty()));
     if !blank_page && ordered.is_empty() {
         // A failed recognition can look like an illustration. Preserve the
         // full source page and keep it in the review list.
@@ -422,11 +425,7 @@ fn recognize_layer_checked(
             .ok_or("Could not preserve the unrecognized PDF page.")?;
         reading_layout = vec![ReadingBlock::PagePreview { jpeg, art: true }];
         needs_review = true;
-    } else if needs_preview
-        && !reading_layout
-            .iter()
-            .any(|block| matches!(block, ReadingBlock::Figure { .. }))
-    {
+    } else if needs_preview {
         if let Some(jpeg) = layout::preview_jpeg(raster) {
             reading_layout.insert(
                 0,
@@ -442,7 +441,7 @@ fn recognize_layer_checked(
         model_revision: models::REVISION.into(),
         text_rotation: rotation,
         layout_version: LAYOUT_VERSION,
-        needs_review: needs_review || (visual && !cropped_images),
+        needs_review: needs_review || visual,
         blank_page,
         reading_layout: Some(reading_layout),
     });

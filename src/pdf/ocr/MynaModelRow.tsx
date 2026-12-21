@@ -10,7 +10,17 @@ export function MynaModelRow({ model }: { model: ReturnType<typeof useMynaModel>
   const [confirmRemove, setConfirmRemove] = useState(false)
   const { status, busy, stopping, error, progress } = model
   if (!status) {
-    return null
+    const failed = status === null
+    return <div className="manage-models-row">
+      <div className="manage-models-info">
+        <strong>Myna</strong>
+        <small role="status">{t(failed ? 'common.mynaStatusFailed' : 'settings.searchModel.loading')}</small>
+      </div>
+      {failed && <div className="manage-models-actions">
+        <button type="button" onClick={() => void model.refresh()}>{t('common.retry')}</button>
+      </div>}
+      {error && <small role="alert" dir="auto">{error}</small>}
+    </div>
   }
   const installLabel = t(status.downloadPending ? 'common.mynaResumeDownload'
     : status.hasFiles ? 'common.mynaRepairDownload' : 'common.download')

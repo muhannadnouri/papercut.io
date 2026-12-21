@@ -15,7 +15,7 @@ use std::fs::File;
 use std::io::{Read, Seek, Write};
 use tauri::Runtime;
 
-#[derive(Clone, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct ReadingCopyOptions {
     #[serde(skip)]
@@ -24,7 +24,9 @@ pub(crate) struct ReadingCopyOptions {
     show_source_page_links: bool,
     navigation: PdfNavigation,
     selected_pages: Option<Vec<usize>>,
-    skipped_images: Option<HashMap<usize, String>>,
+    image_stage: Option<String>,
+    #[serde(skip)]
+    skipped_images: Option<images::StagedImages>,
 }
 
 impl Default for ReadingCopyOptions {
@@ -35,6 +37,7 @@ impl Default for ReadingCopyOptions {
             show_source_page_links: false,
             navigation: PdfNavigation::default(),
             selected_pages: None,
+            image_stage: None,
             skipped_images: None,
         }
     }
@@ -83,7 +86,15 @@ pub async fn export_pdf_reading_copy<R: Runtime>(
         return Err("Export requires the main reader window.".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let options = options.unwrap_or_default();
+        use tauri::Manager;
+        let mut options = options.unwrap_or_default();
+        if let Some(id) = options.image_stage.take() {
+            options.skipped_images = Some(
+                app.state::<images::ImageStage>()
+                    .take(&id)?
+                    .ok_or("PDF image export expired.")?,
+            );
+        }
         let (text, mut source) = with_document_reference_lock(|| {
             let text = pdf_reading_text(&app, &document_url, |count| {
                 page_mask(&options, count).map_err(save_error)
@@ -294,36 +305,15 @@ fn selection(options: &ReadingCopyOptions, count: usize) -> std::io::Result<Vec<
         )
     };
     if let Some(images) = &options.skipped_images {
-        if images.len() != included.iter().filter(|&&keep| !keep).count() {
+        if !images.matches(&included) {
             return Err(invalid());
-        }
-        let mut bytes = 0usize;
-        for (&page, jpeg) in images {
-            bytes = bytes.saturating_add(jpeg.len());
-            let unselected_page = (1..=count).contains(&page) && !included[page - 1];
-            if !unselected_page || bytes > 64 * 1024 * 1024 {
-                return Err(invalid());
-            }
-            let data = STANDARD.decode(jpeg).map_err(|_| invalid())?;
-            let reader = image::ImageReader::with_format(
-                std::io::Cursor::new(data),
-                image::ImageFormat::Jpeg,
-            );
-            let (width, height) = reader.into_dimensions().map_err(|_| invalid())?;
-            if width == 0
-                || height == 0
-                || width > 4096
-                || height > 4096
-                || u64::from(width) * u64::from(height) > 9_000_000
-            {
-                return Err(invalid());
-            }
         }
     }
     Ok(included)
 }
 
 mod html;
+pub(crate) mod images;
 mod navigation;
 mod notes;
 #[cfg(test)]

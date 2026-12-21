@@ -32,7 +32,11 @@ fn write_copy_information(
         total
     )?;
     if !text_sources.is_empty() {
-        writeln!(writer, "<li>Text Sources: {}</li>", text_sources.join(", "))?;
+        writeln!(
+            writer,
+            "<li>Text Processing: {}</li>",
+            text_sources.join(", ")
+        )?;
     }
     Ok(())
 }
@@ -226,11 +230,7 @@ fn write_review_notice(
         writeln!(writer, "<li>Pages to Review: {review_count}</li>")?;
     }
     writeln!(writer, "</ul>")?;
-    if options
-        .skipped_images
-        .as_ref()
-        .is_some_and(|images| !images.is_empty())
-    {
+    if options.skipped_images.is_some() {
         writeln!(writer, "<p>Unselected pages are included as images. Their text cannot be searched, translated or read aloud.</p>")?;
     }
     writeln!(
@@ -577,7 +577,11 @@ pub(super) fn write_html(
             writeln!(writer, "</div>")?;
         }
         if !included[index] {
-            let jpeg = &options.skipped_images.as_ref().expect("validated images")[&page];
+            let jpeg = &options
+                .skipped_images
+                .as_ref()
+                .expect("validated images")
+                .read(page)?;
             writeln!(
                 writer,
                 r#"<figure class="preserved-page" id="page-{page}-image">"#
@@ -805,7 +809,18 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</ul>")?;
                 }
-                ReadingBlock::PagePreview { jpeg, .. } => {
+                ReadingBlock::PagePreview { jpeg, art } => {
+                    // A fallback preview includes every figure already cropped on this page.
+                    let supplementary = !art
+                        && blocks
+                            .iter()
+                            .any(|b| matches!(b, ReadingBlock::Figure { .. }));
+                    if supplementary {
+                        write!(
+                            writer,
+                            "<details><summary{english}>Preview PDF Page {page}</summary>"
+                        )?;
+                    }
                     write!(writer, r#"<figure class="page-preview" id="{id}">"#)?;
                     write_source_image(
                         writer,
@@ -817,6 +832,9 @@ pub(super) fn write_html(
                         None,
                     )?;
                     writeln!(writer, "</figure>")?;
+                    if supplementary {
+                        writeln!(writer, "</details>")?;
+                    }
                 }
                 ReadingBlock::Footnote { text, number } => {
                     write!(

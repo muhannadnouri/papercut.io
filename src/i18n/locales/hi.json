@@ -209,6 +209,7 @@
       "ocr": "OCR"
     },
     "tesseractModelDescription": "PDF में टेक्स्ट पहचानने के लिए Papercut का बिल्ट-इन डिफ़ॉल्ट इंजन।",
+    "mynaStatusFailed": "मॉडल की स्थिति की जाँच नहीं हो सकी।",
     "mynaModelDescription": "कई भाषाओं वाले स्कैन और PDF की संरचित पठन प्रतियों के लिए वैकल्पिक ऑफ़लाइन OCR।",
     "mynaModelInstalled": "डाउनलोड किया गया · {{size}}",
     "mynaResumeDownload": "डाउनलोड फिर शुरू करें",

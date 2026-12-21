@@ -134,8 +134,16 @@ afterEach(async () => {
 })
 
 it('lists translation models by full download size before install status arrives', async () => {
-  const models = [515, 135, 873].map(size => ({ ...model, id: String(size), name: String(size), downloadBytes: size }))
-  manager.capabilities = { ...manager.capabilities!, models }
+  const models = [515, 135, 873].map(size => ({
+    ...model,
+    id: String(size),
+    name: String(size),
+    downloadBytes: size,
+  }))
+  manager.capabilities = {
+    ...manager.capabilities!,
+    models,
+  }
   await render()
   expect([...container.querySelectorAll('.manage-models-info strong')].map(el => el.textContent)).toEqual(['135', '515', '873'])
   expect(models[0].id).toBe('515')
@@ -361,6 +369,7 @@ it('keeps Tesseract visible while offering Myna as an optional OCR download', as
       error: '',
       progress: null,
       mutate,
+      refresh: vi.fn(),
       cancel: vi.fn(),
     },
   })
@@ -369,4 +378,26 @@ it('keeps Tesseract visible while offering Myna as an optional OCR download', as
   expect(category?.textContent).toContain('common.mynaModelDescription')
   await click('[aria-label="common.download: Myna"]')
   expect(mutate).toHaveBeenCalledWith('install')
+})
+
+it('keeps a failed Myna status check visible and retryable', async () => {
+  const refresh = vi.fn()
+  await render({
+    showOcr: true,
+    initialSection: 'ocr',
+    mynaModel: {
+      status: null,
+      busy: undefined,
+      stopping: false,
+      error: '',
+      progress: null,
+      mutate: vi.fn(),
+      refresh,
+      cancel: vi.fn(),
+    },
+  })
+  const category = '[aria-label="common.modelCategories.ocr"]'
+  expect(container.querySelector(category)?.textContent).toContain('common.mynaStatusFailed')
+  await click(category + ' .manage-models-actions button')
+  expect(refresh).toHaveBeenCalledOnce()
 })

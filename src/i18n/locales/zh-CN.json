@@ -208,6 +208,7 @@
       "ocr": "OCR"
     },
     "tesseractModelDescription": "Papercut 内置的默认引擎，用于识别 PDF 中的文字。",
+    "mynaStatusFailed": "无法检查模型状态。",
     "mynaModelDescription": "可选的离线 OCR，适用于多语言扫描件，可创建结构化 PDF 阅读副本。",
     "mynaModelInstalled": "已下载 · {{size}}",
     "mynaResumeDownload": "继续下载",

@@ -52,13 +52,25 @@ export async function withPdfOcrCanvas<T>(
     viewport,
     background: '#ffffff',
   })
+  let onAbort: (() => void) | undefined
   const cancel = () => render.cancel()
   signal?.addEventListener('abort', cancel, { once: true })
   try {
     await render.promise
     throwIfPdfOcrAborted(signal)
-    return await consume(canvas)
+    // Terminating a Tesseract worker does not settle an in-flight recognize().
+    if (!signal) {
+      return await consume(canvas)
+    }
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason)
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+    return await Promise.race([consume(canvas), aborted])
   } finally {
+    if (onAbort) {
+      signal?.removeEventListener('abort', onAbort)
+    }
     signal?.removeEventListener('abort', cancel)
     canvas.width = 0
     canvas.height = 0

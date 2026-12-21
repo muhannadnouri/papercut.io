@@ -210,6 +210,7 @@
       "ocr": "OCR"
     },
     "tesseractModelDescription": "Motor de Papercut integrado y predeterminado para reconocer texto en PDF.",
+    "mynaStatusFailed": "No se pudo comprobar el estado del modelo.",
     "mynaModelDescription": "OCR sin conexión opcional para escaneos multilingües y copias de lectura estructuradas de PDF.",
     "mynaModelInstalled": "Descargado · {{size}}",
     "mynaResumeDownload": "Reanudar descarga",

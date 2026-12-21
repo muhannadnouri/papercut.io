@@ -268,14 +268,12 @@ export async function renderPage(pdf: PDFDocumentProxy, number: number, signal?:
 }
 
 /** Preserve unselected pages using the same bounded PDF rendering path as OCR. */
-export async function readPdfPageImages(documentUrl: string, pageCount: number, selected: number[], signal?: AbortSignal, onProgress?: (count: number) => void): Promise<Record<number, string>> {
+export async function readPdfPageImages(documentUrl: string, pageCount: number, selected: number[], signal: AbortSignal, stage: (page: number, jpeg: string) => Promise<void>): Promise<void> {
   return withSourcePdf(documentUrl, async pdf => {
     if (pdf.numPages !== pageCount) {
       throw new Error('PDF page count changed')
     }
     const included = new Set(selected)
-    const images: Record<number, string> = {}
-    let completed = 0
     let bytes = 0
     for (let number = 1; number <= pageCount; number++) {
       if (included.has(number)) {
@@ -287,9 +285,8 @@ export async function readPdfPageImages(documentUrl: string, pageCount: number, 
       if (bytes > 64 * 1024 * 1024) {
         throw new RangeError('PDF page images exceed the export limit')
       }
-      images[number] = jpeg
-      onProgress?.(++completed)
+      signal.throwIfAborted()
+      await stage(number, jpeg)
     }
-    return images
   }, signal)
 }

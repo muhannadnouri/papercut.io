@@ -209,6 +209,7 @@
       "ocr": "OCR"
     },
     "tesseractModelDescription": "Papercut’s built-in default for recognizing text in PDFs.",
+    "mynaStatusFailed": "Couldn’t check the model status.",
     "mynaModelDescription": "Optional offline OCR for mixed-language scans and structured PDF reading copies.",
     "mynaModelInstalled": "Downloaded · {{size}}",
     "mynaResumeDownload": "Resume download",

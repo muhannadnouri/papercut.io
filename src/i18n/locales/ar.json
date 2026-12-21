@@ -213,6 +213,7 @@
       "ocr": "التعرّف الضوئي"
     },
     "tesseractModelDescription": "محرك Papercut المدمج والافتراضي للتعرّف على النص في ملفات PDF.",
+    "mynaStatusFailed": "تعذّر التحقق من حالة النموذج.",
     "mynaModelDescription": "محرك اختياري للتعرّف على النص دون اتصال، يدعم المستندات متعددة اللغات وإنشاء نسخ PDF للقراءة بتنسيق منظّم.",
     "mynaModelInstalled": "تم التنزيل · {{size}}",
     "mynaResumeDownload": "متابعة التنزيل",

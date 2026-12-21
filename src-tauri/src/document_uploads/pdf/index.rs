@@ -214,7 +214,8 @@ pub(crate) fn store_pdf_page_text<R: Runtime>(
 pub(crate) struct PdfPageTextResponse {
     #[serde(flatten)]
     layer: PageTextLayer,
-    has_structured_content: bool,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    structure: std::collections::BTreeMap<&'static str, usize>,
     has_preview: bool,
 }
 
@@ -246,15 +247,24 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
             ReadingBlock::Figure { .. } | ReadingBlock::PagePreview { .. }
         )
     });
-    let has_structured_content = layout.iter().any(|block| {
-        !matches!(
-            block,
-            ReadingBlock::Paragraph(_) | ReadingBlock::PagePreview { art: false, .. }
-        )
-    });
+    let mut structure = std::collections::BTreeMap::new();
+    for block in layout {
+        let kind = match block {
+            ReadingBlock::Paragraph(_) | ReadingBlock::PagePreview { art: false, .. } => continue,
+            ReadingBlock::Figure { .. } => "figure",
+            ReadingBlock::Table { .. } => "table",
+            ReadingBlock::PagePreview { .. } => "pagePreview",
+            ReadingBlock::Contents(_) => "contents",
+            ReadingBlock::Footnote { .. } => "footnote",
+            ReadingBlock::Heading { .. } => "heading",
+            ReadingBlock::SectionBreak => "sectionBreak",
+            ReadingBlock::List(_) => "list",
+        };
+        *structure.entry(kind).or_default() += 1;
+    }
     Ok(PdfPageTextResponse {
         layer,
-        has_structured_content,
+        structure,
         has_preview,
     })
 }
@@ -476,8 +486,14 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     Ok(PdfReadingText {
         text_sources,
         title: document.title,
-        partial: committed_incomplete(&tx, &id)?
-            .unwrap_or(document.text_status == "recognition-available"),
+        // Current review lists are exhaustive. Only legacy copies need the
+        // document-wide fallback when the selected pages have no warnings.
+        partial: if document.ocr_review.is_some() {
+            review_pages.contains(&PdfPageReview::Flagged)
+        } else {
+            committed_incomplete(&tx, &id)?
+                .unwrap_or(document.text_status == "recognition-available")
+        },
         pages,
         layouts,
         edges,
@@ -925,7 +941,9 @@ mod tests {
                 }
             )
             .unwrap()
-            .has_structured_content
+            .structure
+            .get("heading")
+                == Some(&1)
         );
         let snapshot = pdf_reading_text(app.handle(), &doc.url, |n| Ok(vec![true; n])).unwrap();
         let db = open_db(app.handle()).unwrap();
@@ -1047,7 +1065,7 @@ mod tests {
                     image_only: false,
                     failed_pages: vec![],
                     unrecognized_pages: vec![],
-                    low_confidence_pages: vec![1],
+                    low_confidence_pages: vec![2],
                     engine: "tesseract".into(),
                     language: "eng".into(),
                 }),
@@ -1056,10 +1074,12 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(native.ocr_review.unwrap().low_confidence_pages, [1]);
+        assert_eq!(native.ocr_review.unwrap().low_confidence_pages, [2]);
         let snapshot = pdf_reading_text(app.handle(), &doc.url, |n| Ok(vec![true; n])).unwrap();
         assert!(snapshot.partial);
-        assert_eq!(snapshot.review_pages[0], PdfPageReview::Flagged);
+        assert_eq!(snapshot.review_pages[1], PdfPageReview::Flagged);
+        let clean = pdf_reading_text(app.handle(), &doc.url, |_| Ok(vec![true, false])).unwrap();
+        assert!(!clean.partial);
         assert_eq!(native.ocr_generation, Some(old_generation + 2));
         assert_eq!(find("Obsolete staged page"), 0);
         assert!(!committed_has_ocr(

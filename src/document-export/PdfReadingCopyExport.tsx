@@ -79,12 +79,20 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, imageOnly, partia
     setFailure('')
     setCompleted(0)
     setPhase('preparing')
+    let imageStage: string | undefined
     try {
       const navigation = await readPdfNavigation(documentUrl, selected, signal)
       signal.throwIfAborted()
-      const skippedImages = selected && pageCount && renderUnselected
-        ? await readPdfPageImages(documentUrl, pageCount, selected, signal, setCompleted)
-        : undefined
+      if (selected && pageCount && renderUnselected) {
+        await readPdfPageImages(documentUrl, pageCount, selected, signal, async (page, jpeg) => {
+          imageStage = await invoke<string>('stage_pdf_page_image', {
+            stage: imageStage,
+            page,
+            jpeg,
+          })
+          setCompleted(count => count + 1)
+        })
+      }
       signal.throwIfAborted()
       preparation.current = null
       setPhase('saving')
@@ -94,10 +102,11 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, imageOnly, partia
           continuous,
           showSourcePageLinks,
           ...(selected ? { selectedPages: selected } : {}),
-          ...(skippedImages ? { skippedImages } : {}),
+          ...(imageStage ? { imageStage } : {}),
           ...(navigation ? { navigation } : {}),
         },
       })
+      imageStage = undefined
       if (saved) {
         onNotice({
           status: 'success',
@@ -117,6 +126,9 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, imageOnly, partia
               : 'reader.pdf.readingCopyExportFailed'
       setFailure(t(message))
     } finally {
+      if (imageStage) {
+        await invoke('discard_pdf_page_images', { stage: imageStage }).catch(error => console.warn('PDF export cleanup failed', error))
+      }
       preparation.current = null
       setPhase('idle')
     }

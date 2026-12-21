@@ -22,8 +22,13 @@ interface MynaProgress {
   percent: number
 }
 
+function checkStatus() {
+  return invoke<MynaModelStatus>('myna_ocr_status').catch(() => null)
+}
+
 export function useMynaModel(enabled: boolean) {
-  const [status, setStatus] = useState<MynaModelStatus>()
+  // Undefined while checking, null after a failed check. An absent model has installed=false.
+  const [status, setStatus] = useState<MynaModelStatus | null>()
   const [busy, setBusy] = useState<'install' | 'remove'>()
   const download = useRef<{ id: number;
     ready: boolean;
@@ -37,19 +42,20 @@ export function useMynaModel(enabled: boolean) {
       return
     }
     let alive = true
-    invoke<MynaModelStatus>('myna_ocr_status').then(result => {
+    checkStatus().then(result => {
       if (alive) {
         setStatus(result)
-      }
-    }).catch(() => {
-      if (alive) {
-        setStatus(undefined)
       }
     })
     return () => {
       alive = false
     }
   }, [enabled])
+
+  async function refresh() {
+    setStatus(undefined)
+    setStatus(await checkStatus())
+  }
 
   async function mutate(action: 'install' | 'remove') {
     setError('')
@@ -84,11 +90,7 @@ export function useMynaModel(enabled: boolean) {
       }
     } finally {
       download.current = null
-      try {
-        setStatus(await invoke<MynaModelStatus>('myna_ocr_status'))
-      } catch {
-        setStatus(undefined)
-      }
+      await refresh()
       setProgress(null)
       setBusy(undefined)
       setStopping(false)
@@ -122,6 +124,7 @@ export function useMynaModel(enabled: boolean) {
       ...progress,
       message: '',
     },
+    refresh,
     mutate,
     cancel,
   }

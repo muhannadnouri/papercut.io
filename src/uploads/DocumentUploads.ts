@@ -174,7 +174,7 @@ export interface UploadedDocumentBatchResult {
 }
 
 export interface PdfPageTextLayer {
-  hasStructuredContent?: boolean
+  structure?: Record<string, number>
   hasPreview?: boolean
   /** Version 2 has filtered native runs with different indices from PDF.js. */
   schemaVersion: 1 | 2

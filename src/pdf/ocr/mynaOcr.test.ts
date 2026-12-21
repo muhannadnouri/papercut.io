@@ -85,3 +85,26 @@ it('delivers an immediate cancel once the native download has registered its cha
     vi.unstubAllGlobals()
   }
 })
+
+it('recovers after a failed Myna status check without restarting', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(document.createElement('div'))
+  let model!: ReturnType<typeof useMynaModel>
+  function Fixture() {
+    const current = useMynaModel(true)
+    useLayoutEffect(() => {
+      model = current
+    })
+    return null
+  }
+  vi.mocked(invoke).mockReset().mockRejectedValueOnce('unavailable').mockResolvedValueOnce({ installed: true })
+  try {
+    await act(async () => root.render(createElement(Fixture)))
+    expect(model.status).toBeNull()
+    await act(async () => model.refresh())
+    expect(model.status?.installed).toBe(true)
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

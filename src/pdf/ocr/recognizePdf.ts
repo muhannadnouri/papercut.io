@@ -170,16 +170,16 @@ async function recognizePdfAttempt(
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       throwIfPdfOcrAborted(options.signal)
       const pageIndex = pageNumber - 1
-      const existing = await getUploadedPdfPageText(document.url, pageIndex)
-      const existingQuality = pdfOcrPageQuality(existing)
+      const existing = await readRecognitionLayer(document.url, pageIndex)
+      const previousLength = existing ? pdfOcrPageQuality(existing).characters : 0
       // Empty candidates never replace searchable text. A retained page still
       // counts toward readiness, including pages outside a targeted retry.
-      hasUsableText ||= Boolean(existingQuality.characters)
-      if (improvePages.size && !improvePages.has(pageNumber)) {
-        hasPreview ||= Boolean(existing.hasPreview)
+      hasUsableText ||= Boolean(previousLength)
+      if (existing && improvePages.size && !improvePages.has(pageNumber)) {
+        hasPreview ||= Boolean(existing?.hasPreview)
         continue
       }
-      const priorEngine = pdfOcrEngineOf(existing)
+      const priorEngine = existing && pdfOcrEngineOf(existing)
       const improvingPage = improvePages.has(pageNumber)
       const defaultTesseractPass = engine.id === 'tesseract' && !improvingPage
       let jobFailure = false
@@ -194,36 +194,37 @@ async function recognizePdfAttempt(
         page = await pdf.getPage(pageNumber)
         const { content: sourceText, visibility, mixed, hasImages, operatorList } = await inspectPdfPage(page, pdfjs.OPS)
         // Unmappable mixed text needs a raster pass. Never forward the unfiltered layer.
+        const repairTextOnly = !existing && defaultTesseractPass && !hasImages
         const nativeUsable = Boolean(sourceText && visibility !== 'hidden' && (mixed || hasUsableNativePdfText(sourceText)))
         const viewport = page.getViewport({ scale: 1 })
-        const native = nativeUsable && sourceText
+        const native = (nativeUsable || (repairTextOnly && visibility !== 'hidden')) && sourceText
           ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform, page, mixed)
           : undefined
         if (native && defaultTesseractPass) {
           // Repair empty imports and filtered native text without replacing a
           // previous OCR result, even an image-only Myna page.
-          const needsNativeRepair = mixed || existingQuality.characters === 0
-          const hasSavedRecognition = Boolean(priorEngine || existing.ocr)
-          if (needsNativeRepair && !hasSavedRecognition && pdfOcrPageQuality(native).characters > 0) {
+          const needsNativeRepair = mixed || previousLength === 0
+          const hasSavedRecognition = Boolean(priorEngine || existing?.ocr)
+          if (needsNativeRepair && !hasSavedRecognition) {
             await store(native)
-            hasUsableText = true
+            hasUsableText ||= pdfOcrPageQuality(native).characters > 0
           }
           continue
         }
-        if (defaultTesseractPass && sourceText && !hasImages) {
+        if (existing && defaultTesseractPass && sourceText && !hasImages) {
           if (visibility === 'hidden' || existing.ocr?.needsReview) {
             issues.lowConfidencePages.push(pageNumber)
           }
           continue
         }
         // Only interrupted attempts with matching language, engine and scope share staged pages.
-        const staged = await getUploadedPdfPageText(document.url, pageIndex, attempt).catch(() => null)
+        jobFailure = true
+        const staged = await readRecognitionLayer(document.url, pageIndex, attempt)
         options.onProgress?.({
           phase: 'recognizing',
           pageNumber,
           pageCount: pdf.numPages,
         })
-        jobFailure = true
         await engine.start?.()
         jobFailure = false
         throwIfPdfOcrAborted(options.signal)
@@ -262,26 +263,24 @@ async function recognizePdfAttempt(
           continue
         }
         const quality = pdfOcrPageQuality(candidate)
-        // A language change can legitimately shorten a page. Reject a collapse
-        // in coverage when Tesseract also reports weak recognition.
+        // Confidence covers recognized words only. A lone page number can score 100%.
         const sameTesseract = priorEngine === 'tesseract' && engine.id === 'tesseract'
-        const lostMostText = quality.characters * 2 < existingQuality.characters
-        const degraded = sameTesseract && lostMostText && (quality.confidence ?? 0) < LOW_OCR_CONFIDENCE
+        const degraded = existing && sameTesseract && lostCoverage(existing, previousLength, candidate, quality, language)
         const switchingEngine = priorEngine !== engine.id
         const compareOcr = priorEngine && (switchingEngine || improvingPage || engine.id === 'myna')
         const protectNativeText = native && !candidate.ocr
-        const requireImprovement = existing.hasStructuredContent || protectNativeText || compareOcr
-        const rejected = requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native)
+        const requireImprovement = existing?.structure || protectNativeText || compareOcr
+        const rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native)
         if (degraded || rejected) {
-          const flagged = existing.ocr?.needsReview || candidate.ocr?.needsReview
+          const flagged = existing?.ocr?.needsReview || candidate.ocr?.needsReview
           if (degraded || improvingPage || switchingEngine || flagged) {
             issues.lowConfidencePages.push(pageNumber)
           }
           continue
         }
         // An empty Myna result may still carry artwork or an intentional blank.
-        const preserveLayout = candidate.ocr && existingQuality.characters === 0
-        if (quality.characters > 0 || preserveLayout) {
+        const preserveLayout = candidate.ocr && previousLength === 0
+        if (quality.characters > 0 || preserveLayout || !existing) {
           await store(candidate)
         }
         recordPage(candidate, quality)
@@ -294,7 +293,7 @@ async function recognizePdfAttempt(
         issues.failedPages.push(pageNumber)
       } finally {
         if (acceptedPages.at(-1) !== pageIndex) {
-          hasPreview ||= Boolean(existing.hasPreview)
+          hasPreview ||= Boolean(existing?.hasPreview)
         }
         page?.cleanup()
       }
@@ -336,12 +335,13 @@ async function recognizePdfAttempt(
         } : undefined,
       acceptedPages,
     )
+    const updatedTargets = acceptedPages.filter(index => improvePages.has(index + 1)).length
     return {
       document: updated,
       issues,
       retrySummary: improvePages.size ? {
-        updated: acceptedPages.length,
-        unchanged: improvePages.size - acceptedPages.length,
+        updated: updatedTargets,
+        unchanged: improvePages.size - updatedTargets,
       } : undefined,
     }
   } finally {
@@ -379,6 +379,40 @@ export function pdfOcrPageQuality(layer: PdfPageTextLayer): {
   }
 }
 
+// Missing staged rows are normal. Only rebuild committed data when native
+// validation reports a missing or corrupt layer. Propagate I/O and SQL failures.
+async function readRecognitionLayer(url: string, index: number, attempt?: string) {
+  try {
+    return await getUploadedPdfPageText(url, index, attempt)
+  } catch (error) {
+    const missingStage = attempt && error === 'No staged recognition for this page'
+    if (missingStage || String(error).startsWith('pdf-layer-repair:')) {
+      return null
+    }
+    throw error
+  }
+}
+
+// Older pages lack a language tag. Allow shorter results for a clear script
+// change, but never if fewer than one in ten characters survived.
+function lostCoverage(
+  existing: PdfPageTextLayer,
+  previousLength: number,
+  candidate: PdfPageTextLayer,
+  next: ReturnType<typeof pdfOcrPageQuality>,
+  language: PdfOcrLanguage,
+) {
+  if (next.characters * 2 >= previousLength) {
+    return false
+  }
+  if (next.characters * 10 < previousLength || (next.confidence ?? 0) < LOW_OCR_CONFIDENCE) {
+    return true
+  }
+  const requested = language === 'ara' ? /(?=\p{L})\p{Script=Arabic}/u : /\p{Script=Latin}/u
+  const matches = (layer: PdfPageTextLayer) => layer.blocks.some(block => requested.test(block.text))
+  return matches(existing) || !matches(candidate)
+}
+
 /** Compare confidence only for Tesseract retries. Myna uses explicit review flags. */
 export function isPdfOcrPageImprovement(
   existing: PdfPageTextLayer,
@@ -393,9 +427,15 @@ export function isPdfOcrPageImprovement(
   }
   const current = pdfOcrPageQuality(existing)
   const next = pdfOcrPageQuality(candidate)
-  if (existing.hasStructuredContent && !candidate.ocr?.readingLayout?.some(block =>
-    block.kind === 'pagePreview' ? block.value?.art : block.kind !== 'paragraph')) {
-    return false
+  // Compare multiplicity too. One heading cannot stand in for two figures.
+  if (existing.structure) {
+    const layout = candidate.ocr?.readingLayout ?? []
+    for (const [kind, count] of Object.entries(existing.structure)) {
+      const retained = layout.filter(block => block.kind === kind && (kind !== 'pagePreview' || block.value?.art))
+      if (retained.length < count) {
+        return false
+      }
+    }
   }
   if (!candidate.ocr && (existing.ocr || !pdfOcrEngineOf(existing)) &&
       (next.confidence === null || next.confidence < LOW_OCR_CONFIDENCE)) {

@@ -239,8 +239,11 @@ fn selection_preserves_page_anchors_without_joining_or_linking_omitted_text() {
                     ..Default::default()
                 },
                 selected_pages: Some(vec![1, 3]),
-                skipped_images: include_images
-                    .then(|| HashMap::from([(2, STANDARD.encode(&image))])),
+                skipped_images: include_images.then(|| {
+                    let mut images = images::StagedImages::new(tempfile::tempdir().unwrap());
+                    images.add(2, &STANDARD.encode(&image)).unwrap();
+                    images
+                }),
                 ..Default::default()
             };
             let mut bytes = Vec::new();
@@ -288,10 +291,12 @@ fn selection_preserves_page_anchors_without_joining_or_linking_omitted_text() {
         )
         .is_err());
     }
+    let mut images = images::StagedImages::new(tempfile::tempdir().unwrap());
+    assert!(images.add(2, "bad image").is_err());
     assert!(selection(
         &ReadingCopyOptions {
             selected_pages: Some(vec![1, 3]),
-            skipped_images: Some(HashMap::from([(2, "bad image".into())])),
+            skipped_images: Some(images),
             ..Default::default()
         },
         3
@@ -544,6 +549,15 @@ fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
                 vec![
                     ReadingBlock::Paragraph(vec!["Body text.".into()]),
                     ReadingBlock::SectionBreak,
+                    ReadingBlock::PagePreview {
+                        jpeg: "/9j/preview".into(),
+                        art: false,
+                    },
+                    ReadingBlock::Figure {
+                        caption: String::new(),
+                        jpeg: "/9j/crop".into(),
+                        page_width_percent: Some(30),
+                    },
                 ],
                 vec![],
                 vec![ReadingBlock::PagePreview {
@@ -568,6 +582,11 @@ fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
         let html = String::from_utf8(html).unwrap();
         assert!(html.contains(r#"<span id="page-2"></span>"#));
         assert!(html.contains(r#"<hr class="section-break" id="page-1-block-2">"#));
+        let preview = html.split_once("Preview PDF Page 1</summary>").unwrap().1;
+        let (inside, after) = preview.split_once("</details>").unwrap();
+        assert!(inside.contains("/9j/preview"));
+        assert!(after.contains("/9j/crop"));
+        assert!(!html.contains("Preview PDF Page 3</summary>"));
         assert!(!html.contains("No text recognized on PDF page 2"));
         assert!(html.contains("Pages to Review: 1"));
         assert!(html.contains("PDF preview included. No text recognized"));
@@ -666,7 +685,7 @@ fn archive_preserves_pdf_and_links_to_each_page_with_escaped_text() {
         .read_to_string(&mut html)
         .unwrap();
     assert_eq!(html_bytes, html.len() as u64);
-    assert!(html.contains("Text Sources: Myna OCR, Tesseract"));
+    assert!(html.contains("Text Processing: Myna OCR, Tesseract"));
     assert!(html.contains(r#"href="original.pdf""#));
     assert!(html.contains(r#"href="original.pdf#page=2""#));
     assert!(!html.contains("<base"));

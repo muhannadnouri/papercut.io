@@ -11,15 +11,17 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
 use image::{DynamicImage, GenericImageView};
 
+// Coverage rectangles are page coordinates [left, top, right, bottom].
+// Keep them only for this pass so stored layouts need no migration.
 pub(super) fn analyze<'a>(
     lines: &'a [Line],
     deskewed: bool,
     raster: Option<(&DynamicImage, f32, f32)>,
-) -> (Vec<&'a Line>, Vec<ReadingBlock>) {
+) -> (Vec<&'a Line>, Vec<ReadingBlock>, Vec<[f32; 4]>) {
     let mut sizes: Vec<_> = lines.iter().map(height).collect();
     sizes.sort_by(f32::total_cmp);
     let Some(&unit) = sizes.get(sizes.len() / 2) else {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), Vec::new());
     };
     let unit = unit.max(1.0);
     let rtl = right_to_left(lines);
@@ -40,8 +42,9 @@ pub(super) fn analyze<'a>(
     }
 
     if let Some((ordered, contents)) = contents_page(&rows, unit, rtl) {
-        return (ordered, contents);
+        return (ordered, contents, Vec::new());
     }
+    let mut covered = Vec::new();
     let mut result = Vec::new();
     let mut pending = Vec::new();
     let mut ordered = Vec::with_capacity(lines.len());
@@ -55,6 +58,7 @@ pub(super) fn analyze<'a>(
                 raster,
                 &mut ordered,
                 &mut result,
+                &mut covered,
             );
             ordered.extend(rows[index..index + count].iter().flatten().copied());
             result.push(table);
@@ -64,14 +68,22 @@ pub(super) fn analyze<'a>(
             index += 1;
         }
     }
-    text_blocks(pending, unit, rtl, raster, &mut ordered, &mut result);
+    text_blocks(
+        pending,
+        unit,
+        rtl,
+        raster,
+        &mut ordered,
+        &mut result,
+        &mut covered,
+    );
     mark_footnotes(
         &mut result,
         &ordered,
         unit,
         raster.map(|(_, _, height)| height),
     );
-    (ordered, result)
+    (ordered, result, covered)
 }
 
 /// Pair separately detected page numbers with titles on their original rows.
@@ -498,6 +510,7 @@ fn text_blocks<'a>(
     raster: Option<(&DynamicImage, f32, f32)>,
     reading_order: &mut Vec<&'a Line>,
     blocks: &mut Vec<ReadingBlock>,
+    covered: &mut Vec<[f32; 4]>,
 ) {
     let reference_lines = lines
         .iter()
@@ -577,7 +590,7 @@ fn text_blocks<'a>(
                 continue;
             }
         }
-        if let Some(figure) = figure(line, above, unit, raster) {
+        if let Some(figure) = figure(line, above, unit, raster, covered) {
             flush_paragraph(&mut paragraph, blocks);
             blocks.push(figure);
             previous = None;
@@ -717,6 +730,7 @@ fn figure(
     above: &[&Line],
     unit: f32,
     raster: Option<(&DynamicImage, f32, f32)>,
+    covered: &mut Vec<[f32; 4]>,
 ) -> Option<ReadingBlock> {
     let (image, width, height) = raster?;
     let mut words = caption.text.split_whitespace();
@@ -762,7 +776,15 @@ fn figure(
         return None;
     }
     let crop = image.crop_imm(left, top, right - left, bottom - top);
-    cropped_figure(caption.text.clone(), &crop, image.width())
+    let figure = cropped_figure(caption.text.clone(), &crop, image.width())?;
+    let sx = image.width() as f32 / width;
+    covered.push([
+        left as f32 / sx,
+        top as f32 / sy,
+        right as f32 / sx,
+        bottom as f32 / sy,
+    ]);
+    Some(figure)
 }
 
 fn cropped_figure(caption: String, crop: &DynamicImage, page_width: u32) -> Option<ReadingBlock> {
@@ -780,6 +802,13 @@ fn cropped_figure(caption: String, crop: &DynamicImage, page_width: u32) -> Opti
 /// PDF masks and artwork can paint the same area in several passes. The
 /// raster already contains their composite, so crop each area just once.
 /// Compare positions on this page only. Repeated logos elsewhere are valid.
+fn overlaps([left, top, right, bottom]: [f32; 4], [l, t, r, b]: [f32; 4]) -> bool {
+    let overlap_x = (right.min(r) - left.max(l)).max(0.0);
+    let overlap_y = (bottom.min(b) - top.max(t)).max(0.0);
+    let smaller = ((right - left) * (bottom - top)).min((r - l) * (b - t));
+    overlap_x * overlap_y >= 0.9 * smaller
+}
+
 fn image_crops(regions: &[[f32; 4]]) -> Vec<[f32; 4]> {
     let mut crops: Vec<[f32; 4]> = Vec::new();
     for &[x, y, width, height] in regions {
@@ -788,13 +817,7 @@ fn image_crops(regions: &[[f32; 4]]) -> Vec<[f32; 4]> {
         }
         let mut rect = [x, y, x + width, y + height];
         // At most 16 regions. Recheck after a merge that expands the bounds.
-        while let Some(index) = crops.iter().position(|&[l, t, r, b]| {
-            let [left, top, right, bottom] = rect;
-            let overlap_x = (right.min(r) - left.max(l)).max(0.0);
-            let overlap_y = (bottom.min(b) - top.max(t)).max(0.0);
-            let smaller = ((right - left) * (bottom - top)).min((r - l) * (b - t));
-            overlap_x * overlap_y >= 0.9 * smaller
-        }) {
+        while let Some(index) = crops.iter().position(|&other| overlaps(rect, other)) {
             let [l, t, r, b] = crops.remove(index);
             rect = [
                 l.min(rect[0]),
@@ -817,6 +840,7 @@ pub(super) fn insert_native_images(
     width: f32,
     height: f32,
     regions: &[[f32; 4]],
+    covered: &mut Vec<[f32; 4]>,
 ) -> bool {
     if regions.len() > 16
         || regions
@@ -825,25 +849,25 @@ pub(super) fn insert_native_images(
     {
         return false;
     }
-    if blocks
-        .iter()
-        .any(|block| matches!(block, ReadingBlock::Figure { .. }))
-    {
-        return false;
-    }
     let sx = raster.width() as f32 / width;
     let sy = raster.height() as f32 / height;
-    let mut inserted = false;
-    for [x, y, x_end, y_end] in image_crops(regions) {
+    let crops = image_crops(regions);
+    let mut complete = !crops.is_empty();
+    for rect @ [x, y, x_end, y_end] in crops {
+        if covered.iter().any(|&existing| overlaps(rect, existing)) {
+            continue;
+        }
         let left = (x * sx).floor().clamp(0.0, raster.width() as f32) as u32;
         let top = (y * sy).floor().clamp(0.0, raster.height() as f32) as u32;
         let right = (x_end * sx).ceil().clamp(0.0, raster.width() as f32) as u32;
         let bottom = (y_end * sy).ceil().clamp(0.0, raster.height() as f32) as u32;
         if right <= left || bottom <= top {
+            complete = false;
             continue;
         }
         let image = raster.crop_imm(left, top, right - left, bottom - top);
         let Some(figure) = cropped_figure(String::new(), &image, raster.width()) else {
+            complete = false;
             continue;
         };
         let position = blocks
@@ -862,9 +886,9 @@ pub(super) fn insert_native_images(
             })
             .unwrap_or(blocks.len());
         blocks.insert(position, figure);
-        inserted = true;
+        covered.push(rect);
     }
-    inserted
+    complete
 }
 
 /// Detect substantial dark regions outside all recognized line boxes.
@@ -873,6 +897,7 @@ pub(super) fn has_unrepresented_art(
     lines: &[Line],
     width: f32,
     height: f32,
+    covered: &[[f32; 4]],
 ) -> bool {
     let image = image.thumbnail(96, 96).to_luma8();
     let (w, h) = image.dimensions();
@@ -883,6 +908,12 @@ pub(super) fn has_unrepresented_art(
         }
         let px = (x as f32 + 0.5) * width / w as f32;
         let py = (y as f32 + 0.5) * height / h as f32;
+        if covered
+            .iter()
+            .any(|&[l, t, r, b]| px >= l && px <= r && py >= t && py <= b)
+        {
+            continue;
+        }
         if !lines.iter().any(|line| {
             let [x0, y0, x1, y1] = line.bounds;
             let pad = (y1 - y0) * 0.35;
@@ -1152,7 +1183,7 @@ mod tests {
                 line(ornament, [30., 25., 60., 35.]),
                 line("• Second", [10., 40., 65., 50.]),
             ];
-            let (_, blocks) = analyze(&lines, false, None);
+            let (_, blocks, _) = analyze(&lines, false, None);
             assert!(
                 matches!(blocks.as_slice(), [ReadingBlock::List(first), ReadingBlock::SectionBreak, ReadingBlock::List(second)]
                 if first == &["First"] && second == &["Second"]),
@@ -1198,7 +1229,7 @@ mod tests {
             line("Conclusion", [20., 90., 100., 100.]),
             line("12", [240., 90., 250., 100.]),
         ];
-        let (order, blocks) = analyze(&lines, false, None);
+        let (order, blocks, _) = analyze(&lines, false, None);
         assert_eq!(order.len(), lines.len());
         assert!(blocks.contains(&ReadingBlock::Contents(vec![
             ("Introduction".into(), ContentsPage::Number(1)),
@@ -1223,7 +1254,7 @@ mod tests {
             line("مراجع الدراسة العلمية", [70., 170., 220., 180.]),
             line("٤٠", [10., 170., 30., 180.]),
         ];
-        let (ordered, blocks) = analyze(&lines, false, None);
+        let (ordered, blocks, _) = analyze(&lines, false, None);
         assert_eq!(ordered.len(), lines.len());
         let entries: Vec<_> = blocks
             .iter()
@@ -1272,7 +1303,7 @@ mod tests {
             lines.push(line(text, [70., y, 200., y + 10.]));
             lines.push(line("١٢", [10., y, 30., y + 10.]));
         }
-        let (_, blocks) = analyze(&lines, false, None);
+        let (_, blocks, _) = analyze(&lines, false, None);
         assert!(blocks
             .iter()
             .any(|block| matches!(block, ReadingBlock::Table { .. })));
@@ -1327,7 +1358,7 @@ mod tests {
                 [130., y, 210., y + 10.],
             ));
         }
-        let (ordered, blocks) = analyze(&lines, false, None);
+        let (ordered, blocks, _) = analyze(&lines, false, None);
         assert!(ordered[..6]
             .iter()
             .all(|line| line.text.starts_with("Left")));
@@ -1360,7 +1391,7 @@ mod tests {
             flags: STYLE_SUPERSCRIPT,
         });
         let image = DynamicImage::new_rgb8(100, 100);
-        let (_, blocks) = analyze(
+        let (_, blocks, _) = analyze(
             &[body, continuation, note, second],
             false,
             Some((&image, 100., 100.)),
@@ -1382,7 +1413,7 @@ mod tests {
             line("II. SECOND SECTION", [20., 74., 140., 84.]),
             line("III. THIRD SECTION", [20., 88., 140., 98.]),
         ];
-        let (_, blocks) = analyze(&lines, false, None);
+        let (_, blocks, _) = analyze(&lines, false, None);
         let headings: Vec<_> = blocks
             .iter()
             .filter_map(|block| match block {
@@ -1411,7 +1442,7 @@ mod tests {
             line("Book 3 Third Title", [10., 58., 90., 68.]),
             line("Author Three", [10., 70., 80., 80.]),
         ];
-        let (_, mut blocks) = analyze(&lines, false, None);
+        let (_, mut blocks, _) = analyze(&lines, false, None);
         assert_eq!(blocks.len(), 3);
         assert!(blocks
             .iter()
@@ -1423,7 +1454,8 @@ mod tests {
             &image,
             100.,
             100.,
-            &[[5., 85., 10., 10.]]
+            &[[5., 85., 10., 10.]],
+            &mut Vec::new()
         ));
         let Some(ReadingBlock::Figure {
             caption,
@@ -1439,10 +1471,37 @@ mod tests {
     }
 
     #[test]
+    fn keeps_independent_images_beside_a_captioned_figure() {
+        let raster = DynamicImage::new_rgb8(100, 100);
+        let mut covered = vec![[0., 0., 40., 40.]];
+        let mut blocks =
+            vec![cropped_figure("Figure 1".into(), &raster.crop_imm(0, 0, 40, 40), 100).unwrap()];
+        assert!(insert_native_images(
+            &mut blocks,
+            &[],
+            &raster,
+            100.,
+            100.,
+            &[[0., 0., 40., 40.], [60., 60., 20., 20.]],
+            &mut covered
+        ));
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(covered[1], [60., 60., 80., 80.]);
+        assert!(has_unrepresented_art(&raster, &[], 100., 100., &covered));
+        assert!(!has_unrepresented_art(
+            &raster,
+            &[],
+            100.,
+            100.,
+            &[[0., 0., 100., 100.]]
+        ));
+    }
+
+    #[test]
     fn a_dark_illustration_outside_text_boxes_is_detected() {
         let raster = DynamicImage::new_luma8(100, 100);
         let lines = [line("A caption", [10., 80., 90., 90.])];
-        assert!(has_unrepresented_art(&raster, &lines, 100., 100.));
+        assert!(has_unrepresented_art(&raster, &lines, 100., 100., &[]));
         assert!(preview_jpeg(&raster).unwrap().starts_with("/9j/"));
     }
 }

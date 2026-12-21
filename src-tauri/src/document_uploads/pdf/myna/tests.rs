@@ -281,7 +281,7 @@ fn recognize_full_corpus_pdfs() {
                             && y0 < y1
                             && y1 <= native.height
                     }));
-                let (ordered, structured) = layout::analyze(
+                let (ordered, structured, _) = layout::analyze(
                     &lines,
                     deskewed,
                     (rotation == 0).then_some((&raster, native.width, native.height)),

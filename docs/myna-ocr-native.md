@@ -26,8 +26,10 @@ Myna improves recognition and where the existing paths perform better.
    After a retry, Papercut reports how many pages it updated and how many
    it left unchanged. An update means the app saved a new result. It does
    not guarantee that every word is correct.
-   Papercut keeps the earlier result if switching engines would lose text
-   or replace structured content with plain text. **Done** closes the
+   Papercut keeps the earlier result if switching engines would reduce text
+   coverage or if a retry would lose figures, tables or other structured blocks.
+   A Tesseract rerun also checks for a sharp drop in recognized text, even when
+   the remaining words have high confidence. **Done** closes the
    notice and keeps the review list available.
 4. Choose **Export as HTML** on the PDF toolbar or in **Document Actions**.
    PDFs with usable indexed text can export directly. For a scan, start text
@@ -57,12 +59,15 @@ Library Transfer carries the original PDF. Recognized text, layout and the
 review list stay on the device. Run recognition again on the receiving device
 to rebuild them.
 
-The **About This HTML Copy** panel lists known text sources for the selected
-pages. A retry can leave a mix of original PDF text, Tesseract and Myna OCR.
-Source labels describe whole pages and do not identify the engine for each word.
+The **Text Processing** field in **About This HTML Copy** lists the methods
+used on selected pages. Myna can preserve original PDF text while recovering
+layout and image text. The label applies to whole pages. Review warnings apply
+to selected pages when page-level review data is available.
 **View Page Details** groups consecutive omitted pages into ranges. Each
 range links to its first page in the HTML and the original PDF. Pages included
-as images and pages to review still appear individually.
+as images and pages to review still appear individually. When a page has both
+a cropped figure and a supplementary preview, expand **Preview PDF Page**
+to see the whole page.
 Uncertain contents page numbers are marked with a dotted underline.
 Review warnings remain available after closing the recognition notice.
 Check exact wording, numbers, and diagrams against the PDF.
@@ -93,7 +98,10 @@ Check exact wording, numbers, and diagrams against the PDF.
   and narration cache refresh using the committed revision.
 - [Document export](../src-tauri/src/document_export/mod.rs) owns ZIP writing,
   platform save pickers, and the mobile staging directory. PDF reading copies
-  and translation pairs use that shared code. PDF-specific logic lives in
+  and translation pairs use that shared code. When unselected pages are included
+  as images, the reader [stages one JPEG at a time](../src-tauri/src/document_export/pdf/images.rs)
+  in the private export cache. The ZIP writer takes ownership of that directory
+  and releases it on completion, cancellation or failure. PDF-specific logic lives in
   [HTML rendering](../src-tauri/src/document_export/pdf/html.rs),
   [navigation](../src-tauri/src/document_export/pdf/navigation.rs) and
   [footnotes](../src-tauri/src/document_export/pdf/notes.rs). The [HTML importer](../src-tauri/src/document_uploads/html/sanitize.rs)

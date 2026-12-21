@@ -222,8 +222,13 @@ pub(crate) fn read_page_text_layer(
     page_index: u32,
 ) -> Result<PageTextLayer, String> {
     let path = layer_path(upload_dir, page_index);
-    let mut file =
-        File::open(&path).map_err(|err| format!("Failed to open PDF page text: {err}"))?;
+    let mut file = File::open(&path).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            format!("pdf-layer-repair: Missing page {}", page_index + 1)
+        } else {
+            format!("Failed to open PDF page text: {err}")
+        }
+    })?;
     let mut bytes = Vec::new();
     file.by_ref()
         .take(MAX_LAYER_BYTES + 1)
@@ -233,6 +238,9 @@ pub(crate) fn read_page_text_layer(
 }
 
 pub(crate) fn decode_layer(bytes: &[u8], page_index: u32) -> Result<PageTextLayer, String> {
+    decode_checked(bytes, page_index).map_err(|err| format!("pdf-layer-repair: {err}"))
+}
+fn decode_checked(bytes: &[u8], page_index: u32) -> Result<PageTextLayer, String> {
     if bytes.len() as u64 > MAX_LAYER_BYTES {
         return Err("PDF page text layer exceeds the 4 MB storage limit".into());
     }
@@ -470,6 +478,12 @@ mod tests {
             }],
         };
 
+        assert!(read_page_text_layer(&dir, 3)
+            .unwrap_err()
+            .starts_with("pdf-layer-repair:"));
+        assert!(decode_layer(b"broken", 3)
+            .unwrap_err()
+            .starts_with("pdf-layer-repair:"));
         write_page_text_layer(&dir, &layer).expect("write layer");
         assert_eq!(read_page_text_layer(&dir, 3).expect("read layer"), layer);
 

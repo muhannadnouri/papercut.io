@@ -119,16 +119,16 @@ function layer(text: string, pageIndex: number): PdfPageTextLayer {
   }
 }
 
-function engine() {
+function engine(text = 'Recognized text') {
   return {
     id: 'tesseract' as const,
     close: vi.fn(async () => {}),
-    recognize: vi.fn(async (_page: unknown, index: number) => layer('نص', index)),
+    recognize: vi.fn(async (_page: unknown, index: number) => layer(text, index)),
   }
 }
 
 it('runs a requested language change on committed pages and skips only matching staged work', async () => {
-  const worker = engine()
+  const worker = engine('نص')
   vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(layer('English', 0)).mockResolvedValueOnce(layer('نص', 0))
   await recognizePdfDocument(document, 'ara', {
     engine: worker,
@@ -144,14 +144,14 @@ it.each([
 ] as const)('protects Myna text and layout during a Tesseract retry (%s)', async (text, structured) => {
   vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
     ...layer(text, 0),
-    hasStructuredContent: structured,
+    structure: structured ? { table: 1 } : undefined,
     ocr: {
       engine: 'myna',
       modelRevision: 'test',
       textRotation: 0,
     },
   })
-  const result = await recognizePdfDocument(document, 'ara', { engine: engine() })
+  const result = await recognizePdfDocument(document, 'ara', { engine: engine('نص') })
   expect(result.issues.lowConfidencePages).toEqual([1])
   expect(vi.mocked(storeUploadedPdfPageText).mock.calls.map(call => call[1].pageIndex)).toEqual([1, 2])
 })
@@ -176,7 +176,7 @@ it.each([true, false])('retains artwork or stronger text on weak retries (art %s
   vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
     ...layer('A', 0),
     blocks: art ? [] : layer('A', 0).blocks,
-    hasStructuredContent: art,
+    structure: art ? { pagePreview: 1 } : undefined,
     ocr: {
       engine: 'myna',
       modelRevision: 'test',
@@ -322,7 +322,7 @@ it('publishes source previews without marking an image-only PDF searchable', asy
   ])
 })
 
-it('rejects a plain Myna replacement for a structured page', async () => {
+it.each(['paragraph', 'heading'])('rejects a %s that would lose a figure', async kind => {
   const ocr = {
     engine: 'myna',
     modelRevision: 'test',
@@ -331,7 +331,7 @@ it('rejects a plain Myna replacement for a structured page', async () => {
   vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
     ...layer('Title', 0),
     ocr,
-    hasStructuredContent: true,
+    structure: { figure: 1 },
   })
   await recognizePdfDocument(document, 'eng', {
     engine: {
@@ -341,10 +341,46 @@ it('rejects a plain Myna replacement for a structured page', async () => {
         ...layer('Longer paragraph without layout', index),
         ocr: {
           ...ocr,
-          readingLayout: [{ kind: 'paragraph' }],
+          readingLayout: [{ kind }],
         },
       }),
     },
   })
   expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('preserves a page when only its page number was recognized confidently', async () => {
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(layer('a'.repeat(1000), 0))
+  const worker = engine()
+  worker.recognize.mockResolvedValueOnce(layer('12', 0))
+  const result = await recognizePdfDocument(document, 'eng', { engine: worker })
+  expect(result.issues.lowConfidencePages).toEqual([1])
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('rebuilds a damaged layer but aborts on database failure', async () => {
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce('pdf-layer-repair: Invalid page')
+  await recognizePdfDocument(document, 'eng', { engine: engine() })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([0, 1, 2])
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce(new Error('database locked'))
+  await expect(recognizePdfDocument(document, 'eng', { engine: engine() })).rejects.toThrow('database locked')
+  expect(finalizeUploadedPdf).toHaveBeenCalledOnce()
+})
+
+it('repairs an out-of-scope missing layer without inflating retry counts', async () => {
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce('pdf-layer-repair: Missing page')
+    .mockRejectedValueOnce('No staged recognition for this page')
+  const result = await recognizePdfDocument(document, 'eng', {
+    engine: engine(),
+    improveIssues: {
+      failedPages: [2],
+      unrecognizedPages: [],
+      lowConfidencePages: [],
+    },
+  })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([0, 1])
+  expect(result.retrySummary).toEqual({
+    updated: 1,
+    unchanged: 0,
+  })
 })

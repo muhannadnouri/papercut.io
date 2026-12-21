@@ -106,7 +106,8 @@ it('passes native PDF navigation to the export writer when available', async () 
 
 it('validates selected PDF pages and includes only the requested skipped-page images', async () => {
   vi.mocked(invoke).mockResolvedValue(true)
-  vi.mocked(readPdfPageImages).mockResolvedValue({ 2: 'jpeg' })
+  vi.mocked(invoke).mockResolvedValueOnce('stage-id')
+  vi.mocked(readPdfPageImages).mockImplementationOnce(async (_, _count, _pages, _signal, stage) => stage(2, 'jpeg'))
   await act(async () => root.render(<PdfReadingCopyExport onCancel={() => {}} documentUrl={documentUrl} pageCount={3} onNotice={() => {}} />))
   await act(async () => {
     container.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1].click()
@@ -147,9 +148,17 @@ it('validates selected PDF pages and includes only the requested skipped-page im
       continuous: false,
       showSourcePageLinks: false,
       selectedPages: [1, 3],
-      skippedImages: { 2: 'jpeg' },
+      imageStage: 'stage-id',
     },
   })
+  vi.mocked(invoke).mockClear().mockResolvedValueOnce('cancelled-stage')
+  vi.mocked(readPdfPageImages).mockImplementationOnce(async (_, _count, _pages, _signal, stage) => {
+    await stage(2, 'jpeg')
+    container.querySelector<HTMLButtonElement>('.app-dialog-cancel')!.click()
+  })
+  await act(async () => button.click())
+  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(invoke).toHaveBeenLastCalledWith('discard_pdf_page_images', { stage: 'cancelled-stage' })
 })
 
 it('explains export limits and warns about browser-only files after saving', async () => {
