@@ -316,6 +316,17 @@ it('keeps the result of a partial delete and removes confirmed rows when refresh
       deleteResult,
       libraryRefreshFailed: true,
     })
+    vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([])
+    vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue({
+      folders: [],
+      documentLocations: [],
+    })
+    await act(() => view.library.refreshUploadedLibrary())
+    expect(view.library.documentImport).toMatchObject({
+      status: 'error',
+      deleteResult,
+      libraryRefreshFailed: false,
+    })
   } finally {
     await view.dispose()
   }

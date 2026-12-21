@@ -217,6 +217,10 @@ export function useUploadedLibrary() {
     setUploadedDocuments(library.documents)
     setUploadedLibraryOrganization(library.organization)
     appliedInventoryRead.current = request
+    setDocumentImport(current => current.libraryRefreshFailed ? {
+      ...current,
+      libraryRefreshFailed: false,
+    } : current)
 
     setInventoryLoaded(true)
   }, [])
