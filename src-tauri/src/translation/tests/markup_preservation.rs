@@ -1288,3 +1288,34 @@ fn underlining_requires_a_single_literal_external_link() {
         );
     }
 }
+
+#[test]
+fn translation_restores_a_generated_reading_copy_source_link() {
+    use std::io::{Cursor, Read};
+    let mut archive = Cursor::new(Vec::new());
+    crate::document_export::pdf::write_reading_copy(
+        &mut archive,
+        "Imported reading copy",
+        false,
+        [Vec::new(), Vec::new()],
+        &mut b"%PDF-1.7 fixture".as_slice(),
+    )
+    .unwrap();
+    let mut html = String::new();
+    zip::ZipArchive::new(archive)
+        .unwrap()
+        .by_name("reading.html")
+        .unwrap()
+        .read_to_string(&mut html)
+        .unwrap();
+    let html = crate::document_uploads::sanitize_html(&html);
+    let doc = source(&html);
+    let plan = plan(&doc, "Open Original Page 2", None).unwrap();
+    assert!(!plan.model_input().contains("papercut-pdf"));
+    let preview = plan
+        .finish(r#"<p><a data-pc="0">Ouvrir la page source 2</a></p>"#)
+        .unwrap();
+    let href = &preview.translation[0].style.link.as_ref().unwrap().href;
+    assert!(href.starts_with("#papercut-pdf-"));
+    assert!(href.ends_with(":2"));
+}

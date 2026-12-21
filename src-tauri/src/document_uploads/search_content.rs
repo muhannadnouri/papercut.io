@@ -75,7 +75,8 @@ fn auxiliary_role(attribute: &str, token: &str) -> bool {
     match attribute {
         "role" => matches!(
             token,
-            "doc-footnote"
+            "doc-notice"
+                | "doc-footnote"
                 | "doc-endnote"
                 | "doc-endnotes"
                 | "doc-bibliography"

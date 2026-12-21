@@ -115,6 +115,29 @@ position and audible output, mid-track Cast handoff, receiver power loss and the
 connection deadline. Repeat the corresponding provider and lifecycle cases on
 iOS. The fixture's silent audio cannot demonstrate audible output.
 
+### Integration with PR 125 (2026-12-21)
+
+Merged main at `dbb418d8`, using its shared Tesseract/Myna recognition engine,
+staged page storage and extracted reader/Library hooks. Kept PR 124's import
+phase ownership, inventory read ordering, bulk search invalidation and delayed
+interrupted-recognition notice. Recovery preserves the saved engine and rejects
+an attempt whose recognition generation has been superseded.
+
+The earlier physical-device observations above apply to the pre-merge candidate.
+On the integrated Android build, test Cancel during Tesseract and Myna page
+recognition (where the model is installed), retry without restarting, and verify
+that cancellation retains previously committed text. Explicit cancellation now
+discards the current attempt's staged pages. Force-close and resume a separate
+interrupted attempt to verify staged recovery, engine selection and unchanged
+committed text. Also check a newly recognized PDF reading copy and an existing
+saved PDF audiobook whose recognition generation changes.
+
+Integrated local verification: 1,302 frontend tests passed (1 skipped), 712
+default-feature Rust tests passed (10 ignored), and 815 Rust tests passed with
+native TTS and experimental search embeddings enabled (19 ignored). Production
+frontend and native Linux builds succeeded. Isolated Linux WebView cases DS-002,
+DS-004, DS-015 and Tesseract cancel/retry/cancel passed with the merged code.
+
 ## Keyboard and screen reader
 
 Use the keyboard to open a book, invoke passage playback/Return, and dismiss an

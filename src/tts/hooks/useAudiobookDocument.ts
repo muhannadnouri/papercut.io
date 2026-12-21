@@ -42,6 +42,7 @@ interface AudiobookDocumentOptions {
   loadHtmlDocument: (url: string) => Promise<string>
   modelId: string
   selectedDoc: string | null
+  pdfGeneration?: number
   onImportedMetadata: (metadata: NativeImportedAudiobookMetadata) => void
 }
 
@@ -51,40 +52,50 @@ export function useAudiobookDocument({
   loadHtmlDocument,
   modelId,
   selectedDoc,
+  pdfGeneration,
   onImportedMetadata,
 }: AudiobookDocumentOptions) {
   const [prepared, setPrepared] = useState<{
     documentUrl: string | null;
     docContent: string;
     modelId: string;
+    pdfGeneration?: number;
     chunks: TtsChunk[];
     source: 'canonical' | 'unverified-import'
   } | null>(null)
-  const chunks = prepared?.documentUrl === selectedDoc && prepared.docContent === docContent && prepared.modelId === modelId
-    ? prepared.chunks : null
+  // OCR can replace the text without changing the document URL or HTML.
+  const sameDocument = prepared?.documentUrl === selectedDoc && prepared.docContent === docContent
+  const currentRecording = sameDocument && prepared.modelId === modelId && prepared.pdfGeneration === pdfGeneration
+  const chunks = currentRecording ? prepared.chunks : null
   const canonicalChunks = prepared?.source === 'canonical' ? chunks : null
   const setChunks = useCallback((value: TtsChunk[] | null, source: 'canonical' | 'unverified-import' = 'canonical') => {
     setPrepared(value ? {
       documentUrl: selectedDoc,
       docContent,
       modelId,
+      pdfGeneration,
       chunks: value,
       source,
     } : null)
-  }, [selectedDoc, docContent, modelId])
+  }, [selectedDoc, docContent, modelId, pdfGeneration])
   const [importedHighlightStatus, setImportedHighlightStatus] = useState<ImportedHighlightStatus>('idle')
   const pdfSegmentsRef = useRef<{
     documentUrl: string
+    generation?: number
     promise: Promise<PdfReadableSegment[]>
   } | null>(null)
 
   const getPdfSegments = useCallback((documentUrl: string): Promise<PdfReadableSegment[]> => {
-    if (pdfSegmentsRef.current?.documentUrl === documentUrl) {
-      return pdfSegmentsRef.current.promise
+    const generation = documentUrl === selectedDoc ? pdfGeneration : undefined
+    const previous = pdfSegmentsRef.current
+    const sameRevision = previous?.documentUrl === documentUrl && previous.generation === generation
+    if (documentUrl === selectedDoc && sameRevision) {
+      return previous.promise
     }
 
     const entry = {
       documentUrl,
+      generation,
       promise: getUploadedPdfNarrationSegments(documentUrl).then(pdfNarrationToReadableSegments),
     }
     pdfSegmentsRef.current = entry
@@ -94,7 +105,7 @@ export function useAudiobookDocument({
       }
     })
     return entry.promise
-  }, [])
+  }, [pdfGeneration, selectedDoc])
 
   useEffect(() => {
     if (!selectedDoc) {

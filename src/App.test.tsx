@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import * as tauri from '@tauri-apps/api/core'
 import {
   act,
   StrictMode,
@@ -21,6 +22,9 @@ import type { DocumentViewer } from './components/DocumentViewer/DocumentViewer'
 import { HtmlViewer } from './viewers/HtmlViewer'
 import * as translationWorkbench from './translation/components/TranslationPanel'
 import * as translationApi from './translation/api/nativeTranslation'
+
+vi.mock('@tauri-apps/api/core', { spy: true })
+vi.mock('./document-export/pdfNavigation', () => ({ readPdfNavigation: async () => undefined }))
 
 const scene = vi.hoisted(() => ({
   selectedDoc: null as string | null,
@@ -108,8 +112,8 @@ vi.mock('./components/LibraryTab/LibraryTab', async (load) => {
 vi.mock('./components/SearchTab/SearchTab', () => ({ SearchTab: () => <div>Search surface</div> }))
 vi.mock('./components/AudiobooksTab/AudiobooksTab', () => ({ AudiobooksTab: () => <div>Audiobooks surface</div> }))
 vi.mock('./components/DocumentViewer/DocumentViewer', () => ({
-  DocumentViewer: ({ readerNotice, appControls, headerControls, beforeDocument, content, url, onViewOriginal, onReturnToDraft }: ComponentProps<typeof DocumentViewer>) =>
-    <div>Reader surface{readerNotice}{appControls}{headerControls}{beforeDocument}<HtmlViewer url={url} content={content} />
+  DocumentViewer: ({ readerNotice, onExportPdf, appControls, headerControls, beforeDocument, content, url, onViewOriginal, onReturnToDraft }: ComponentProps<typeof DocumentViewer>) =>
+    <div>Reader surface{onExportPdf && <button className="test-html" onClick={onExportPdf} />}{readerNotice}{appControls}{headerControls}{beforeDocument}<HtmlViewer url={url} content={content} />
       {onViewOriginal && <button onClick={() => onViewOriginal(undefined)}>View Original</button>}
       {onReturnToDraft && <button onClick={onReturnToDraft}>Return to Draft</button>}
     </div>,
@@ -284,6 +288,39 @@ const book = {
   sourceKind: 'html',
   sections: [],
 }
+const recognizedPdf = {
+  ...book,
+  url: '/uploads/aa.pdf',
+  format: 'pdf',
+  sourceKind: 'pdf',
+  textStatus: 'ready',
+}
+
+it('exports independently of OCR and shows a dismissible app toast after exporting', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', { escape: (value: string) => value })
+  scene.selectedDoc = recognizedPdf.url
+  scene.realLibrary = true
+  scene.showAudioNotice = false
+  vi.mocked(tauri.invoke).mockResolvedValueOnce(true).mockResolvedValueOnce(true)
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  try {
+    await act(async () => root.render(<App />))
+    await act(async () => document.querySelector<HTMLButtonElement>('.test-html')!.click())
+    expect(document.querySelector('.pdf-recognition-popover')).toBeNull()
+    expect(document.querySelector('.app-dialog')?.textContent).toContain(i18n.t('reader.pdf.readingCopyExportDescription'))
+    await act(async () => document.querySelector<HTMLButtonElement>('.pdf-recognition-prompt-export')!.click())
+    expect(document.querySelector('.pdf-recognition-popover')).toBeNull()
+    const toast = document.querySelector('.app-action-toast')
+    expect(toast?.getAttribute('role')).toBe('status')
+    expect(toast?.textContent).toContain(i18n.t('reader.pdf.readingCopyExported'))
+    await act(async () => toast?.querySelector<HTMLButtonElement>('button')!.click())
+    expect(document.querySelector('.app-action-toast')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
 it('submits from the reader and leaves only when the user opens View Progress', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('__TAURI_INTERNALS__', {})
@@ -519,7 +556,10 @@ const emptyImport = {
 
 vi.mock('./uploads/DocumentUploads', async (load) => ({
   ...await load<typeof import('./uploads/DocumentUploads')>(),
-  listUploadedDocuments: async () => scene.realLibrary ? [book] : [],
+  listUploadedDocuments: async () => {
+    if (!scene.realLibrary) return []
+    return [scene.selectedDoc === recognizedPdf.url ? recognizedPdf : book]
+  },
   getUploadedLibraryOrganization: async () => shelf,
   moveUploadedLibraryItems: scene.move,
   createUploadedLibraryFolder: scene.createFolder,

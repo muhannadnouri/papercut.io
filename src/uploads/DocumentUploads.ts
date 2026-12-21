@@ -10,9 +10,20 @@ export type UploadedDocumentTextStatus =
   | 'recognition-available'
   | 'recognition-required'
 
+export interface PdfReview {
+  imageOnly?: boolean
+  failedPages: number[]
+  unrecognizedPages: number[]
+  lowConfidencePages: number[]
+  engine: 'myna' | 'tesseract'
+  language: 'eng' | 'ara'
+}
+
 export interface UploadedDocument {
+  ocrReview?: PdfReview
   importImageWarnings?: Record<string, number>
-  sourceFormatting?: { policy: string; warnings: string[] }
+  sourceFormatting?: { policy: string;
+    warnings: string[] }
   id: string
   url: string
   title: string
@@ -24,6 +35,7 @@ export interface UploadedDocument {
   sections: number
   coverMediaType?: string | null
   textStatus: UploadedDocumentTextStatus
+  ocrGeneration?: number
 }
 
 export interface UploadedDocumentSearchResult {
@@ -162,15 +174,31 @@ export interface UploadedDocumentBatchResult {
 }
 
 export interface PdfPageTextLayer {
-  schemaVersion: 1
+  structure?: Record<string, number>
+  hasPreview?: boolean
+  /** Version 2 has filtered native runs with different indices from PDF.js. */
+  schemaVersion: 1 | 2
   pageIndex: number
   width: number
   height: number
+  ocr?: {
+    engine: 'myna'
+    modelRevision: string
+    textRotation: 0 | 90 | 180 | 270
+    layoutVersion?: number
+    needsReview?: boolean
+    blankPage?: boolean
+    readingLayout?: Array<{ kind: string;
+      value?: { art?: boolean } }>
+  }
   blocks: Array<{
     text: string
     bounds: [number, number, number, number]
     order: number
     confidence: number | null
+    styles?: Array<{ start: number;
+      end: number;
+      flags: number }>
   }>
 }
 
@@ -450,15 +478,37 @@ export async function getUploadedPdfNarrationSegments(
   })
 }
 
+export async function beginUploadedPdfRecognition(documentUrl: string, attempt: string): Promise<void> {
+  const invoke = await loadTauriInvoke()
+  await invoke<void>('document_uploads_begin_pdf_recognition', {
+    request: {
+      documentUrl,
+      attempt,
+    },
+  })
+}
+
+export async function discardUploadedPdfRecognition(documentUrl: string, attempt: string): Promise<void> {
+  const invoke = await loadTauriInvoke()
+  await invoke<void>('document_uploads_discard_pdf_recognition', {
+    request: {
+      documentUrl,
+      attempt,
+    },
+  })
+}
+
 export async function getUploadedPdfPageText(
   documentUrl: string,
   pageIndex: number,
+  attempt?: string,
 ): Promise<PdfPageTextLayer> {
   const invoke = await loadTauriInvoke()
   return invoke<PdfPageTextLayer>('document_uploads_get_pdf_page_text', {
     request: {
       documentUrl,
       pageIndex,
+      attempt,
     },
   })
 }
@@ -486,12 +536,14 @@ export async function findUploadedPdfText(
 export async function storeUploadedPdfPageText(
   documentUrl: string,
   layer: PdfPageTextLayer,
+  attempt?: string,
 ): Promise<void> {
   const invoke = await loadTauriInvoke()
   await invoke<void>('document_uploads_store_pdf_page_text', {
     request: {
       documentUrl,
       layer,
+      attempt,
     },
   })
 }
@@ -502,6 +554,9 @@ export async function finalizeUploadedPdf(
   pageCount: number,
   thumbnail?: number[],
   textStatus: Exclude<UploadedDocumentTextStatus, 'processing'> = 'ready',
+  attempt?: string,
+  review?: PdfReview,
+  acceptedPages?: number[],
 ): Promise<UploadedDocument> {
   const invoke = await loadTauriInvoke()
   return invoke<UploadedDocument>('document_uploads_finalize_pdf', {
@@ -511,6 +566,9 @@ export async function finalizeUploadedPdf(
       pageCount,
       thumbnail,
       textStatus,
+      attempt,
+      review,
+      acceptedPages,
     },
   })
 }

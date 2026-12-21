@@ -363,7 +363,7 @@ export function LiveDraftDialog({ jobId, total, active, activityLabel, documentT
           title={t('translation.progress.jumpToLatest')} onClick={jumpToLatest}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v13m-6-6 6 6 6-6M5 21h14" /></svg>
         </button>}
-        <button type="button" className="translation-cancel-btn" onClick={() => {
+        <button type="button" className="job-cancel-button" onClick={() => {
           void onCancelTranslation()
         }}>
           {t('translation.progress.cancelTranslation')}

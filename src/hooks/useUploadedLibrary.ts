@@ -1,3 +1,6 @@
+import { pdfReviewPageCount } from '../pdf/ocr/pdfRecognitionPromptState'
+import { createNativeMynaPdfOcrEngine } from '../pdf/ocr/mynaOcr'
+import type { PdfOcrEngineId } from '../pdf/ocr/pdfOcrEngine'
 import {
   useCallback,
   useEffect,
@@ -15,6 +18,7 @@ import {
   PDF_OCR_NO_TEXT,
   PdfRecognitionNoTextError,
   recognizePdfDocument,
+  type PdfRecognitionResult,
   type PdfRecognitionIssues,
   type PdfRecognitionProgress,
 } from '../pdf/ocr/recognizePdf'
@@ -28,11 +32,11 @@ import {
 } from '../pdf/ocr/pdfRecognitionJob'
 import {
   cancelDocumentBatch as cancelDocumentBatchSource,
+  discardUploadedPdfRecognition,
   createUploadedLibraryFolder,
   deleteUploadedDocument,
   deleteUploadedDocuments,
   deleteUploadedLibraryFolder,
-  finalizeUploadedPdf,
   getUploadedLibraryOrganization,
   importDocumentBatch as importDocumentBatchSource,
   importDocumentFolder as importDocumentFolderSource,
@@ -85,9 +89,10 @@ export type DocumentImportStatus = {
   deleteProgress?: UploadedDocumentDeleteBatchProgress
   deleteResult?: UploadedDocumentDeleteBatchResult
   recognitionProgress?: PdfRecognitionProgress
+  retrySummary?: PdfRecognitionResult['retrySummary']
   recognitionIssues?: PdfRecognitionIssues
   recognitionLanguage?: PdfOcrLanguage
-  recognitionImprovementAttempted?: boolean
+  recognitionEngine?: PdfOcrEngineId
   documentUrl?: string
   cancelRequested?: boolean
   cancelError?: string
@@ -106,9 +111,7 @@ export function shouldAutoDismissDocumentImport(status: DocumentImportStatus): b
     return false
   }
   if (status.status === 'recognized') {
-    return (status.recognitionIssues?.failedPages.length ?? 0) === 0 &&
-      (status.recognitionIssues?.unrecognizedPages.length ?? 0) === 0 &&
-      (status.recognitionIssues?.lowConfidencePages.length ?? 0) === 0
+    return pdfReviewPageCount(status.recognitionIssues) === 0
   }
   if (status.status !== 'imported' && status.status !== 'cancelled') {
     return false
@@ -268,7 +271,8 @@ export function useUploadedLibrary() {
       return
     }
     const document = uploadedDocuments.find(candidate => candidate.url === interrupted.documentUrl)
-    if (!document || document.sourceKind !== 'pdf') {
+    if (!document || document.sourceKind !== 'pdf' ||
+        (interrupted.attempt && interrupted.generation !== document.ocrGeneration)) {
       clearPdfRecognitionJob(interrupted.documentUrl)
       return
     }
@@ -279,6 +283,7 @@ export function useUploadedLibrary() {
       documentUrl: document.url,
       message: PDF_OCR_INTERRUPTED,
       recognitionLanguage: interrupted.language,
+      recognitionEngine: interrupted.engine,
     })
   }, [documentImport.libraryRefreshFailed, documentImport.status, inventoryLoaded, operationInProgress, uploadedDocuments])
 
@@ -294,6 +299,10 @@ export function useUploadedLibrary() {
 
   const dismissDocumentImportStatus = useCallback(() => {
     if (documentImport.message === PDF_OCR_INTERRUPTED && documentImport.documentUrl) {
+      const job = getInterruptedPdfRecognitionJob()
+      if (job?.documentUrl === documentImport.documentUrl && job.attempt) {
+        void discardUploadedPdfRecognition(job.documentUrl, job.attempt).catch(error => console.warn('Could not discard OCR pages', error))
+      }
       clearPdfRecognitionJob(documentImport.documentUrl)
     }
     setDocumentImport({ status: 'idle' })
@@ -306,19 +315,30 @@ export function useUploadedLibrary() {
     recognitionLanguage: PdfOcrLanguage,
     signal: AbortSignal,
     improveIssues?: PdfRecognitionIssues,
+    recognitionEngine: PdfOcrEngineId = 'tesseract',
   ) => {
-    savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues)
+    // The recovery marker has one slot. Release the previous document’s staged
+    // pages before replacing it. Same-document attempts are handled by begin.
+    const previous = getInterruptedPdfRecognitionJob()
+    if (previous?.attempt && previous.documentUrl !== document.url) {
+      await discardUploadedPdfRecognition(previous.documentUrl, previous.attempt).catch(error => console.warn('Could not discard OCR pages', error))
+      clearPdfRecognitionJob(previous.documentUrl)
+    }
+    const attempt = savePdfRecognitionJob(document.url, recognitionLanguage, improveIssues, recognitionEngine, document.ocrGeneration)
     setDocumentImport({
       status: 'recognizing',
       format: 'pdf-ocr',
       title: document.title,
       documentUrl: document.url,
       recognitionLanguage,
+      recognitionEngine,
     })
     try {
       const recognition = await recognizePdfDocument(document, recognitionLanguage, {
         signal,
+        attempt,
         improveIssues,
+        engine: recognitionEngine === 'myna' ? createNativeMynaPdfOcrEngine() : undefined,
         onProgress: (recognitionProgress) => {
           setDocumentImport((current) => current.status === 'recognizing' && current.format === 'pdf-ocr'
             ? {
@@ -334,8 +354,9 @@ export function useUploadedLibrary() {
         title: recognition.document.title,
         documentUrl: recognition.document.url,
         recognitionIssues: recognition.issues,
+        retrySummary: recognition.retrySummary,
         recognitionLanguage,
-        recognitionImprovementAttempted: Boolean(improveIssues),
+        recognitionEngine,
       })
       return recognition
     } catch (err) {
@@ -349,6 +370,7 @@ export function useUploadedLibrary() {
         documentUrl: document.url,
         recognitionIssues: err instanceof PdfRecognitionNoTextError ? err.issues : undefined,
         recognitionLanguage,
+        recognitionEngine,
       })
       return null
     } finally {
@@ -576,6 +598,7 @@ export function useUploadedLibrary() {
     documentUrl: string,
     recognitionLanguage: PdfOcrLanguage = 'eng',
     improveIssues?: PdfRecognitionIssues,
+    recognitionEngine?: PdfOcrEngineId,
   ): Promise<boolean> => {
     const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
     if (!document || !beginOperation()) {
@@ -593,7 +616,8 @@ export function useUploadedLibrary() {
       const resumeIssues = improveIssues ?? (pending?.documentUrl === documentUrl
         ? pending.improveIssues
         : undefined)
-      const recognition = await runPdfRecognition(document, recognitionLanguage, abort.signal, resumeIssues)
+      const engine = recognitionEngine ?? (pending?.documentUrl === documentUrl ? pending.engine : undefined)
+      const recognition = await runPdfRecognition(document, recognitionLanguage, abort.signal, resumeIssues, engine)
       if (!recognition) {
         return false
       }
@@ -604,45 +628,6 @@ export function useUploadedLibrary() {
       endOperation()
     }
   }, [beginOperation, endOperation, replaceUploadedDocument, runPdfRecognition, uploadedDocuments])
-
-  /** Accept persisted partial or review-only OCR and rebuild the normal PDF index without
-   * rerunning the deterministic recognizer or changing the source PDF. */
-  const acceptRecognizedDocumentText = useCallback(async (documentUrl: string): Promise<boolean> => {
-    const document = uploadedDocuments.find((candidate) => candidate.url === documentUrl)
-    if (!document || !beginOperation()) {
-      return false
-    }
-
-    try {
-      const updated = await finalizeUploadedPdf(
-        document.url,
-        document.title,
-        document.sections,
-        undefined,
-        'ready',
-      )
-      clearPdfRecognitionJob(document.url)
-      replaceUploadedDocument(updated)
-      setDocumentImport({
-        status: 'recognized',
-        format: 'pdf-ocr',
-        title: updated.title,
-        documentUrl: updated.url,
-      })
-      return true
-    } catch (err) {
-      setDocumentImport({
-        status: 'error',
-        format: 'pdf-ocr',
-        title: document.title,
-        documentUrl: document.url,
-        message: err instanceof Error ? err.message : String(err),
-      })
-      return false
-    } finally {
-      endOperation()
-    }
-  }, [beginOperation, endOperation, replaceUploadedDocument, uploadedDocuments])
 
   /** Native batches stop between files. PDF extraction and OCR own a separate abort signal. */
   const cancelDocumentBatch = useCallback(async (): Promise<void> => {
@@ -848,7 +833,6 @@ export function useUploadedLibrary() {
   }, [runOrganizationMutation])
 
   return {
-    acceptRecognizedDocumentText,
     createLibraryFolder,
     cancelDocumentBatch,
     deleteDocument,

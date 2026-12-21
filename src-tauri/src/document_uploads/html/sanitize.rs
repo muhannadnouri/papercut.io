@@ -25,6 +25,7 @@ pub(in crate::document_uploads) fn sanitize_source_html(html: &str) -> String {
 
 fn sanitize_reader(html: &str, saved_reader: bool) -> String {
     let document = parse_html().one(html).document_node;
+    rewrite_pdf_source_links(&document);
     let title = selected_text(&document, "title");
     let root_language = selected_attribute(&document, "html", "lang").and_then(valid_language);
     let root_direction = selected_attribute(&document, "html", "dir").and_then(valid_direction);
@@ -54,6 +55,8 @@ fn sanitize_reader(html: &str, saved_reader: bool) -> String {
             "epub:type",
             "translate",
         ])
+        .add_tag_attributes("a", &["aria-label"])
+        .add_tag_attributes("aside", &["aria-label"])
         .add_tag_attributes("p", &["data-papercut-formatting-review"])
         .add_tag_attributes("blockquote", &["data-papercut-formatting-review"])
         .add_tag_attributes(
@@ -107,6 +110,39 @@ fn sanitize_reader(html: &str, saved_reader: bool) -> String {
     safe.push_str(&safe_body);
     safe.push_str("</body></html>");
     safe
+}
+
+// An exported companion link becomes an app-only fragment. The renderer
+// resolves it against content-addressed PDFs already in the user's Library.
+fn rewrite_pdf_source_links(document: &NodeRef) {
+    if let Ok(links) = document.select("a[data-papercut-pdf-link]") {
+        for link in links {
+            let mut attributes = link.attributes.borrow_mut();
+            let Some((id, page)) = attributes
+                .get("data-papercut-pdf-link")
+                .and_then(|value| value.split_once(':'))
+            else {
+                continue;
+            };
+            if id.len() != 64
+                || !id
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                || !page
+                    .parse::<u32>()
+                    .is_ok_and(|number| (1..=2000).contains(&number) && page == number.to_string())
+            {
+                continue;
+            }
+            let href = attributes.get("href");
+            if (page == "1" && href == Some("original.pdf"))
+                || href == Some(&format!("original.pdf#page={page}"))
+            {
+                let fragment = format!("#papercut-pdf-{id}:{page}");
+                attributes.insert("href", fragment);
+            }
+        }
+    }
 }
 
 /// Keep only URLs that the app reader knows how to handle.

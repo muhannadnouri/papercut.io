@@ -59,7 +59,6 @@ interface LibraryTabProps {
   savedAudiobookDocumentUrls: ReadonlySet<string>
   showDocuments: boolean
   onAudioSavedOnlyChange: (enabled: boolean) => void
-  onAcceptRecognizedDocument: (documentUrl: string) => void | Promise<boolean>
   onCreateLibraryFolder: (parentId: string | null, name: string) => void | Promise<void>
   onDeleteDocument: (doc: DocumentInfo) => void | Promise<void>
   onDeleteDocuments: (docs: DocumentInfo[]) => Promise<UploadedDocumentDeleteBatchResult | null>
@@ -108,7 +107,6 @@ export function LibraryTab({
   savedAudiobookDocumentUrls,
   showDocuments,
   onAudioSavedOnlyChange,
-  onAcceptRecognizedDocument,
   onCreateLibraryFolder,
   onDeleteDocument,
   onDeleteDocuments,
@@ -140,7 +138,6 @@ export function LibraryTab({
     t,
     onCancelDocumentBatch,
     onRecognizeDocument,
-    onAcceptRecognizedDocument,
     allDocuments,
   )
   const statusMessage = documentImport.libraryRefreshFailed
@@ -314,7 +311,6 @@ function documentImportStatusMessage(
     language?: PdfOcrLanguage,
     improveIssues?: DocumentImportStatus['recognitionIssues'],
   ) => void | Promise<boolean>,
-  onAcceptRecognizedDocument: (documentUrl: string) => void | Promise<boolean>,
   documents: DocumentInfo[],
 ): ReactNode {
   if (status.status === 'idle') {
@@ -324,12 +320,11 @@ function documentImportStatusMessage(
     return <DocumentBatchDeleteStatus status={status} t={t} documents={documents} />
   }
   if (status.format === 'pdf-ocr') {
-    return <PdfRecognitionStatus
+    return <PdfRecognitionStatus key={status.documentUrl}
       status={status}
       t={t}
       onCancel={onCancelBatch}
       onRecognize={onRecognizeDocument}
-      onAccept={onAcceptRecognizedDocument}
       showDocumentTitle
     />
   }

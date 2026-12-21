@@ -414,3 +414,24 @@ it.each(['p', 'blockquote'])('groups formatting feedback with its %s and opens t
     vi.unstubAllGlobals()
   }
 })
+
+it('hands a content-addressed reading-copy link to Library navigation', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const onOpenPdfSource = vi.fn()
+  const id = 'a'.repeat(64)
+  try {
+    await act(async () => root.render(<DocumentViewer url="/uploads/copy.html" format="html"
+      content={`<p><a href="#papercut-pdf-${id}:2">Open source page 2</a></p>`}
+      onOpenPdfSource={onOpenPdfSource} onClose={() => {}} />))
+    await act(async () => host.querySelector<HTMLAnchorElement>('article a')!.click())
+    expect(onOpenPdfSource).toHaveBeenCalledWith(id, 1)
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

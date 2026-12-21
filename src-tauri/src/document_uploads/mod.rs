@@ -33,7 +33,7 @@ mod html;
 mod organization;
 pub(crate) mod original;
 mod parsed;
-mod pdf;
+pub(crate) mod pdf;
 mod pipeline;
 mod reader_assets;
 mod search;
@@ -62,9 +62,11 @@ pub(crate) use store::schedule_search_index_rebuild;
 // module never duplicates document parsing, sanitization, indexing, or folder rules.
 pub(crate) use organization::{create_folder, list_organization, move_items};
 pub(crate) use parsed::{is_reader_asset_file_name, ParsedDocumentAsset, SourceFormatting};
-pub(crate) use pdf::restore_transferred_pdf;
 #[cfg(feature = "native-tts-core")]
-pub(crate) use pdf::{get_pdf_source_path, restore_audiobook_pdf};
+pub(crate) use pdf::restore_audiobook_pdf;
+pub(crate) use pdf::{
+    get_pdf_source_path, pdf_reading_text, restore_transferred_pdf, PdfReadingText,
+};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pipeline::ensure_uploaded_source_exists;
 pub(crate) use pipeline::{
@@ -78,6 +80,7 @@ pub(crate) use storage::{
     StoredSourceKind, MAX_EPUB_UPLOAD_BYTES, MAX_PDF_UPLOAD_BYTES, MAX_UPLOAD_BYTES,
 };
 pub(crate) use store::{find_upload_by_id, list_uploads};
+pub(crate) use text::escape_html_text;
 #[cfg(test)]
 pub(crate) use types::UploadedDocumentLocation;
 pub(crate) use types::{

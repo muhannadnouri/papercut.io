@@ -298,6 +298,7 @@ it('offers interrupted OCR recovery after a Library operation overtakes the star
     id: 'abcdef',
     url: '/uploads/abcdef.pdf',
     sourceKind: 'pdf',
+    ocrGeneration: 2,
   } as const
   const startup = deferred<uploads.UploadedDocument[]>()
   vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(startup.promise).mockResolvedValue([pdf, document])
@@ -306,6 +307,9 @@ it('offers interrupted OCR recovery after a Library operation overtakes the star
   localStorage.setItem(marker, JSON.stringify({
     documentUrl: pdf.url,
     language: 'eng',
+    engine: 'myna',
+    attempt: 'interrupted-attempt',
+    generation: 2,
     sessionId: 'previous-session',
   }))
   const view = await mount()
@@ -318,7 +322,36 @@ it('offers interrupted OCR recovery after a Library operation overtakes the star
       format: 'pdf-ocr',
       message: PDF_OCR_INTERRUPTED,
       documentUrl: pdf.url,
+      recognitionEngine: 'myna',
     })
+  } finally {
+    localStorage.removeItem(marker)
+    await view.dispose()
+  }
+})
+
+it('ignores an interrupted staged OCR attempt after a newer generation committed', async () => {
+  const pdf = {
+    ...document,
+    id: 'abcdef',
+    url: '/uploads/abcdef.pdf',
+    sourceKind: 'pdf',
+    ocrGeneration: 2,
+  } as const
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([pdf])
+  const marker = 'papercut.pdfRecognitionJob.v1'
+  localStorage.setItem(marker, JSON.stringify({
+    documentUrl: pdf.url,
+    language: 'eng',
+    engine: 'myna',
+    attempt: 'superseded-attempt',
+    generation: 1,
+    sessionId: 'previous-session',
+  }))
+  const view = await mount()
+  try {
+    expect(view.library.documentImport.status).toBe('idle')
+    expect(localStorage.getItem(marker)).toBeNull()
   } finally {
     localStorage.removeItem(marker)
     await view.dispose()

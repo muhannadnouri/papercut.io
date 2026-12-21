@@ -40,6 +40,14 @@ describe('pdfOcrLayerScale', () => {
     expect(hasPdfOcrText(layer)).toBe(true)
     expect(hasPdfOcrText({
       ...layer,
+      schemaVersion: 2,
+      blocks: [{
+        ...layer.blocks[0],
+        confidence: null,
+      }],
+    })).toBe(true)
+    expect(hasPdfOcrText({
+      ...layer,
       blocks: [{
         ...layer.blocks[0],
         confidence: null,

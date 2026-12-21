@@ -80,5 +80,6 @@ export interface DocumentInfo {
   bytes?: number
   sections?: number
   coverMediaType?: string | null
+  ocrGeneration?: number
   textStatus?: 'processing' | 'ready' | 'recognition-available' | 'recognition-required'
 }

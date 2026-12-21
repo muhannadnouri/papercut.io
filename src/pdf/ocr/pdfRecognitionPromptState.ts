@@ -34,24 +34,21 @@ export function pdfRecognitionIndicatorState(
   return textStatus === 'recognition-required' ? 'attention' : 'none'
 }
 
-/** Retry technical failures, but let users accept usable partial or review-only OCR. */
+/** The native finalizer enforces one review reason per page. */
+export function pdfReviewPageCount(issues?: PdfRecognitionIssues) {
+  return issues ? issues.failedPages.length + issues.unrecognizedPages.length + issues.lowConfidencePages.length : 0
+}
+
+/** Retry technical failures, but keep uncertain pages available for review. */
 export function pdfRecognitionIssueAction(
   issues?: PdfRecognitionIssues,
-): 'retry' | 'accept' | null {
+): 'retry' | 'review' | null {
   if ((issues?.failedPages.length ?? 0) > 0) {
     return 'retry'
   }
   if ((issues?.unrecognizedPages.length ?? 0) > 0 ||
       (issues?.lowConfidencePages.length ?? 0) > 0) {
-    return 'accept'
+    return 'review'
   }
   return null
-}
-
-/** Count only pages handled by the action currently offered to the user. */
-export function pdfRecognitionActionPageCount(issues?: PdfRecognitionIssues): number {
-  return pdfRecognitionIssueAction(issues) === 'retry'
-    ? issues?.failedPages.length ?? 0
-    : (issues?.unrecognizedPages.length ?? 0) +
-      (issues?.lowConfidencePages.length ?? 0)
 }

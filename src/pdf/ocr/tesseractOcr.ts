@@ -3,8 +3,49 @@ import type {
   Worker,
 } from 'tesseract.js'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
+import {
+  withPdfOcrCanvas,
+  type PdfOcrEngine,
+} from './pdfOcrEngine'
 
 export type PdfOcrLanguage = 'eng' | 'ara'
+
+const PDF_POINTS_PER_INCH = 72
+const TARGET_OCR_DPI = 300
+const MAX_OCR_RENDER_PIXELS = 9_000_000
+
+export function createTesseractPdfOcrEngine(language: PdfOcrLanguage, automaticLayout: boolean): PdfOcrEngine {
+  let worker: Promise<Worker> | undefined
+  let closing: Promise<void> | undefined
+  const getWorker = () => worker ??= createPdfOcrWorker(language, automaticLayout)
+  return {
+    id: 'tesseract',
+    async start() {
+      await getWorker()
+    },
+    async recognize(page, pageIndex, signal) {
+      const active = await getWorker()
+      const source = page.getViewport({ scale: 1 })
+      return withPdfOcrCanvas(page, pdfOcrRenderScale(source.width, source.height), signal,
+        (canvas) => recognizePdfPage(active, canvas, pageIndex, source.width, source.height))
+    },
+    async close() {
+      if (worker) {
+        await (closing ??= worker.then(async active => {
+          await active.terminate()
+        }))
+      }
+    },
+  }
+}
+
+/** Render at 300 DPI subject to a bounded per-page canvas. */
+export function pdfOcrRenderScale(width: number, height: number): number {
+  if (!(width > 0) || !(height > 0)) {
+    throw new Error('PDF page dimensions are invalid')
+  }
+  return Math.min(TARGET_OCR_DPI / PDF_POINTS_PER_INCH, Math.sqrt(MAX_OCR_RENDER_PIXELS / (width * height)))
+}
 
 function tesseractAssetRoot(): string {
   return new URL('tesseract/', document.baseURI).href
@@ -29,44 +70,23 @@ export async function createPdfOcrWorker(
   return worker
 }
 
-/** Recognize one rendered page and normalize it into Papercut's shared sidecar.
- * Tesseract's terminate() stops the worker without settling its pending jobs.
- * Abort the caller's wait separately so cancellation can release the import
- * operation and resume from previously saved pages. */
+/** Recognize one rendered page and normalize it into Papercut's shared sidecar. */
 export async function recognizePdfPage(
   worker: Worker,
   canvas: HTMLCanvasElement,
   pageIndex: number,
   pageWidth: number,
   pageHeight: number,
-  signal?: AbortSignal,
 ): Promise<PdfPageTextLayer> {
-  signal?.throwIfAborted()
-  let cancel: (() => void) | undefined
-  try {
-    const recognition = worker.recognize(canvas, {}, { blocks: true })
-    const result = signal
-      ? await Promise.race([
-        recognition,
-        new Promise<never>((_, reject) => {
-          cancel = () => reject(signal.reason)
-          signal.addEventListener('abort', cancel, { once: true })
-        }),
-      ])
-      : await recognition
-    return ocrPageTextLayer(
-      result.data,
-      pageIndex,
-      pageWidth,
-      pageHeight,
-      canvas.width,
-      canvas.height,
-    )
-  } finally {
-    if (cancel) {
-      signal?.removeEventListener('abort', cancel)
-    }
-  }
+  const result = await worker.recognize(canvas, {}, { blocks: true })
+  return ocrPageTextLayer(
+    result.data,
+    pageIndex,
+    pageWidth,
+    pageHeight,
+    canvas.width,
+    canvas.height,
+  )
 }
 
 /** Preserve Tesseract reading order while converting image pixels to page coordinates. */

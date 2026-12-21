@@ -7,46 +7,14 @@ import {
 import type {
   Block,
   Page,
-  Worker,
 } from 'tesseract.js'
-import {
-  ocrPageTextLayer,
-  recognizePdfPage,
-} from './tesseractOcr'
+import { withPdfOcrCanvas } from './pdfOcrEngine'
+import { ocrPageTextLayer } from './tesseractOcr'
 import {
   isPdfOcrPageImprovement,
   pdfOcrPageQuality,
   pdfOcrRenderScale,
 } from './recognizePdf'
-
-describe('recognizePdfPage', () => {
-  it('releases the page wait when a terminated worker never settles its recognition job', async () => {
-    const controller = new AbortController()
-    const recognize = vi.fn(() => new Promise<never>(() => {}))
-    const worker = { recognize } as unknown as Worker
-    const canvas = {
-      width: 600,
-      height: 800,
-    } as HTMLCanvasElement
-    const result = recognizePdfPage(worker, canvas, 0, 300, 400, controller.signal)
-
-    controller.abort()
-
-    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
-    expect(recognize).toHaveBeenCalledOnce()
-  })
-
-  it('does not start recognition after cancellation', async () => {
-    const controller = new AbortController()
-    const recognize = vi.fn()
-    const worker = { recognize } as unknown as Worker
-    controller.abort()
-
-    await expect(recognizePdfPage(worker, {} as HTMLCanvasElement, 0, 300, 400, controller.signal))
-      .rejects.toMatchObject({ name: 'AbortError' })
-    expect(recognize).not.toHaveBeenCalled()
-  })
-})
 
 describe('ocrPageTextLayer', () => {
   it('preserves reading order and scales word bounds into PDF coordinates', () => {
@@ -165,4 +133,48 @@ describe('pdfOcrPageQuality', () => {
     expect(isPdfOcrPageImprovement(existing, layer('few', 0.9))).toBe(false)
     expect(isPdfOcrPageImprovement(existing, layer('longer', 0.4))).toBe(false)
   })
+})
+
+it('releases the page when aborting a worker that never replies', async () => {
+  const controller = new AbortController()
+  const canvas = {
+    width: 0,
+    height: 0,
+  }
+  vi.stubGlobal('document', { createElement: () => canvas })
+  const page = {
+    getViewport: () => ({
+      width: 100,
+      height: 100,
+    }),
+    render: () => ({
+      promise: Promise.resolve(),
+      cancel: vi.fn(),
+    }),
+  } as unknown as Parameters<typeof withPdfOcrCanvas>[0]
+  try {
+    const recognition = withPdfOcrCanvas(page, 1, controller.signal, () => {
+      controller.abort()
+      return new Promise(() => {})
+    })
+    await expect(recognition).rejects.toMatchObject({ name: 'AbortError' })
+    expect(canvas).toEqual({
+      width: 0,
+      height: 0,
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('does not render a page when recognition was already cancelled', async () => {
+  const controller = new AbortController()
+  const render = vi.fn()
+  const page = { render } as unknown as Parameters<typeof withPdfOcrCanvas>[0]
+  const consume = vi.fn()
+  controller.abort()
+
+  await expect(withPdfOcrCanvas(page, 1, controller.signal, consume)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(render).not.toHaveBeenCalled()
+  expect(consume).not.toHaveBeenCalled()
 })

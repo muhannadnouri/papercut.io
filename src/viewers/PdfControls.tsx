@@ -1,4 +1,7 @@
-import { OutlineIcon } from '../components/icons'
+import {
+  ExportIcon,
+  OutlineIcon,
+} from '../components/icons'
 import { useTranslation } from 'react-i18next'
 import {
   Button,
@@ -22,6 +25,7 @@ export type PdfSpreadMode = 'single' | 'spread'
 const ZOOM_STEP = 10
 
 type PdfControlsProps = {
+  onExportPdf?: () => void
   currentPage: number
   fitMode: PdfFitMode
   fullscreen: boolean
@@ -43,6 +47,7 @@ type PdfControlsProps = {
 }
 
 export function PdfControls({
+  onExportPdf,
   currentPage,
   fitMode,
   fullscreen,
@@ -257,6 +262,10 @@ export function PdfControls({
             )}
           </svg>
         </button>
+        {onExportPdf && <button type="button" className="pdf-control-button" disabled={!ready}
+          aria-label={t('reader.pdf.readingCopyExportOptionsAction')} title={t('reader.pdf.readingCopyExportOptionsAction')} onClick={onExportPdf}>
+          <ExportIcon />
+        </button>}
       </div>
 
       <div className="pdf-control-group pdf-view-options">
@@ -264,7 +273,7 @@ export function PdfControls({
           <Button
             className="pdf-control-button pdf-view-options-trigger"
             isDisabled={!ready}
-            aria-label={t('reader.pdf.view')}
+            aria-label={t(onExportPdf ? 'reader.pdf.documentActions' : 'reader.pdf.view')}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <circle cx="12" cy="5" r="1.5" />
@@ -280,7 +289,7 @@ export function PdfControls({
             shouldFlip
             UNSTABLE_portalContainer={popoverContainer ?? undefined}
           >
-            <Menu className="pdf-view-options-menu" aria-label={t('reader.pdf.view')}>
+            <Menu className="pdf-view-options-menu" aria-label={t(onExportPdf ? 'reader.pdf.documentActions' : 'reader.pdf.view')}>
               <MenuSection
                 selectionMode="single"
                 selectedKeys={fitMode ? [fitMode] : []}
@@ -372,6 +381,13 @@ export function PdfControls({
                   )}
                 </MenuItem>
               </MenuSection>
+              {onExportPdf && <MenuSection>
+                <MenuItem id="export-html" className="pdf-view-option" onAction={onExportPdf}
+                  textValue={t('reader.pdf.readingCopyExportOptionsAction')}>
+                  <span className="pdf-view-option-check" aria-hidden="true"><ExportIcon className="pdf-recognition-icon" /></span>
+                  {t('reader.pdf.readingCopyExportOptionsAction')}
+                </MenuItem>
+              </MenuSection>}
             </Menu>
           </Popover>
         </MenuTrigger>

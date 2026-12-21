@@ -391,12 +391,14 @@ fn pdf_role_upgrade_preserves_sources_and_other_roles_until_explicit_semantic_up
         page_index: 1,
         width: 600.0,
         height: 800.0,
+        ocr: None,
         blocks: (1..=3)
             .map(|i| PageTextBlock {
                 text: format!("[{i}] A. Reed: “Sapphire Ferry Guide,” Printed Journal, 2020.\n"),
                 bounds: [40.0, 100.0 + i as f32 * 16.0, 500.0, 12.0],
                 order: i,
                 confidence: None,
+                styles: Vec::new(),
             })
             .collect(),
     };
@@ -422,6 +424,7 @@ fn pdf_role_upgrade_preserves_sources_and_other_roles_until_explicit_semantic_up
             bounds: [40.0, 100.0 + i as f32 * 16.0, 500.0, 12.0],
             order: i as u32,
             confidence: None,
+            styles: Vec::new(),
         })
         .collect(),
         ..page.clone()
@@ -600,18 +603,21 @@ fn unicode_pdf_upgrade_repairs_fts_and_spelling_but_requires_explicit_vector_upd
         page_index: 0,
         width: 600.0,
         height: 800.0,
+        ocr: None,
         blocks: vec![
             PageTextBlock {
                 text: "港 A high‐\n".into(),
                 bounds: [40.0, 100.0, 500.0, 12.0],
                 order: 0,
                 confidence: None,
+                styles: Vec::new(),
             },
             PageTextBlock {
                 text: "light guides the ferry.".into(),
                 bounds: [40.0, 117.0, 500.0, 12.0],
                 order: 1,
                 confidence: None,
+                styles: Vec::new(),
             },
         ],
     };

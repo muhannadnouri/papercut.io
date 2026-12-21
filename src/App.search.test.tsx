@@ -42,7 +42,9 @@ const [guide, archive, depot, annex] = documents
 vi.mock('@tauri-apps/api/core', async load => ({
   ...await load<typeof import('@tauri-apps/api/core')>(),
   isTauri: () => true,
-  invoke: providers.conceptual,
+  invoke: (command: string, request?: unknown) => command === 'myna_ocr_status'
+    ? Promise.resolve(undefined)
+    : providers.conceptual(command, request),
 }))
 vi.mock('./utils/phraseSearch', async load => {
   const actual = await load<typeof import('./utils/phraseSearch')>()

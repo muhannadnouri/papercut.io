@@ -1,0 +1,386 @@
+import {
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import { indexImportedPdfs } from '../pdfImport'
+import { recognizePdfDocument } from './recognizePdf'
+import {
+  finalizeUploadedPdf,
+  getUploadedPdfPageText,
+  storeUploadedPdfPageText,
+  type PdfPageTextLayer,
+} from '../../uploads/DocumentUploads'
+
+const getPage = vi.hoisted(() => vi.fn(async () => ({
+  getTextContent: async () => ({ items: [] }),
+  getOperatorList: async () => ({
+    fnArray: [1],
+    argsArray: [[]],
+  }),
+  getViewport: () => ({
+    width: 100,
+    height: 100,
+  }),
+  cleanup: vi.fn(),
+})))
+vi.mock('../pdfJs', () => ({
+  pdfJsAssetRoot: () => '',
+  loadPdfJs: async () => ({
+    OPS: { paintImageXObject: 1 },
+    Util: { transform: () => [1, 0, 0, 1, 0, 0] },
+    getDocument: () => ({
+      promise: Promise.resolve({
+        numPages: 3,
+        getMetadata: async () => null,
+        getPage,
+      }),
+      destroy: async () => {},
+    }),
+  }),
+}))
+vi.mock('../../uploads/DocumentUploads', () => ({
+  getUploadedPdfSource: async () => new Uint8Array(),
+  getUploadedPdfAssetUrl: async () => 'fixture.pdf',
+  beginUploadedPdfRecognition: vi.fn(),
+  discardUploadedPdfRecognition: async () => {},
+  getUploadedPdfPageText: vi.fn(async (_url: string, index: number, attempt?: string) => attempt ? null : ({
+    blocks: index === 1 ? [] : [{
+      text: 'Existing text',
+      confidence: 1,
+    }],
+  })),
+  storeUploadedPdfPageText: vi.fn(),
+  finalizeUploadedPdf: vi.fn(),
+}))
+
+const document = {
+  id: 'aa',
+  url: '/uploads/aa.pdf',
+  title: 'Example',
+  format: 'pdf',
+  sourceKind: 'pdf',
+  textStatus: 'ready',
+  sections: 3,
+  bytes: 1,
+  importedAtMs: 0,
+} as const
+
+beforeEach(() => vi.clearAllMocks())
+
+it('retries only affected pages and commits usable text with review metadata', async () => {
+  const issues = {
+    failedPages: [],
+    lowConfidencePages: [2],
+    unrecognizedPages: [],
+  }
+  await recognizePdfDocument(document, 'ara', {
+    attempt: 'retry',
+    improveIssues: issues,
+    engine: {
+      id: 'tesseract',
+      close: async () => {},
+      recognize: async () => ({
+        schemaVersion: 1,
+        pageIndex: 1,
+        width: 100,
+        height: 100,
+        blocks: [{
+          text: 'Uncertain',
+          confidence: 0.1,
+          bounds: [0, 0, 10, 10],
+          order: 0,
+        }],
+      }),
+    },
+  })
+  expect(getPage.mock.calls).toEqual([[2]])
+  expect(finalizeUploadedPdf).toHaveBeenCalledWith('/uploads/aa.pdf', 'Example', 3, undefined,
+    'ready', 'retry', {
+      ...issues,
+      engine: 'tesseract',
+      language: 'ara',
+    }, [1])
+})
+
+function layer(text: string, pageIndex: number): PdfPageTextLayer {
+  return {
+    schemaVersion: 1,
+    pageIndex,
+    width: 100,
+    height: 100,
+    blocks: [{
+      text,
+      confidence: 0.9,
+      bounds: [0, 0, 10, 10],
+      order: 0,
+    }],
+  }
+}
+
+function engine(text = 'Recognized text') {
+  return {
+    id: 'tesseract' as const,
+    close: vi.fn(async () => {}),
+    recognize: vi.fn(async (_page: unknown, index: number) => layer(text, index)),
+  }
+}
+
+it('runs a requested language change on committed pages and skips only matching staged work', async () => {
+  const worker = engine('نص')
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(layer('English', 0)).mockResolvedValueOnce(layer('نص', 0))
+  await recognizePdfDocument(document, 'ara', {
+    engine: worker,
+    attempt: 'arabic',
+  })
+  expect(worker.recognize.mock.calls.map(call => call[1])).toEqual([1, 2])
+  expect(storeUploadedPdfPageText).toHaveBeenCalledWith(document.url, layer('نص', 2), 'arabic')
+})
+
+it.each([
+  ['A complete paragraph', false],
+  ['A', true],
+] as const)('protects Myna text and layout during a Tesseract retry (%s)', async (text, structured) => {
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
+    ...layer(text, 0),
+    structure: structured ? { table: 1 } : undefined,
+    ocr: {
+      engine: 'myna',
+      modelRevision: 'test',
+      textRotation: 0,
+    },
+  })
+  const result = await recognizePdfDocument(document, 'ara', { engine: engine('نص') })
+  expect(result.issues.lowConfidencePages).toEqual([1])
+  expect(vi.mocked(storeUploadedPdfPageText).mock.calls.map(call => call[1].pageIndex)).toEqual([1, 2])
+})
+
+it('keeps the remaining pages after PDF extraction fails and propagates storage failures', async () => {
+  const page = await getPage()
+  getPage.mockResolvedValueOnce({
+    ...page,
+    getOperatorList: async () => {
+      throw new Error('invalid content')
+    },
+  })
+  const result = await recognizePdfDocument(document, 'eng', { engine: engine() })
+  expect(result.issues.failedPages).toEqual([1])
+  expect(storeUploadedPdfPageText).toHaveBeenCalledTimes(2)
+  vi.mocked(storeUploadedPdfPageText).mockRejectedValueOnce(new Error('disk full'))
+  await expect(recognizePdfDocument(document, 'eng', { engine: engine() })).rejects.toThrow('disk full')
+  expect(finalizeUploadedPdf).toHaveBeenCalledTimes(1)
+})
+
+it.each([true, false])('retains artwork or stronger text on weak retries (art %s)', async art => {
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
+    ...layer('A', 0),
+    blocks: art ? [] : layer('A', 0).blocks,
+    structure: art ? { pagePreview: 1 } : undefined,
+    ocr: {
+      engine: 'myna',
+      modelRevision: 'test',
+      textRotation: 0,
+    },
+  })
+  const worker = engine()
+  const result = layer('longer', 0)
+  result.blocks[0].confidence = art ? 0.9 : 0.01
+  worker.recognize.mockResolvedValueOnce(result)
+  await recognizePdfDocument(document, 'eng', { engine: worker })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('indexes the rest of a PDF after one unreadable page', async () => {
+  getPage.mockRejectedValueOnce(new Error('unreadable page'))
+  await indexImportedPdfs({
+    selected: 1,
+    processed: 1,
+    imported: [{
+      ...document,
+      sections: 0,
+    }],
+    alreadyInLibrary: [],
+    failures: [],
+    cancelled: false,
+  })
+  expect(storeUploadedPdfPageText).toHaveBeenCalledTimes(3)
+  expect(finalizeUploadedPdf).toHaveBeenCalledOnce()
+})
+
+async function mockHybridPage() {
+  const page = await getPage()
+  getPage.mockResolvedValueOnce({
+    ...page,
+    getTextContent: async () => ({
+      items: [{
+        str: 'A long paragraph with enough native text for recognition',
+        transform: [],
+        width: 10,
+      }],
+    }),
+  } as unknown as typeof page)
+}
+
+it('stores recovered native text before publishing a previously empty page', async () => {
+  await mockHybridPage()
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
+    ...layer('', 0),
+    blocks: [],
+  })
+  const worker = engine()
+  await recognizePdfDocument(document, 'eng', { engine: worker })
+  const recovered = vi.mocked(storeUploadedPdfPageText).mock.calls[0][1]
+  expect(recovered.pageIndex).toBe(0)
+  expect(recovered.blocks[0].text).toContain('native text')
+  expect(recovered.blocks[0].confidence).toBeNull()
+  expect(worker.recognize.mock.calls.map(call => call[1])).toEqual([1, 2])
+})
+
+it('runs a hybrid page retry and preserves native words', async () => {
+  await mockHybridPage()
+  const worker = engine()
+  const result = await recognizePdfDocument(document, 'eng', {
+    engine: worker,
+    improveIssues: {
+      failedPages: [],
+      unrecognizedPages: [],
+      lowConfidencePages: [1],
+    },
+  })
+  expect(result.retrySummary).toEqual({
+    updated: 0,
+    unchanged: 1,
+  })
+  expect(worker.recognize).toHaveBeenCalledOnce()
+  expect(storeUploadedPdfPageText).not.toHaveBeenCalled()
+})
+
+it('keeps stronger Tesseract text and flags a low-confidence collapse on a full run', async () => {
+  const worker = engine()
+  const weak = layer('?', 0)
+  weak.blocks[0].confidence = 0.04
+  worker.recognize.mockResolvedValueOnce(weak)
+  const result = await recognizePdfDocument(document, 'eng', { engine: worker })
+  expect(result.issues.lowConfidencePages).toEqual([1])
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('keeps the warning for a page outside a targeted retry', async () => {
+  const issues = {
+    failedPages: [],
+    unrecognizedPages: [],
+    lowConfidencePages: [3],
+  }
+  const result = await recognizePdfDocument({
+    ...document,
+    ocrReview: {
+      ...issues,
+      engine: 'myna',
+      language: 'eng',
+    },
+  }, 'eng', {
+    engine: engine(),
+    improveIssues: {
+      ...issues,
+      lowConfidencePages: [2],
+    },
+  })
+  expect(result.issues.lowConfidencePages).toEqual([3])
+})
+
+it('publishes source previews without marking an image-only PDF searchable', async () => {
+  const preview = (pageIndex: number): PdfPageTextLayer => ({
+    ...layer('', pageIndex),
+    blocks: [],
+    ocr: {
+      engine: 'myna',
+      modelRevision: 'test',
+      textRotation: 0,
+      readingLayout: [{
+        kind: 'pagePreview',
+        value: { art: true },
+      }],
+    },
+  })
+  for (let index = 0; index < 3; index++) {
+    const empty = {
+      ...layer('', index),
+      blocks: [],
+    }
+    vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(empty).mockResolvedValueOnce(empty)
+  }
+  await recognizePdfDocument(document, 'eng', {
+    engine: {
+      id: 'myna',
+      close: async () => {},
+      recognize: async (_, index) => preview(index),
+    },
+  })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0].slice(4)).toEqual([
+    'recognition-required', expect.any(String), expect.objectContaining({ imageOnly: true }), [0, 1, 2],
+  ])
+})
+
+it.each(['paragraph', 'heading'])('rejects a %s that would lose a figure', async kind => {
+  const ocr = {
+    engine: 'myna',
+    modelRevision: 'test',
+    textRotation: 0,
+  } as const
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
+    ...layer('Title', 0),
+    ocr,
+    structure: { figure: 1 },
+  })
+  await recognizePdfDocument(document, 'eng', {
+    engine: {
+      id: 'myna',
+      close: async () => {},
+      recognize: async (_, index) => ({
+        ...layer('Longer paragraph without layout', index),
+        ocr: {
+          ...ocr,
+          readingLayout: [{ kind }],
+        },
+      }),
+    },
+  })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('preserves a page when only its page number was recognized confidently', async () => {
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(layer('a'.repeat(1000), 0))
+  const worker = engine()
+  worker.recognize.mockResolvedValueOnce(layer('12', 0))
+  const result = await recognizePdfDocument(document, 'eng', { engine: worker })
+  expect(result.issues.lowConfidencePages).toEqual([1])
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('rebuilds a damaged layer but aborts on database failure', async () => {
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce('pdf-layer-repair: Invalid page')
+  await recognizePdfDocument(document, 'eng', { engine: engine() })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([0, 1, 2])
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce(new Error('database locked'))
+  await expect(recognizePdfDocument(document, 'eng', { engine: engine() })).rejects.toThrow('database locked')
+  expect(finalizeUploadedPdf).toHaveBeenCalledOnce()
+})
+
+it('repairs an out-of-scope missing layer without inflating retry counts', async () => {
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce('pdf-layer-repair: Missing page')
+    .mockRejectedValueOnce('No staged recognition for this page')
+  const result = await recognizePdfDocument(document, 'eng', {
+    engine: engine(),
+    improveIssues: {
+      failedPages: [2],
+      unrecognizedPages: [],
+      lowConfidencePages: [],
+    },
+  })
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([0, 1])
+  expect(result.retrySummary).toEqual({
+    updated: 1,
+    unchanged: 0,
+  })
+})
