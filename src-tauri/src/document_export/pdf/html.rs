@@ -130,6 +130,15 @@ th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }
     Ok(())
 }
 
+/// Only the first omitted page emits a notice. The exclusive slice end
+/// doubles as the last one-based PDF page number in the range.
+fn omission_end(included: &[bool], index: usize) -> Option<usize> {
+    if included[index] || (index > 0 && !included[index - 1]) {
+        return None;
+    }
+    Some(index + included[index..].iter().take_while(|&&keep| !keep).count())
+}
+
 /// Collect warnings before writing any book text. Counts and links use the
 /// original one-based PDF page numbers, even for a subset or continuous layout.
 fn write_review_notice(
@@ -149,12 +158,11 @@ fn write_review_notice(
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
         if !included[index] {
-            let reason = if options.skipped_images.is_some() {
-                "Included as an image"
-            } else {
-                "Omitted from this copy"
-            };
-            details.push((page, reason.to_owned()));
+            if options.skipped_images.is_some() {
+                details.push((page, page, "Included as an image".to_owned()));
+            } else if let Some(end) = omission_end(included, index) {
+                details.push((page, end, "Omitted from this copy".to_owned()));
+            }
             continue;
         }
         let review = review_pages.get(index);
@@ -203,7 +211,7 @@ fn write_review_notice(
             review_count += 1;
         }
         if !reasons.is_empty() {
-            details.push((page, reasons.join(". ")));
+            details.push((page, page, reasons.join(". ")));
         }
     }
     write_copy_information(
@@ -231,10 +239,15 @@ fn write_review_notice(
     )?;
     if !details.is_empty() {
         writeln!(writer, "<details><summary>View Page Details</summary><ul>")?;
-        for (page, reason) in details {
+        for (page, end, reason) in details {
+            let label = if page == end {
+                format!("PDF Page {page}")
+            } else {
+                format!("PDF Pages {page}–{end}")
+            };
             writeln!(
                 writer,
-                r##"<li><a href="#page-{page}">PDF Page {page}</a> · {reason} · <a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Original Page {page}</a></li>"##
+                r##"<li><a href="#page-{page}">{label}</a> · {reason} · <a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Original Page {page}</a></li>"##
             )?;
         }
         writeln!(writer, "</ul></details>")?;
@@ -505,8 +518,7 @@ pub(super) fn write_html(
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
         if !included[index] && options.skipped_images.is_none() {
-            if index == 0 || included[index - 1] {
-                let end = index + included[index..].iter().take_while(|&&keep| !keep).count();
+            if let Some(end) = omission_end(&included, index) {
                 for omitted_page in page..=end {
                     writeln!(writer, r#"<span id="page-{omitted_page}"></span>"#)?;
                 }

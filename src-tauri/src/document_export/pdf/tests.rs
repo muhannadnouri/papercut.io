@@ -171,6 +171,43 @@ fn links_contents_only_with_unambiguous_page_or_heading_evidence() {
 }
 
 #[test]
+fn omitted_ranges_share_one_detail_and_retain_every_page_anchor() {
+    for continuous in [false, true] {
+        let mut bytes = Vec::new();
+        write_html(
+            &mut bytes,
+            "Example",
+            "source",
+            false,
+            vec![vec![ReadingBlock::Paragraph(vec!["Text".into()])]; 10],
+            &[],
+            &[],
+            &[],
+            &[],
+            ReadingCopyOptions {
+                continuous,
+                selected_pages: Some(vec![3, 5, 8]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(bytes).unwrap();
+        assert_eq!(html.matches("Omitted from this copy").count(), 4);
+        for (start, label) in [
+            (1, "PDF Pages 1–2"),
+            (4, "PDF Page 4"),
+            (6, "PDF Pages 6–7"),
+            (9, "PDF Pages 9–10"),
+        ] {
+            assert!(html.contains(&format!(r##"href="#page-{start}">{label}</a> · Omitted from this copy · <a href="original.pdf#page={start}" data-papercut-pdf-link="source:{start}""##)));
+        }
+        for page in 1..=10 {
+            assert_eq!(html.matches(&format!(r#"id="page-{page}""#)).count(), 1);
+        }
+    }
+}
+
+#[test]
 fn selection_preserves_page_anchors_without_joining_or_linking_omitted_text() {
     let pages = vec![
         vec![ReadingBlock::Paragraph(vec![
