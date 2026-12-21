@@ -18,13 +18,16 @@ import { useUploadedLibrary } from './useUploadedLibrary'
 vi.mock('../uploads/DocumentUploads', async importOriginal => ({
   ...await importOriginal<typeof import('../uploads/DocumentUploads')>(),
   cancelDocumentBatch: vi.fn(),
+  createUploadedLibraryFolder: vi.fn(),
   deleteUploadedDocuments: vi.fn(),
+  deleteUploadedLibraryFolder: vi.fn(),
   getUploadedLibraryOrganization: vi.fn(),
   importDocumentPaths: vi.fn(),
   importPastedText: vi.fn(),
   listUploadedDocuments: vi.fn(),
   listenDocumentBatchProgress: vi.fn(),
   listenDocumentDeleteProgress: vi.fn(),
+  renameUploadedLibraryFolder: vi.fn(),
   updateUploadedDocumentTitle: vi.fn(),
 }))
 vi.mock('../pdf/pdfImport', () => ({ indexImportedPdfs: vi.fn() }))
@@ -48,6 +51,15 @@ const imported: uploads.UploadedDocumentBatchResult = {
   alreadyInLibrary: [],
   failures: [],
   cancelled: false,
+}
+
+const folder: uploads.UploadedLibraryFolder = {
+  id: 'folder',
+  name: 'Research',
+  depth: 0,
+  sortOrder: 0,
+  createdAtMs: 1,
+  updatedAtMs: 1,
 }
 
 function deferred<T>() {
@@ -207,6 +219,64 @@ it('returns a committed pasted document when the Library refresh fails', async (
       status: 'imported',
       libraryRefreshFailed: true,
     })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('applies confirmed folder creation and rename even if document inventory cannot refresh', async () => {
+  const view = await mount()
+  const renamed = {
+    ...folder,
+    name: 'Renamed folder',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockRejectedValue(new Error('Cannot read documents'))
+  vi.mocked(uploads.createUploadedLibraryFolder).mockResolvedValue(folder)
+  vi.mocked(uploads.renameUploadedLibraryFolder).mockResolvedValue(renamed)
+  try {
+    await act(() => view.library.createLibraryFolder(null, folder.name))
+    expect(view.library.uploadedLibraryOrganization.folders).toEqual([folder])
+    expect(view.library.documentImport.libraryRefreshFailed).toBe(true)
+    await act(() => view.library.renameLibraryFolder(folder.id, renamed.name))
+    expect(view.library.uploadedLibraryOrganization.folders).toEqual([renamed])
+    expect(view.library.documentImport.libraryRefreshFailed).toBe(true)
+  } finally {
+    await view.dispose()
+  }
+})
+
+it.each([true, false])('reconciles a folder subtree after deletion with refresh failure: %s', async (deleted) => {
+  const child = {
+    ...folder,
+    id: 'child',
+    parentId: folder.id,
+    depth: 1,
+  }
+  const sibling = {
+    ...folder,
+    id: 'sibling',
+  }
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue({
+    folders: [folder, child, sibling],
+    documentLocations: [],
+  })
+  const view = await mount()
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockRejectedValue(new Error('Cannot read folders'))
+  vi.mocked(uploads.listenDocumentDeleteProgress).mockResolvedValue(() => {})
+  vi.mocked(uploads.deleteUploadedLibraryFolder).mockResolvedValue({
+    selected: deleted ? 0 : 1,
+    processed: deleted ? 0 : 1,
+    deleted: [],
+    failures: deleted ? [] : [{
+      documentUrl: '/uploads/locked.html',
+      error: 'Locked',
+    }],
+    bytesFreed: 0,
+  })
+  try {
+    await act(() => view.library.deleteLibraryFolder(folder.id))
+    expect(view.library.uploadedLibraryOrganization.folders).toEqual(deleted ? [sibling] : [folder, child, sibling])
+    expect(view.library.documentImport.libraryRefreshFailed).toBe(true)
   } finally {
     await view.dispose()
   }

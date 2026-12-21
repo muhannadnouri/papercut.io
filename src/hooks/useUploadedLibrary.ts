@@ -54,6 +54,7 @@ import {
   type UploadedDocumentDeleteBatchProgress,
   type UploadedDocumentDeleteBatchResult,
   type UploadedLibraryOrganization,
+  type UploadedLibraryFolder,
 } from '../uploads/DocumentUploads'
 
 type UploadedLibraryState = {
@@ -255,6 +256,33 @@ export function useUploadedLibrary() {
     setUploadedDocuments(documents => documents.map(document => (
       document.id === updated.id ? updated : document
     )))
+  }, [])
+
+  const applyConfirmedFolder = useCallback((folder: UploadedLibraryFolder) => {
+    inventoryRead.current += 1
+    setUploadedLibraryOrganization(current => ({
+      ...current,
+      folders: [...current.folders.filter(existing => existing.id !== folder.id), folder],
+    }))
+  }, [])
+
+  const removeConfirmedFolderTree = useCallback((folderId: string) => {
+    inventoryRead.current += 1
+    setUploadedLibraryOrganization(current => {
+      const removed = new Set<string>()
+      function collect(id: string) {
+        if (removed.has(id)) {
+          return
+        }
+        removed.add(id)
+        current.folders.filter(folder => folder.parentId === id).forEach(folder => collect(folder.id))
+      }
+      collect(folderId)
+      return {
+        folders: current.folders.filter(folder => !removed.has(folder.id)),
+        documentLocations: current.documentLocations.filter(location => !location.folderId || !removed.has(location.folderId)),
+      }
+    })
   }, [])
 
   useEffect(() => {
@@ -723,6 +751,7 @@ export function useUploadedLibrary() {
    * refresh lifecycle, including refresh after a command-level partial error. */
   const runDeleteOperation = useCallback(async (
     operation: () => Promise<UploadedDocumentDeleteBatchResult>,
+    folderId?: string,
   ): Promise<UploadedDocumentDeleteBatchResult | null> => {
     if (!beginOperation()) {
       return null
@@ -744,6 +773,10 @@ export function useUploadedLibrary() {
       const deleteResult = await operation()
       if (deleteResult.deleted.length > 0) {
         removeConfirmedDeletes(new Set(deleteResult.deleted.map(document => document.id)))
+      }
+      // Rust removes the folder metadata only after every document delete succeeds.
+      if (folderId && deleteResult.failures.length === 0) {
+        removeConfirmedFolderTree(folderId)
       }
       const libraryRefreshFailed = !await refreshLibraryAfterMutation()
       setDocumentImport(deleteResult.selected === 0
@@ -773,7 +806,7 @@ export function useUploadedLibrary() {
       endOperation()
       unlisten?.()
     }
-  }, [beginOperation, endOperation, refreshLibraryAfterMutation, removeConfirmedDeletes])
+  }, [beginOperation, endOperation, refreshLibraryAfterMutation, removeConfirmedDeletes, removeConfirmedFolderTree])
 
   /** Run one bounded native delete batch and retain partial failures so the
    * selection UI can offer a retry. */
@@ -814,19 +847,19 @@ export function useUploadedLibrary() {
   }, [refreshLibraryAfterMutation])
 
   const createLibraryFolder = useCallback((parentId: string | null, name: string) => runOrganizationMutation(async () => {
-    await createUploadedLibraryFolder(parentId, name)
+    applyConfirmedFolder(await createUploadedLibraryFolder(parentId, name))
     await refreshAfterFolderChange()
-  }), [refreshAfterFolderChange, runOrganizationMutation])
+  }), [applyConfirmedFolder, refreshAfterFolderChange, runOrganizationMutation])
 
   const renameLibraryFolder = useCallback(async (folderId: string, name: string) => {
     await runOrganizationMutation(async () => {
-      await renameUploadedLibraryFolder(folderId, name)
+      applyConfirmedFolder(await renameUploadedLibraryFolder(folderId, name))
       await refreshAfterFolderChange()
     })
-  }, [refreshAfterFolderChange, runOrganizationMutation])
+  }, [applyConfirmedFolder, refreshAfterFolderChange, runOrganizationMutation])
 
   const deleteLibraryFolder = useCallback((folderId: string) => (
-    runDeleteOperation(() => deleteUploadedLibraryFolder(folderId))
+    runDeleteOperation(() => deleteUploadedLibraryFolder(folderId), folderId)
   ), [runDeleteOperation])
 
   const moveLibraryItems = useCallback(async (documentIds: string[], folderIds: string[], folderId: string | null) => {
