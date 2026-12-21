@@ -54,6 +54,8 @@ pub(super) struct NativeAudiobookManifest {
     pub(super) synthesis_revision: Option<String>,
     pub(super) chunks: Vec<NativeTtsInputChunk>,
     pub(super) generated_at_ms: u128,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) import_rollback_token: Option<String>,
     pub(super) source_signature: String,
     pub(super) audio_duration_sec: f64,
     pub(super) wav_bytes: usize,
@@ -103,6 +105,7 @@ pub(super) fn write_pending_manifest(
         synthesis_revision: synthesis_revision(&request.model_id),
         chunks: chunks.to_vec(),
         generated_at_ms,
+        import_rollback_token: None,
         source_signature: chunk_source_signature(chunks),
         audio_duration_sec: 0.0,
         wav_bytes: 0,
@@ -126,6 +129,7 @@ pub(super) fn write_manifest(
     chunks: &[NativeTtsInputChunk],
     thread_count: i32,
     synthesis_revision: Option<String>,
+    import_rollback_token: Option<String>,
 ) -> Result<(f64, usize), String> {
     let generated_at_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -152,6 +156,7 @@ pub(super) fn write_manifest(
         synthesis_revision,
         chunks: chunks.to_vec(),
         generated_at_ms,
+        import_rollback_token,
         source_signature: chunk_source_signature(chunks),
         audio_duration_sec,
         wav_bytes,
@@ -728,10 +733,15 @@ mod tests {
             &chunks,
             1,
             synthesis_revision(&request.model_id),
+            Some("original-import".into()),
         )
         .expect("write complete manifest");
         let complete = read_manifest(&dir).expect("read complete manifest");
         assert!(manifest_has_complete_index(&complete));
+        assert_eq!(
+            complete.import_rollback_token.as_deref(),
+            Some("original-import")
+        );
         assert_eq!(complete.playback_chunks.len(), chunks.len());
         let record = saved_record_from_dir(&dir)
             .expect("read saved record")
@@ -754,8 +764,10 @@ mod tests {
             &chunks,
             1,
             synthesis_revision(&request.model_id),
+            None,
         )
         .expect("restore complete manifest");
+        assert!(read_manifest(&dir).unwrap().import_rollback_token.is_none());
         fs::write(chunk_path(&dir, 0, &chunks[0]), b"not a WAV").expect("write invalid WAV");
         assert!(validate_transferred_audiobook(&dir, audiobook_id)
             .expect_err("reject invalid WAV")

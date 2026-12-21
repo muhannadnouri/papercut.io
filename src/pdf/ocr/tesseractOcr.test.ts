@@ -137,6 +137,7 @@ describe('pdfOcrPageQuality', () => {
 
 it('releases the page when aborting a worker that never replies', async () => {
   const controller = new AbortController()
+  Object.defineProperty(controller.signal, 'reason', { value: undefined })
   const canvas = {
     width: 0,
     height: 0,
@@ -165,4 +166,16 @@ it('releases the page when aborting a worker that never replies', async () => {
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('does not render a page when recognition was already cancelled', async () => {
+  const controller = new AbortController()
+  const render = vi.fn()
+  const page = { render } as unknown as Parameters<typeof withPdfOcrCanvas>[0]
+  const consume = vi.fn()
+  controller.abort()
+
+  await expect(withPdfOcrCanvas(page, 1, controller.signal, consume)).rejects.toMatchObject({ name: 'AbortError' })
+  expect(render).not.toHaveBeenCalled()
+  expect(consume).not.toHaveBeenCalled()
 })

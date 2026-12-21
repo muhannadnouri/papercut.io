@@ -1,5 +1,9 @@
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
+import {
+  pdfAbortError,
+  throwIfPdfAborted,
+} from '../pdfAbort'
 
 import type { PdfTextVisibility } from './pdfTextVisibility'
 
@@ -29,12 +33,6 @@ export function pdfOcrEngineOf(layer: PdfPageTextLayer): PdfOcrEngine['id'] | un
   return layer.ocr?.engine ?? (layer.blocks.some(block => block.confidence !== null) ? 'tesseract' : undefined)
 }
 
-export function throwIfPdfOcrAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) {
-    throw new DOMException('PDF text recognition cancelled', 'AbortError')
-  }
-}
-
 /** Render only one bounded page at a time, and release its canvas on every exit. */
 export async function withPdfOcrCanvas<T>(
   page: PDFPageProxy,
@@ -42,7 +40,7 @@ export async function withPdfOcrCanvas<T>(
   signal: AbortSignal | undefined,
   consume: (canvas: HTMLCanvasElement) => T | Promise<T>,
 ): Promise<T> {
-  throwIfPdfOcrAborted(signal)
+  throwIfPdfAborted(signal)
   const viewport = page.getViewport({ scale })
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(viewport.width))
@@ -57,13 +55,13 @@ export async function withPdfOcrCanvas<T>(
   signal?.addEventListener('abort', cancel, { once: true })
   try {
     await render.promise
-    throwIfPdfOcrAborted(signal)
+    throwIfPdfAborted(signal)
     // Terminating a Tesseract worker does not settle an in-flight recognize().
     if (!signal) {
       return await consume(canvas)
     }
     const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => reject(signal.reason)
+      onAbort = () => reject(pdfAbortError())
       signal.addEventListener('abort', onAbort, { once: true })
     })
     return await Promise.race([consume(canvas), aborted])

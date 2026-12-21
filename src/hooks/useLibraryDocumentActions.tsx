@@ -18,7 +18,7 @@ export function useLibraryDocumentActions({
   handleManageAudiobookSave,
   setShowDocuments,
   removeFilter,
-  removeResultsForUrl,
+  removeResultsForUrls,
   savedAudiobookDocumentUrls,
 }: {
   library: ReturnType<typeof useUploadedLibrary>
@@ -28,7 +28,7 @@ export function useLibraryDocumentActions({
   handleManageAudiobookSave: () => void
   setShowDocuments: (show: boolean) => void
   removeFilter: (url: string) => void
-  removeResultsForUrl: (url: string) => void
+  removeResultsForUrls: (urls: ReadonlySet<string>) => void
   savedAudiobookDocumentUrls: ReadonlySet<string>
 }) {
   const { t } = useTranslation()
@@ -47,14 +47,14 @@ export function useLibraryDocumentActions({
   const clearDeleted = useCallback((urls: string[]) => {
     const deletedUrls = new Set(urls)
     for (const url of deletedUrls) {
-      removeResultsForUrl(url)
       clearPhraseFetchCache(url)
       removeFilter(url)
     }
+    removeResultsForUrls(deletedUrls)
     if (selectedDoc && deletedUrls.has(selectedDoc)) {
       handleCloseDocument()
     }
-  }, [handleCloseDocument, removeFilter, removeResultsForUrl, selectedDoc])
+  }, [handleCloseDocument, removeFilter, removeResultsForUrls, selectedDoc])
 
   /**
    * Picker, drop and Open With share the single-HTML shortcut. Use the number

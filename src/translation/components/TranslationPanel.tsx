@@ -104,6 +104,15 @@ export function TranslationPanel({
     setManuallyOpened(false)
     setClosedSetupRequest(reopenSetupRequest)
   }
+  const isHardwareCheckPending = hasHardwareSettings && hardware.loading
+
+  /** Resume uses the checkpoint's model even if setup has since changed. */
+  function canResumeCheckpoint(modelId: string): boolean {
+    const isCheckpointModelInstalled = installedModels.some(model => model.id === modelId)
+    return capabilities?.available === true && isCheckpointModelInstalled &&
+      !loading && !modelOperationBusy && !isHardwareCheckPending
+  }
+
   const modelNameById = new Map(modelOptions.map(model => [model.id, model.name]))
   const showJobStatus =
     startState.checking || (Boolean(startState.message) && !startState.resultDismissed)
@@ -245,9 +254,9 @@ export function TranslationPanel({
             <span>{t('translation.recovery.progress', { completed, total })}</span>
           </div>
           <div className="translation-action-row translation-saved-actions">
-            <button type="button" disabled={loading || !capabilities?.available || !installedModels.some(m => m.id === request.modelId) ||
-              modelOperationBusy || (hasHardwareSettings && hardware.loading)}
-              onClick={() => { void onStartTranslationPreflight({ ...request, resume: true }, title) }}>
+            <button type="button"
+                disabled={!canResumeCheckpoint(request.modelId)}
+                onClick={() => { void onStartTranslationPreflight({ ...request, resume: true }, title) }}>
               {t(request.retryVariantId ? 'translation.recovery.resumeRetry' : 'translation.recovery.resume')}
             </button>
             <button type="button" disabled={loading || modelOperationBusy}

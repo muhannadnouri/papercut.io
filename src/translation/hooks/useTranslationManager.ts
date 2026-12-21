@@ -98,6 +98,7 @@ export function useTranslationManager({
   onDocumentLibraryChanged,
 }: TranslationManagerOptions): TranslationManagerState {
   const refreshGeneration = useRef(0)
+  const appliedRefreshGeneration = useRef(0)
   const jobPending = useRef(false)
   const [queuedCancel, setQueuedCancel] = useState<string | null>(null)
   const exportPending = useRef(false)
@@ -170,14 +171,20 @@ export function useTranslationManager({
       const statusEntries = await Promise.all(
         nextCapabilities.models.map(async ({ id }) => [id, await getTranslationModelStatus(id)] as const),
       )
-      if (generation !== refreshGeneration.current) return
+      if (generation !== refreshGeneration.current) {
+        if (throwOnError && appliedRefreshGeneration.current < generation) {
+          throw new Error('Translation refresh was superseded before reconciliation')
+        }
+        return
+      }
       setCheckpoints(nextCheckpoints)
       setCapabilities(nextCapabilities)
       setTranslatedDocuments(nextDocuments)
       setModelStatuses(Object.fromEntries(statusEntries))
+      appliedRefreshGeneration.current = generation
     } catch (err) {
       if (generation === refreshGeneration.current) setError(translationErrorMessage(err))
-      if (throwOnError) {
+      if (throwOnError && appliedRefreshGeneration.current < generation) {
         throw err
       }
     } finally {
@@ -310,7 +317,7 @@ export function useTranslationManager({
         status: result.deleted ? 'success' : 'error',
         message: result.deleted ? i18n.t('translation.status.documentDeleted') : result.message,
       })
-      await refreshGeneratedDocuments(deletedDocumentUrl)
+      await refreshGeneratedDocuments(result.deleted ? deletedDocumentUrl : undefined)
     } catch (err) {
       showActionNotice({ status: 'error', message: translationErrorMessage(err) })
     }

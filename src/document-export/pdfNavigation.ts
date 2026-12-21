@@ -5,6 +5,7 @@ import {
   pdfJsAssetRoot,
 } from '../pdf/pdfJs'
 import { getUploadedPdfAssetUrl } from '../uploads/DocumentUploads'
+import { throwIfPdfAborted } from '../pdf/pdfAbort'
 import { withPdfOcrCanvas } from '../pdf/ocr/pdfOcrEngine'
 
 interface OutlineEntry {
@@ -221,7 +222,7 @@ async function withSourcePdf<T>(documentUrl: string, consume: (pdf: PDFDocumentP
   }
   signal?.addEventListener('abort', cancel, { once: true })
   try {
-    signal?.throwIfAborted()
+    throwIfPdfAborted(signal)
     return await consume(await task.promise, linkType)
   } finally {
     signal?.removeEventListener('abort', cancel)
@@ -279,13 +280,13 @@ export async function readPdfPageImages(documentUrl: string, pageCount: number, 
       if (included.has(number)) {
         continue
       }
-      signal?.throwIfAborted()
+      throwIfPdfAborted(signal)
       const jpeg = await renderPage(pdf, number, signal)
       bytes += jpeg.length
       if (bytes > 64 * 1024 * 1024) {
         throw new RangeError('PDF page images exceed the export limit')
       }
-      signal.throwIfAborted()
+      throwIfPdfAborted(signal)
       await stage(number, jpeg)
     }
   }, signal)

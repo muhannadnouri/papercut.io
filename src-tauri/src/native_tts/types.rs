@@ -438,6 +438,15 @@ pub(crate) struct NativeAudiobookImportResponse {
     pub(crate) chunks: usize,
     pub(crate) audio_duration_sec: f32,
     pub(crate) wav_bytes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) installed_audio: Option<NativeAudiobookInstallReceipt>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativeAudiobookInstallReceipt {
+    pub(crate) audiobook_id: String,
+    pub(crate) rollback_token: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -448,6 +457,7 @@ pub(crate) struct NativeAudiobookDeleteRequest {
     pub(crate) audiobook_id: String,
     pub(crate) document_url: String,
     pub(crate) delete_user_upload: bool,
+    pub(crate) only_if_import_token: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

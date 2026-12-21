@@ -92,6 +92,52 @@ A passing DS-011 covers two distinct bundle paths forwarded together to the runn
    errors or stuck import. This smoke check can reveal provider failures; it does
    not prove balanced security-scope accounting by itself.
 
+### PR 124 device regression evidence (2026-12-18)
+
+Android: Pixel 10 Pro, PR 124 CI build at `22bdfa95`, signed with the existing
+developer key and installed in place. Used synthetic PDFs and the repository's
+Harbor Signals audiobook fixture.
+
+| Check | Observation |
+| --- | --- |
+| Native file picker cancellation | Library displayed Import Cancelled and could reopen the picker. |
+| PDF import and cancellation | A 180-page text PDF imported. Cancelling a separate 1,800-page PDF displayed Import Stopped (0 added, 0 failed); the next scanned PDF imported successfully. |
+| Android Files handoff | Open with Papercut on the imported PDF identified the duplicate once. Open with Papercut on Harbor Signals imported the audiobook and opened its reader. Dismissing the Android Open With chooser returned to Files. Delivering an invalid bundle displayed a dismissible invalid or unsupported bundle error and retained the existing audiobook. |
+| Interrupted OCR | Force-stopping Papercut during recognition retained the PDF and showed an interrupted recognition notice after launch. Resume continued from page 2 and reached page 7. |
+| OCR cancellation | The candidate twice stayed on Stopping text recognition. Tesseract terminates its worker without settling pending job promises. The fix now aborts the page wait; regression tests and an isolated Linux WebView run verified cancellation, retry and cancellation again. Recheck on Android with the fixed APK. |
+| Physical Cast | Linux and Android discovered and connected to the same Chromecast. Android entered playback, reconnected, and returned to the local controls after Stop; local playback requested notification permission. A temporary Android Wi-Fi interruption produced a visible lost-connection notice and paused playback; Try Again reconnected after Wi-Fi was restored. Desktop remained at Loading on three attempts. Android could not reach either the desktop's Cast media port or an independent temporary TCP test listener on the same address. Resolve LAN reachability before diagnosing the desktop load as an application regression. |
+| Cast control eligibility | Linux WebView DS-015 passed with Cast hidden on a document without playable saved audio, visible on Harbor Signals, and the device picker preference persisted after restart. Component regressions cover changing eligibility while a picker is open and keeping an active Cast session controllable. |
+
+Remaining owner checks: confirm the fixed Android OCR cancellation settles and
+the same document can resume or complete without restarting; repeat installed
+file handoffs while busy and with an open reader; verify actual receiver playback
+position and audible output, mid-track Cast handoff, receiver power loss and the
+connection deadline. Repeat the corresponding provider and lifecycle cases on
+iOS. The fixture's silent audio cannot demonstrate audible output.
+
+### Integration with PR 125 (2026-12-21)
+
+Merged main at `dbb418d8`, using its shared Tesseract/Myna recognition engine,
+staged page storage and extracted reader/Library hooks. Kept PR 124's import
+phase ownership, inventory read ordering, bulk search invalidation and delayed
+interrupted-recognition notice. Recovery preserves the saved engine and rejects
+an attempt whose recognition generation has been superseded.
+
+The earlier physical-device observations above apply to the pre-merge candidate.
+On the integrated Android build, test Cancel during Tesseract and Myna page
+recognition (where the model is installed), retry without restarting, and verify
+that cancellation retains previously committed text. Explicit cancellation now
+discards the current attempt's staged pages. Force-close and resume a separate
+interrupted attempt to verify staged recovery, engine selection and unchanged
+committed text. Also check a newly recognized PDF reading copy and an existing
+saved PDF audiobook whose recognition generation changes.
+
+Integrated local verification: 1,302 frontend tests passed (1 skipped), 712
+default-feature Rust tests passed (10 ignored), and 815 Rust tests passed with
+native TTS and experimental search embeddings enabled (19 ignored). Production
+frontend and native Linux builds succeeded. Isolated Linux WebView cases DS-002,
+DS-004, DS-015 and Tesseract cancel/retry/cancel passed with the merged code.
+
 ## Keyboard and screen reader
 
 Use the keyboard to open a book, invoke passage playback/Return, and dismiss an

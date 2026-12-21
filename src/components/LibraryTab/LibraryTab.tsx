@@ -10,7 +10,10 @@ import {
   type ReactNode,
 } from 'react'
 import type { AuthorGroup } from '../../hooks/useDocumentFilters'
-import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
+import {
+  isDocumentBatchImportFormat,
+  type DocumentImportStatus,
+} from '../../hooks/useUploadedLibrary'
 import { PdfRecognitionStatus } from '../../pdf/ocr/PdfRecognitionStatus'
 import type { PdfOcrLanguage } from '../../pdf/ocr/tesseractOcr'
 import type { DocumentInfo } from '../../types/search'
@@ -130,13 +133,16 @@ export function LibraryTab({
   const [infoDocument, setInfoDocument] = useState<DocumentInfo | null>(null)
   const [pasteTextOpen, setPasteTextOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
-  const statusMessage = documentImportStatusMessage(
+  const operationMessage = documentImportStatusMessage(
     documentImport,
     t,
     onCancelDocumentBatch,
     onRecognizeDocument,
     allDocuments,
   )
+  const statusMessage = documentImport.libraryRefreshFailed
+    ? <>{operationMessage}<p>{t('library.status.refreshFailed')}</p></>
+    : operationMessage
   const folderImportSupported = !isMobileUserAgent()
 
   /** Tauri owns filesystem authorization for native drops; React only provides
@@ -235,7 +241,7 @@ export function LibraryTab({
           // { id: 'pdf', label: 'PDF', detail: 'Import PDFs when text extraction support lands', future: true },
         ]}
         importStatuses={statusMessage ? [{
-          status: documentImport.status,
+          status: documentImport.status === 'idle' ? 'error' : documentImport.status,
           message: statusMessage,
           manageContext: documentImport.format === 'delete-batch',
           onDismiss: operationBusy ? undefined : onDismissDocumentImportStatus,
@@ -322,8 +328,7 @@ function documentImportStatusMessage(
       showDocumentTitle
     />
   }
-  if (status.format === 'batch' || status.format === 'drop' || status.format === 'open' || status.format === 'folder' || status.format === 'scan' ||
-      status.format === 'photos') {
+  if (isDocumentBatchImportFormat(status.format)) {
     return <DocumentBatchImportStatus status={status} t={t} onCancel={onCancelBatch} />
   }
   if (status.status === 'cancelled') {
@@ -508,6 +513,7 @@ function DocumentBatchImportStatus({
           </button>
         )}
       </div>
+      {importing && status.cancelError && <p role="alert" dir="auto">{status.cancelError}</p>}
       {importing && (
         <progress
           className="document-batch-progress"

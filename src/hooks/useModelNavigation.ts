@@ -32,6 +32,10 @@ export function useModelNavigation(inReader: boolean, setSettingsOpen: (open: bo
       case 'translation':
         setReopenSetupRequest(value => value + 1)
         break
+      case 'reader-translation':
+      case 'text-translation':
+        // Clearing the origin resumes the suspended dialog with its existing draft.
+        break
     }
     setModelsOrigin(null)
   }

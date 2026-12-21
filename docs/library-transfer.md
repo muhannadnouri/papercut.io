@@ -922,6 +922,19 @@ frontend suite passed 1,213 tests (one skipped), with the production build,
 scoped ESLint and translation validation passing. No physical Android device
 was connected.
 
+**December 18 integration with the React maintainability branch (#124).**
+The merged transfer refresh calls request error propagation while the audiobook
+registry still rejects superseded reads. The
+[registry regression](../src/tts/hooks/useAudiobookManager.test.tsx) checks that
+ordinary refresh failures are handled locally, current failures reach transfer
+callers, and stale failures cannot interfere with a newer refresh. The combined
+branch passed the production build, full React and Rust suites, and an isolated
+native Linux WebKitGTK 2.54.5 modal smoke (780×530). The smoke expanded Network
+Settings and Transfer Report, closed the network chooser with Escape while
+keeping the dialog open, collapsed both panels from a scrolled position, and
+verified primary-action reachability, Tab confinement and focus restoration to
+Settings. Physical receiver and mobile-device QA remain open.
+
 Remaining validation priorities:
 
 - High — physical cross-device transfers and discovery permissions across the

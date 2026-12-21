@@ -83,6 +83,25 @@ async function begin(modelId = request.modelId) {
   return { running }
 }
 
+it('reports an unresolved superseded strict translation refresh', async () => {
+  let finishOlder!: () => void
+  let finishNewer!: () => void
+  mock.list.mockReturnValueOnce(new Promise(resolve => {
+    finishOlder = () => resolve([])
+  })).mockReturnValueOnce(new Promise(resolve => {
+    finishNewer = () => resolve([])
+  }))
+  await act(async () => {
+    const older = manager.refresh({ throwOnError: true })
+    const rejected = expect(older).rejects.toThrow('superseded')
+    const newer = manager.refresh()
+    finishOlder()
+    await rejected
+    finishNewer()
+    await newer
+  })
+})
+
 describe('translation manager cancellation ownership', () => {
   it('keeps the current job when start and resume arrive together or during cancellation', async () => {
     let first!: Promise<void>
@@ -383,6 +402,22 @@ describe('saved translation action notices', () => {
     await act(async () => manager.onDeleteTranslatedDocument(savedDocument.id))
     expect(manager.actionNotice).toEqual({ status: 'error', message: 'Storage is busy' })
     expect(manager.translatedDocuments).toEqual([savedDocument])
+    expect(mock.libraryChanged).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+
+  it('invalidates search for a confirmed draft deletion', async () => {
+    mock.list.mockResolvedValue([savedDocument])
+    await workbench()
+    mock.deleteDocument.mockResolvedValueOnce({
+      id: savedDocument.id,
+      deleted: true,
+      bytesFreed: 12,
+      message: 'Deleted',
+    })
+    mock.list.mockResolvedValue([])
+    await act(async () => manager.onDeleteTranslatedDocument(savedDocument.id))
+    expect(manager.translatedDocuments).toEqual([])
+    expect(mock.libraryChanged).toHaveBeenCalledExactlyOnceWith(savedDocument.documentUrl)
   })
 
   it('reports export failure and clears the notice when a later export is cancelled', async () => {

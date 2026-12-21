@@ -17,10 +17,7 @@ import {
   listUploadedDocuments,
   type UploadedDocumentBatchResult,
 } from '../../uploads/DocumentUploads'
-import {
-  createAudiobookId,
-  type SavedAudiobookRecord,
-} from '../storage/AudiobookLibrary'
+import type { SavedAudiobookRecord } from '../storage/AudiobookLibrary'
 import {
   isUserUploadUrl,
   removeUserUpload,
@@ -135,20 +132,26 @@ export function useSavedAudiobookActions({
         documentUrl: record.documentUrl,
         deleteUserUpload,
       })
-      if (deleteUserUpload) {
-        removeUserUpload(record.documentUrl)
-      }
-      await refreshSavedAudiobooks()
-      onUserUploadsChanged()
-      await onDeleted(deleteUserUpload)
-
+      // Player and reader cleanup must still run if the registry read fails.
+      const followUp = await Promise.allSettled([
+        Promise.resolve().then(() => {
+          if (deleteUserUpload) {
+            removeUserUpload(record.documentUrl)
+          }
+          onUserUploadsChanged()
+        }),
+        Promise.resolve().then(() => onDeleted(deleteUserUpload)),
+        Promise.resolve().then(refreshSavedAudiobooks),
+      ])
+      const refreshFailed = followUp.some(update => update.status === 'rejected')
       const storage = formatStorageSize(result.bytesFreed)
+      const deletedMessage = storage
+        ? i18n.t('tts.audiobooks.deletedWithStorage', { storage })
+        : i18n.t('tts.audiobooks.deleted')
       setDeleteState(null)
       showNotice({
         status: 'success',
-        message: storage
-          ? i18n.t('tts.audiobooks.deletedWithStorage', { storage })
-          : i18n.t('tts.audiobooks.deleted'),
+        message: refreshFailed ? `${deletedMessage} ${i18n.t('library.status.refreshFailed')}` : deletedMessage,
       })
     } catch (error) {
       setDeleteState(null)
@@ -191,20 +194,16 @@ export function useSavedAudiobookActions({
           if (indexed.failures.length > 0 || indexed.imported.length !== 1) {
             throw new Error(indexed.failures[0]?.error ?? 'Imported audiobook PDF could not be indexed')
           }
-          await onUploadedDocumentsChanged()
         } catch (error) {
-          await deleteNativeAudiobook({
-            audiobookId: createAudiobookId(result.documentUrl, {
-              modelId: result.modelId,
-              textPreprocessor: result.textPreprocessor,
-              voice: result.voice,
-              speed: result.speed,
-              dtype: result.dtype as TtsDtype,
-              silmaNfeStep: result.silmaNfeStep,
-            }),
-            documentUrl: result.documentUrl,
-            deleteUserUpload: false,
-          }).catch(() => undefined)
+          // Re-import may reuse an existing recording, which this attempt does not own.
+          if (result.installedAudio) {
+            await deleteNativeAudiobook({
+              audiobookId: result.installedAudio.audiobookId,
+              onlyIfImportToken: result.installedAudio.rollbackToken,
+              documentUrl: result.documentUrl,
+              deleteUserUpload: false,
+            }).catch(() => undefined)
+          }
           throw error
         }
       } else {
@@ -223,15 +222,22 @@ export function useSavedAudiobookActions({
         })
         onUserUploadsChanged()
       }
-      await refreshSavedAudiobooks()
-      await onImported(result)
+      const followUp = await Promise.allSettled([
+        Promise.resolve().then(refreshSavedAudiobooks),
+        ...(result.sourceKind === 'pdf' ? [Promise.resolve().then(onUploadedDocumentsChanged)] : []),
+      ])
+      const refreshFailed = followUp.some(update => update.status === 'rejected')
       setImportState(IDLE_IMPORT_STATE)
       showNotice({
         status: 'success',
-        message: i18n.t('tts.audiobooks.imported', { title: result.title }),
+        message: i18n.t(refreshFailed ? 'tts.audiobooks.importedRefreshFailed' : 'tts.audiobooks.imported', { title: result.title }),
       })
+      if (refreshFailed || !openDocument) {
+        return
+      }
       try {
-        await openDocument?.(result.documentUrl)
+        await onImported(result)
+        await openDocument(result.documentUrl)
       } catch (error) {
         showNotice({
           status: 'error',

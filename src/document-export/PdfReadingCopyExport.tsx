@@ -10,6 +10,7 @@ import '../components/AppDialog/AppDialog.css'
 import { AppDialog } from '../components/AppDialog/AppDialog'
 import { ExportIcon } from '../components/icons'
 import type { ActionNoticeState } from '../hooks/useActionNotice'
+import { throwIfPdfAborted } from '../pdf/pdfAbort'
 import {
   readPdfNavigation,
   readPdfPageImages,
@@ -82,7 +83,7 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, imageOnly, partia
     let imageStage: string | undefined
     try {
       const navigation = await readPdfNavigation(documentUrl, selected, signal)
-      signal.throwIfAborted()
+      throwIfPdfAborted(signal)
       if (selected && pageCount && renderUnselected) {
         await readPdfPageImages(documentUrl, pageCount, selected, signal, async (page, jpeg) => {
           imageStage = await invoke<string>('stage_pdf_page_image', {
@@ -93,7 +94,7 @@ export function PdfReadingCopyExport({ documentUrl, pageCount, imageOnly, partia
           setCompleted(count => count + 1)
         })
       }
-      signal.throwIfAborted()
+      throwIfPdfAborted(signal)
       preparation.current = null
       setPhase('saving')
       const saved = await invoke<{ exceedsImportLimit: boolean } | null>('export_pdf_reading_copy', {

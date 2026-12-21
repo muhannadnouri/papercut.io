@@ -180,6 +180,10 @@ function App() {
     updateDocumentTitle,
   } = library
   const semanticSearch = useSemanticSearch(uploadedDocuments)
+  const reconcileUploadedLibrary = useCallback(
+    () => refreshUploadedLibrary({ requireReconciled: true }),
+    [refreshUploadedLibrary],
+  )
 
   const handleUserUploadsChanged = useCallback(() => {
     setUserUploads(getUserUploads())
@@ -216,7 +220,7 @@ function App() {
     userUploads,
     onClearDocument: clearSelectedDocument,
     onUserUploadsChanged: handleUserUploadsChanged,
-    onUploadedDocumentsChanged: refreshUploadedLibrary,
+    onUploadedDocumentsChanged: reconcileUploadedLibrary,
   })
   const {
     audioControlsProps,
@@ -325,7 +329,8 @@ function App() {
     handleSearch,
     rerunSearch,
     submitSearch,
-    removeResultsForUrl,
+    searchableSourcesRevision,
+    removeResultsForUrls,
   } = useSearch(pagefindRef, {
     mode: searchMode,
     loadDocumentSource: loadHtmlDocument,
@@ -340,14 +345,13 @@ function App() {
   })
 
   const handleTranslationDocumentLibraryChanged = useCallback(async (changedDocumentUrl?: string) => {
-    await refreshUploadedLibrary()
-    if (!changedDocumentUrl) {
-      return
+    if (changedDocumentUrl) {
+      clearPhraseFetchCache(changedDocumentUrl)
+      removeFilter(changedDocumentUrl)
+      removeResultsForUrls(new Set([changedDocumentUrl]))
     }
-    removeResultsForUrl(changedDocumentUrl)
-    clearPhraseFetchCache(changedDocumentUrl)
-    removeFilter(changedDocumentUrl)
-  }, [refreshUploadedLibrary, removeFilter, removeResultsForUrl])
+    await reconcileUploadedLibrary()
+  }, [reconcileUploadedLibrary, removeFilter, removeResultsForUrls])
 
   const {
     modelsOrigin, setModelsOrigin, reopenSetupRequest, reopenAudioSetupRequest,
@@ -381,7 +385,7 @@ function App() {
 
   useEffect(() => {
     rerunSearch()
-  }, [rerunSearch])
+  }, [rerunSearch, searchableSourcesRevision])
 
   const {
     showDocuments,
@@ -476,7 +480,7 @@ function App() {
     handleManageAudiobookSave,
     setShowDocuments,
     removeFilter,
-    removeResultsForUrl,
+    removeResultsForUrls,
     savedAudiobookDocumentUrls,
   })
 
@@ -527,7 +531,7 @@ function App() {
 
   const handleLibraryTransferImported = useCallback(async () => {
     const results = await Promise.allSettled([
-      refreshUploadedLibrary().then(handleUserUploadsChanged),
+      reconcileUploadedLibrary().then(handleUserUploadsChanged),
       refreshSavedAudiobooks({ throwOnError: true }),
       refreshTranslations({ throwOnError: true }),
     ])
@@ -535,7 +539,7 @@ function App() {
     if (failure) {
       throw new Error('Library refresh after transfer failed', { cause: failure.reason })
     }
-  }, [handleUserUploadsChanged, refreshSavedAudiobooks, refreshTranslations, refreshUploadedLibrary])
+  }, [handleUserUploadsChanged, reconcileUploadedLibrary, refreshSavedAudiobooks, refreshTranslations])
 
   const handleToggleLibraryDocuments = useCallback(() => {
     setShowDocuments((value) => !value)

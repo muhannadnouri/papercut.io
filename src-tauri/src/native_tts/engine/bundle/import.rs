@@ -16,6 +16,7 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::Deserialize;
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_fs::{FsExt, OpenOptions};
@@ -32,7 +33,8 @@ use super::super::silma_sidecar::DEFAULT_SILMA_NFE_STEP;
 use crate::document_uploads::{release_source_access, restore_audiobook_pdf, sanitize_html};
 use crate::native_tts::lock_audiobook_directory;
 use crate::native_tts::types::{
-    NativeAudiobookImportResponse, NativeAudiobookSaveRequest, NativeTtsInputChunk,
+    NativeAudiobookImportResponse, NativeAudiobookInstallReceipt, NativeAudiobookSaveRequest,
+    NativeTtsInputChunk,
 };
 
 const MAX_BUNDLE_SOURCE_HTML_BYTES: u64 = 256 * 1024 * 1024;
@@ -367,7 +369,19 @@ fn import_audiobook_core<R: Read>(
         silma_nfe_step: manifest.silma_nfe_step,
         restart_generation_token: None,
     };
-    write_manifest(&staged_audiobook_dir, &save_request, &speakable, 0, None)?;
+    // Wall-clock timestamps can repeat after a replacement. Bind rollback to this install.
+    let mut token_bytes = [0u8; 16];
+    getrandom::fill(&mut token_bytes)
+        .map_err(|err| format!("Failed to identify audiobook import: {err}"))?;
+    let rollback_token = URL_SAFE_NO_PAD.encode(token_bytes);
+    write_manifest(
+        &staged_audiobook_dir,
+        &save_request,
+        &speakable,
+        0,
+        None,
+        Some(rollback_token.clone()),
+    )?;
     // write_manifest invalidates old derived playback files. Commit staged bundle
     // track afterward so first mobile Play can rebuild only its tiny sidecar.
     if imported_track {
@@ -388,18 +402,18 @@ fn import_audiobook_core<R: Read>(
     } else {
         false
     };
-    if let Err(error) = install_staged_audiobook(
+    let installed = install_staged_audiobook(
         &staged_audiobook_dir,
         &destination_audiobook_dir,
         &save_request.audiobook_id,
-    ) {
+    )
+    .inspect_err(|_| {
         if installed_html_upload {
             if let Some((_, destination)) = &html_upload_destination {
                 let _ = fs::remove_dir_all(destination);
             }
         }
-        return Err(error);
-    }
+    })?;
 
     Ok(NativeAudiobookImportResponse {
         document_url,
@@ -414,6 +428,10 @@ fn import_audiobook_core<R: Read>(
         chunks: speakable.len(),
         audio_duration_sec: manifest.audio.duration_sec,
         wav_bytes: manifest.audio.bytes,
+        installed_audio: installed.then_some(NativeAudiobookInstallReceipt {
+            audiobook_id: save_request.audiobook_id,
+            rollback_token,
+        }),
     })
 }
 
@@ -451,14 +469,15 @@ fn install_staged_html_upload(staged: &Path, destination: &Path) -> Result<bool,
 /// Re-importing the same stable identity is idempotent. An incomplete live
 /// directory is left untouched and reported instead of being recursively
 /// deleted, because it may belong to a resumable save running elsewhere.
+/// Only a newly promoted directory can be rolled back by this import.
 fn install_staged_audiobook(
     staged: &Path,
     destination: &Path,
     audiobook_id: &str,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if destination.is_dir() {
         validate_transferred_audiobook(destination, audiobook_id)?;
-        return Ok(());
+        return Ok(false);
     }
     if destination.exists() {
         return Err(format!(
@@ -471,7 +490,8 @@ fn install_staged_audiobook(
             "Failed to install imported audiobook {}: {err}",
             destination.display()
         )
-    })
+    })?;
+    Ok(true)
 }
 
 /// Insert SILMA's NFE cache segment before the normalized document URL.
