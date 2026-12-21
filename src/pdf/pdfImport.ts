@@ -24,6 +24,11 @@ import {
   hasUsableNativePdfText,
 } from './ocr/pdfOcrReadiness'
 
+import {
+  pdfTextVisibility,
+  visiblePdfTextContent,
+} from './ocr/pdfTextVisibility'
+
 const MAX_PDF_PAGES = 2_000
 const THUMBNAIL_MAX_WIDTH = 480
 const THUMBNAIL_MAX_HEIGHT = 720
@@ -120,8 +125,10 @@ async function extractAndIndexPdf(
 
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       throwIfAborted(signal)
-      const page = await pdf.getPage(pageNumber)
+      let page
+      let layer: PdfPageTextLayer
       try {
+        page = await pdf.getPage(pageNumber)
         const viewport = page.getViewport({ scale: 1 })
         if (pageNumber === 1) {
           thumbnail = await renderFirstPageThumbnail(page).catch((error) => {
@@ -129,24 +136,40 @@ async function extractAndIndexPdf(
             return undefined
           })
         }
-        const content = await page.getTextContent({ disableNormalization: true })
-        const usableText = hasUsableNativePdfText(content)
-        hasUsableText ||= usableText
-        if (!usableText) {
-          const operatorList = await page.getOperatorList()
-          hasRecognitionCandidate ||= hasPdfPageImages(operatorList.fnArray, pdfjs.OPS)
-        }
-        await storeUploadedPdfPageText(document.url, pageTextLayer(
+        const { content, visibility, hasImages, mixed } = await inspectPdfPage(page, pdfjs.OPS)
+        const usableText = content && (mixed || hasUsableNativePdfText(content))
+        hasRecognitionCandidate ||= !content || visibility === 'hidden' || (!usableText && hasImages)
+        layer = pageTextLayer(
           pdfjs.Util.transform,
-          content,
+          content ?? {
+            items: [],
+            styles: {},
+            lang: null,
+          },
           pageNumber - 1,
           viewport.width,
           viewport.height,
           viewport.transform,
-        ))
+          page,
+          mixed,
+        )
+        hasUsableText ||= Boolean(usableText)
+      } catch (error) {
+        throwIfAborted(signal)
+        console.warn('Could not inspect PDF page', pageNumber, error)
+        hasRecognitionCandidate = true
+        layer = {
+          schemaVersion: 1,
+          pageIndex: pageNumber - 1,
+          width: 1,
+          height: 1,
+          blocks: [],
+        }
       } finally {
-        page.cleanup()
+        page?.cleanup()
       }
+      throwIfAborted(signal)
+      await storeUploadedPdfPageText(document.url, layer)
     }
 
     return finalizeUploadedPdf(
@@ -158,6 +181,21 @@ async function extractAndIndexPdf(
     )
   } finally {
     await loadingTask.destroy()
+  }
+}
+
+/** Keep scan-only OCR searchable, but never merge suppressed runs into painted text. */
+export async function inspectPdfPage(page: PDFPageProxy, ops: Awaited<ReturnType<typeof loadPdfJs>>['OPS']) {
+  const raw = await page.getTextContent({ disableNormalization: true })
+  const operatorList = await page.getOperatorList()
+  const paint = pdfTextVisibility(operatorList, ops)
+  const mixed = paint === 'mixed'
+  return {
+    content: mixed ? visiblePdfTextContent(operatorList, ops, raw) : raw,
+    visibility: mixed ? 'visible' as const : paint,
+    mixed,
+    operatorList,
+    hasImages: hasPdfPageImages(operatorList.fnArray, ops),
   }
 }
 
@@ -178,22 +216,62 @@ export function pageTextLayer(
   width: number,
   height: number,
   viewportTransform: number[],
+  page?: Pick<PDFPageProxy, 'commonObjs'>,
+  filtered = false,
 ): PdfPageTextLayer {
-  const blocks = content.items
-    .filter((item): item is TextItem => 'str' in item)
-    .map((item, order) => {
-      const matrix = transform(viewportTransform, item.transform)
-      const blockHeight = Math.hypot(matrix[2], matrix[3])
-      return {
-        text: item.str + (item.hasEOL ? '\n' : ''),
-        bounds: [matrix[4], matrix[5] - blockHeight, Math.abs(item.width), blockHeight] as [number, number, number, number],
-        order,
-        confidence: null,
+  const items = content.items.filter((item): item is TextItem => 'str' in item)
+  const blocks: PdfPageTextLayer['blocks'] = items.map((item, order) => {
+    const matrix = transform(viewportTransform, item.transform)
+    const blockHeight = Math.hypot(matrix[2], matrix[3])
+    return {
+      text: item.str + (item.hasEOL ? '\n' : ''),
+      bounds: [matrix[4], matrix[5] - blockHeight, Math.abs(item.width), blockHeight] as [number, number, number, number],
+      order,
+      confidence: null,
+    }
+  })
+
+  const encoder = new TextEncoder()
+  for (const [index, item] of items.entries()) {
+    const block = blocks[index]
+    if (!item.str.trim()) {
+      continue
+    }
+    const font = page?.commonObjs?.has(item.fontName) ? page.commonObjs.get(item.fontName) : undefined
+    const name = typeof font?.name === 'string' ? font.name : ''
+    const bold = font?.bold === true || /bold|semibold|demibold/i.test(name)
+    const italic = font?.italic === true || /italic|oblique/i.test(name)
+    // A raised, smaller number beside normal-sized text is a superscript.
+    const [x, y, w, h] = block.bounds
+    const superscript = /^\d{1,3}$/.test(item.str.trim()) && [index - 2, index - 1, index + 1, index + 2].some(neighbor => {
+      const other = blocks[neighbor]
+      if (!other?.text.trim()) {
+        return false
       }
+      const onPreviousLine = neighbor < index && items.slice(neighbor, index).some(item => item.hasEOL)
+      if (onPreviousLine) {
+        return false
+      }
+      const [ox, oy, ow, oh] = other.bounds
+      const distance = Math.min(Math.abs(x + w - ox), Math.abs(ox + ow - x))
+      const rise = oy + oh - y - h
+      const smaller = h <= oh * 0.8
+      const raised = rise >= oh * 0.15 && rise <= oh * 0.8
+      const adjacent = distance <= oh * 0.6
+      return smaller && raised && adjacent
     })
+    const flags = (bold ? 1 : 0) | (italic ? 2 : 0) | (superscript ? 4 : 0)
+    if (flags) {
+      block.styles = [{
+        start: 0,
+        end: encoder.encode(item.str).length,
+        flags,
+      }]
+    }
+  }
 
   return {
-    schemaVersion: 1,
+    schemaVersion: filtered ? 2 : 1,
     pageIndex,
     width,
     height,

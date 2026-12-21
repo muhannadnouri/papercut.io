@@ -1,4 +1,5 @@
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
+import { pdfOcrEngineOf } from './pdfOcrEngine'
 
 export const PDF_OCR_TEXT_LAYER_CLASS = 'pdf-ocr-text-layer'
 
@@ -35,9 +36,37 @@ export function pdfOcrSourcePoint(element: Element, offset: number) {
   } : null
 }
 
+/** Translate persisted source offsets back into the selectable OCR line spans. */
+export function pdfOcrDisplayRanges(overlay: HTMLElement, order: number, start: number, end: number) {
+  const ranges: Array<{ node: Node;
+    start: number;
+    end: number }> = []
+  for (const element of overlay.children) {
+    const line = lineSources.get(element)?.line
+    if (!line || element.textContent !== line.text) {
+      continue
+    }
+    for (const run of line.sourceRuns) {
+      if (run.blockOrder !== order) {
+        continue
+      }
+      const from = Math.max(start, run.sourceStartOffset)
+      const to = Math.min(end, run.sourceStartOffset + run.endOffset - run.startOffset)
+      if (to > from) {
+        ranges.push({
+          node: element,
+          start: run.startOffset + from - run.sourceStartOffset,
+          end: run.startOffset + to - run.sourceStartOffset,
+        })
+      }
+    }
+  }
+  return ranges
+}
+
 /** Distinguish persisted OCR words from native PDF.js text blocks. */
 export function hasPdfOcrText(layer: PdfPageTextLayer): boolean {
-  return layer.blocks.some((block) => block.confidence !== null)
+  return layer.schemaVersion === 2 || pdfOcrEngineOf(layer) !== undefined
 }
 
 /** Add selectable transparent OCR lines over one textless PDF.js page.
@@ -65,13 +94,19 @@ export function renderPdfOcrTextLayer(
   )
   const overlay = page.ownerDocument.createElement('div')
   overlay.className = PDF_OCR_TEXT_LAYER_CLASS
+  if (layer.ocr) {
+    overlay.dataset.ocrEngine = layer.ocr.engine
+  }
   overlay.style.width = `${layer.width}px`
   overlay.style.height = `${layer.height}px`
   overlay.style.transform = `scale(${scale.x}, ${scale.y})`
 
   const measurement = page.ownerDocument.createElement('canvas').getContext('2d')
+  const rotation = layer.ocr?.textRotation ?? 0
+  const vertical = rotation === 90 || rotation === 270
   for (const line of pdfOcrTextLines(layer.blocks)) {
     const [left, top, width, height] = line.bounds
+    const fontSize = vertical ? width : height
     const text = page.ownerDocument.createElement('span')
     text.dir = 'auto'
     text.textContent = line.text
@@ -80,14 +115,15 @@ export function renderPdfOcrTextLayer(
       pageIndex: layer.pageIndex,
     })
     text.style.fontFamily = 'sans-serif'
-    text.style.fontSize = `${height}px`
-    text.style.left = `${left}px`
-    text.style.top = `${top}px`
+    text.style.fontSize = `${fontSize}px`
+    text.style.left = `${left + (rotation === 90 || rotation === 180 ? width : 0)}px`
+    text.style.top = `${top + (rotation === 180 || rotation === 270 ? height : 0)}px`
+    let stretch = 1
     if (measurement) {
-      measurement.font = `${height}px sans-serif`
-      const measuredWidth = measurement.measureText(line.text).width
-      text.style.transform = `scaleX(${pdfOcrTextScale(width, measuredWidth)})`
+      measurement.font = `${fontSize}px sans-serif`
+      stretch = pdfOcrTextScale(vertical ? height : width, measurement.measureText(line.text).width)
     }
+    text.style.transform = `rotate(${rotation}deg) scaleX(${stretch})`
     overlay.append(text)
     const lineBreak = page.ownerDocument.createElement('br')
     lineBreak.setAttribute('role', 'presentation')

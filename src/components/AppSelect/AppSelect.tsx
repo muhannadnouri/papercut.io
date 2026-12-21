@@ -39,6 +39,7 @@ export function AppSelect({
   className = '',
 }: AppSelectProps) {
   const listboxId = useId()
+  const valueId = `${listboxId}-value`
   const buttonRef = useRef<HTMLButtonElement | null>(null)
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
   const [open, setOpen] = useState(false)
@@ -130,6 +131,7 @@ export function AppSelect({
         className="app-select-button"
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaLabel || ariaLabelledBy ? valueId : undefined}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
@@ -137,7 +139,7 @@ export function AppSelect({
         disabled={disabled}
         onClick={() => (open ? close() : openAt(selectedIndex))}
       >
-        <span className="app-select-value" style={selectedOption?.style} dir="auto">{selectedOption?.label ?? value}</span>
+        <span id={valueId} className="app-select-value" style={selectedOption?.style} dir="auto">{selectedOption?.label ?? value}</span>
         <ChevronIcon className="app-select-chevron" direction={open ? 'up' : 'down'} />
       </button>
 

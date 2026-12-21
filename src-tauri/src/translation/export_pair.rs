@@ -1,5 +1,6 @@
 //! Portable translation export with a sanitized English reader and a verified original.
 use super::html::parse_html_document;
+use crate::document_export::{save_error, save_zip, write_zip_entry, ZipExport};
 use crate::document_uploads::{
     get_source_locked, open_asset_snapshot, original, read_asset_snapshot, upload_dir,
     validate_upload_id, with_document_reference_lock, ParsedDocumentAsset,
@@ -10,7 +11,6 @@ use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::io::{Seek, Write};
 use tauri::Runtime;
-use tauri_plugin_dialog::DialogExt;
 
 const MARKED: &str = "[data-papercut-formatting-review]";
 const MISMATCH: &str = "A review passage could not be matched to its original reader. Translate the document again before exporting.";
@@ -25,36 +25,14 @@ struct Pair {
 pub(super) fn export<R: Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Result<bool, String> {
     validate_upload_id(id)?;
     let pair = load(app, id)?;
-    let Some(destination) = app
-        .dialog()
-        .file()
-        .set_title("Export translation and original")
-        .set_file_name("translation-and-original.zip")
-        .add_filter("ZIP archive", &["zip"])
-        .blocking_save_file()
-    else {
-        return Ok(false);
-    };
-    if let Some(path) = destination.as_path() {
-        if !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
-        {
-            return Err("Choose a .zip filename for the exported pair.".into());
-        }
-        let directory = path.parent().ok_or("Invalid export destination.")?;
-        let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(io_error)?;
-        write_zip(temp.as_file_mut(), &pair)?;
-        temp.as_file().sync_all().map_err(io_error)?;
-        temp.persist(path).map_err(|err| io_error(err.error))?;
-    } else {
-        // Document providers own the final write. Finalize the seekable ZIP before opening their handle.
-        let directory = crate::library_transfer::transfer_cache_dir(app)?;
-        let mut temp = tempfile::NamedTempFile::new_in(directory).map_err(io_error)?;
-        write_zip(temp.as_file_mut(), &pair)?;
-        crate::library_transfer::copy_temp_to_destination(app, temp.path(), destination)?;
-    }
-    Ok(true)
+    save_zip(
+        app,
+        ZipExport {
+            title: "Export translation and original",
+            file_name: "translation-and-original.zip",
+        },
+        |file| write_zip(file, &pair),
+    )
 }
 
 struct PairSnapshot {
@@ -386,26 +364,17 @@ fn group_review_passages(doc: &NodeRef, source: &NodeRef, language: &str) -> Res
 
 fn write_zip<W: Write + Seek>(writer: W, pair: &Pair) -> Result<(), String> {
     let mut zip = zip::ZipWriter::new(writer);
-    let mut add = |name: &str, bytes: &[u8]| -> Result<(), String> {
-        zip.start_file(
-            name,
-            zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Deflated),
-        )
-        .map_err(io_error)?;
-        zip.write_all(bytes).map_err(io_error)
-    };
-    add(pair.original_name, &pair.original)?;
-    add("english.html", pair.english.as_bytes())?;
+    write_zip_entry(&mut zip, pair.original_name, &mut pair.original.as_slice())?;
+    write_zip_entry(&mut zip, "english.html", &mut pair.english.as_bytes())?;
     for asset in &pair.assets {
-        add(&format!("assets/{}", asset.file_name), &asset.bytes)?;
+        write_zip_entry(
+            &mut zip,
+            &format!("assets/{}", asset.file_name),
+            &mut asset.bytes.as_slice(),
+        )?;
     }
-    zip.finish().map_err(io_error)?;
+    zip.finish().map_err(save_error)?;
     Ok(())
-}
-
-fn io_error(err: impl std::fmt::Display) -> String {
-    format!("Could not save the translation ZIP: {err}")
 }
 
 #[cfg(test)]

@@ -118,6 +118,7 @@ function OutlineItems({
 export function PdfViewer({
   url,
   toolbarTarget,
+  onExportPdf,
   searchTarget,
   pdfTtsHighlightSpans,
   audioFollowPolicy,
@@ -377,7 +378,8 @@ export function PdfViewer({
         if (!textLayer || !page) {
           return
         }
-        if (hasUsablePdfText(textLayer.textContent ?? '')) {
+        const usableNative = hasUsablePdfText(textLayer.textContent ?? '')
+        if (usableNative && !useOcrFind) {
           page.querySelector(`.${PDF_OCR_TEXT_LAYER_CLASS}`)?.remove()
           if (activeOcrFind?.match.pageIndex === pageNumber - 1) {
             highlightPendingOcrFind()
@@ -389,13 +391,15 @@ export function PdfViewer({
         let request = ocrPageLayers.get(pageIndex)
         if (!request) {
           request = getUploadedPdfPageText(url, pageIndex).catch(() => null)
+          // Coalesce concurrent renders without retaining every visited page.
           ocrPageLayers.set(pageIndex, request)
+          void request.finally(() => ocrPageLayers.delete(pageIndex))
         }
         void request
           .then((layer) => {
             // Missing or stale derived text must never prevent rendering the source PDF.
             if (!cancelled && page.isConnected && layer) {
-              if (textLayer.textContent?.trim() && !hasPdfOcrText(layer)) {
+              if (!hasPdfOcrText(layer)) {
                 page.querySelector(`.${PDF_OCR_TEXT_LAYER_CLASS}`)?.remove()
               } else {
                 const overlay = renderPdfOcrTextLayer(page, textLayer, layer)
@@ -643,6 +647,7 @@ export function PdfViewer({
 
   const controls = (
     <PdfControls
+      onExportPdf={onExportPdf}
       currentPage={currentPage}
       fitMode={fitMode}
       fullscreen={fullscreen}

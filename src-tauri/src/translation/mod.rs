@@ -32,6 +32,10 @@ mod storage;
 mod table_cells;
 mod types;
 
+#[cfg(all(test, not(mobile), feature = "native-translation-llama"))]
+#[path = "tests/acceptance/pdf_reading_copy.rs"]
+mod pdf_reading_copy_acceptance;
+
 const DEFAULT_TRANSLATION_QUALITY_MODE: &str = "balanced";
 
 pub use state::TranslationState;

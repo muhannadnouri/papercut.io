@@ -326,8 +326,7 @@
   margin-top: 0.35rem;
 }
 
-.translation-checkpoint button,
-.translation-cancel-btn {
+.translation-checkpoint button {
   justify-self: start;
   min-height: 2rem;
   padding: 0 0.7rem;
@@ -349,16 +348,6 @@
 .translation-checkpoint button:disabled {
   cursor: wait;
   opacity: 0.7;
-}
-
-.translation-cancel-btn {
-  color: var(--danger-accent);
-}
-
-.translation-cancel-btn:hover,
-.translation-cancel-btn:focus-visible {
-  border-color: var(--danger-border);
-  background: var(--surface-danger);
 }
 
 .translation-job-progress {

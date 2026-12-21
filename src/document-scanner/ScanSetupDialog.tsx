@@ -80,12 +80,10 @@ export function ScanSetupDialog({ source, onCancel, onSubmit }: ScanSetupDialogP
             {
               value: 'english',
               label: t('library.scanSetup.english'),
-              description: t('library.scanSetup.englishDetail'),
             },
             {
               value: 'arabic',
               label: t('library.scanSetup.arabic'),
-              description: t('library.scanSetup.arabicDetail'),
             },
             {
               value: 'other',

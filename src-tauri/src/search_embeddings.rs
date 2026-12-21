@@ -487,12 +487,12 @@ mod provider {
                     .map_err(|_| "Embedding asset exceeds addressable memory")?,
             )
             .map_err(|err| format!("Insufficient memory for embedding asset: {err}"))?;
-        super::cache::copy_verified(
+        crate::model_download::copy_verified(
             &mut file,
             &mut bytes,
             expected_bytes,
             expected_sha256,
-            cancel,
+            || check_cancel(cancel),
             |_| {},
         )
         .map_err(|err| format!("{}: {err}", path.display()))?;

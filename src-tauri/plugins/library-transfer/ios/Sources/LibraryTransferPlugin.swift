@@ -14,18 +14,22 @@ final class LibraryTransferPlugin: Plugin, UIDocumentPickerDelegate {
     let path = try invoke.parseArgs(ExportPackageArgs.self).path
     let source = URL(fileURLWithPath: path).resolvingSymlinksInPath()
     let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+    let folder = source.deletingLastPathComponent().lastPathComponent
+    let name = source.lastPathComponent
+    let libraryArchive = folder.hasPrefix("library-transfer-ios-export-") && name == "papercut-library.papercut-library"
+    let documentArchive = folder.hasPrefix("document-ios-export-") &&
+      ["pdf-reading-copy.zip", "translation-and-original.zip"].contains(name)
     guard let cache, source.path.hasPrefix(cache.resolvingSymlinksInPath().path + "/"),
-      source.lastPathComponent == "papercut-library.papercut-library",
-      source.deletingLastPathComponent().lastPathComponent.hasPrefix("library-transfer-ios-export-")
+      libraryArchive || documentArchive
     else {
-      invoke.reject("The staged library archive is unavailable")
+      invoke.reject("The staged export archive is unavailable")
       return
     }
     DispatchQueue.main.async {
       guard self.exportInvoke == nil, let presenter = self.manager.viewController,
         presenter.presentedViewController == nil
       else {
-        invoke.reject("The library export picker is unavailable")
+        invoke.reject("The export picker is unavailable")
         return
       }
       let picker = UIDocumentPickerViewController(forExporting: [source], asCopy: true)

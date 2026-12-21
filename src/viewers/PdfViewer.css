@@ -78,6 +78,10 @@ html[dir="rtl"] .pdf-search-target-status {
   white-space: pre;
 }
 
+.pdf-viewer .page:has(> .pdf-ocr-text-layer) > .textLayer {
+  visibility: hidden;
+}
+
 .pdf-ocr-text-layer ::selection {
   background-color: rgb(79 70 229 / 0.5);
   background-color: color-mix(in srgb, var(--accent) 50%, transparent);

@@ -57,7 +57,7 @@ let manager: Manager
 const onClose = vi.fn()
 const onBack = vi.fn()
 
-type Downloads = Pick<ComponentProps<typeof ManageModelsDialog>, 'initialSection' | 'searchDownloads' | 'voiceDownloads'>
+type Downloads = Pick<ComponentProps<typeof ManageModelsDialog>, 'initialSection' | 'searchDownloads' | 'voiceDownloads' | 'showOcr' | 'mynaModel'>
 async function render(downloads: Downloads = {}) {
   await act(async () => {
     root.render(<ManageModelsDialog translation={manager} onClose={onClose} onBack={onBack} {...downloads} />)
@@ -134,8 +134,16 @@ afterEach(async () => {
 })
 
 it('lists translation models by full download size before install status arrives', async () => {
-  const models = [515, 135, 873].map(size => ({ ...model, id: String(size), name: String(size), downloadBytes: size }))
-  manager.capabilities = { ...manager.capabilities!, models }
+  const models = [515, 135, 873].map(size => ({
+    ...model,
+    id: String(size),
+    name: String(size),
+    downloadBytes: size,
+  }))
+  manager.capabilities = {
+    ...manager.capabilities!,
+    models,
+  }
   await render()
   expect([...container.querySelectorAll('.manage-models-info strong')].map(el => el.textContent)).toEqual(['135', '515', '873'])
   expect(models[0].id).toBe('515')
@@ -331,4 +339,65 @@ it('falls back to an available category if the requested category has no control
   })
   expect(container.querySelectorAll('.manage-models-categories button')).toHaveLength(2)
   expect(container.textContent).toContain('Search download')
+})
+
+it('shows the built-in OCR engine in its own category', async () => {
+  await render({
+    showOcr: true,
+    initialSection: 'ocr',
+  })
+  const category = container.querySelector('[aria-label="common.modelCategories.ocr"]')
+  expect(category?.textContent).toContain('Tesseract')
+  expect(category?.textContent).toContain('common.tesseractModelDescription')
+  expect(category?.querySelector('button')).toBeNull()
+})
+
+it('keeps Tesseract visible while offering Myna as an optional OCR download', async () => {
+  const mutate = vi.fn()
+  await render({
+    showOcr: true,
+    initialSection: 'ocr',
+    mynaModel: {
+      status: {
+        installed: false,
+        hasFiles: false,
+        downloadBytes: 24_000_000,
+        downloadPending: false,
+      },
+      busy: undefined,
+      stopping: false,
+      error: '',
+      progress: null,
+      mutate,
+      refresh: vi.fn(),
+      cancel: vi.fn(),
+    },
+  })
+  const category = container.querySelector('[aria-label="common.modelCategories.ocr"]')
+  expect(category?.textContent).toContain('Tesseract')
+  expect(category?.textContent).toContain('common.mynaModelDescription')
+  await click('[aria-label="common.download: Myna"]')
+  expect(mutate).toHaveBeenCalledWith('install')
+})
+
+it('keeps a failed Myna status check visible and retryable', async () => {
+  const refresh = vi.fn()
+  await render({
+    showOcr: true,
+    initialSection: 'ocr',
+    mynaModel: {
+      status: null,
+      busy: undefined,
+      stopping: false,
+      error: '',
+      progress: null,
+      mutate: vi.fn(),
+      refresh,
+      cancel: vi.fn(),
+    },
+  })
+  const category = '[aria-label="common.modelCategories.ocr"]'
+  expect(container.querySelector(category)?.textContent).toContain('common.mynaStatusFailed')
+  await click(category + ' .manage-models-actions button')
+  expect(refresh).toHaveBeenCalledOnce()
 })

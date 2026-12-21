@@ -2,11 +2,13 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import type {
   Block,
   Page,
 } from 'tesseract.js'
+import { withPdfOcrCanvas } from './pdfOcrEngine'
 import { ocrPageTextLayer } from './tesseractOcr'
 import {
   isPdfOcrPageImprovement,
@@ -131,4 +133,36 @@ describe('pdfOcrPageQuality', () => {
     expect(isPdfOcrPageImprovement(existing, layer('few', 0.9))).toBe(false)
     expect(isPdfOcrPageImprovement(existing, layer('longer', 0.4))).toBe(false)
   })
+})
+
+it('releases the page when aborting a worker that never replies', async () => {
+  const controller = new AbortController()
+  const canvas = {
+    width: 0,
+    height: 0,
+  }
+  vi.stubGlobal('document', { createElement: () => canvas })
+  const page = {
+    getViewport: () => ({
+      width: 100,
+      height: 100,
+    }),
+    render: () => ({
+      promise: Promise.resolve(),
+      cancel: vi.fn(),
+    }),
+  } as unknown as Parameters<typeof withPdfOcrCanvas>[0]
+  try {
+    const recognition = withPdfOcrCanvas(page, 1, controller.signal, () => {
+      controller.abort()
+      return new Promise(() => {})
+    })
+    await expect(recognition).rejects.toMatchObject({ name: 'AbortError' })
+    expect(canvas).toEqual({
+      width: 0,
+      height: 0,
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

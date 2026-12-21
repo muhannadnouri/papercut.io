@@ -1,13 +1,20 @@
 mod app_reset;
 mod cast; // cast: casting feature module, see docs/chromecast-casting.md
+mod document_export;
 mod document_scanner;
 mod document_uploads;
 mod lan;
 mod library_transfer;
+#[cfg(any(
+    feature = "myna-ocr-linked",
+    feature = "experimental-search-embeddings-core"
+))]
+mod model_download;
 mod native_tts;
 #[cfg(any(
     feature = "native-text-preprocessing-core",
-    feature = "experimental-search-embeddings-core"
+    feature = "experimental-search-embeddings-core",
+    feature = "myna-ocr-linked"
 ))]
 mod onnx_runtime;
 mod open_documents;
@@ -33,6 +40,24 @@ pub fn run() {
             let _ = window.set_focus();
         }
     }));
+
+    #[cfg(feature = "myna-ocr-linked")]
+    let builder = builder.manage(document_uploads::pdf::myna::MynaState::default());
+    let builder = builder
+        .manage(document_export::pdf::images::ImageStage::default())
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                webview
+                    .state::<document_export::pdf::images::ImageStage>()
+                    .clear();
+                #[cfg(feature = "myna-ocr-linked")]
+                webview
+                    .state::<document_uploads::pdf::myna::MynaState>()
+                    .page_reloading();
+            }
+        });
 
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -89,8 +114,27 @@ pub fn run() {
             document_uploads::commands::document_uploads_get_pdf_narration_segments,
             document_uploads::commands::document_uploads_get_pdf_page_text,
             document_uploads::commands::document_uploads_pdf_has_ocr_text,
+            document_uploads::commands::document_uploads_begin_pdf_recognition,
+            document_uploads::commands::document_uploads_discard_pdf_recognition,
             document_uploads::commands::document_uploads_store_pdf_page_text,
             document_uploads::commands::document_uploads_finalize_pdf,
+            document_export::pdf::export_pdf_reading_copy,
+            document_export::pdf::images::stage_pdf_page_image,
+            document_export::pdf::images::discard_pdf_page_images,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_status,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_install,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_cancel_install,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_remove,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_start,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_recognize,
+            #[cfg(feature = "myna-ocr-linked")]
+            document_uploads::pdf::myna::myna_ocr_close,
             document_uploads::commands::document_uploads_delete,
             document_uploads::commands::document_uploads_delete_batch,
             document_uploads::commands::document_uploads_library_organization,

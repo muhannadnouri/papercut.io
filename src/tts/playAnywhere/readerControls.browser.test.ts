@@ -41,6 +41,7 @@ beforeAll(async () => {
     import ${JSON.stringify(resolve('src/components/AppSettings/AppSettings.css'))};
     import {HtmlViewer} from ${JSON.stringify(resolve('src/viewers/HtmlViewer.tsx'))};
     import i18n from ${JSON.stringify(resolve('src/i18n/index.ts'))};
+    import {LocaleProvider} from ${JSON.stringify(resolve('src/i18n/LocaleProvider.tsx'))};
     import ${JSON.stringify(resolve('src/components/DocumentViewer/DocumentViewer.css'))};
     import {usePlayAnywhereReader} from ${JSON.stringify(resolve('src/tts/playAnywhere/usePlayAnywhereReader.ts'))};
     import {bindSelectionIntent} from ${JSON.stringify(resolve('src/tts/playAnywhere/selectionTarget.ts'))};
@@ -68,9 +69,47 @@ beforeAll(async () => {
       const noop=()=>{};
       const ocr=document.createElement('span');
       document.querySelector('.header-control-group-audio').prepend(ocr);
-      createRoot(ocr).render(<PdfRecognitionPrompt documentUrl="fixture.pdf" textStatus="recognition-available" status={{status:'idle',message:''}} onCancel={noop} onRecognize={noop} onAccept={noop}/>);
-      createRoot(slot).render(<PdfControls ready currentPage={1} pages={228} zoom={80} fitMode="page-width" fullscreen={false} hasOutline outlineOpen={false} spreadMode="single"
+      createRoot(ocr).render(<PdfRecognitionPrompt documentUrl="fixture.pdf" textStatus="recognition-available" status={{status:'idle',message:''}} onCancel={noop} onRecognize={noop} onDone={noop} onCloseExport={noop} onExportNotice={noop}/>);
+      createRoot(slot).render(<PdfControls onExportPdf={()=>{window.pdfExportRequested=true}} ready currentPage={1} pages={228} zoom={80} fitMode="page-width" fullscreen={false} hasOutline outlineOpen={false} spreadMode="single"
         onFitChange={noop} onFullscreenChange={noop} onOutlineChange={noop} onPageChange={noop} onPageNext={noop} onPagePrevious={noop} onSpreadChange={mode=>{window.pdfSpreadRequested=mode}} onZoomChange={noop}/>);
+    }
+    export async function mountOcrPanel(locale, textStatus = "recognition-available") {
+      await i18n.changeLanguage(locale);
+      document.documentElement.dir=i18n.dir();
+      window.__TAURI_INTERNALS__={
+        invoke:async (command,args)=>command==='document_uploads_get_pdf_page_text'
+          ? {blocks:[{order:1,text:'page '+(args.request.pageIndex+1)},{order:0,text:'Recognized '}]} : true,
+        convertFileSrc:()=>URL.createObjectURL(new Blob([
+          '%PDF-1.4\\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\\n',
+          '2 0 obj << /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >> endobj\\n',
+          '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
+          '4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 180 240] >> endobj\\n',
+          'trailer << /Size 5 /Root 1 0 R >>\\n%%EOF'
+        ],{type:'application/pdf'}))
+      };
+      const noop=()=>{};
+      const job={format:'pdf-ocr', title:'Synthetic long document title', documentUrl:'/uploads/aa.pdf', recognitionEngine:'myna'};
+      function Fixture() {
+        const [status,setStatus]=React.useState(textStatus === 'recognition-available' ? {...job, status:'recognizing',
+          recognitionProgress:{phase:'recognizing',pageNumber:43,pageCount:160}} : {status:'idle',message:''});
+        window.ocrSaving=()=>setStatus({...job,status:'recognizing',recognitionProgress:{phase:'indexing',pageNumber:160,pageCount:160}});
+        window.ocrShowReview=()=>setStatus({...job,status:'recognized',recognitionIssues:{
+          failedPages:[],unrecognizedPages:[1],lowConfidencePages:[2,3,4,5,6]}});
+        const [exportOpen,setExportOpen]=React.useState(false);
+        const [readiness,setReadiness]=React.useState(textStatus);
+        const recognize=async(url,language,issues,engine)=>{
+          window.submitted={language,issues,engine};
+          setStatus({...job,status:'recognizing'});
+          await new Promise(requestAnimationFrame);
+          setReadiness('ready');
+          setStatus({...job,status:'recognized'});
+          return true;
+        };
+        return <><button className="open-export" onClick={()=>setExportOpen(true)}>Export as HTML</button>
+          <PdfRecognitionPrompt documentUrl={job.documentUrl} pageCount={160} textStatus={readiness} status={status} mynaInstalled
+          onCancel={()=>setStatus(current=>({...current,cancelRequested:true}))} onRecognize={recognize} onDone={noop} exportOpen={exportOpen} onCloseExport={()=>setExportOpen(false)} onExportNotice={noop} /></>;
+      }
+      createRoot(document.getElementById('header-fixture')).render(<LocaleProvider><Fixture/></LocaleProvider>);
     }
     export async function mountHeader(locale, tools=false, playbackStatus='idle', savedAudio=true, missingSetup=false, book) {
       await i18n.changeLanguage(locale);
@@ -206,6 +245,286 @@ afterAll(() => {
 })
 // Let the capture helper's 15-second deadline and browser cleanup finish before the next case uses its profile.
 describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, () => {
+  it.each([[390, 'en'], [320, 'ar']] as const)('keeps OCR progress and review compact at %ipx in %s', async (width, locale) => {
+    const frame = join(directory, `ocr-popover-${locale}.html`)
+    writeFileSync(frame, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>${css}</style><div id="header-fixture"></div>
+      <div class="translation-progress-meter" aria-hidden="true" style="position:absolute;visibility:hidden;width:100%"><span style="width:27%"></span></div>
+      <span id="danger-sample" aria-hidden="true" style="color:var(--danger-accent)"></span>
+      <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
+      (async()=>{
+        const wait = async selector => {
+          while(!document.querySelector(selector)) await new Promise(requestAnimationFrame);
+          return document.querySelector(selector);
+        };
+        await ReaderControls.mountOcrPanel(${JSON.stringify(locale)});
+        (await wait('.pdf-recognition-trigger')).click();
+        const meter=await wait('.pdf-recognition-progress'), dialog=await wait('.pdf-recognition-prompt');
+        const reference=document.querySelector('.translation-progress-meter'), cancel=dialog.querySelector('.job-cancel-button');
+        const styles=(el)=>{const s=getComputedStyle(el);return [s.height,s.borderRadius,s.backgroundColor]};
+        const running={
+          matchesTranslation:JSON.stringify([styles(meter),styles(meter.firstElementChild)])===JSON.stringify([styles(reference),styles(reference.firstElementChild)]),
+          percent:meter.getAttribute('aria-valuenow'),
+          sweeping:meter.hasAttribute('data-progress-sweeping'),
+          direction:getComputedStyle(dialog).direction,
+          titleRepeated:dialog.textContent.includes('Synthetic long document title'),
+          danger:getComputedStyle(cancel).color===getComputedStyle(document.getElementById('danger-sample')).color,
+          stopIcon:!!cancel.querySelector('svg[aria-hidden="true"]'),
+        };
+        cancel.click();
+        while(!cancel.disabled) await new Promise(requestAnimationFrame);
+        const stoppedSweep=!meter.hasAttribute('data-progress-sweeping');
+        window.ocrSaving();
+        while(dialog.querySelector('.pdf-recognition-progress')) await new Promise(requestAnimationFrame);
+        const savingLocked=!dialog.querySelector('.job-cancel-button');
+        window.ocrShowReview();
+        const summary=await wait('.pdf-recognition-issues summary');
+        const row=dialog.querySelector('.pdf-recognition-actions');
+        const buttons=[...row.querySelectorAll('button')];
+        const [first,second]=buttons.map(button=>button.getBoundingClientRect());
+        parent.postMessage({type:'capture-result',result:{...running,stoppedSweep,savingLocked,
+          fullRerun:!!dialog.querySelector('.pdf-recognition-all'),
+          titleCount:dialog.querySelectorAll('h2,h3,strong').length,
+          summaries:dialog.querySelectorAll('summary').length,
+          reviewLabel:summary.textContent,
+          actionCount:buttons.length,
+          sideBySide:first.top===second.top,
+          compact:Math.max(first.width,second.width)<row.clientWidth,
+          fits:dialog.scrollWidth<=dialog.clientWidth+1,
+          acceptLabel:buttons[0].textContent.trim(),
+          isolated:!dialog.querySelector('.pdf-recognition-prompt-export'),
+          reviewCount:dialog.querySelectorAll('.pdf-recognition-issues button').length
+        }},'*');
+      })();</script>`)
+    const result = await runBrowserFixture(directory, frame, {
+      width,
+      mobile: true,
+    }, resolve('.cache/myna-ocr/ui-review', `popover-${locale}.png`))
+    expect(result).toMatchObject({
+      matchesTranslation: true,
+      percent: '27',
+      sweeping: true,
+      direction: locale === 'ar' ? 'rtl' : 'ltr',
+      titleRepeated: false,
+      danger: true,
+      stopIcon: true,
+      stoppedSweep: true,
+      savingLocked: true,
+      fullRerun: true,
+      titleCount: 1,
+      summaries: 1,
+      actionCount: 2,
+      compact: true,
+      fits: true,
+    })
+    if (locale === 'en') {
+      expect(result).toMatchObject({
+        sideBySide: true,
+        reviewLabel: 'Affected Pages (6)',
+        acceptLabel: 'Done',
+        isolated: true,
+        reviewCount: 6,
+      })
+    }
+  })
+
+  it.each(['all', 'flagged'])('submits the requested OCR scope when review issues remain (%s)', async scope => {
+    const frame = join(directory, 'ocr-scope.html')
+    writeFileSync(frame, `<!doctype html><meta charset="utf-8"><style>${css}</style><div id="header-fixture"></div>
+      <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
+      (async()=>{
+        const wait=async selector=>{
+          while(!document.querySelector(selector)) await new Promise(requestAnimationFrame);
+          return document.querySelector(selector);
+        };
+        await ReaderControls.mountOcrPanel('en','ready');
+        (await wait('.pdf-recognition-trigger')).click();
+        window.ocrShowReview();
+        await wait('.pdf-recognition-issues');
+        (await wait(${JSON.stringify(scope === 'all' ? '.pdf-recognition-all' : '.pdf-recognition-review .pdf-recognition-again')})).click();
+        (await wait('.pdf-recognition-prompt-primary')).click();
+        while(!window.submitted) await new Promise(requestAnimationFrame);
+        parent.postMessage({type:'capture-result',result:{engine:window.submitted.engine,
+          flagged:window.submitted.issues?.unrecognizedPages || []}},'*');
+      })();</script>`)
+    expect(await runBrowserFixture(directory, frame, 320)).toEqual({
+      engine: 'tesseract',
+      flagged: scope === 'all' ? [] : [1],
+    })
+  })
+
+  it('returns to export after recognizing a scanned PDF with the default engine', async () => {
+    const frame = join(directory, 'ocr-prerequisite.html')
+    writeFileSync(frame, `<!doctype html><meta charset="utf-8"><style>${css}</style><div id="header-fixture"></div>
+      <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
+      (async()=>{
+        const wait=async selector=>{
+          while(!document.querySelector(selector)) await new Promise(requestAnimationFrame);
+          return document.querySelector(selector);
+        };
+        await ReaderControls.mountOcrPanel('en','recognition-required');
+        (await wait('.open-export')).click();
+        const start=await wait('.app-dialog .pdf-recognition-prompt-primary');
+        const blocked=!document.querySelector('.pdf-recognition-prompt-export');
+        start.click();
+        await wait('.app-dialog .pdf-recognition-prompt-export');
+        parent.postMessage({type:'capture-result',result:{blocked,engine:window.submitted.engine,
+          fullPdf:document.querySelector('.app-dialog').textContent.includes('entire original PDF')}},'*');
+      })();</script>`)
+    expect(await runBrowserFixture(directory, frame, 390)).toEqual({
+      blocked: true,
+      engine: 'tesseract',
+      fullPdf: true,
+    })
+  })
+
+  it.each([
+    [390, 'en', 'light'],
+    [320, 'ar', 'dark'],
+    [1024, 'en', 'dark'],
+  ] as const)('compares affected OCR pages at %ipx in %s (%s)', async (width, locale, theme) => {
+    const frame = join(directory, `ocr-review-${locale}-${theme}.html`)
+    writeFileSync(frame, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>${css}</style><div id="header-fixture"></div>
+      <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
+      (async()=>{
+        const wait=async selector=>{
+          while(!document.querySelector(selector)) await new Promise(requestAnimationFrame);
+          return document.querySelector(selector);
+        };
+        document.documentElement.dataset.theme=${JSON.stringify(theme)};
+        await ReaderControls.mountOcrPanel(${JSON.stringify(locale)},'ready');
+        (await wait('.pdf-recognition-trigger')).click();
+        window.ocrShowReview();
+        (await wait('summary')).click();
+        (await wait('.pdf-recognition-issues button')).click();
+        const dialog=await wait('.pdf-review');
+        await wait('.pdf-review-panes,.pdf-review p[role=status][aria-busy=false]');
+        const panes=dialog.querySelector('.pdf-review-panes');
+        if (!panes) {
+          parent.postMessage({type:'capture-result',result:{error:dialog.textContent}},'*');
+          return;
+        }
+        const narrow=${width}<704;
+        const visible=element=>element.getBoundingClientRect().width>0;
+        const original=visible(panes.querySelector('img')) && visible(panes.querySelector('p'))!==narrow;
+        if(narrow) dialog.querySelector('.pdf-review-switch button:last-child').click();
+        await new Promise(requestAnimationFrame);
+        const recognized=visible(panes.querySelector('p')) && panes.textContent.includes('Recognized page 1');
+        dialog.querySelector('.pdf-review-nav button:last-child').click();
+        while(!dialog.textContent.includes('Recognized page 2')) await new Promise(requestAnimationFrame);
+        const fits=dialog.scrollWidth<=dialog.clientWidth+1;
+        dialog.querySelector('.app-dialog-submit').click();
+        await new Promise(requestAnimationFrame);
+        parent.postMessage({type:'capture-result',result:{original,recognized,fits,closed:!dialog.isConnected}},'*');
+      })();</script>`)
+    expect(await runBrowserFixture(directory, frame, {
+      width,
+      mobile: true,
+    })).toEqual({
+      original: true,
+      recognized: true,
+      fits: true,
+      closed: true,
+    })
+  })
+
+  it.each([
+    [390, 'en', 'light'],
+    [320, 'ar', 'dark'],
+    [1024, 'en', 'dark'],
+  ] as const)('isolates keyboard export and retry at %ipx in %s (%s)', async (width, locale, theme) => {
+    const frame = join(directory, `ocr-options-keys-${locale}-${theme}.html`)
+    writeFileSync(frame, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>${css}</style><div id="header-fixture"></div>
+      <script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
+      window.keyboardReady=(async()=>{
+        const wait=async selector=>{
+          while(!document.querySelector(selector)) await new Promise(requestAnimationFrame);
+          return document.querySelector(selector);
+        };
+        document.documentElement.dataset.theme=${JSON.stringify(theme)};
+        await ReaderControls.mountOcrPanel(${JSON.stringify(locale)},'ready');
+        const opener=await wait('.open-export');
+        opener.focus();
+        opener.click();
+        let dialog=await wait('.app-dialog');
+        const fits=()=>dialog.scrollWidth<=dialog.clientWidth+1;
+        const form=dialog.querySelector('.pdf-recognition-reading-copy');
+        const result={
+          exportView:!!form.querySelector('fieldset') && !dialog.querySelector('.pdf-recognition-prompt-form'),
+          flat:getComputedStyle(form).backgroundColor==='rgba(0, 0, 0, 0)' &&
+            getComputedStyle(form.querySelector('input')).colorScheme===${JSON.stringify(theme)},
+        };
+        form.querySelector('input').focus();
+        let stage=0;
+        document.addEventListener('keyup',event=>{
+          if(event.key==='ArrowDown'){
+            const range=dialog.querySelector('input[type=text]');
+            result.invalid=!!range && range.getAttribute('aria-invalid')==='true' &&
+              document.getElementById(range.getAttribute('aria-describedby')).textContent.includes('160') &&
+              dialog.querySelector('.pdf-recognition-prompt-export').disabled && fits();
+          }else if(event.key==='Escape' && stage===0){
+            stage++;
+            result.backFocus=document.activeElement===opener;
+            document.querySelector('.pdf-recognition-trigger').focus();
+          }else if(event.key==='Enter' && stage===1){
+            stage++;
+            dialog=document.querySelector('.pdf-recognition-prompt');
+            result.readyDefault=!dialog.querySelector('fieldset,.pdf-recognition-prompt-form,.pdf-recognition-prompt-export');
+            dialog.querySelector('.pdf-recognition-again').focus();
+          }else if(event.key==='Enter' && stage===2){
+            stage++;
+            const heading=dialog.querySelector('h2');
+            const fields=[...dialog.querySelectorAll('.pdf-recognition-prompt-language')];
+            const boxes=fields.map(field=>field.getBoundingClientRect());
+            const selects=fields.map(field=>field.querySelector('.app-select-button'));
+            const spokenValue=button=>document.getElementById(button?.getAttribute('aria-describedby'))?.textContent;
+            result.retryView=document.activeElement===heading && !dialog.querySelector('.pdf-recognition-reading-copy');
+            result.tesseract=spokenValue(selects[0])==='Tesseract';
+            result.languageDescribed=spokenValue(selects[1])===selects[1]?.textContent.trim();
+            const back=dialog.querySelector('.app-dialog-back');
+            const backBox=back.getBoundingClientRect(), headingBox=heading.getBoundingClientRect();
+            result.leadingBack=back.parentElement.parentElement.contains(heading) && !!back.getAttribute('aria-label') &&
+              (dialog.dir==='rtl' || getComputedStyle(dialog).direction==='rtl'
+                ? backBox.left>=headingBox.right-1 && getComputedStyle(back.querySelector('svg')).transform.includes('-1')
+                : backBox.right<=headingBox.left+1);
+            result.shortAction=!dialog.querySelector('.pdf-recognition-prompt-primary').textContent.includes('Tesseract');
+            result.balanced=${width}<=420 ? boxes[1]?.top>=boxes[0]?.bottom :
+              boxes[1]?.top===boxes[0]?.top && Math.abs(boxes[1]?.width-boxes[0]?.width)<1;
+            result.fits=fits();
+          }else if(event.key==='Escape'){
+            const report=()=>{
+              if(dialog.isConnected){ requestAnimationFrame(report); return }
+              const trigger=document.querySelector('.pdf-recognition-trigger');
+              result.escapeRestoresFocus=document.activeElement===trigger && trigger.getAttribute('aria-expanded')==='false';
+              parent.postMessage({type:'capture-result',result},'*');
+            };
+            requestAnimationFrame(report);
+          }
+        });
+      })();</script>`)
+    expect(await runBrowserFixture(directory, frame, {
+      width,
+      mobile: true,
+    }, undefined, undefined,
+    ['ArrowDown', 'Escape', 'Enter', 'Enter', 'Escape'])).toEqual({
+      readyDefault: true,
+      exportView: true,
+      flat: true,
+      invalid: true,
+      backFocus: true,
+      retryView: true,
+      tesseract: true,
+      languageDescribed: true,
+      leadingBack: true,
+      shortAction: true,
+      balanced: true,
+      fits: true,
+      escapeRestoresFocus: true,
+    })
+  })
+
   it('uses native radio navigation in a narrow RTL page-color picker', async () => {
     const frame = join(directory, 'page-color-keys.html')
     writeFileSync(frame, `<!doctype html><meta charset="utf-8"><style>${css}
@@ -794,11 +1113,17 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
           document.querySelector('.pdf-view-options-trigger').click();
           while (!document.querySelector('.pdf-view-option')) await new Promise(requestAnimationFrame);
           const items=[...document.querySelectorAll('.pdf-view-option')];
-          menuWorks=items.length===5;
+          menuWorks=items.length===6 && !!items[5].querySelector('svg');
           items[2].click();
           await new Promise(requestAnimationFrame);
           menuWorks=menuWorks && window.pdfSpreadRequested==='spread';
+          document.querySelector('.pdf-view-options-trigger').click();
+          while (!document.querySelector('.pdf-view-option')) await new Promise(requestAnimationFrame);
+          document.querySelectorAll('.pdf-view-option')[5].click();
+        } else {
+          document.querySelector('.pdf-fit-controls button:last-child').click();
         }
+        menuWorks=menuWorks && window.pdfExportRequested===true;
         const toolbar=box(document.querySelector('.viewer-toolbar-slot'));
         const back=box(document.querySelector('.header-left'));
         const currentHeight=box(document.querySelector('.doc-header')).height;

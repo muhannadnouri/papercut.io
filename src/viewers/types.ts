@@ -94,6 +94,7 @@ export interface ViewerProps {
   content?: string
   contentRef?: React.RefObject<HTMLElement | null>
   htmlBodyRef?: (body: HTMLDivElement | null) => void
+  onExportPdf?: () => void
   toolbarTarget?: HTMLElement | null
   searchTarget?: SearchOpenTarget | null
   audioFollowPolicy?: AudioFollowPolicy
