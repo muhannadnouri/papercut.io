@@ -104,7 +104,7 @@ export function renderPdfOcrTextLayer(
   const measurement = page.ownerDocument.createElement('canvas').getContext('2d')
   const rotation = layer.ocr?.textRotation ?? 0
   const vertical = rotation === 90 || rotation === 270
-  for (const line of pdfOcrTextLines(layer.blocks)) {
+  for (const line of pdfOcrTextLines(layer.blocks, pdfOcrEngineOf(layer) === undefined)) {
     const [left, top, width, height] = line.bounds
     const fontSize = vertical ? width : height
     const text = page.ownerDocument.createElement('span')
@@ -172,7 +172,7 @@ export function renderedPdfSearchLayer(
 }
 
 /** Convert ordered OCR word boxes into selectable line runs without changing persistence. */
-export function pdfOcrTextLines(blocks: readonly PdfOcrTextBlock[]): PdfOcrTextLine[] {
+export function pdfOcrTextLines(blocks: readonly PdfOcrTextBlock[], native = false): PdfOcrTextLine[] {
   const lines: PdfOcrTextLine[] = []
   let lineBlocks: PdfOcrTextBlock[] = []
 
@@ -188,7 +188,7 @@ export function pdfOcrTextLines(blocks: readonly PdfOcrTextBlock[]): PdfOcrTextL
     const sourceRuns: PdfOcrTextLine['sourceRuns'] = []
     for (const block of lineBlocks) {
       const value = block.text.replace(/[\r\n]+/gu, '')
-      if (text && !/\s$/u.test(text) && !/^\s/u.test(value)) {
+      if (!native && text && !/\s$/u.test(text) && !/^\s/u.test(value)) {
         text += ' '
       }
       for (const match of block.text.matchAll(/[^\r\n]+/gu)) {
@@ -216,13 +216,23 @@ export function pdfOcrTextLines(blocks: readonly PdfOcrTextBlock[]): PdfOcrTextL
 
   for (const block of [...blocks].sort((a, b) => a.order - b.order)) {
     const [left, top, width, height] = block.bounds
+    // Native items already carry their own spacing. Zero-advance letters
+    // still have source offsets, and empty EOLs delimit separate highlights.
+    if (native && !block.text.trim() && /[\r\n]/u.test(block.text)) {
+      finishLine()
+      continue
+    }
+    const advance = native && width === 0 ? 1 : width
     if (
-      !block.text || width <= 0 || height <= 0 ||
-      ![left, top, width, height].every(Number.isFinite)
+      !block.text || advance <= 0 || height <= 0 ||
+      ![left, top, advance, height].every(Number.isFinite)
     ) {
       continue
     }
-    lineBlocks.push(block)
+    lineBlocks.push(width === advance ? block : {
+      ...block,
+      bounds: [left, top, advance, height],
+    })
     if (/[\r\n]/u.test(block.text)) {
       finishLine()
     }

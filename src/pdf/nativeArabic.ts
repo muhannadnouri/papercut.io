@@ -38,6 +38,40 @@ export function restoreNativeArabic(blocks: Block[], encoder: TextEncoder) {
     }
     start = i + 1
   }
+  return attachArabicMarks(blocks, encoder) || changed
+}
+
+/** A separately painted vowel can precede its word across a PDF.js EOL.
+ * Only the left edge of an RTL run identifies its final letter reliably.
+ * Keep the original line break and item indices for selection. */
+function attachArabicMarks(blocks: Block[], encoder: TextEncoder) {
+  let changed = false
+  for (const [i, mark] of blocks.entries()) {
+    const [x, y, width, height] = mark.bounds
+    const value = mark.text.trim()
+    if (width !== 0 || !/^[\u064B-\u065F\u0670]+$/u.test(value)) {
+      continue
+    }
+    const candidates = [blocks[i - 1], blocks[i + 1]].filter(run => {
+      if (!run || !/(?=\p{L})\p{Script=Arabic}\p{M}*$/u.test(run.text.trimEnd())) {
+        return false
+      }
+      const [left, top, w, h] = run.bounds
+      return w > 0 && Math.abs(left - x) <= 1 && Math.abs(top - y) < Math.min(h, height) / 2
+    })
+    if (candidates.length !== 1) {
+      continue
+    }
+    const base = candidates[0]
+    const word = base.text.trimEnd()
+    base.text = word + value + base.text.slice(word.length)
+    if (base.styles?.length) {
+      base.styles[0].end = encoder.encode(base.text.replace(/\n$/, '')).length
+    }
+    mark.text = mark.text.endsWith('\n') ? '\n' : ''
+    delete mark.styles
+    changed = true
+  }
   return changed
 }
 

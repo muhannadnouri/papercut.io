@@ -227,3 +227,41 @@ it('preserves positional indices without creating phantom rows from empty font g
   expect(layer.blocks.map(b => b.text)).toEqual(['\n', 'عدن'])
   expect(layer.blocks[1].order).toBe(1)
 })
+
+it('anchors a detached Arabic vowel only at a unique final letter and retains style bytes', () => {
+  const mark = {
+    ...textItem(' ً', 30),
+    width: 0,
+    hasEOL: true,
+  }
+  const base = textItem('كتابا', 30)
+  const page = {
+    commonObjs: {
+      has: () => true,
+      get: () => ({ bold: true }),
+    },
+  } as unknown as Parameters<typeof pageTextLayer>[6]
+  const read = (items: typeof base[]) => pageTextLayer((_v, item) => item, {
+    items,
+    styles: {},
+    lang: null,
+  } as TextContent, 0, 612, 792, [], page)
+  const layer = read([mark, base])
+  expect(layer.schemaVersion).toBe(2)
+  expect(layer.blocks[0].text).toBe('\n')
+  expect(layer.blocks[0].styles).toBeUndefined()
+  expect(layer.blocks[1]).toMatchObject({
+    text: 'كتاباً',
+    order: 1,
+    bounds: [30, 18, 60, 12],
+    styles: [{
+      start: 0,
+      end: 12,
+      flags: 1,
+    }],
+  })
+  expect(read([base, mark]).blocks[0].text).toBe('كتاباً')
+  for (const items of [[base, mark, base], [mark, textItem('١٢', 30)], [mark, textItem('بعيد', 130)]]) {
+    expect(read(items).schemaVersion).toBe(1)
+  }
+})

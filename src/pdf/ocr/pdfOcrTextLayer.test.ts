@@ -159,3 +159,18 @@ it('keeps UTF-16 offsets through removed newlines, inserted spaces and trailing 
     },
   ])
 })
+
+it('preserves native Arabic offsets, zero-advance letters and empty line boundaries', () => {
+  const lines = pdfOcrTextLines(['ف', 'ي', '\n', '١٢'].map((text, order) => ({
+    text,
+    order,
+    bounds: [30, 20, order === 1 || order === 2 ? 0 : 8, 10],
+    confidence: null,
+  })), true)
+  expect(lines.map(line => line.text)).toEqual(['في', '١٢'])
+  expect(lines[0].sourceRuns[1]).toMatchObject({
+    blockOrder: 1,
+    startOffset: 1,
+    endOffset: 2,
+  })
+})
