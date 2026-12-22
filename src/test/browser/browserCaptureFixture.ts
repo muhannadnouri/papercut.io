@@ -57,9 +57,11 @@ export async function runBrowserFixture(directory: string, frame: string, viewpo
   child.stderr?.on('data', (data) => {
     errors = (errors + data).slice(-2000)
   })
+  let terminalError: Error | undefined
   const fail = (error: Error) => {
+    terminalError ??= error
     for (const command of commands.values()) {
-      command.reject(error)
+      command.reject(terminalError)
     }
     commands.clear()
   }
@@ -87,6 +89,10 @@ export async function runBrowserFixture(directory: string, frame: string, viewpo
   })
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
     new Promise<Record<string, unknown>>((resolve, reject) => {
+      if (terminalError) {
+        reject(terminalError)
+        return
+      }
       const id = ++nextId
       commands.set(id, {
         resolve,
