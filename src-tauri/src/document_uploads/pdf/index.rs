@@ -436,6 +436,8 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                         text_sources.push(source);
                     }
                 }
+                #[cfg(feature = "myna-ocr-linked")]
+                super::myna::recover_saved_grid(&mut layer);
                 // New documents keep one layout in the committed layer. Older snapshots may already have one.
                 if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
                     if let Some(layout) = reading_layout.take() {

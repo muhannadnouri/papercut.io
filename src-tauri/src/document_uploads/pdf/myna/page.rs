@@ -1049,6 +1049,100 @@ fn isolated_native_glyphs_keep_their_anchor_inside_the_page() {
         .all(|line| line.text == "ي" && line.bounds == line.layout_bounds));
 }
 
+/// Older Myna versions stored wide grids in column order. Rebuild only
+/// an entire upright grid when every saved line still has its own box.
+/// Never replace corrections, mixed layouts or the persisted search layer.
+pub(in crate::document_uploads::pdf) fn recover_saved_grid(page: &mut PageTextLayer) {
+    use super::super::page_text::{PageOcr, ReadingBlock};
+    let Some(PageOcr::Myna {
+        text_rotation: 0,
+        layout_version: 0..=14,
+        reading_layout: Some(layout),
+        ..
+    }) = &page.ocr
+    else {
+        return;
+    };
+    if !(27..=MAX_DETECTED_LINES).contains(&page.blocks.len()) {
+        return;
+    }
+    let skip = usize::from(matches!(
+        layout.first(),
+        Some(ReadingBlock::PagePreview { .. })
+    ));
+    let saved = &layout[skip..];
+    if saved.len() != page.blocks.len()
+        || !saved.iter().zip(&page.blocks).all(|(entry, block)| {
+            let text = match entry {
+                ReadingBlock::Heading { text, .. } => text,
+                ReadingBlock::Paragraph(lines) if lines.len() == 1 => &lines[0],
+                _ => return false,
+            };
+            text == block.text.trim() && block.text.ends_with('\n')
+        })
+    {
+        return;
+    }
+    let lines = ordered_native_lines(page);
+    let (_, mut rebuilt, _) = super::layout::analyze(&lines, false, None);
+    if !matches!(rebuilt.as_slice(), [ReadingBlock::Table { rows, .. }] if rows[0].len() > 8
+        && rows.iter().flatten().flatten().count() == page.blocks.len())
+    {
+        return;
+    }
+    if let Some(PageOcr::Myna {
+        reading_layout: Some(layout),
+        ..
+    }) = &mut page.ocr
+    {
+        layout.truncate(skip);
+        layout.append(&mut rebuilt);
+    }
+}
+
+#[test]
+fn saved_wide_grid_requires_unchanged_text_and_boxes() {
+    use super::super::page_text::{PageOcr, PageTextBlock, ReadingBlock};
+    let blocks: Vec<_> = (0..27)
+        .map(|i| PageTextBlock {
+            text: format!("{i}\n"),
+            order: i,
+            styles: vec![],
+            confidence: None,
+            bounds: [(i / 3) as f32 * 30., (i % 3) as f32 * 14., 12., 10.],
+        })
+        .collect();
+    let layout = blocks
+        .iter()
+        .map(|b| ReadingBlock::Paragraph(vec![b.text.trim().into()]))
+        .collect();
+    let mut page = PageTextLayer {
+        schema_version: 1,
+        width: 300.,
+        height: 60.,
+        page_index: 0,
+        blocks,
+        ocr: Some(PageOcr::Myna {
+            model_revision: "old".into(),
+            text_rotation: 0,
+            layout_version: 14,
+            needs_review: false,
+            blank_page: false,
+            reading_layout: Some(layout),
+        }),
+    };
+    let mut changed = page.clone();
+    changed.blocks[2].text = "edited\n".into();
+    let snapshot = changed.clone();
+    recover_saved_grid(&mut changed);
+    assert_eq!(changed, snapshot);
+    recover_saved_grid(&mut page);
+    assert!(
+        matches!(page.ocr,Some(PageOcr::Myna {reading_layout:Some(ref layout),..})
+        if matches!(layout.as_slice(),[ReadingBlock::Table{rows,..}] if rows[0][1].as_deref()==Some("3")))
+    );
+}
+
 /// PDF.js may emit one run per glyph. Preserve native run order and byte
 /// offsets for styles. The OCR decoder's visual-order conversion is specific
 /// to its model and would corrupt already logical native Arabic text.

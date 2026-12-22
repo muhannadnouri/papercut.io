@@ -11,6 +11,7 @@ mod models;
 mod page;
 
 pub(crate) use commands::*;
+pub(super) use page::recover_saved_grid;
 
 type NativeResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 

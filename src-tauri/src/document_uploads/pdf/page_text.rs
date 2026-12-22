@@ -11,6 +11,8 @@ const SCHEMA_VERSION: u32 = 1;
 const PAGE_TEXT_DIR: &str = "page-text";
 const OCR_TEXT_MARKER_FILE: &str = ".has-ocr-text";
 const MAX_LAYER_BYTES: u64 = 4 * 1024 * 1024;
+// Recognition and persisted layouts must agree on the allocation bound.
+pub(super) const MAX_TABLE_COLUMNS: usize = 16;
 const MAX_BLOCKS: usize = 50_000;
 const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 
@@ -442,11 +444,26 @@ fn valid_reading_layout(layout: &[ReadingBlock], text_blocks: usize) -> bool {
         ReadingBlock::Table { rows, headers } => {
             let has_body = rows.len() >= 3 && *headers < rows.len();
             has_body
-                && (2..=8).contains(&rows[0].len())
+                && (2..=MAX_TABLE_COLUMNS).contains(&rows[0].len())
                 && rows.iter().all(|row| row.len() == rows[0].len())
         }
         _ => true,
     })
+}
+
+#[test]
+fn validates_the_same_column_limit_as_recognition() {
+    let valid = |columns| {
+        valid_reading_layout(
+            &[ReadingBlock::Table {
+                rows: vec![vec![Some("١".into()); columns]; 3],
+                headers: 1,
+            }],
+            3 * columns,
+        )
+    };
+    assert!(valid(MAX_TABLE_COLUMNS));
+    assert!(!valid(MAX_TABLE_COLUMNS + 1));
 }
 
 /// Enforce the sidecar trust boundary on both writes and reads. Derived files

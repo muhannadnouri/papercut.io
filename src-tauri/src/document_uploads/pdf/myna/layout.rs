@@ -3,6 +3,7 @@
 //! repeated cell alignment and numeric rows before they receive table semantics.
 
 use super::super::number_cell;
+use super::super::page_text::MAX_TABLE_COLUMNS;
 use super::page::Line;
 use crate::document_uploads::pdf::{
     catalog_number, heading_label_tail, index_entry_complete, navigation_entry, page_number,
@@ -407,7 +408,7 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
     let mut length = 0;
     for row in rows {
         if row.len() < 2
-            || row.len() > 8
+            || row.len() > MAX_TABLE_COLUMNS
             || row
                 .iter()
                 .any(|line| line.text.split_whitespace().count() > 7)
@@ -426,6 +427,17 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
         return None;
     }
     let template = rows[..length].iter().max_by_key(|row| row.len())?;
+    if template.len() > 8 {
+        // A footer with a page number can align to two of the columns.
+        // Leave sparse edges for the normal text pass.
+        let sparse = |row: &Vec<&Line>| row.len() * 2 < template.len();
+        if sparse(&rows[0]) {
+            return None;
+        }
+        while sparse(&rows[length - 1]) {
+            length -= 1;
+        }
+    }
     let mut columns = template.clone();
     sort_inline(&mut columns, rtl);
     if columns.windows(2).any(|pair| {
@@ -436,6 +448,7 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
         return None;
     }
     let mut mapped = Vec::new();
+    let mut dense_rows = 0;
     let mut numeric_rows = 0;
     let mut headers = 0;
     for row in &rows[..length] {
@@ -466,12 +479,20 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
             .count();
         if numeric > 0 {
             numeric_rows += 1;
+            if numeric * 2 >= columns.len() {
+                dense_rows += 1;
+            }
         } else if numeric_rows == 0 {
             headers += 1;
         } else {
             return None;
         }
         mapped.push(cells);
+    }
+    // A single long row could be a line of labels above unrelated text.
+    // Require repeated alignment across most of a wide numeric grid.
+    if columns.len() > 8 && (dense_rows < 3 || dense_rows * 2 < numeric_rows) {
+        return None;
     }
     (numeric_rows >= 2).then_some((
         length,
@@ -1276,6 +1297,53 @@ mod tests {
             )
         );
         assert_eq!(entries[4].1, ContentsPage::Number(40));
+    }
+
+    #[test]
+    fn wide_grids_require_repeated_numeric_rows_and_respect_direction() {
+        for (width, dense, expected) in [
+            (9, true, true),
+            (16, true, true),
+            (17, true, false),
+            (12, false, false),
+        ] {
+            let mut lines = vec![];
+            for j in 0..4 {
+                for i in 0..width {
+                    let x = i as f32 * 40.;
+                    let y = j as f32 * 16.;
+                    let label = if i == width - 1 {
+                        "عدن"
+                    } else if i == 0 || dense {
+                        "١٢٫٤"
+                    } else {
+                        "نص"
+                    };
+                    lines.push(line(label, [x, y, x + 20., y + 10.]));
+                }
+            }
+            let (_, blocks, _) = analyze(&lines, false, None);
+            assert_eq!(
+                matches!(blocks.as_slice(), [ReadingBlock::Table{rows,..}]
+                if rows[0].len()==width && rows[0][0].as_deref()==Some("عدن")),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn wide_table_stops_before_a_numbered_footer() {
+        let mut lines = vec![];
+        for i in 0..27 {
+            let x = (i % 9) as f32 * 40.;
+            let y = (i / 9) as f32 * 14.;
+            lines.push(line("17", [x, y, x + 15., y + 10.]));
+        }
+        lines.push(line("Report", [0., 42., 15., 52.]));
+        lines.push(line("151", [40., 42., 55., 52.]));
+        let (_, blocks, _) = analyze(&lines, false, None);
+        assert!(matches!(&blocks[0], ReadingBlock::Table{rows,..} if rows.len()==3));
+        assert!(blocks.len() > 1);
     }
 
     #[test]
