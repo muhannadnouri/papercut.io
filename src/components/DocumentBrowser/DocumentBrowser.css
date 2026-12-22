@@ -849,11 +849,14 @@
   }
 }
 
-@media (max-width: 600px) {
-  .panel.documents-panel-gallery .panel-body {
-    max-height: min(68dvh, 46rem);
+/* At the end of the Library, let the page scroll clear of the floating tabs. */
+@media (max-width: 767px) {
+  .panel.documents-panel .panel-body {
+    overscroll-behavior-y: auto;
   }
+}
 
+@media (max-width: 600px) {
   .document-browser-panel .documents-list-header {
     display: flex;
     align-items: center;
