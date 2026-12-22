@@ -37,6 +37,8 @@ if (process.env.CI && !browser) {
 }
 
 export async function runBrowserFixture(directory: string, frame: string, viewport: number | { width: number;
+  height?: number;
+  wheelSteps?: number;
   mobile: true } = 620, screenshotPath?: string, accessibilityPath?: string, keys?: ('Enter' | 'Tab' | 'Escape' | 'Space' | 'ArrowDown')[], reducedMotion = false) {
   // A DevTools pipe waits for real asynchronous layout; dump-dom virtual time can stop between RAFs.
   const child = spawn(browser!, ['--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking',
@@ -55,9 +57,11 @@ export async function runBrowserFixture(directory: string, frame: string, viewpo
   child.stderr?.on('data', (data) => {
     errors = (errors + data).slice(-2000)
   })
+  let terminalError: Error | undefined
   const fail = (error: Error) => {
+    terminalError ??= error
     for (const command of commands.values()) {
-      command.reject(error)
+      command.reject(terminalError)
     }
     commands.clear()
   }
@@ -85,6 +89,10 @@ export async function runBrowserFixture(directory: string, frame: string, viewpo
   })
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string) =>
     new Promise<Record<string, unknown>>((resolve, reject) => {
+      if (terminalError) {
+        reject(terminalError)
+        return
+      }
       const id = ++nextId
       commands.set(id, {
         resolve,
@@ -111,17 +119,53 @@ export async function runBrowserFixture(directory: string, frame: string, viewpo
     await send('Page.enable', {}, sessionId)
     if (reducedMotion) {
       await send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+        features: [{
+          name: 'prefers-reduced-motion',
+          value: 'reduce',
+        }],
       }, sessionId)
     }
     await send('Emulation.setDeviceMetricsOverride', {
       width: typeof viewport === 'number' ? viewport : viewport.width,
-      height: 600,
+      height: typeof viewport === 'number' ? 600 : viewport.height ?? 600,
       deviceScaleFactor: 1,
       mobile: typeof viewport !== 'number' && viewport.mobile,
     }, sessionId)
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.captureResult=new Promise(resolve=>{addEventListener('message',({data})=>{if(data?.type==='capture-result')resolve(JSON.stringify(data.result))});addEventListener('error',event=>resolve(JSON.stringify({error:event.message})));addEventListener('unhandledrejection',event=>resolve(JSON.stringify({error:String(event.reason)})))});` }, sessionId)
     await send('Page.navigate', { url: pathToFileURL(frame).href }, sessionId)
+    if (typeof viewport !== 'number' && viewport.wheelSteps) {
+      await send('Page.bringToFront', {}, sessionId)
+      for (let step = 1; step <= viewport.wheelSteps; step++) {
+        const point = await send('Runtime.evaluate', {
+          expression: `Promise.race([window.captureResult.then(() => null), (async () => {
+            while (window.wheelTarget?.step !== ${step}) await new Promise(requestAnimationFrame);
+            return window.wheelTarget;
+          })()])`,
+          awaitPromise: true,
+          returnByValue: true,
+        }, sessionId)
+        const target = (point.result as { value?: { x: number;
+          y: number } }).value
+        if (!target) {
+          break
+        }
+        // A gesture can finish scrolling the panel before the next moves the page.
+        for (let gesture = 0; gesture < 5; gesture++) {
+          await send('Input.dispatchMouseEvent', {
+            type: 'mouseWheel',
+            x: target.x,
+            y: target.y,
+            deltaX: 0,
+            deltaY: 1000,
+          }, sessionId)
+          await new Promise(resolve => setTimeout(resolve, 200))
+          const current = await send('Runtime.evaluate', { expression: 'window.wheelTarget?.step' }, sessionId)
+          if ((current.result as { value?: number }).value !== step) {
+            break
+          }
+        }
+      }
+    }
     if (keys) {
       // Foreground the page before waiting on its animation frames.
       await send('Page.bringToFront', {}, sessionId)

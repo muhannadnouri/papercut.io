@@ -7,6 +7,8 @@ import {
 import { indexImportedPdfs } from '../pdfImport'
 import { recognizePdfDocument } from './recognizePdf'
 import {
+  beginUploadedPdfRecognition,
+  discardUploadedPdfRecognition,
   finalizeUploadedPdf,
   getUploadedPdfPageText,
   storeUploadedPdfPageText,
@@ -44,7 +46,7 @@ vi.mock('../../uploads/DocumentUploads', () => ({
   getUploadedPdfSource: async () => new Uint8Array(),
   getUploadedPdfAssetUrl: async () => 'fixture.pdf',
   beginUploadedPdfRecognition: vi.fn(),
-  discardUploadedPdfRecognition: async () => {},
+  discardUploadedPdfRecognition: vi.fn(async () => {}),
   getUploadedPdfPageText: vi.fn(async (_url: string, index: number, attempt?: string) => attempt ? null : ({
     blocks: index === 1 ? [] : [{
       text: 'Existing text',
@@ -68,6 +70,65 @@ const document = {
 } as const
 
 beforeEach(() => vi.clearAllMocks())
+
+it('keeps resumed pages on a read failure but discards them on explicit cancellation', async () => {
+  const onInterrupted = vi.fn(() => true)
+  const options = {
+    engine: engine(),
+    attempt: 'saved',
+    onInterrupted,
+  }
+  vi.mocked(getUploadedPdfPageText).mockRejectedValueOnce(new Error('locked'))
+  await expect(recognizePdfDocument(document, 'ara', options)).rejects.toThrow('locked')
+  expect(onInterrupted).toHaveBeenCalledWith('saved')
+  expect(discardUploadedPdfRecognition).not.toHaveBeenCalled()
+
+  const controller = new AbortController()
+  await expect(recognizePdfDocument(document, 'ara', {
+    ...options,
+    signal: controller.signal,
+    onStarted: () => controller.abort(),
+  })).rejects.toMatchObject({ name: 'AbortError' })
+  expect(onInterrupted).toHaveBeenCalledOnce()
+  expect(discardUploadedPdfRecognition).toHaveBeenCalledWith(document.url, 'saved')
+})
+
+it('leaves recovery untouched until native storage has opened', async () => {
+  const onStarted = vi.fn()
+  vi.mocked(beginUploadedPdfRecognition).mockRejectedValueOnce(new Error('locked'))
+  await expect(recognizePdfDocument(document, 'ara', {
+    engine: engine(),
+    onStarted,
+  })).rejects.toThrow('locked')
+  expect(onStarted).not.toHaveBeenCalled()
+  await recognizePdfDocument(document, 'ara', {
+    engine: engine(),
+    onStarted,
+  })
+  expect(onStarted).toHaveBeenCalledOnce()
+})
+
+it.each([
+  [[3], [[3, 0, 1]]],
+  [[1, 3], [[1, 0, 2], [3, 1, 2]]],
+  [[], [[1, 0, 3], [2, 1, 3], [3, 2, 3]]],
+] as const)('counts finished targets separately from PDF page numbers for %j', async (pages, expected) => {
+  const progress: number[][] = []
+  await recognizePdfDocument(document, 'eng', {
+    engine: engine(),
+    improveIssues: pages.length ? {
+      failedPages: [...pages],
+      lowConfidencePages: [],
+      unrecognizedPages: [],
+    } : undefined,
+    onProgress: event => {
+      if (event.phase === 'recognizing') {
+        progress.push([event.pageNumber, event.completed!, event.targets!])
+      }
+    },
+  })
+  expect(progress).toEqual(expected)
+})
 
 it('retries only affected pages and commits usable text with review metadata', async () => {
   const issues = {
@@ -193,17 +254,24 @@ it.each([true, false])('retains artwork or stronger text on weak retries (art %s
 
 it('indexes the rest of a PDF after one unreadable page', async () => {
   getPage.mockRejectedValueOnce(new Error('unreadable page'))
+  const onProgress = vi.fn()
   await indexImportedPdfs({
-    selected: 1,
-    processed: 1,
-    imported: [{
+    selected: 2,
+    processed: 2,
+    imported: [document, {
       ...document,
       sections: 0,
     }],
-    alreadyInLibrary: [],
+    alreadyInLibrary: ['Existing.pdf'],
     failures: [],
     cancelled: false,
-  })
+  }, { onProgress })
+  expect(onProgress.mock.calls.map(([event]) => [event.processed, event.pdf.current, event.pdf.total, event.pdf.page])).toEqual([
+    [2, 1, 1, undefined],
+    [2, 1, 1, 1],
+    [2, 1, 1, 2],
+    [2, 1, 1, 3],
+  ])
   expect(storeUploadedPdfPageText).toHaveBeenCalledTimes(3)
   expect(finalizeUploadedPdf).toHaveBeenCalledOnce()
 })

@@ -10,16 +10,27 @@ import {
   it,
   vi,
 } from 'vitest'
+import * as scanner from '../document-scanner/documentScanner'
 import * as uploads from '../uploads/DocumentUploads'
+import {
+  recognizePdfDocument,
+  PdfRecognitionNoTextError,
+  PDF_OCR_NO_TEXT,
+} from '../pdf/ocr/recognizePdf'
 import { indexImportedPdfs } from '../pdf/pdfImport'
 import { PDF_OCR_INTERRUPTED } from '../pdf/ocr/pdfRecognitionJob'
 import { useUploadedLibrary } from './useUploadedLibrary'
 
+vi.mock('../document-scanner/documentScanner', () => ({
+  scanDocument: vi.fn(),
+  importDocumentPhotos: vi.fn(),
+}))
 vi.mock('../uploads/DocumentUploads', async importOriginal => ({
   ...await importOriginal<typeof import('../uploads/DocumentUploads')>(),
   cancelDocumentBatch: vi.fn(),
   createUploadedLibraryFolder: vi.fn(),
   deleteUploadedDocuments: vi.fn(),
+  discardUploadedPdfRecognition: vi.fn(),
   deleteUploadedLibraryFolder: vi.fn(),
   getUploadedLibraryOrganization: vi.fn(),
   importDocumentPaths: vi.fn(),
@@ -29,6 +40,10 @@ vi.mock('../uploads/DocumentUploads', async importOriginal => ({
   listenDocumentDeleteProgress: vi.fn(),
   renameUploadedLibraryFolder: vi.fn(),
   updateUploadedDocumentTitle: vi.fn(),
+}))
+vi.mock('../pdf/ocr/recognizePdf', async original => ({
+  ...await original<typeof import('../pdf/ocr/recognizePdf')>(),
+  recognizePdfDocument: vi.fn(),
 }))
 vi.mock('../pdf/pdfImport', () => ({ indexImportedPdfs: vi.fn() }))
 
@@ -275,6 +290,10 @@ it.each([true, false])('reconciles a folder subtree after deletion with refresh 
   })
   try {
     await act(() => view.library.deleteLibraryFolder(folder.id))
+    expect(view.library.documentImport).toMatchObject({
+      deletingFolder: true,
+      status: deleted ? 'deleted' : 'error',
+    })
     expect(view.library.uploadedLibraryOrganization.folders).toEqual(deleted ? [sibling] : [folder, child, sibling])
     expect(view.library.documentImport.libraryRefreshFailed).toBe(true)
   } finally {
@@ -419,6 +438,10 @@ it('offers interrupted OCR recovery after a Library operation overtakes the star
     await act(() => view.library.importPastedText('Test book', 'Example text'))
     await act(() => startup.resolve([]))
     expect(view.library.documentImport.status).toBe('imported')
+    expect(view.library.recognitionStatus).toMatchObject({
+      message: PDF_OCR_INTERRUPTED,
+      documentUrl: pdf.url,
+    })
     await act(() => view.library.dismissDocumentImportStatus())
     expect(view.library.documentImport).toMatchObject({
       format: 'pdf-ocr',
@@ -426,6 +449,17 @@ it('offers interrupted OCR recovery after a Library operation overtakes the star
       documentUrl: pdf.url,
       recognitionEngine: 'myna',
     })
+    await act(() => view.library.dismissDocumentImportStatus())
+    expect(uploads.discardUploadedPdfRecognition).not.toHaveBeenCalled()
+    expect(localStorage.getItem(marker)).toContain('interrupted-attempt')
+    vi.mocked(uploads.discardUploadedPdfRecognition).mockRejectedValueOnce(new Error('busy'))
+    await act(() => view.library.discardRecognition())
+    expect(view.library.documentImport.discardFailed).toBe(true)
+    expect(localStorage.getItem(marker)).toContain('interrupted-attempt')
+    await act(() => view.library.discardRecognition())
+    expect(uploads.discardUploadedPdfRecognition).toHaveBeenCalledWith(pdf.url, 'interrupted-attempt')
+    expect(localStorage.getItem(marker)).toBeNull()
+    expect(view.library.documentImport.status).toBe('idle')
   } finally {
     localStorage.removeItem(marker)
     await view.dispose()
@@ -455,6 +489,292 @@ it('ignores an interrupted staged OCR attempt after a newer generation committed
     expect(view.library.documentImport.status).toBe('idle')
     expect(localStorage.getItem(marker)).toBeNull()
   } finally {
+    localStorage.removeItem(marker)
+    await view.dispose()
+  }
+})
+
+it('explains native cancellation while copied PDFs finish and stops extraction separately', async () => {
+  const indexing = deferred<uploads.UploadedDocumentBatchResult>()
+  const stopped = {
+    ...imported,
+    cancelled: true,
+  }
+  vi.mocked(uploads.importDocumentPaths).mockResolvedValue(stopped)
+  vi.mocked(indexImportedPdfs).mockReturnValue(indexing.promise)
+  const view = await mount()
+  try {
+    const { operation } = await view.start()
+    expect(view.library.documentImport.finishingSaved).toBe(true)
+    await act(() => view.library.cancelDocumentBatch())
+    expect(vi.mocked(indexImportedPdfs).mock.calls[0][1]?.signal?.aborted).toBe(true)
+    expect(uploads.cancelDocumentBatch).not.toHaveBeenCalled()
+    await act(async () => {
+      indexing.resolve(stopped)
+      await operation
+    })
+    expect(view.library.documentImport.status).toBe('cancelled')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps a notice during review and restarts its six seconds on release', async () => {
+  vi.useFakeTimers()
+  const view = await mount()
+  try {
+    vi.mocked(uploads.importPastedText).mockResolvedValue(document)
+    await act(async () => {
+      await view.library.importPastedText('Book', 'Text')
+    })
+    await act(() => view.library.setPausedNotice(view.library.documentImport))
+    await act(async () => {
+      vi.advanceTimersByTime(7000)
+    })
+    expect(view.library.documentImport.status).toBe('imported')
+    await act(() => view.library.setPausedNotice(undefined))
+    await act(async () => {
+      vi.advanceTimersByTime(6000)
+    })
+    expect(view.library.documentImport.status).toBe('idle')
+  } finally {
+    vi.useRealTimers()
+    await view.dispose()
+  }
+})
+
+it.each(['scanDocument', 'importDocumentPhotos'] as const)('reveals saved OCR after %s defers recognition', async method => {
+  const pending = {
+    ...document,
+    id: 'aa',
+    url: '/uploads/aa.pdf',
+    sourceKind: 'pdf',
+    format: 'pdf',
+    textStatus: 'recognition-required',
+  } as const
+  const scan = {
+    ...pending,
+    id: 'bb',
+    url: '/uploads/bb.pdf',
+    title: 'كتاب',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValueOnce([pending]).mockResolvedValue([pending, scan])
+  vi.mocked(scanner[method]).mockResolvedValue({
+    ...imported,
+    imported: [scan],
+  })
+  const marker = 'papercut.pdfRecognitionJob.v1'
+  localStorage.setItem(marker, JSON.stringify({
+    documentUrl: pending.url,
+    language: 'ara',
+    attempt: 'pending',
+    sessionId: 'previous-session',
+  }))
+  const view = await mount()
+  try {
+    await act(async () => {
+      await view.library[method]({
+        title: scan.title,
+        recognitionLanguage: 'arabic',
+      })
+    })
+    expect(view.library.documentImport.recognitionDeferred).toBe(true)
+    expect(recognizePdfDocument).not.toHaveBeenCalled()
+    await act(() => view.library.dismissDocumentImportStatus())
+    expect(view.library.documentImport).toMatchObject({
+      message: PDF_OCR_INTERRUPTED,
+      documentUrl: pending.url,
+      recognitionLanguage: 'ara',
+    })
+    expect(view.library.uploadedDocuments).toContainEqual(scan)
+    expect(uploads.discardUploadedPdfRecognition).not.toHaveBeenCalled()
+  } finally {
+    localStorage.removeItem(marker)
+    await view.dispose()
+  }
+})
+
+it('protects interrupted pages from another PDF and resumes the original Arabic attempt', async () => {
+  const pdf = {
+    ...document,
+    id: 'aa',
+    url: '/uploads/aa.pdf',
+    sourceKind: 'pdf',
+    ocrGeneration: 2,
+  } as const
+  const other = {
+    ...pdf,
+    id: 'bb',
+    url: '/uploads/bb.pdf',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([pdf, other])
+  const marker = 'papercut.pdfRecognitionJob.v1'
+  localStorage.setItem(marker, JSON.stringify({
+    documentUrl: pdf.url,
+    language: 'ara',
+    engine: 'tesseract',
+    attempt: 'saved-page-job',
+    generation: 2,
+    sessionId: 'previous-session',
+  }))
+  vi.mocked(recognizePdfDocument).mockResolvedValue({
+    document: pdf,
+    issues: {
+      failedPages: [],
+      lowConfidencePages: [],
+      unrecognizedPages: [],
+    },
+  })
+  const view = await mount()
+  try {
+    await act(async () => {
+      expect(await view.library.recognizeDocumentText(other.url)).toBe(false)
+    })
+    expect(uploads.discardUploadedPdfRecognition).not.toHaveBeenCalled()
+    expect(view.library.documentImport.message).toBe(PDF_OCR_INTERRUPTED)
+    await act(async () => {
+      expect(await view.library.recognizeDocumentText(pdf.url, 'eng', {
+        failedPages: [1],
+        lowConfidencePages: [],
+        unrecognizedPages: [],
+      })).toBe(false)
+    })
+    expect(recognizePdfDocument).not.toHaveBeenCalled()
+    const resume = () => view.library.recognizeDocumentText(pdf.url, 'ara', undefined, 'tesseract', 'resume')
+    vi.mocked(recognizePdfDocument).mockRejectedValueOnce(new Error('database locked'))
+    await act(async () => {
+      expect(await resume()).toBe(false)
+    })
+    expect(localStorage.getItem(marker)).toContain('saved-page-job')
+    expect(view.library.recognitionStatus).toMatchObject({
+      message: PDF_OCR_INTERRUPTED,
+      resumeFailed: true,
+    })
+    vi.mocked(recognizePdfDocument).mockImplementationOnce(async (_document, _language, options) => {
+      options?.onStarted?.()
+      options?.onInterrupted?.(options.attempt!)
+      throw new Error('page storage unavailable')
+    })
+    await act(async () => {
+      expect(await resume()).toBe(false)
+    })
+    expect(view.library.recognitionStatus).toMatchObject({
+      message: PDF_OCR_INTERRUPTED,
+      resumeFailed: true,
+    })
+    vi.mocked(recognizePdfDocument).mockClear()
+    await act(async () => {
+      expect(await resume()).toBe(true)
+    })
+    expect(recognizePdfDocument).toHaveBeenCalledExactlyOnceWith(pdf, 'ara', expect.objectContaining({ attempt: 'saved-page-job' }))
+    expect(localStorage.getItem(marker)).toBeNull()
+    // A stale Resume action must never start a fresh full-document pass.
+    await act(async () => {
+      expect(await resume()).toBe(false)
+    })
+    expect(recognizePdfDocument).toHaveBeenCalledOnce()
+  } finally {
+    localStorage.removeItem(marker)
+    await view.dispose()
+  }
+})
+
+it('keeps a camera PDF that finishes copying after Stop and skips automatic OCR', async () => {
+  const native = deferred<uploads.UploadedDocumentBatchResult>()
+  const scan = {
+    ...document,
+    id: 'aa',
+    url: '/uploads/aa.pdf',
+    sourceKind: 'pdf',
+    format: 'pdf',
+    textStatus: 'recognition-required',
+  } as const
+  vi.mocked(scanner.scanDocument).mockReturnValue(native.promise)
+  vi.mocked(uploads.cancelDocumentBatch).mockResolvedValue(true)
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValueOnce([]).mockResolvedValue([scan])
+  const view = await mount()
+  try {
+    let operation!: ReturnType<typeof view.library.scanDocument>
+    await act(async () => {
+      operation = view.library.scanDocument({
+        title: 'كتاب',
+        recognitionLanguage: 'arabic',
+      })
+    })
+    await act(() => view.library.cancelDocumentBatch())
+    expect(uploads.cancelDocumentBatch).toHaveBeenCalledOnce()
+    await act(async () => {
+      native.resolve({
+        ...imported,
+        selected: 1,
+        imported: [scan],
+      })
+      await operation
+    })
+    expect(view.library.documentImport).toMatchObject({
+      status: 'imported',
+      format: 'scan',
+      batchResult: { imported: [scan] },
+    })
+    expect(view.library.uploadedDocuments).toContainEqual(scan)
+    expect(recognizePdfDocument).not.toHaveBeenCalled()
+  } finally {
+    await view.dispose()
+  }
+})
+
+it.each(['cancel', 'no text', 'read failure'])('handles %s when the resumed OCR marker cannot be updated', async outcome => {
+  const pdf = {
+    ...document,
+    id: 'aa',
+    url: '/uploads/aa.pdf',
+    sourceKind: 'pdf',
+    ocrGeneration: 2,
+  } as const
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([pdf])
+  const marker = 'papercut.pdfRecognitionJob.v1'
+  localStorage.setItem(marker, JSON.stringify({
+    documentUrl: pdf.url,
+    language: 'ara',
+    attempt: 'saved',
+    generation: 2,
+    sessionId: 'previous',
+  }))
+  const view = await mount()
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('Storage full', 'QuotaExceededError')
+  })
+  try {
+    vi.mocked(recognizePdfDocument).mockImplementationOnce(async (_document, _language, options) => {
+      options?.onStarted?.()
+      if (outcome === 'cancel') {
+        await view.library.cancelDocumentBatch()
+        throw new DOMException('Cancelled', 'AbortError')
+      }
+      if (outcome === 'no text') {
+        throw new PdfRecognitionNoTextError({
+          failedPages: [],
+          lowConfidencePages: [],
+          unrecognizedPages: [1],
+        })
+      }
+      options?.onInterrupted?.('saved')
+      throw new Error('read failure')
+    })
+    await act(async () => {
+      await view.library.recognizeDocumentText(pdf.url, 'ara', undefined, 'tesseract', 'resume')
+    })
+    expect(write).toHaveBeenCalled()
+    if (outcome === 'read failure') {
+      expect(view.library.recognitionStatus.message).toBe(PDF_OCR_INTERRUPTED)
+      expect(localStorage.getItem(marker)).toContain('saved')
+    } else {
+      expect(localStorage.getItem(marker)).toBeNull()
+      expect(view.library.recognitionStatus.status).toBe(outcome === 'cancel' ? 'cancelled' : 'error')
+      expect(view.library.recognitionStatus.message).toBe(outcome === 'cancel' ? undefined : PDF_OCR_NO_TEXT)
+    }
+  } finally {
+    write.mockRestore()
     localStorage.removeItem(marker)
     await view.dispose()
   }

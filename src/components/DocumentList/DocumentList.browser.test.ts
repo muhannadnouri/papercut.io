@@ -17,7 +17,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../../tts/playAnywhere/browserCaptureFixture'
+} from '../../test/browser/browserCaptureFixture'
 
 it.skipIf(!browser)('opens browse titles and View through one control while scope titles select', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'papercut-document-list-'))

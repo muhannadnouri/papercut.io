@@ -2,7 +2,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -30,17 +29,13 @@ import {
   DocumentImportMenu,
   type DocumentImportOption,
 } from './DocumentImportMenu'
+import {
+  LibraryNotice,
+  type DocumentsPanelStatus,
+} from './LibraryNotice'
 import '../DocumentBrowser/DocumentBrowser.css'
 
 export type { DocumentImportOption } from './DocumentImportMenu'
-
-interface DocumentsPanelStatus {
-  status: string
-  message: ReactNode
-  /** Keep Manage-owned operations with the controls that started them. */
-  manageContext?: boolean
-  onDismiss?: () => void
-}
 
 interface DocumentsPanelProps {
   allDocuments: DocumentInfo[]
@@ -178,30 +173,6 @@ export function DocumentsPanel({
   const hasFolderTree = bundledDocs.length > 0 ||
     (showUploadedTree && uploadDocs.length > 0)
 
-  const renderStatus = (item: DocumentsPanelStatus, index: number) => (
-    item.message && item.status !== 'idle' ? (
-      <div
-        key={item.status + index}
-        className={'document-import-status document-import-' + item.status}
-        role={item.status === 'error' ? 'alert' : 'status'}
-        aria-live={item.status === 'error' ? 'assertive' : 'polite'}
-      >
-        <div className="document-import-status-content">{item.message}</div>
-        {item.onDismiss && (
-          <button
-            type="button"
-            className="document-import-dismiss"
-            aria-label={t('library.status.dismissNotice')}
-            title={t('common.close')}
-            onClick={item.onDismiss}
-          >
-            &times;
-          </button>
-        )}
-      </div>
-    ) : null
-  )
-
   if (documentsLoading) {
     return (
       <div className="documents-panel documents-panel-loading">
@@ -215,7 +186,7 @@ export function DocumentsPanel({
 
   return (
     <Panel
-      className={`document-browser-panel documents-panel${view === 'gallery' ? ' documents-panel-gallery' : ''}`}
+      className="document-browser-panel documents-panel"
       ariaLabel={t('library.documents.ariaLabel')}
       title={t('library.documents.title', { count: allDocuments.length })}
       open={showDocuments}
@@ -286,7 +257,7 @@ export function DocumentsPanel({
 
       {importStatuses.map((item, index) => index === manageStatusIndex
         ? null
-        : renderStatus(item, index))}
+        : <LibraryNotice key={item.status + index} item={item} />)}
 
       {view === 'gallery' ? (
         <LibraryGalleryView
@@ -325,7 +296,7 @@ export function DocumentsPanel({
               openingDocumentUrl={openingDocumentUrl}
               savedAudiobookDocumentUrls={savedAudiobookDocumentUrls}
               managementStatus={manageStatusIndex >= 0
-                ? renderStatus(importStatuses[manageStatusIndex], manageStatusIndex)
+                ? <LibraryNotice item={importStatuses[manageStatusIndex]} />
                 : undefined}
               onCreateFolder={onCreateLibraryFolder!}
               onDeleteDocuments={onDeleteDocuments!}

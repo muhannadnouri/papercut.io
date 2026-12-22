@@ -1,9 +1,13 @@
+export function normalizePageDigits(value: string) {
+  return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) - (digit <= '٩' ? 0x660 : 0x6f0)))
+}
+
 export function parseReadingCopyPages(value: string, pageCount: number): number[] | undefined {
   if (!Number.isSafeInteger(pageCount) || pageCount < 1 || pageCount > 2000) {
     return undefined
   }
   const selected = new Set<number>()
-  const normalized = value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) - (digit <= '٩' ? 0x660 : 0x6f0)))
+  const normalized = normalizePageDigits(value)
   for (const part of normalized.split(/[,،]/)) {
     const match = part.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/)
     if (!match) {

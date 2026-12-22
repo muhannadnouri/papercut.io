@@ -1,23 +1,97 @@
 .app-dialog.pdf-review {
   width: min(100%, 72rem);
+  overflow-wrap: anywhere;
 }
 
+.app-dialog.pdf-review > .app-dialog-body {
+  grid-template-columns: minmax(0, 1fr);
+  flex-shrink: 1;
+  min-height: min(8rem, 30dvh);
+  overflow: auto;
+}
+
+.pdf-review-toolbar,
 .pdf-review-nav,
-.pdf-review-switch {
+.pdf-review-switch,
+.pdf-review-toolbar form,
+.pdf-review-toolbar label,
+.pdf-review-hint {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 0.5rem;
-  margin-block-end: 0.6rem;
+}
+
+.pdf-review-toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--surface-muted);
+  border-radius: var(--radius-control);
+  padding: 0.5rem;
+}
+
+.pdf-review-nav {
+  justify-content: space-between;
+  text-align: center;
+}
+
+.pdf-review-nav small {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
 .pdf-review-previous {
   rotate: 180deg;
 }
 
-.pdf-review-nav svg {
-  width: 1rem;
-  height: 1rem;
+.pdf-review-toolbar button,
+.pdf-review-toolbar input {
+  min-height: 2.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font: inherit;
+}
+
+.pdf-review-toolbar button {
+  min-width: 2.75rem;
+  padding: 0.35rem;
+  display: grid;
+  place-items: center;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pdf-review-toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pdf-review-toolbar input {
+  width: 4.5rem;
+  color: var(--text);
+  padding: 0.35rem;
+}
+
+.pdf-review-toolbar input:focus-visible {
+  outline: 2px solid var(--accent-text);
+}
+
+.pdf-review-hint,
+.pdf-review-reason,
+.pdf-review-toolbar form {
+  font-size: 0.875rem;
+}
+
+.pdf-review-hint,
+.pdf-review-reason {
+  margin: 0;
+  color: var(--warning-strong);
+}
+
+.pdf-review-hint {
+  flex-basis: 100%;
+  flex-wrap: wrap;
 }
 
 .pdf-review-switch {
@@ -28,16 +102,28 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
+  min-height: 7rem;
 }
 
 .pdf-review-panes img {
   width: 100%;
 }
 
+.pdf-review-panes h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
 .pdf-review-panes p {
+  margin: 0;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
   line-height: 1.5;
+}
+
+.pdf-review-panes p > span {
+  display: block;
+  min-height: 1.5em;
+  text-align: start;
 }
 
 .pdf-review-panes section {
@@ -46,6 +132,21 @@
 }
 
 @media (max-width: 44rem) {
+  .app-dialog.pdf-review > .app-dialog-body {
+    grid-auto-rows: max-content;
+  }
+
+  .pdf-review-nav,
+  .pdf-review-toolbar form {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .pdf-review-toolbar label,
+  .pdf-review-switch {
+    flex-wrap: wrap;
+  }
+
   .pdf-review-switch {
     display: flex;
   }
@@ -56,7 +157,12 @@
   }
 
   .pdf-review-panes {
-    display: block;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pdf-review-panes section {
+    overflow: visible;
+    max-height: none;
   }
 
   .pdf-review-panes h3,

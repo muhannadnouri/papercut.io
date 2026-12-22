@@ -20,7 +20,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../playAnywhere/browserCaptureFixture'
+} from '../../test/browser/browserCaptureFixture'
 
 let directory: string
 let bundle: string

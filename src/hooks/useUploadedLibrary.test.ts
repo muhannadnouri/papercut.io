@@ -5,12 +5,19 @@ import {
 } from 'vitest'
 import type { UploadedDocument } from '../uploads/DocumentUploads'
 import {
-  shouldAutoDismissDocumentImport,
-  shouldRecognizeImportedScan,
+  libraryNoticeTone,
+  isAutoDismissibleTone,
   type DocumentImportStatus,
+} from './libraryOperationStatus'
+import {
+  shouldRecognizeImportedScan,
 } from './useUploadedLibrary'
 
-describe('shouldAutoDismissDocumentImport', () => {
+function shouldAutoDismissDocumentImport(status: DocumentImportStatus) {
+  return isAutoDismissibleTone(libraryNoticeTone(status))
+}
+
+describe('notice dismissal', () => {
   it('keeps failures visible while dismissing successful and cancelled imports', () => {
     const failed: DocumentImportStatus = {
       status: 'imported',
@@ -55,17 +62,28 @@ describe('shouldAutoDismissDocumentImport', () => {
 
   it('retains incomplete source-formatting reports without warning on complete or legacy imports', () => {
     const imported: UploadedDocument[] = [{
-      sourceFormatting: { policy: 'source-emphasis-v1', warnings: ['unread-stylesheet'] },
+      sourceFormatting: {
+        policy: 'source-emphasis-v1',
+        warnings: ['unread-stylesheet'],
+      },
     } as UploadedDocument]
     const status: DocumentImportStatus = {
       status: 'imported',
       batchResult: {
-        selected: 1, processed: 1, imported, alreadyInLibrary: [], failures: [], cancelled: false,
+        selected: 1,
+        processed: 1,
+        imported,
+        alreadyInLibrary: [],
+        failures: [],
+        cancelled: false,
       },
     }
 
     expect(shouldAutoDismissDocumentImport(status)).toBe(false)
-    expect(shouldAutoDismissDocumentImport({ ...status, status: 'cancelled' })).toBe(false)
+    expect(shouldAutoDismissDocumentImport({
+      ...status,
+      status: 'cancelled',
+    })).toBe(false)
     imported[0].sourceFormatting!.warnings = []
     expect(shouldAutoDismissDocumentImport(status)).toBe(true)
     delete imported[0].sourceFormatting
@@ -92,4 +110,43 @@ describe('shouldRecognizeImportedScan', () => {
       textStatus: 'ready',
     }, 'english')).toBe(false)
   })
+})
+
+it('distinguishes duplicates, partial failures, complete failures and stale Library views', () => {
+  const result = {
+    selected: 2,
+    processed: 2,
+    cancelled: false,
+    imported: [{} as UploadedDocument],
+    alreadyInLibrary: ['Book.pdf'],
+    failures: [],
+  }
+  expect(libraryNoticeTone({
+    status: 'imported',
+    batchResult: result,
+  })).toBe('info')
+  const failures = [{
+    fileName: 'Invalid.pdf',
+    error: 'Unreadable',
+  }]
+  const batchResult = {
+    ...result,
+    failures,
+  }
+  expect(libraryNoticeTone({
+    status: 'error',
+    batchResult,
+  })).toBe('warning')
+  expect(libraryNoticeTone({
+    status: 'error',
+    batchResult: {
+      ...batchResult,
+      imported: [],
+    },
+  })).toBe('error')
+  expect(shouldAutoDismissDocumentImport({ status: 'deleted' })).toBe(true)
+  expect(shouldAutoDismissDocumentImport({
+    status: 'deleted',
+    libraryRefreshFailed: true,
+  })).toBe(false)
 })

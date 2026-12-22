@@ -1,10 +1,14 @@
 import type { PdfOcrEngineId } from './pdfOcrEngine'
 import type { PdfRecognitionIssues } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
-import { isUploadedPdfDocumentUrl } from '../../uploads/DocumentUploads'
+import {
+  isUploadedPdfDocumentUrl,
+  type UploadedDocument,
+} from '../../uploads/DocumentUploads'
 
 const STORAGE_KEY = 'papercut.pdfRecognitionJob.v1'
 const SESSION_ID = globalThis.crypto?.randomUUID?.() ?? String(Date.now())
+let pausedAttempt: string | undefined
 const MAX_RECOVERY_PAGES = 2_000
 
 export const PDF_OCR_INTERRUPTED = 'pdf-ocr-interrupted'
@@ -19,6 +23,12 @@ export interface PdfRecognitionJob {
   sessionId: string
 }
 
+export function matchesRecognitionDocument(job: PdfRecognitionJob, document: UploadedDocument) {
+  // Legacy jobs predate staged attempts and generation numbers.
+  const generationMatches = !job.attempt || job.generation === document.ocrGeneration
+  return document.sourceKind === 'pdf' && document.url === job.documentUrl && generationMatches
+}
+
 /** Read the small recovery marker; recognized page payloads remain in native storage. */
 export function getPdfRecognitionJob(): PdfRecognitionJob | null {
   try {
@@ -29,27 +39,35 @@ export function getPdfRecognitionJob(): PdfRecognitionJob | null {
   }
 }
 
-/** Return only work left by an earlier app session, never the current live job. */
+/** Release a failed attempt for immediate retry without deleting its staged pages. */
+export function pausePdfRecognitionJob(attempt: string): boolean {
+  const job = getPdfRecognitionJob()
+  if (!job || job.attempt !== attempt) {
+    return false
+  }
+  // The persisted marker already survives a restart.
+  pausedAttempt = attempt
+  return true
+}
+
+/** Return paused or previous-session work, never the current live job. */
 export function getInterruptedPdfRecognitionJob(): PdfRecognitionJob | null {
   const job = getPdfRecognitionJob()
-  return job?.sessionId !== SESSION_ID ? job : null
+  const paused = pausedAttempt !== undefined && job?.attempt === pausedAttempt
+  return paused || job?.sessionId !== SESSION_ID ? job : null
 }
 
 /** Persist enough intent to resume while each completed page is stored atomically. */
 export function savePdfRecognitionJob(
   documentUrl: string,
   language: PdfOcrLanguage,
+  attempt: string,
   improveIssues?: PdfRecognitionIssues,
   engine?: PdfOcrEngineId,
   generation?: number,
-): string {
-  const previous = getInterruptedPdfRecognitionJob()
-  const resume = previous?.documentUrl === documentUrl && previous.language === language &&
-    previous.generation === generation &&
-    (previous.engine ?? 'tesseract') === engine &&
-    JSON.stringify(previous.improveIssues) === JSON.stringify(improveIssues)
-  const attempt = (resume ? previous.attempt : undefined) ?? newPdfRecognitionAttempt()
+): void {
   try {
+    pausedAttempt = undefined
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       documentUrl,
       language,
@@ -62,7 +80,6 @@ export function savePdfRecognitionJob(
   } catch {
     // Recovery metadata is best effort; unavailable browser storage must not stop OCR.
   }
-  return attempt
 }
 
 export function newPdfRecognitionAttempt(): string {
@@ -73,6 +90,7 @@ export function newPdfRecognitionAttempt(): string {
 export function clearPdfRecognitionJob(documentUrl: string): void {
   try {
     if (getPdfRecognitionJob()?.documentUrl === documentUrl) {
+      pausedAttempt = undefined
       localStorage.removeItem(STORAGE_KEY)
     }
   } catch {

@@ -33,17 +33,16 @@ export function DocumentImportMenu({ importOptions, importBusy }: DocumentImport
   return (
     <MenuTrigger isOpen={importMenuOpen} onOpenChange={setImportMenuOpen}>
       <Button
-        className={`document-import-btn${importBusy ? ' document-import-btn-busy' : ''}`}
+        className="document-import-btn"
         isDisabled={importDisabled}
         aria-label={importBusy
           ? activeImport?.statusLabel ?? t('library.import.importingBatch')
           : undefined}
       >
-        <span className="document-import-btn-label" aria-hidden={importBusy ? true : undefined}>
+        <span className="document-import-btn-label">
           {t('library.documents.import')}
           <ChevronIcon direction={importMenuOpen ? 'up' : 'down'} />
         </span>
-        {importBusy && <span className="spinner document-import-btn-spinner" aria-hidden="true" />}
       </Button>
       <Popover
         className="document-import-popover"

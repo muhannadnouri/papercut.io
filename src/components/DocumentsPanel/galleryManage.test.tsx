@@ -681,3 +681,81 @@ it.each(['gallery', 'list'])('keeps single-document Delete available in the %s f
   await act(() => row!.querySelector<HTMLButtonElement>('.document-row-action-danger')!.click())
   expect(singleDelete).toHaveBeenCalledExactlyOnceWith(uploads[1])
 })
+
+it('pauses a notice for keyboard focus and while its file list is expanded', async () => {
+  const onPause = vi.fn()
+  await render({
+    importStatuses: [{
+      status: 'info',
+      message: <details><summary>Already in Library</summary>Book.pdf</details>,
+      onPause,
+    }],
+  })
+  const summary = host.querySelector('summary')!
+  const details = host.querySelector('details')!
+  await act(() => summary.focus())
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await act(() => {
+    details.open = true
+    summary.blur()
+  })
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await act(() => {
+    details.open = false
+    details.dispatchEvent(new Event('toggle'))
+  })
+  expect(onPause).toHaveBeenLastCalledWith(false)
+})
+
+it('releases the notice timer when leaving Library with duplicate details expanded', async () => {
+  const onPause = vi.fn()
+  const importStatuses = [{
+    status: 'info',
+    message: <details><summary>Duplicates</summary>Book</details>,
+    onPause,
+  }]
+  await render({ importStatuses })
+  const details = host.querySelector('details')!
+  await act(() => {
+    details.open = true
+    details.dispatchEvent(new Event('toggle'))
+  })
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await act(() => root.render(null))
+  expect(onPause).toHaveBeenLastCalledWith(false)
+  await render({ importStatuses })
+  expect(host.querySelector('details')!.open).toBe(false)
+  expect(onPause).toHaveBeenLastCalledWith(false)
+})
+
+it.each(['hover', 'focus'])('pauses a completed Manage notice under existing %s', async interaction => {
+  localStorage.setItem('papercut.library-view.v1', 'list')
+  const onPause = vi.fn()
+  const item = {
+    manageContext: true,
+    message: <button>Details</button>,
+  }
+  await render({
+    importStatuses: [{
+      ...item,
+      status: 'deleting',
+    }],
+  })
+  const notice = host.querySelector<HTMLElement>('.uploaded-library .document-import-status')!
+  if (interaction === 'hover') {
+    // jsdom has no physical pointer to keep over the notice.
+    vi.spyOn(notice, 'matches').mockImplementation(selector => selector.includes(':hover'))
+  } else {
+    await act(() => notice.querySelector('button')!.focus())
+  }
+  await render({
+    importStatuses: [{
+      ...item,
+      status: 'deleted',
+      onPause,
+    }],
+  })
+  expect(onPause).toHaveBeenLastCalledWith(true)
+  await render({ importStatuses: [] })
+  expect(onPause).toHaveBeenLastCalledWith(false)
+})

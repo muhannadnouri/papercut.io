@@ -17,7 +17,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../../tts/playAnywhere/browserCaptureFixture'
+} from '../../test/browser/browserCaptureFixture'
 
 it.skipIf(!browser)('preserves the reading position across appends, lazy paging, and completion in Chromium', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'papercut-live-reader-'))

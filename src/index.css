@@ -326,6 +326,9 @@ textarea {
 }
 
 .job-cancel-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   justify-self: start;
   min-height: 2rem;
   padding: 0 0.7rem;
@@ -336,6 +339,13 @@ textarea {
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
+}
+
+.job-cancel-button svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  fill: currentcolor;
 }
 
 .job-cancel-button:focus-visible {
@@ -362,14 +372,14 @@ textarea {
   color: var(--text-heading);
 }
 
-:is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress) {
+:is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress, .document-batch-progress) {
   height: 0.5rem;
   overflow: hidden;
   border-radius: var(--radius-full);
   background: var(--border);
 }
 
-:is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress) > span {
+:is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress, .document-batch-progress) > span {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -377,7 +387,7 @@ textarea {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress) > span {
+  :is(.translation-progress-meter, .audio-progress-meter, .pdf-recognition-progress, .document-batch-progress) > span {
     transition: width 0.2s linear;
   }
 

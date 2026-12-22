@@ -164,6 +164,8 @@ function App() {
     cancelDocumentBatch,
     createLibraryFolder,
     dismissDocumentImportStatus,
+    discardRecognition,
+    setPausedNotice,
     documentImport,
     importDocumentPaths,
     importDocumentPhotos,
@@ -630,7 +632,7 @@ function App() {
                     pageCount={selectedDocument.sections}
                     legacyImport={selectedDocument.source === 'upload' && !selectedDocument.ocrGeneration}
                     textStatus={selectedDocument.textStatus}
-                    status={documentImport}
+                    status={library.recognitionStatus}
                     onCancel={cancelDocumentBatch}
                     onRecognize={recognizeDocumentText}
                     mynaInstalled={mynaModel.status?.installed}
@@ -816,6 +818,7 @@ function App() {
             groupedDocs={libraryGroupedDocs}
             docFilterLower={libraryDocFilterLower}
             documentImport={documentImport}
+            noticeTone={library.noticeTone}
             operationBusy={libraryOperationBusy}
             documentScannerSupported={documentScanner.supported}
             documentPhotoImportSupported={documentScanner.photoImportSupported}
@@ -832,6 +835,10 @@ function App() {
             onDeleteDocument={handleDeleteUploadedDocument}
             onDeleteDocuments={handleDeleteUploadedDocuments}
             onDeleteLibraryFolder={handleDeleteUploadedLibraryFolder}
+            onManageOcr={documentImport.recognitionEngine === 'myna' && !mynaModel.status?.installed
+              ? () => setModelsOrigin('ocr') : undefined}
+            onDiscardRecognition={discardRecognition}
+            onNoticePause={paused => setPausedNotice(paused ? documentImport : undefined)}
             onDismissDocumentImportStatus={dismissDocumentImportStatus}
             onMoveLibraryItems={moveLibraryItems}
             onRecognizeDocument={recognizeDocumentText}

@@ -43,6 +43,8 @@ export interface PdfRecognitionProgress {
   phase: 'preparing' | 'recognizing' | 'indexing'
   pageNumber: number
   pageCount: number
+  completed?: number
+  targets?: number
 }
 
 export type PdfRecognitionIssues = Omit<PdfReview, 'engine' | 'language'>
@@ -69,6 +71,8 @@ interface PdfRecognitionOptions {
   onProgress?: (progress: PdfRecognitionProgress) => void
   improveIssues?: PdfRecognitionIssues
   attempt?: string
+  onStarted?: () => void
+  onInterrupted?: (attempt: string) => boolean
   engine?: PdfOcrEngine
 }
 
@@ -104,6 +108,7 @@ export async function recognizePdfDocument(
   })
   const attempt = options.attempt ?? newPdfRecognitionAttempt()
   await beginUploadedPdfRecognition(document.url, attempt)
+  options.onStarted?.()
   const discard = () => discardUploadedPdfRecognition(document.url, attempt).catch(() => undefined)
   const abort = () => {
     void discard()
@@ -113,7 +118,10 @@ export async function recognizePdfDocument(
     throwIfPdfAborted(options.signal)
     return await recognizePdfAttempt(document, language, options, attempt)
   } catch (error) {
-    await discard()
+    const canRetry = !options.signal?.aborted && !(error instanceof PdfRecognitionNoTextError)
+    if (!canRetry || !options.onInterrupted?.(attempt)) {
+      await discard()
+    }
     throw error
   } finally {
     options.signal?.removeEventListener('abort', abort)
@@ -167,6 +175,8 @@ async function recognizePdfAttempt(
       unrecognizedPages: [],
       lowConfidencePages: [],
     }
+    let completed = 0
+    const targets = improvePages.size || pdf.numPages
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
       throwIfPdfAborted(options.signal)
       const pageIndex = pageNumber - 1
@@ -182,6 +192,15 @@ async function recognizePdfAttempt(
       const priorEngine = existing && pdfOcrEngineOf(existing)
       const improvingPage = improvePages.has(pageNumber)
       const defaultTesseractPass = engine.id === 'tesseract' && !improvingPage
+      // Repairs outside a targeted retry don't count toward its progress.
+      const target = !improvePages.size || improvingPage
+      options.onProgress?.({
+        phase: 'recognizing',
+        pageNumber,
+        pageCount: pdf.numPages,
+        completed,
+        targets,
+      })
       let jobFailure = false
       async function store(layer: PdfPageTextLayer) {
         jobFailure = true
@@ -220,11 +239,6 @@ async function recognizePdfAttempt(
         // Only interrupted attempts with matching language, engine and scope share staged pages.
         jobFailure = true
         const staged = await readRecognitionLayer(document.url, pageIndex, attempt)
-        options.onProgress?.({
-          phase: 'recognizing',
-          pageNumber,
-          pageCount: pdf.numPages,
-        })
         await engine.start?.()
         jobFailure = false
         throwIfPdfAborted(options.signal)
@@ -292,6 +306,9 @@ async function recognizePdfAttempt(
         console.warn(`Unable to recognize PDF page ${pageNumber}:`, error)
         issues.failedPages.push(pageNumber)
       } finally {
+        if (target) {
+          completed++
+        }
         if (acceptedPages.at(-1) !== pageIndex) {
           hasPreview ||= Boolean(existing?.hasPreview)
         }

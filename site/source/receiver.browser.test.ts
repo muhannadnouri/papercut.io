@@ -23,7 +23,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../../src/tts/playAnywhere/browserCaptureFixture'
+} from '../../src/test/browser/browserCaptureFixture'
 
 const receiver = resolve('site/cast/receiver')
 const url = (path: string) => pathToFileURL(path).href

@@ -14,7 +14,7 @@ import { build } from 'vite'
 import {
   browser,
   runBrowserFixture,
-} from './browserCaptureFixture'
+} from '../../test/browser/browserCaptureFixture'
 import {
   afterAll,
   beforeAll,

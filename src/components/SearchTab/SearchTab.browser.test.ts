@@ -19,7 +19,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../../tts/playAnywhere/browserCaptureFixture'
+} from '../../test/browser/browserCaptureFixture'
 
 const directory = mkdtempSync(join(tmpdir(), 'papercut-search-layout-'))
 const css = readFileSync(resolve('src/components/SearchTab/SearchTab.css'), 'utf8')
