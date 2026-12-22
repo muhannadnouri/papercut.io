@@ -191,26 +191,7 @@ impl PageReader {
             }
             refine(&mut self.refiner, gray, &mut line)?;
             let strip = crop::line_ink(gray, &line.centre, line.height)?;
-            let low = strip.resize(32);
-            let probabilities = classify::<3>(&mut self.router, &low, ROUTER_WIDTH, true)?;
-            let mut groups = [0, 1, 2];
-            groups.sort_by(|&a, &b| probabilities[b].total_cmp(&probabilities[a]));
-            let mut stems = ["", "_C", "_W_woth"];
-            if groups[0] == 2 || (groups[1] == 2 && probabilities[groups[0]] < 0.9) {
-                let experts = classify::<6>(&mut self.experts, &low, ROUTER_WIDTH, true)?;
-                let options = ["_W_wina", "_W_winb", "_W_woth", "_W_wsea"];
-                let expert = (2..6)
-                    .max_by(|&a, &b| experts[a].total_cmp(&experts[b]))
-                    .unwrap();
-                stems[2] = options[expert - 2];
-            }
-            let mut result = self.read_line(stems[groups[0]], &low, &strip)?;
-            if probabilities[groups[0]] < 0.9 {
-                let alternate = self.read_line(stems[groups[1]], &low, &strip)?;
-                if alternate.1 > result.1 {
-                    result = alternate;
-                }
-            }
+            let mut result = self.read_strip(strip)?;
             let mut number_confirmed = false;
             // Page numbers near the edges need independent confirmation before
             // they can become destinations for Arabic contents links.
@@ -299,6 +280,30 @@ impl PageReader {
         ))
     }
 
+    pub(super) fn read_strip(&mut self, strip: crop::InkStrip) -> NativeResult<(String, f32)> {
+        let low = strip.resize(32);
+        let probabilities = classify::<3>(&mut self.router, &low, ROUTER_WIDTH, true)?;
+        let mut groups = [0, 1, 2];
+        groups.sort_by(|&a, &b| probabilities[b].total_cmp(&probabilities[a]));
+        let mut stems = ["", "_C", "_W_woth"];
+        if groups[0] == 2 || (groups[1] == 2 && probabilities[groups[0]] < 0.9) {
+            let experts = classify::<6>(&mut self.experts, &low, ROUTER_WIDTH, true)?;
+            let options = ["_W_wina", "_W_winb", "_W_woth", "_W_wsea"];
+            let expert = (2..6)
+                .max_by(|&a, &b| experts[a].total_cmp(&experts[b]))
+                .unwrap();
+            stems[2] = options[expert - 2];
+        }
+        let mut result = self.read_line(stems[groups[0]], &low, &strip)?;
+        if probabilities[groups[0]] < 0.9 {
+            let alternate = self.read_line(stems[groups[1]], &low, &strip)?;
+            if alternate.1 > result.1 {
+                result = alternate;
+            }
+        }
+        Ok(result)
+    }
+
     fn read_line(
         &mut self,
         stem: &'static str,
@@ -326,7 +331,7 @@ impl PageReader {
         Ok((logical_text(&logical), confidence))
     }
 
-    fn arabic_crop(
+    pub(super) fn arabic_crop(
         &mut self,
         gray: &GrayImage,
         line: &detector::DetectedLine,

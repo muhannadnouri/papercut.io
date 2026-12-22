@@ -172,12 +172,16 @@ Myna on the crop. A candidate must replace only the marker with one letter
 of the same script. Every other character must match exactly, including
 spaces, numbers, direction controls and diacritics.
 
-Each page reports its rotation, line count, elapsed retry time in milliseconds
-and individual outcomes. Compare candidates with the page image. Count missed
+Each page reports rotation, line count and total retry time in milliseconds.
+For each valid crop, compare the full detector (`page`) with a horizontal
+strip sent straight to the same script router and readers (`direct`). Arabic
+targets also run the existing Arabic fallback reader at the same height
+(`arabic`). Each method reports its reading, outcome and time in microseconds
+(`us`). An invalid crop skips all three. Compare candidates with the page image. Count missed
 repairs and false changes separately. A page with no retries tells us about
 the trigger's coverage and says nothing about recognition accuracy.
 
-### Pilot Results
+### Phase 3A Pilot Results
 
 A local CPU run used 23 existing benchmark rasters and 18 pages from four
 books. Fresh Myna reads triggered no retries on those 41 pages. Two rotated
@@ -193,7 +197,54 @@ contained Arabic or mixed text. Myna treated two crops as rotated and three
 did not return a single line. The remaining read changed script. Two clean
 controls triggered no retries.
 
-Keep this experiment offline. Compare the line reader directly with the
-current full-page detector on the same crops, particularly short Arabic
-lines. Score against manual transcriptions, including numbers, punctuation
-and diacritics, before considering any replacement of stored text.
+### Phase 3B Paired Comparison
+
+Run the same command with `--release` before the test separator. Both methods
+receive the same upright crop and white border. Direct reading assumes a
+horizontal centre line. It skips page orientation, line detection, geometry
+refinement and page context. The normal recognition pipeline still runs all
+those steps.
+
+| Local sample | Page detector | Direct line |
+| --- | ---: | ---: |
+| Embedded text, 49 pages, 2,000 px long edge | 2/9 | 2/9 |
+| Same pages downsampled to 1,280 px | 2/9 | 2/9 |
+| Synthetic damaged lines | 3/28 | 8/28 |
+| Arabic targets within that synthetic set | 1/14 | 3/14 |
+| Two phone images, four seeded lines | 1/4 | 0/4 |
+| Arabic and mixed-language fixtures, three seeded lines | 1/3 | 0/3 |
+
+Counts show candidates passing the unchanged single-letter check out of
+triggered lines. Sample sets overlap. The synthetic test rendered 20 strings
+in DejaVu Sans at 24 and 44 px. All candidates matched the original strings.
+The 12 clean controls triggered no retries. The 23 fresh benchmark rasters
+also produced no retries. For the phone and mixed-language comparison,
+I manually marked line boxes and inserted one damaged character per line.
+The only phone success came from the simulated image. Neither approach
+recovered the two widely spaced headings on the physical phone capture.
+
+On the nine natural triggers I compared each affected word with the
+printed page. Both methods recovered five target words, including two
+hyphenated compounds. Only two whole lines passed. One reread recovered
+the word but changed the copyright sign. Four transliterations still lost
+or changed diacritics. Agreement between readers is insufficient evidence
+for automatic corrections because they share a recognizer.
+
+Explicit Arabic routing passed the same three synthetic cases as automatic
+routing and neither of the two Arabic targets on the additional fixtures.
+It sometimes recovered the word while changing Arabic-Indic digits or the
+order of a Latin label and number in RTL text. The guard rejected those
+lines. Keep comparisons in logical text order.
+
+Three Linux CPU release runs produced identical readings on the paired
+inputs. Median time per natural retry was 11.0 ms for page detection and
+5.6 ms for direct reading at 2,000 px. At 1,280 px it was 10.1 ms and
+5.1 ms respectively. These timings exclude shared cropping and initial
+recognition. Page detection ran first and could warm the shared reader.
+The Android ARM64 library passed a compile check. Neither downsampling nor
+phone imagery measures device latency, battery use or peak memory.
+
+Keep the experiment offline. Next, compare word-only repairs using known
+word boundaries and verified neighbouring text. Include clean but unusual
+words, real Arabic scans and additional books with damaged text. Measure
+false replacements and verify on a physical phone before integration.

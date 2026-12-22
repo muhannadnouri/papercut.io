@@ -64,7 +64,7 @@ fn plausible(original: &str, retry: &str) -> bool {
             .all(|c| letter(c) && scripts.get(c) == scripts.get(anchor))
 }
 
-fn crop(gray: &GrayImage, [x0, y0, x1, y1]: [f32; 4]) -> Option<GrayImage> {
+fn crop(gray: &GrayImage, [x0, y0, x1, y1]: [f32; 4]) -> Option<(GrayImage, u32)> {
     if !(0. <= x0
         && x0 < x1
         && x1 <= gray.width() as f32
@@ -103,7 +103,7 @@ fn crop(gray: &GrayImage, [x0, y0, x1, y1]: [f32; 4]) -> Option<GrayImage> {
         pad.into(),
         pad.into(),
     );
-    Some(out)
+    Some((out, pad))
 }
 
 #[test]
@@ -143,12 +143,12 @@ fn crop_excludes_adjacent_rows_and_pads_page_edges() {
     for y in [3, 8, 9, 15] {
         img.put_pixel(0, y, Luma([0]));
     }
-    let out = crop(&img, [0., 4., 24., 14.]).unwrap();
+    let (out, pad) = crop(&img, [0., 4., 24., 14.]).unwrap();
     assert_eq!(out.pixels().filter(|p| p[0] == 0).count(), 2);
-    assert_eq!(out.get_pixel(5, 9)[0], 0);
+    assert_eq!(out.get_pixel(pad, pad + 4)[0], 0);
     assert!(crop(&img, [0., 0., 24., 2.]).is_none());
     assert!(crop(&img, [0., 4., 25., 14.]).is_none());
-    let tight = crop(&img, [0., 8., 24., 14.]).unwrap();
+    let (tight, _) = crop(&img, [0., 8., 24., 14.]).unwrap();
     assert_eq!(tight.pixels().filter(|p| p[0] == 0).count(), 2);
 }
 
@@ -158,7 +158,7 @@ fn benchmark_rereads() {
     let models = PathBuf::from(env::var_os("PAPERCUT_MYNA_MODELS").unwrap());
     let dir = PathBuf::from(env::var_os("PAPERCUT_MYNA_RASTERS").unwrap());
     let mut worker = models::load(&models, || Ok(())).unwrap();
-    let mut read = |gray: &GrayImage| {
+    let read = |worker: &mut page::PageReader, gray: &GrayImage| {
         let native = PageTextLayer {
             schema_version: 1,
             page_index: 0,
@@ -185,7 +185,7 @@ fn benchmark_rereads() {
                 0,
             )
         } else {
-            let (lines, rotation, _, _) = read(&gray).unwrap();
+            let (lines, rotation, _, _) = read(&mut worker, &gray).unwrap();
             (
                 lines.into_iter().map(|l| (l.text, l.bounds)).collect(),
                 rotation,
@@ -195,29 +195,57 @@ fn benchmark_rereads() {
         let mut retries = vec![];
         if rotation == 0 {
             for (text, bounds) in &lines {
-                if suspect(text).is_none() {
+                let Some((_, anchor)) = suspect(text) else {
                     continue;
-                }
-                let (outcome, retry) = match crop(&gray, *bounds) {
-                    None => ("invalid_crop", None),
-                    Some(img) => match read(&img) {
-                        Err(e) => panic!("Failed to read {file:?} at {bounds:?}: {e}"),
-                        Ok((_, angle, _, _)) if angle != 0 => ("rotated", None),
-                        Ok((lines, _, _, _)) if lines.len() != 1 => ("not_single_line", None),
-                        Ok((mut lines, _, _, _)) => {
-                            let retry = lines.remove(0).text;
-                            let outcome = if plausible(text, &retry) {
-                                "candidate"
-                            } else {
-                                "rejected"
-                            };
-                            (outcome, Some(retry))
-                        }
-                    },
                 };
+                let Some((img, pad)) = crop(&gray, *bounds) else {
+                    retries.push(serde_json::json!({"bounds": bounds, "outcome": "invalid_crop"}));
+                    continue;
+                };
+                let measure = |now: std::time::Instant, result: Result<String, &str>| {
+                    let us = now.elapsed().as_micros();
+                    let outcome = match &result {
+                        Ok(s) if plausible(text, s) => "candidate",
+                        Ok(_) => "rejected",
+                        Err(reason) => reason,
+                    };
+                    serde_json::json!({"retry": result.ok(), "outcome": outcome, "us": us})
+                };
+                let now = std::time::Instant::now();
+                let (mut detected, angle, _, _) = read(&mut worker, &img).unwrap();
+                let page = measure(
+                    now,
+                    match detected.len() {
+                        _ if angle != 0 => Err("rotated"),
+                        1 => Ok(detected.remove(0).text),
+                        _ => Err("not_single_line"),
+                    },
+                );
+
+                let now = std::time::Instant::now();
+                // Use the content box inside the white border, without redetecting the line.
+                let pad = pad as f32;
+                let y = img.height() as f32 / 2.;
+                let centre = [[pad, y], [img.width() as f32 - pad, y]];
+                let height = img.height() as f32 - 2. * pad;
+                let strip = super::crop::line_ink(&img, &centre, height).unwrap();
+                let direct = measure(now, Ok(worker.read_strip(strip).unwrap().0));
+
+                // Isolate script routing from crop geometry on Arabic targets.
+                let arabic = (CodePointMapData::<Script>::new().get(anchor) == Script::Arabic)
+                    .then(|| {
+                        let now = std::time::Instant::now();
+                        let line = super::detector::DetectedLine {
+                            centre: centre.to_vec(),
+                            height,
+                            score: 1.0,
+                        };
+                        let reading = worker.arabic_crop(&img, &line, 1.0).unwrap().unwrap();
+                        measure(now, Ok(reading.0))
+                    });
                 retries.push(serde_json::json!({
-                    "original": text, "bounds": bounds,
-                    "retry": retry, "outcome": outcome,
+                    "original": text, "bounds": bounds, "page": page,
+                    "direct": direct, "arabic": arabic,
                 }));
             }
         }
