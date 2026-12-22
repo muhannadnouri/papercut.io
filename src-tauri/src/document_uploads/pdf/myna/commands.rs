@@ -65,9 +65,9 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-// Version 15 rebuilds staged pages with wide or tightly spaced tables.
+// Version 16 rebuilds staged pages with grouped headers and native rotation.
 // Committed layouts stay readable until replaced.
-pub(super) const LAYOUT_VERSION: u8 = 15;
+pub(super) const LAYOUT_VERSION: u8 = 16;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -495,6 +495,7 @@ fn recognize_layer_checked(
             }
         })
         .collect();
+    super::super::table_headers::recover(&mut layer);
     validate(&layer)?;
     Ok(Some(layer))
 }
