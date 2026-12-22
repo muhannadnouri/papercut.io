@@ -278,7 +278,11 @@ pub(crate) fn reading_seam_edges(page: PageTextLayer) -> ReadingSeamEdges {
 pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool) -> bool {
     let previous = previous.trim_end();
     let next = next.trim_start();
-    if ends_sentence(previous) || catalog_number(next).is_some() {
+    if ends_sentence(previous)
+        || catalog_number(next).is_some()
+        || inline_index_reference(previous)
+        || index_cross_reference(previous)
+    {
         return false;
     }
     let last = previous.chars().next_back();
@@ -588,6 +592,8 @@ fn cross_references_need_a_destination_before_the_next_subject() {
         "الميناء، ١٢؛ انظر أيضًا المرفأ",
     ] {
         assert!(index_entry_complete(line), "{line}");
+        assert!(!reading_continues(line, "Boats, 13", true));
+        assert!(!reading_continues(line, "المراكب، ١٣", true));
     }
     for line in [
         "Harbor, 12; see also",
