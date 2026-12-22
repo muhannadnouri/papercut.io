@@ -115,10 +115,10 @@ figure img {{ max-width: 100%; height: auto }}
 .export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
 .export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
 .contents {{ list-style: none; padding: 0 }}
-.contents li {{ display: flex; justify-content: space-between; gap: 1em }}
+.contents li {{ display: flex; justify-content: space-between; gap: 1em; overflow-wrap: anywhere }}
 .uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
 .contents-note {{ font-size: 0.875em }}
-.contents li > :last-child {{ flex-shrink: 0; unicode-bidi: isolate }}
+.contents li > :last-child {{ max-inline-size: 45%; flex-shrink: 0; unicode-bidi: isolate }}
 [role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
 [role="doc-backlink"] {{ display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 0.25em }}
 :is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
@@ -422,6 +422,29 @@ pub(super) fn write_html(
     } else {
         ("und", "", "")
     };
+    let outlines: Vec<_> = pages.iter().map(|blocks| is_outline_page(blocks)).collect();
+    let mut headings = HashMap::new();
+    for (index, blocks) in pages.iter().enumerate() {
+        if outlines[index]
+            || blocks
+                .iter()
+                .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        {
+            continue;
+        }
+        for block in blocks {
+            if let ReadingBlock::Heading { text, secondary } = block {
+                if *secondary && !predominantly_arabic(text.chars()) {
+                    continue;
+                }
+                headings
+                    .entry(heading_key(text))
+                    .and_modify(|page| *page = None)
+                    .or_insert(Some(index + 1));
+            }
+        }
+    }
+    recover_contents_rows(&mut pages, &headings, &included);
     mark_cross_page_notes(&mut pages);
     let notes = index_notes(&pages, &included, &options.navigation.notes);
     let mut compounds = HashSet::new();
@@ -504,28 +527,6 @@ pub(super) fn write_html(
                     .entry(number + offset as u32)
                     .and_modify(|page| *page = None)
                     .or_insert(Some(start + offset + 1));
-            }
-        }
-    }
-    let outlines: Vec<_> = pages.iter().map(|blocks| is_outline_page(blocks)).collect();
-    let mut headings = HashMap::new();
-    for (index, blocks) in pages.iter().enumerate() {
-        if outlines[index]
-            || blocks
-                .iter()
-                .any(|block| matches!(block, ReadingBlock::Contents(_)))
-        {
-            continue;
-        }
-        for block in blocks {
-            if let ReadingBlock::Heading { text, secondary } = block {
-                if *secondary && !predominantly_arabic(text.chars()) {
-                    continue;
-                }
-                headings
-                    .entry(heading_key(text))
-                    .and_modify(|page| *page = None)
-                    .or_insert(Some(index + 1));
             }
         }
     }

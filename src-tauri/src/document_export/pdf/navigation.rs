@@ -125,6 +125,64 @@ pub(super) fn remove_running_furniture(
     labels
 }
 
+// A chapter number can be a separate block at the destination. Prefer
+// the full title and never disambiguate duplicate titles by dropping words.
+fn chapter_target(label: &str, headings: &HashMap<String, Option<usize>>) -> Option<usize> {
+    if let Some(page) = headings.get(&heading_key(label)) {
+        return *page;
+    }
+    let (prefix, title) = label.trim().split_once(char::is_whitespace)?;
+    if prefix.chars().count() > 3
+        || page_number(prefix).is_none()
+        || title.chars().filter(|c| c.is_alphabetic()).count() < 4
+    {
+        return None;
+    }
+    headings.get(&heading_key(title)).copied().flatten()
+}
+
+// An OCR contents pass can leave Roman numerals and ranges as plain text.
+// Preserve the token verbatim. Only promote rows with a unique destination.
+pub(super) fn recover_contents_rows(
+    pages: &mut [Vec<ReadingBlock>],
+    headings: &HashMap<String, Option<usize>>,
+    included: &[bool],
+) {
+    for blocks in pages {
+        if !blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        {
+            continue;
+        }
+        for block in blocks {
+            let ReadingBlock::Paragraph(lines) = block else {
+                continue;
+            };
+            let [line] = lines.as_slice() else { continue };
+            let Some((label, token)) = line.trim().rsplit_once(char::is_whitespace) else {
+                continue;
+            };
+            let roman = token.chars().all(|c| "ivxlcdmIVXLCDM".contains(c));
+            let range = token
+                .split_once(['-', '–', '—'])
+                .is_some_and(|(a, b)| page_number(a).is_some() && page_number(b).is_some());
+            if token.len() > 24 || !(roman || range || page_number(token).is_some()) {
+                continue;
+            }
+            let Some(page) = chapter_target(label, headings) else {
+                continue;
+            };
+            if included[page - 1] {
+                *block = ReadingBlock::Contents(vec![(
+                    label.trim().into(),
+                    ContentsPage::Uncertain(token.into()),
+                )]);
+            }
+        }
+    }
+}
+
 /// A printed page label may differ from the PDF position. For Arabic entries
 /// OCR can also reorder digits, so require title evidence before trusting a
 /// number. The second return value flags uncertainty even for a usable link.
@@ -142,7 +200,7 @@ pub(super) fn contents_target(
         ContentsPage::Uncertain(_) => None,
     };
     let printed = number.and_then(|number| printed_pages.get(&number).copied().flatten());
-    let heading = headings.get(&heading_key(label)).copied().flatten();
+    let heading = chapter_target(label, headings);
     let target = if arabic_title {
         heading.or_else(|| {
             printed.filter(|&page| {

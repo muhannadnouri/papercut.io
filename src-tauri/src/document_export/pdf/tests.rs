@@ -862,3 +862,74 @@ fn alternating_margin_variants_do_not_remove_a_chapter_title() {
         .iter()
         .all(|blocks| matches!(blocks.first(), Some(ReadingBlock::Paragraph(_)))));
 }
+
+#[test]
+fn recovers_only_corroborated_contents_rows_in_both_layouts() {
+    for continuous in [false, true] {
+        let title = |text: &str| ReadingBlock::Heading {
+            text: text.into(),
+            secondary: false,
+        };
+        let row = |text: &str| ReadingBlock::Paragraph(vec![text.into()]);
+        let pages = vec![
+            vec![
+                ReadingBlock::Contents(vec![("Overview".into(), ContentsPage::Number(1))]),
+                row("2 A NEW JOURNEY II"),
+                row("Foreword ix"),
+                row("٣ رحلة جديدة ١٢–١٣"),
+                row("Appendix IV"),
+                row("Unknown V"),
+            ],
+            vec![title("A New Journey")],
+            vec![title("Foreword")],
+            vec![title("رحلة جديدة")],
+            vec![title("Appendix")],
+            vec![title("Appendix")],
+        ];
+        let mut out = Vec::new();
+        write_html(
+            &mut out,
+            "Guide",
+            "source",
+            false,
+            pages,
+            &[],
+            &[],
+            &[],
+            &[],
+            ReadingCopyOptions {
+                continuous,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(out).unwrap();
+        assert!(html.contains(r##"href="#page-2">2 A NEW JOURNEY</a>"##));
+        assert!(html.contains(r##"href="#page-3">Foreword</a>"##));
+        assert!(html.contains(r##"href="#page-4">٣ رحلة جديدة</a>"##));
+        assert!(html.contains(">١٢–١٣</span>"));
+        assert!(html.contains("Appendix IV</p>"));
+        assert!(html.contains("Unknown V</p>"));
+    }
+}
+
+#[test]
+fn omitted_chapters_and_duplicate_titles_do_not_gain_contents_links() {
+    let mut pages = vec![
+        vec![
+            ReadingBlock::Contents(vec![("Start".into(), ContentsPage::Number(1))]),
+            ReadingBlock::Paragraph(vec!["2 Hidden Chapter XI".into()]),
+            ReadingBlock::Paragraph(vec!["3 Shared Title XII".into()]),
+        ],
+        vec![],
+        vec![],
+    ];
+    let headings = HashMap::from([
+        ("hidden chapter".into(), Some(2)),
+        ("shared title".into(), None),
+    ]);
+    recover_contents_rows(&mut pages, &headings, &[true, false, true]);
+    assert!(pages[0][1..]
+        .iter()
+        .all(|b| matches!(b, ReadingBlock::Paragraph(_))));
+}

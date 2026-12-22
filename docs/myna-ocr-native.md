@@ -76,6 +76,12 @@ numbers. It keeps captioned figures and checks saved previews for linework
 such as maps and family trees. Expand **Preview PDF Page** to check artwork.
 Re-exporting leaves saved text and review flags unchanged.
 
+Both HTML layouts use the saved line breaks to separate index entries and
+numbered references and to rejoin prose mistaken for headings. If two rows
+were saved as one line, run recognition again to check their positions.
+On contents pages, a unique chapter title can restore a link even when the
+printed number is unclear. The original uncertain number stays underlined.
+
 If a diagram has no saved preview or you see stray characters at word breaks,
 choose **Recognize Entire PDF** with Myna, then export again. Check the result
 against the original PDF. Faint or curved lines can still escape detection.
