@@ -973,3 +973,46 @@ fn hanging_index_rows_survive_both_html_layouts() {
         assert!(html.contains(">Bridge, 29</p>"));
     }
 }
+
+#[test]
+fn punctuation_led_fragments_finish_the_previous_paragraph() {
+    for continuous in [true, false] {
+        for (first, fragment, last) in [
+            (
+                "She walked away",
+                ", as though the meeting was over. 12",
+                "The next day came.",
+            ),
+            ("سار نحو المدينة", "، ثم عاد.", "في اليوم التالي."),
+        ] {
+            let pages = vec![vec![
+                ReadingBlock::Paragraph(vec![first.into()]),
+                ReadingBlock::Heading {
+                    text: fragment.into(),
+                    secondary: false,
+                },
+                ReadingBlock::Paragraph(vec![last.into()]),
+            ]];
+            let mut bytes = Vec::new();
+            write_html(
+                &mut bytes,
+                "Book",
+                "source",
+                false,
+                pages,
+                &[],
+                &[],
+                &[],
+                &[],
+                ReadingCopyOptions {
+                    continuous,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let html = String::from_utf8(bytes).unwrap();
+            assert!(html.contains(&format!("{first}{fragment}</p>")));
+            assert!(html.contains(&format!(">{last}</p>")));
+        }
+    }
+}

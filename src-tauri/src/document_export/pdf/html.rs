@@ -979,6 +979,9 @@ pub(super) fn line_separator(
     next: &str,
     compounds: &HashSet<String>,
 ) -> &'static str {
+    if next.starts_with([',', '،', '؛', ';']) {
+        return "";
+    }
     match visual_line_join(text, next, compounds) {
         LineJoin::Space => " ",
         LineJoin::RemoveHyphen => {

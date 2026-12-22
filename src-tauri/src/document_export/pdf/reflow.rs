@@ -30,7 +30,8 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
         let ReadingBlock::Heading { text, .. } = &blocks[i] else {
             continue;
         };
-        if !prose_fragment(text) {
+        let punctuation = text.starts_with([',', '،', '؛', ';']);
+        if !prose_fragment(text) && !(punctuation && text.split_whitespace().count() >= 2) {
             continue;
         }
         let previous = match i.checked_sub(1).and_then(|j| blocks.get(j)) {
@@ -42,8 +43,25 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
             Some(ReadingBlock::Heading { text, .. }) if prose_fragment(text) => Some(text),
             _ => None,
         };
-        let left = previous.is_some_and(|line| reading_continues(line, text, true));
-        let right = next.is_some_and(|line| reading_continues(text, line, true));
+        // A detached citation or an address ending in a proper name can
+        // look like unfinished prose. A capital alone is weak evidence.
+        let previous = previous.filter(|line| {
+            let line = line.trim();
+            let citation = (line.starts_with('(') && line.ends_with(')'))
+                || (line.starts_with('[') && line.ends_with(']'));
+            let metadata = line.contains([',', '،'])
+                && line.chars().any(char::is_numeric)
+                && line
+                    .split_whitespace()
+                    .next_back()
+                    .is_some_and(|w| w.starts_with(char::is_uppercase));
+            !citation && !metadata
+        });
+        let left = previous.is_some_and(|line| {
+            reading_continues(line, text, true)
+                || punctuation && line.ends_with(char::is_alphanumeric)
+        });
+        let right = !punctuation && next.is_some_and(|line| reading_continues(text, line, true));
         // A capital can start a proper name in mid-sentence. Only use this
         // weaker cue between substantial lines, never across a quotation end.
         let capital = |a: &str, b: &str| {
@@ -55,7 +73,7 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
         };
         let lowercase_tail = next.is_some_and(|line| line.starts_with(char::is_lowercase));
         let bridge = right && lowercase_tail && previous.is_some_and(|line| capital(line, text));
-        let forward = !left && next.is_some_and(|line| capital(text, line));
+        let forward = !punctuation && !left && next.is_some_and(|line| capital(text, line));
         if !left && !right && !forward {
             continue;
         }
@@ -283,5 +301,26 @@ fn completed_cross_references_release_the_next_subject() {
         )];
         separate_entries(&mut blocks, None);
         assert_eq!(blocks.len(), 5);
+    }
+}
+
+#[test]
+fn detached_sources_do_not_absorb_the_next_paragraph() {
+    for source in [
+        "(Book iii, 9, 14)",
+        "[المصدر، ٢٣]",
+        "Press, 12 Hill Road, New Zealand",
+    ] {
+        let mut blocks = vec![
+            ReadingBlock::Paragraph(vec![source.into()]),
+            ReadingBlock::Heading {
+                text: "Travelers who arrived at the station".into(),
+                secondary: false,
+            },
+            ReadingBlock::Paragraph(vec!["found the doors closed.".into()]),
+        ];
+        restore_prose(&mut blocks);
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(blocks[0], ReadingBlock::Paragraph(vec![source.into()]));
     }
 }
