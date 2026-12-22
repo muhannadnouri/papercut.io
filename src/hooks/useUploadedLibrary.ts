@@ -256,7 +256,7 @@ export function useUploadedLibrary() {
   // A Library notice can temporarily hide recovery. The viewer must still
   // offer the saved operation instead of letting a new retry replace it.
   const interrupted = useMemo(() => inventoryLoaded && !operationInProgress && documentImport.status !== 'recognizing'
-    ? getInterruptedPdfRecognitionJob() : null, [inventoryLoaded, operationInProgress, documentImport.status])
+    ? getInterruptedPdfRecognitionJob() : null, [inventoryLoaded, operationInProgress, documentImport])
   const recovery = useMemo<DocumentImportStatus | undefined>(() => {
     if (!interrupted) {
       return
@@ -333,6 +333,7 @@ export function useUploadedLibrary() {
   ) => {
     const attempt = savedAttempt ?? newPdfRecognitionAttempt()
     let opened = false
+    let retained = false
     setDocumentImport({
       status: 'recognizing',
       format: 'pdf-ocr',
@@ -345,7 +346,10 @@ export function useUploadedLibrary() {
       const recognition = await recognizePdfDocument(document, recognitionLanguage, {
         signal,
         attempt,
-        onInterrupted: savedAttempt ? pausePdfRecognitionJob : undefined,
+        onInterrupted: savedAttempt ? () => {
+          retained = pausePdfRecognitionJob(attempt)
+          return retained
+        } : undefined,
         onStarted: () => {
           opened = true
           savePdfRecognitionJob(document.url, recognitionLanguage, attempt, improveIssues, recognitionEngine, document.ocrGeneration)
@@ -374,7 +378,8 @@ export function useUploadedLibrary() {
       })
       return recognition
     } catch (err) {
-      if (getInterruptedPdfRecognitionJob()?.documentUrl === document.url) {
+      // A failed storage write can leave the old marker even after native cleanup.
+      if ((!opened || retained) && getInterruptedPdfRecognitionJob()?.documentUrl === document.url) {
         setDocumentImport({
           status: 'error',
           format: 'pdf-ocr',

@@ -29,6 +29,7 @@ it.each(['en', 'ar'])('protects camera scans and links deferred OCR to recovery 
     })
     expect(document.documentElement.dir).toBe(locale === 'ar' ? 'rtl' : 'ltr')
     await click('.job-cancel-button')
+    expect(document.querySelector('.app-dialog-danger')?.textContent).toBe(locale === 'ar' ? 'إيقاف الاستيراد' : 'Stop Importing')
     await click('.app-dialog-cancel')
     expect(cancel).not.toHaveBeenCalled()
     await click('.job-cancel-button')
@@ -56,7 +57,27 @@ it.each(['en', 'ar'])('protects camera scans and links deferred OCR to recovery 
       status: 'imported',
       format: 'scan',
       recognitionDeferred: true,
+      batchResult: {
+        selected: 1,
+        processed: 1,
+        imported: [{
+          id: 'aa',
+          url: '/uploads/aa.pdf',
+          title: 'كتاب',
+          format: 'pdf',
+          sourceKind: 'pdf',
+          sections: 1,
+          importedAtMs: 1,
+          bytes: 100,
+          textStatus: 'recognition-required',
+        }],
+        alreadyInLibrary: [],
+        failures: [],
+        cancelled: false,
+      },
     })
+    expect(host.querySelector('strong')?.textContent).toBe(locale === 'ar'
+      ? 'حُفظ المستند الممسوح ضوئيًا في مكتبتك.' : 'Scan saved to your Library.')
     expect(host.querySelector('button')?.textContent).toBe(locale === 'ar' ? 'مراجعة المهمة السابقة' : 'Review Pending Recognition')
     await click('.pdf-recognition-action-primary')
     expect(review).toHaveBeenCalledOnce()

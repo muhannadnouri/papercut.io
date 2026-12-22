@@ -260,6 +260,8 @@ function DocumentBatchImportStatus({
       })
   } else if (importing) {
     message = t(IMPORT_PREPARATION_KEYS[format])
+  } else if (format === 'scan' && added === 1 && !failures.length) {
+    message = t('library.status.scanSaved')
   } else if (singleDuplicate) {
     message = <>{t('library.status.alreadyPresent')} · <bdi>{alreadyInLibrary[0]}</bdi></>
   } else if (result) {
@@ -310,7 +312,7 @@ function DocumentBatchImportStatus({
             <button type="button" className="app-dialog-danger" onClick={() => {
               setConfirmScan(false)
               void onCancel()
-            }}>{t('library.status.discardScan')}</button>
+            }}>{t('library.status.stopScanImport')}</button>
           </>} />, document.body,
       )}
       {status.recognitionDeferred && <>
