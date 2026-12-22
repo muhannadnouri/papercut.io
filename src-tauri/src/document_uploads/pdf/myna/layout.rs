@@ -8,7 +8,6 @@ use crate::document_uploads::pdf::{
     predominantly_arabic, ContentsPage, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use icu_properties::{props::BidiClass, CodePointMapData};
 use image::{DynamicImage, GenericImageView};
 
 // Coverage rectangles are page coordinates [left, top, right, bottom].
@@ -24,7 +23,7 @@ pub(super) fn analyze<'a>(
         return (Vec::new(), Vec::new(), Vec::new());
     };
     let unit = unit.max(1.0);
-    let rtl = right_to_left(lines);
+    let rtl = super::super::right_to_left(lines.iter().flat_map(|line| line.text.chars()), false);
     let mut ordered: Vec<_> = lines.iter().collect();
     // Short table cells may keep some vertical drift after deskew.
     let overlap = if deskewed { 0.4 } else { 0.5 };
@@ -1154,19 +1153,6 @@ fn height(line: &Line) -> f32 {
 
 fn midpoint(line: &Line) -> f32 {
     (line.layout_bounds[1] + line.layout_bounds[3]) * 0.5
-}
-
-fn right_to_left(lines: &[Line]) -> bool {
-    let bidi = CodePointMapData::<BidiClass>::new();
-    let (left, right) = lines
-        .iter()
-        .flat_map(|line| line.text.chars())
-        .filter(|c| c.is_alphabetic())
-        .fold((0, 0), |(left, right), c| match bidi.get(c) {
-            BidiClass::RightToLeft | BidiClass::ArabicLetter => (left, right + 1),
-            _ => (left + 1, right),
-        });
-    right > left
 }
 
 #[cfg(test)]

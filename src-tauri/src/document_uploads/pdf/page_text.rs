@@ -167,6 +167,20 @@ pub(crate) fn page_number(text: &str) -> Option<u32> {
     })
 }
 
+/// Match Myna's reading order when displaying saved cells. Numbers carry
+/// values in either direction, so only letters vote on column order.
+pub(crate) fn right_to_left(text: impl Iterator<Item = char>, fallback: bool) -> bool {
+    use icu_properties::{props::BidiClass, CodePointMapData};
+    let bidi = CodePointMapData::<BidiClass>::new();
+    let (left, right) = text
+        .filter(|c| c.is_alphabetic())
+        .fold((0, 0), |(left, right), c| match bidi.get(c) {
+            BidiClass::RightToLeft | BidiClass::ArabicLetter => (left, right + 1),
+            _ => (left + 1, right),
+        });
+    right > left || (right == left && fallback)
+}
+
 /// Arabic script is shared by multiple languages. Detect script without
 /// guessing whether a document is Arabic, Persian, Urdu, or another language.
 pub(crate) fn predominantly_arabic(text: impl Iterator<Item = char>) -> bool {

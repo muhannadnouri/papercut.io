@@ -942,7 +942,9 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</aside>")?;
                 }
-                ReadingBlock::Table { rows, headers } => write_table(writer, &id, rows, *headers)?,
+                ReadingBlock::Table { rows, headers } => {
+                    write_table(writer, &id, rows, *headers, arabic)?
+                }
             }
         }
         if art_text_open {
@@ -1085,12 +1087,26 @@ fn join_styled_lines(
     (text, runs)
 }
 
+/// Stored rows already follow reading order. Set the grid direction once
+/// so a misread first cell like C932 cannot flip an Arabic table. Cells
+/// resolve their own text direction for embedded codes and punctuation.
 fn write_table(
     writer: &mut impl Write,
     id: &str,
     rows: &[Vec<Option<String>>],
     headers: usize,
+    document_rtl: bool,
 ) -> std::io::Result<()> {
+    let letters = rows
+        .iter()
+        .flatten()
+        .flatten()
+        .flat_map(|cell| cell.chars());
+    let direction = if crate::document_uploads::pdf::right_to_left(letters, document_rtl) {
+        "rtl"
+    } else {
+        "ltr"
+    };
     let spans =
         if headers == 2 && rows.len() > 2 && rows.iter().all(|row| row.len() == rows[0].len()) {
             two_tier_headers(&rows[0], &rows[1])
@@ -1099,7 +1115,7 @@ fn write_table(
         };
     writeln!(
         writer,
-        r#"<div class="table-scroll"><table id="{id}" dir="auto">"#
+        r#"<div class="table-scroll"><table id="{id}" dir="{direction}">"#
     )?;
     for (index, cells) in rows.into_iter().enumerate() {
         if index == 0 && headers > 0 {
@@ -1121,16 +1137,19 @@ fn write_table(
                 continue;
             }
             if index == 0 && rowspan == 2 {
-                writeln!(writer, r#"<th scope="col" rowspan="2">{text}</th>"#)?;
+                writeln!(
+                    writer,
+                    r#"<th scope="col" rowspan="2" dir="auto">{text}</th>"#
+                )?;
             } else if index == 0 && colspan > 1 {
                 writeln!(
                     writer,
-                    r#"<th scope="colgroup" colspan="{colspan}">{text}</th>"#
+                    r#"<th scope="colgroup" dir="auto" colspan="{colspan}">{text}</th>"#
                 )?;
             } else if index < headers {
-                writeln!(writer, r#"<th scope="col">{text}</th>"#)?;
+                writeln!(writer, r#"<th scope="col" dir="auto">{text}</th>"#)?;
             } else {
-                writeln!(writer, "<td>{text}</td>")?;
+                writeln!(writer, r#"<td dir="auto">{text}</td>"#)?;
             }
         }
         writeln!(writer, "</tr>")?;
@@ -1162,4 +1181,22 @@ fn two_tier_headers(
         }
     }
     Some(spans)
+}
+
+#[test]
+fn table_direction_uses_all_cells_and_falls_back_for_numbers() {
+    for (labels, document_rtl, expected) in [
+        (["C932", "عدن", "دمشق"], false, "rtl"),
+        (["رمز", "North Pier", "East Steps"], true, "ltr"),
+        (["١٢", "34", "۵۶"], true, "rtl"),
+        (["١٢", "34", "۵۶"], false, "ltr"),
+    ] {
+        let rows = labels.map(|label| vec![Some(label.to_owned()), None, Some("١٢".into())]);
+        let mut output = Vec::new();
+        write_table(&mut output, "grid", &rows, 1, document_rtl).unwrap();
+        let html = String::from_utf8(output).unwrap();
+        assert!(html.contains(&format!(r#"<table id="grid" dir="{expected}">"#)));
+        assert!(html.contains(r#"<th scope="col" dir="auto">١٢</th>"#));
+        assert!(html.contains(r#"<td dir="auto"></td>"#));
+    }
 }

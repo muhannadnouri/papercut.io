@@ -348,11 +348,11 @@ fn recognize_full_corpus_pdfs() {
                 "english-phone-simulated" => {
                     assert!(html.contains(r#"rowspan="2">Site</th>"#), "{html}");
                     assert!(
-                        html.contains("<td>North Pier</td>\n<td>18</td>\n<td>24</td>"),
+                        html.contains("<td dir=\"auto\">North Pier</td>\n<td dir=\"auto\">18</td>\n<td dir=\"auto\">24</td>"),
                         "{html}"
                     );
                     assert!(
-                        html.contains("<td>East Steps</td>\n<td>11</td>\n<td>16</td>"),
+                        html.contains("<td dir=\"auto\">East Steps</td>\n<td dir=\"auto\">11</td>\n<td dir=\"auto\">16</td>"),
                         "{html}"
                     );
                 }
@@ -367,7 +367,10 @@ fn recognize_full_corpus_pdfs() {
                     assert!(html.contains(r#"<figcaption dir="auto">Figure 1. Water rose across the shift.</figcaption>"#));
                     if fixture == "english-operations-scan" {
                         assert!(html.contains("<table "), "{html}");
-                        assert!(html.contains(r#"<th scope="col">Dawn</th>"#), "{html}");
+                        assert!(
+                            html.contains(r#"<th scope="col" dir="auto">Dawn</th>"#),
+                            "{html}"
+                        );
                         assert!(html.contains(r#"rowspan="2">Site</th>"#));
                         assert!(html.contains(r#"colspan="2">Water level (cm)</th>"#));
                         assert!(html.contains("<li>Record the seal number.</li>"));
