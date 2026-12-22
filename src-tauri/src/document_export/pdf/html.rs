@@ -539,6 +539,7 @@ pub(super) fn write_html(
     for (index, blocks) in pages.iter_mut().enumerate() {
         for block in blocks.iter_mut() {
             block.demote_chart_axes();
+            block.classify_years();
         }
         reflow::separate_entries(blocks, seam_edges.get(index));
         reflow::restore_prose(blocks);

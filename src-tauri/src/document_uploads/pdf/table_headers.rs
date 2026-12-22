@@ -1,6 +1,8 @@
 //! Repair only the reading layout. Search, selection and narration keep the
 //! original positioned lines, including on re-export of an older sidecar.
-use super::page_text::{PageOcr, PageTextBlock, PageTextLayer, ReadingBlock};
+use super::page_text::{
+    number_cell, page_number, PageOcr, PageTextBlock, PageTextLayer, ReadingBlock,
+};
 
 pub(super) fn recover(page: &mut PageTextLayer) {
     let Some(PageOcr::Myna {
@@ -14,7 +16,16 @@ pub(super) fn recover(page: &mut PageTextLayer) {
     let mut i = 0;
     while i < layout.len() {
         let (before, rest) = layout.split_at_mut(i);
+        rest[0].classify_years();
         if let ReadingBlock::Table { rows, headers } = &mut rest[0] {
+            if *headers == 0 && rows.len() >= 2 {
+                if let Some(years) = detached_years(before.last(), &rows[0], &page.blocks) {
+                    rows.insert(0, years);
+                    *headers = 1;
+                    layout.remove(i - 1);
+                    continue;
+                }
+            }
             if *headers == 1 && rows.len() >= 3 {
                 if let Some((count, top)) = parent_row(before, &rows[0], &rows[1], &page.blocks) {
                     rows.insert(0, top);
@@ -26,6 +37,89 @@ pub(super) fn recover(page: &mut PageTextLayer) {
         }
         i += 1;
     }
+}
+
+/// Require a sequence, not just a four-digit amount. A report may switch
+/// from historical to forecast years or repeat the series for another metric.
+fn year_series(labels: &[Option<String>]) -> bool {
+    let year =
+        |s: &str| page_number(s).filter(|v| s.chars().count() == 4 && (1000..=2199).contains(v));
+    let mut previous = None;
+    let mut consecutive = 0;
+    for label in labels {
+        let Some(text) = label.as_deref() else {
+            return false;
+        };
+        let value = if let Some((a, b)) = text.split_once(['–', '-']) {
+            year(a).zip(year(b)).map(|(x, y)| x.max(y))
+        } else {
+            year(text)
+        };
+        let Some(value) = value else { return false };
+        if previous.is_some_and(|last| value.abs_diff(last) == 1) {
+            consecutive += 1;
+        }
+        previous = Some(value);
+    }
+    labels.len() >= 3 && consecutive * 2 >= labels.len()
+}
+
+impl ReadingBlock {
+    pub(crate) fn classify_years(&mut self) {
+        let Self::Table { rows, headers } = self else {
+            return;
+        };
+        let Some(body) = rows.get(*headers..) else {
+            return;
+        };
+        if body.len() < 3 || body[0].len() < 4 {
+            return;
+        }
+        let labels = &body[0][1..];
+        // A column of years or a sequence repeated in the data is ambiguous.
+        if body[0][0].as_deref().is_some_and(number_cell) || !year_series(labels) {
+            return;
+        }
+        if body[1..3].iter().all(|row| {
+            row.len() == body[0].len()
+                && !year_series(&row[1..])
+                && row[1..].iter().flatten().filter(|v| number_cell(v)).count() >= 2
+        }) {
+            *headers += 1;
+        }
+    }
+}
+
+/// Wide year bands can be left in a paragraph when the row label is absent.
+/// Require one positioned heading above each value in a complete body row.
+fn detached_years(
+    previous: Option<&ReadingBlock>,
+    body: &[Option<String>],
+    blocks: &[PageTextBlock],
+) -> Option<Vec<Option<String>>> {
+    let ReadingBlock::Paragraph(labels) = previous? else {
+        return None;
+    };
+    if labels.len() + 1 != body.len() || body.iter().any(Option::is_none) {
+        return None;
+    }
+    let mut years: Vec<_> = labels.iter().cloned().map(Some).collect();
+    if !year_series(&years) {
+        return None;
+    }
+    let mut expected: Vec<_> = labels.iter().collect();
+    expected.extend(body.iter().flatten());
+    let runs = matching_boxes(&expected, blocks)?;
+    let (top, data) = runs.split_at(labels.len());
+    if !top.iter().zip(&data[1..]).all(|(a, b)| {
+        let [x, y, w, h] = a.bounds;
+        let [u, v, width, _] = b.bounds;
+        v > y && v - y <= 4. * h && (x + w / 2. - u - width / 2.).abs() < h
+    }) {
+        return None;
+    }
+    years.insert(0, None);
+    Some(years)
 }
 
 /// A centered group label can miss both column anchors. A vertically
@@ -64,16 +158,7 @@ fn parent_row(
     expected.insert(if count == 1 { 0 } else { groups.len() }, corner);
     expected.extend(labels.iter().flatten());
     expected.push(body.first()?.as_ref()?);
-    // Repeated text in another table is not enough to identify the boxes.
-    let mut hits = blocks.windows(expected.len()).filter(|runs| {
-        runs.iter()
-            .zip(&expected)
-            .all(|(b, t)| b.text.trim() == t.as_str())
-    });
-    let runs = hits.next()?;
-    if hits.next().is_some() {
-        return None;
-    }
+    let runs = matching_boxes(&expected, blocks)?;
     let (parents, lower) = runs.split_at(groups.len() + 1);
     let center = |b: &PageTextBlock| b.bounds[0] + b.bounds[2] / 2.;
     let unit = lower[0].bounds[3];
@@ -170,4 +255,71 @@ fn grouped_headers_require_matching_labels_and_positions() {
     assert_eq!(parent_row(&rtl, &labels, &body, &blocks), Some((2, top)));
     blocks[0].bounds[0] = 15.;
     assert!(parent_row(&rtl, &labels, &body, &blocks).is_none());
+}
+
+fn matching_boxes<'a>(
+    expected: &[&String],
+    blocks: &'a [PageTextBlock],
+) -> Option<&'a [PageTextBlock]> {
+    // Repeated text in another table is not enough to identify the boxes.
+    let mut hits = blocks.windows(expected.len()).filter(|runs| {
+        runs.iter()
+            .zip(expected)
+            .all(|(b, t)| b.text.trim() == t.as_str())
+    });
+    let runs = hits.next()?;
+    if hits.next().is_some() {
+        return None;
+    }
+    Some(runs)
+}
+
+#[test]
+fn year_headers_preserve_digit_scripts_and_reject_ambiguous_values() {
+    for (years, expected) in [
+        (["2020", "2021", "2022"], 1),
+        (["٢٠٢٢", "٢٠٢١", "٢٠٢٠"], 1),
+        (["۲۰۱۹–۲۰۲۰", "۲۰۲۱", "۲۰۲۲"], 1),
+        (["2000", "2000", "2000"], 0),
+        (["1.20", "1.21", "1.22"], 0),
+    ] {
+        let mut top = vec![Some("مدينة".into())];
+        top.extend(years.map(|s| Some(s.into())));
+        let data = ["عدن", "١", "٢", "٣"].map(|s| Some(s.into())).to_vec();
+        let mut table = ReadingBlock::Table {
+            rows: vec![top.clone(), data.clone(), data],
+            headers: 0,
+        };
+        table.classify_years();
+        assert!(
+            matches!(table,ReadingBlock::Table{headers,rows} if headers==expected && rows[0]==top)
+        );
+    }
+}
+
+#[test]
+fn detached_years_must_match_the_positions_of_the_first_data_row() {
+    let labels = ReadingBlock::Paragraph(vec!["٢٠٢٠".into(), "٢٠٢١".into(), "٢٠٢٢".into()]);
+    let row = ["دبي", "٢", "٣", "٤"].map(|s| Some(s.to_owned()));
+    let mut blocks: Vec<_> = ["٢٠٢٠", "٢٠٢١", "٢٠٢٢", "دبي", "٢", "٣", "٤"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, text)| PageTextBlock {
+            text: text.into(),
+            order: i as u32,
+            bounds: [
+                90. - ((i + 1) % 4) as f32 * 25.,
+                if i < 3 { 0. } else { 15. },
+                12.,
+                10.,
+            ],
+            confidence: None,
+            styles: vec![],
+        })
+        .collect();
+    let years = detached_years(Some(&labels), &row, &blocks).unwrap();
+    assert_eq!(years[0], None);
+    assert_eq!(years[1].as_deref(), Some("٢٠٢٠"));
+    blocks[1].bounds[0] += 25.;
+    assert!(detached_years(Some(&labels), &row, &blocks).is_none());
 }
