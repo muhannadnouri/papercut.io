@@ -63,6 +63,14 @@ describe('pageTextLayer', () => {
     })
   })
 
+  it('separates distant cells in either order without splitting adjacent runs', () => {
+    const items = [textItem('بيروت', 380), textItem('AB-', 180), textItem('704', 240),
+      textItem('١٢', 20), { ...textItem('Next', 220), hasEOL: true }, textItem('End', 400)]
+    const layer = pageTextLayer((_viewport, item) => item, { items, styles: {}, lang: null } as TextContent,
+      0, 612, 792, [1, 0, 0, 1, 0, 0])
+    expect(layer.blocks.map(b => b.text).join('')).toBe('بيروت\nAB-704\n١٢\nNext\nEnd')
+  })
+
   it('records UTF-8 emphasis and raised native note numbers', () => {
     const content = { items: [
       { ...textItem('Résumé', 10), width: 60 },
