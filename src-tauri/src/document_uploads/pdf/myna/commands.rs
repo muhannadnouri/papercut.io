@@ -65,7 +65,9 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-pub(super) const LAYOUT_VERSION: u8 = 12;
+// Version 13 rebuilds staged rows whose native glyphs or table cells were
+// joined in visual order. Committed layouts stay readable until replaced.
+pub(super) const LAYOUT_VERSION: u8 = 13;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

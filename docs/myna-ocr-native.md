@@ -103,6 +103,14 @@ Check exact wording, numbers, and diagrams against the PDF.
   checks for a printed hyphen missing from the native text. It restores the
   hyphen and masks the mark before recognition. This check skips predominantly
   Arabic lines.
+  Import and recognition separate distant PDF.js runs before they can merge
+  neighboring cells. [Native Arabic extraction](../src/pdf/nativeArabic.ts)
+  reorders fragmented presentation forms only when the positions support
+  visual order. Repaired layers use indexed highlighting because the stored
+  order can differ from PDF.js. Ambiguous marks stay in source order.
+  Layout version 13 invalidates older staged Myna pages on retry. Re-export
+  alone reads the saved layout. Run recognition again to apply extraction
+  changes to an existing document.
   When the combined text shows signs of corruption, the [Myna engine](../src/pdf/ocr/mynaOcr.ts)
   reads the same image again without masking embedded text. It keeps image
   coordinates for both passes. Scans without usable native runs need one pass.

@@ -544,3 +544,55 @@ it('rechecks older staged Myna results and resumes current corrections on target
     unchanged: 0,
   })
 })
+
+it('upgrades matching visual runs without overwriting prior edits or dropping structure', () => {
+  const original = 'ﻡﻼﺳAB-704١٢'
+  const previous = layer(original, 0)
+  const native = layer('سلام\nAB-704\n١٢', 0)
+  const source = { items: [{ str: original }] } as Parameters<typeof isPdfOcrPageImprovement>[3]
+  const ocr = {
+    engine: 'myna',
+    modelRevision: 'r',
+    textRotation: 0,
+  } as const
+  previous.ocr = ocr
+  const next = {
+    ...native,
+    ocr,
+  }
+  expect(isPdfOcrPageImprovement(previous, next, native, source)).toBe(true)
+  previous.blocks[0].text = 'ﻡﻼﺳAB-794١٢'
+  expect(isPdfOcrPageImprovement(previous, next, native, source)).toBe(false)
+  previous.blocks[0].text = original
+  previous.structure = { figure: 1 }
+  expect(isPdfOcrPageImprovement(previous, next, native, source)).toBe(false)
+})
+
+it('rejects longer Arabic retries that change codes or quantities', () => {
+  const ocr = {
+    engine: 'myna',
+    modelRevision: 'r',
+    textRotation: 0,
+  } as const
+  const saved = {
+    ...layer('تقرير AB-704\n١٢', 0),
+    ocr,
+  }
+  for (const text of ['تقرير الشحن XY-704\n١٢', 'تقرير الشحن AB-704\n١٣']) {
+    expect(isPdfOcrPageImprovement(saved, {
+      ...layer(text, 0),
+      ocr,
+    })).toBe(false)
+  }
+})
+
+it('keeps a damaged saved Arabic page in review when a full Tesseract pass skips native text', async () => {
+  await mockHybridPage()
+  const saved = layer('وصلت الشحنة إلى بي\0وت صباح اليوم', 0)
+  saved.blocks[0].confidence = null
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(saved)
+  const worker = engine()
+  const result = await recognizePdfDocument(document, 'ara', { engine: worker })
+  expect(result.issues.lowConfidencePages).toContain(1)
+  expect(worker.recognize.mock.calls.map(call => call[1])).not.toContain(0)
+})

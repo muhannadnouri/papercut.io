@@ -1,7 +1,9 @@
+import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
   pageText,
+  preservesArabicReferences,
   retainsStructure,
   textDamage,
 } from './mynaTextQuality'
@@ -231,14 +233,19 @@ async function recognizePdfAttempt(
           // previous OCR result, even an image-only Myna page.
           const needsNativeRepair = mixed || previousLength === 0
           const hasSavedRecognition = Boolean(priorEngine || existing?.ocr)
-          if (needsNativeRepair && !hasSavedRecognition) {
+          const useNative = needsNativeRepair && !hasSavedRecognition
+          if (useNative) {
             await store(native)
             hasUsableText ||= pdfOcrPageQuality(native).characters > 0
+          }
+          const retained = useNative ? native : existing
+          if (retained && (retained.ocr?.needsReview || hasBrokenArabicMapping(pageText(retained)))) {
+            issues.lowConfidencePages.push(pageNumber)
           }
           continue
         }
         if (existing && defaultTesseractPass && sourceText && !hasImages) {
-          if (visibility === 'hidden' || existing.ocr?.needsReview) {
+          if (visibility === 'hidden' || existing.ocr?.needsReview || hasBrokenArabicMapping(pageText(existing))) {
             issues.lowConfidencePages.push(pageNumber)
           }
           continue
@@ -290,9 +297,10 @@ async function recognizePdfAttempt(
         const degraded = existing && sameTesseract && lostCoverage(existing, previousLength, candidate, quality, language)
         const switchingEngine = priorEngine !== engine.id
         const compareOcr = priorEngine && (switchingEngine || improvingPage || engine.id === 'myna')
-        const protectNativeText = native && !candidate.ocr
+        const savedArabic = existing && native && /\p{Script=Arabic}/u.test(pageText(existing))
+        const protectNativeText = native && (!candidate.ocr || savedArabic)
         const requireImprovement = existing?.structure || protectNativeText || compareOcr
-        const rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native)
+        const rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
         if (degraded || rejected) {
           const flagged = existing?.ocr?.needsReview || candidate.ocr?.needsReview
           const damaged = existing && hasBrokenArabicMapping(pageText(existing))
@@ -444,6 +452,7 @@ export function isPdfOcrPageImprovement(
   existing: PdfPageTextLayer,
   candidate: PdfPageTextLayer,
   native?: PdfPageTextLayer,
+  source?: TextContent,
 ): boolean {
   if (native && !candidate.ocr) {
     const text = (layer: PdfPageTextLayer) => layer.blocks.map(block => block.text).join('').replace(/\s/gu, '')
@@ -468,9 +477,24 @@ export function isPdfOcrPageImprovement(
     if (candidate.ocr?.needsReview && !existing.ocr?.needsReview) {
       return false
     }
-    if (existing.ocr && candidate.ocr) {
-      const before = pageText(existing)
-      const after = pageText(candidate)
+    const before = pageText(existing)
+    const after = pageText(candidate)
+    if (candidate.ocr && native && source && /\p{Script=Arabic}/u.test(before)) {
+      // A legacy export may join a numeric cell to a flight code. Compare
+      // both representations with the PDF before relaxing the digit check.
+      const compact = (value: string) => value.normalize('NFC').replace(/\s/gu, '')
+      const original = source.items.map(item => 'str' in item ? item.str : '').join('')
+      if (/[\uFB50-\uFDFF\uFE70-\uFEFC]/u.test(original) && compact(after) === compact(pageText(native))) {
+        const unchanged = compact(before) === compact(after)
+        const matchesSource = compact(before) === compact(original)
+        const newlyDamaged = hasBrokenArabicMapping(after) && !hasBrokenArabicMapping(before)
+        return unchanged || (matchesSource && !newlyDamaged)
+      }
+    }
+    if (!preservesArabicReferences(before, after)) {
+      return false
+    }
+    if (candidate.ocr && (existing.ocr || hasBrokenArabicMapping(before))) {
       const previousDamage = textDamage(before)
       const nextDamage = textDamage(after)
       if (next.characters < current.characters || (previousDamage >= 2 && nextDamage < previousDamage)) {

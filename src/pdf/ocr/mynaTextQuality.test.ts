@@ -59,3 +59,9 @@ it('distinguishes broken Arabic mappings from shaping and layout controls', () =
   expect(textDamage('تقرير\u0001المبيعات')).toBeGreaterThanOrEqual(2)
   expect(textDamage('تقرير\uE011المبيعات')).toBeGreaterThanOrEqual(2)
 })
+
+it('allows an exact missing-letter repair even for a short Arabic label', () => {
+  expect(isMynaCorrection('بي�وت ١٢', 'بيروت ١٢')).toBe(true)
+  expect(isMynaCorrection('بي�وت ١٢', 'بيروت ١٣')).toBe(false)
+  expect(isMynaCorrection('بي�وت ١٢', 'بيXوت ١٢')).toBe(false)
+})

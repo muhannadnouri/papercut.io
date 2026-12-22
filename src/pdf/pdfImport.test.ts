@@ -65,23 +65,57 @@ describe('pageTextLayer', () => {
 
   it('separates distant cells in either order without splitting adjacent runs', () => {
     const items = [textItem('بيروت', 380), textItem('AB-', 180), textItem('704', 240),
-      textItem('١٢', 20), { ...textItem('Next', 220), hasEOL: true }, textItem('End', 400)]
-    const layer = pageTextLayer((_viewport, item) => item, { items, styles: {}, lang: null } as TextContent,
-      0, 612, 792, [1, 0, 0, 1, 0, 0])
+      textItem('١٢', 20), {
+        ...textItem('Next', 220),
+        hasEOL: true,
+      }, textItem('End', 400)]
+    const layer = pageTextLayer((_viewport, item) => item, {
+      items,
+      styles: {},
+      lang: null,
+    } as TextContent,
+    0, 612, 792, [1, 0, 0, 1, 0, 0])
     expect(layer.blocks.map(b => b.text).join('')).toBe('بيروت\nAB-704\n١٢\nNext\nEnd')
   })
 
   it('records UTF-8 emphasis and raised native note numbers', () => {
-    const content = { items: [
-      { ...textItem('Résumé', 10), width: 60 },
-      { ...textItem(' ', 70), width: 2 },
-      { ...textItem('7', 72), transform: [1, 0, 0, 6, 72, 25], width: 4, height: 6, fontName: 'f2' },
-    ], styles: {}, lang: null } as unknown as TextContent
-    const fonts = { has: () => true, get: (id: string) => ({ name: id === 'f1' ? 'Example-BoldItalic' : 'Example' }) }
+    const content = {
+      items: [
+        {
+          ...textItem('Résumé', 10),
+          width: 60,
+        },
+        {
+          ...textItem(' ', 70),
+          width: 2,
+        },
+        {
+          ...textItem('7', 72),
+          transform: [1, 0, 0, 6, 72, 25],
+          width: 4,
+          height: 6,
+          fontName: 'f2',
+        },
+      ],
+      styles: {},
+      lang: null,
+    } as unknown as TextContent
+    const fonts = {
+      has: () => true,
+      get: (id: string) => ({ name: id === 'f1' ? 'Example-BoldItalic' : 'Example' }),
+    }
     const page = { commonObjs: fonts } as unknown as Parameters<typeof pageTextLayer>[6]
     const layer = pageTextLayer((_viewport, item) => item, content, 0, 612, 792, [1, 0, 0, 1, 0, 0], page)
-    expect(layer.blocks[0].styles).toEqual([{ start: 0, end: 8, flags: 3 }])
-    expect(layer.blocks[2].styles).toEqual([{ start: 0, end: 1, flags: 4 }])
+    expect(layer.blocks[0].styles).toEqual([{
+      start: 0,
+      end: 8,
+      flags: 3,
+    }])
+    expect(layer.blocks[2].styles).toEqual([{
+      start: 0,
+      end: 1,
+      flags: 4,
+    }])
   })
 
   it('preserves multilingual text without normalization or reordering', () => {
@@ -137,28 +171,59 @@ function textItem(str: string, x: number) {
 
 it('repairs visual Arabic by cell while retaining boxes, style bytes and numeric order', () => {
   const items = ['١', '٢', ' ', 'AB', '-', '704', ' ', 'ﻡ', 'ﻼ', 'ﺳ'].map((str, i) => ({
-    ...textItem(str, i * 10), width: 10, hasEOL: i === 9,
+    ...textItem(str, i * 10),
+    width: 10,
+    hasEOL: i === 9,
   }))
-  const page = { commonObjs: { has: () => true, get: () => ({ bold: true }) } } as unknown as Parameters<typeof pageTextLayer>[6]
-  const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent,
-    0, 612, 792, [], page)
+  const page = {
+    commonObjs: {
+      has: () => true,
+      get: () => ({ bold: true }),
+    },
+  } as unknown as Parameters<typeof pageTextLayer>[6]
+  const layer = pageTextLayer((_v, item) => item, {
+    items,
+    styles: {},
+    lang: null,
+  } as TextContent,
+  0, 612, 792, [], page)
   expect(layer.schemaVersion).toBe(2)
   expect(layer.blocks.map(b => b.text).join('')).toBe('سلام AB-704 ١٢\n')
-  expect(layer.blocks[1]).toMatchObject({ order: 1, bounds: [80, 18, 10, 12], styles: [{ start: 0, end: 4, flags: 1 }] })
+  expect(layer.blocks[1]).toMatchObject({
+    order: 1,
+    bounds: [80, 18, 10, 12],
+    styles: [{
+      start: 0,
+      end: 4,
+      flags: 1,
+    }],
+  })
 })
 
 it('leaves logical Arabic, complete words and ambiguous marks in source order', () => {
   for (const texts of [['ﺳ', 'ﻼ', 'ﻡ'], ['ﻡﻼﺳ'], ['ﻡ', 'َ', 'ﻼ', 'ﺳ']]) {
     const items = texts.map((text, i) => textItem(text, texts[0] === 'ﺳ' ? 40 - i * 10 : i * 10))
-    const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent, 0, 612, 792, [])
+    const layer = pageTextLayer((_v, item) => item, {
+      items,
+      styles: {},
+      lang: null,
+    } as TextContent, 0, 612, 792, [])
     expect(layer.blocks.map(b => b.text)).toEqual(texts)
     expect(layer.schemaVersion).toBe(1)
   }
 })
 
 it('preserves positional indices without creating phantom rows from empty font glyphs', () => {
-  const items = [{ ...textItem('\0', 30), width: 0, hasEOL: true }, textItem('عدن', 30)]
-  const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent, 0, 612, 792, [])
+  const items = [{
+    ...textItem('\0', 30),
+    width: 0,
+    hasEOL: true,
+  }, textItem('عدن', 30)]
+  const layer = pageTextLayer((_v, item) => item, {
+    items,
+    styles: {},
+    lang: null,
+  } as TextContent, 0, 612, 792, [])
   expect(layer.blocks.map(b => b.text)).toEqual(['\n', 'عدن'])
   expect(layer.blocks[1].order).toBe(1)
 })

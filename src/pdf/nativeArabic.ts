@@ -83,8 +83,10 @@ function isVisualArabic(runs: Block[]) {
   return shaped >= 2 && runs[0].bounds[0] < previous
 }
 
+export const brokenGlyph = /[^\P{Cc}\t\r\n]|\p{Co}|\uFFFD/u
+
 /** A missing font map can emit control or private-use glyphs instead of
  * letters. Allow ordinary layout whitespace and bidi formatting marks. */
 export function hasBrokenArabicMapping(text: string) {
-  return /\p{Script=Arabic}/u.test(text) && /[^\P{Cc}\t\r\n]|\p{Co}|\uFFFD/u.test(text)
+  return /\p{Script=Arabic}/u.test(text) && brokenGlyph.test(text)
 }

@@ -1,4 +1,7 @@
-import { hasBrokenArabicMapping } from '../nativeArabic'
+import {
+  brokenGlyph,
+  hasBrokenArabicMapping,
+} from '../nativeArabic'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 
 // PDF.js splits runs even inside a word. Only explicit line endings separate runs.
@@ -63,6 +66,19 @@ function retainsWords(before: string, after: string) {
   return total > 0 && retained >= total * 0.9
 }
 
+/** Keep the order and script of Arabic-page quantities and mixed identifiers.
+ * Ignore horizontal OCR spacing, but never join values across table rows. */
+export function preservesArabicReferences(before: string, after: string) {
+  if (!/\p{Script=Arabic}/u.test(before)) {
+    return true
+  }
+  const references = (text: string) => text.replace(/[ \t]/gu, '')
+    .match(/\p{Script=Latin}+[-/]\p{Nd}+|\p{Nd}+(?:[.,٫٬]\p{Nd}+)*/gu) ?? []
+  const saved = references(before)
+  const next = references(after)
+  return saved.length === next.length && saved.every((value, i) => value === next[i])
+}
+
 /** Require positive evidence before giving up native text or accepting fewer
  * characters. A missing footnote or line can be shorter than the tolerance. */
 export function isMynaCorrection(before: string, after: string) {
@@ -78,10 +94,29 @@ export function isMynaCorrection(before: string, after: string) {
   }
   // Keep page references and footnotes, allowing spacing changes within numbers.
   const digits = (text: string) => text.replace(/[ \t]/gu, '').match(/\p{Nd}+/gu)?.join('|')
-  if (digits(before) !== digits(after)) {
+  if (digits(before) !== digits(after) || !preservesArabicReferences(before, after)) {
     return false
   }
-  return retainsWords(before, after)
+  return repairsOnlyMissingLetters(before, after) || retainsWords(before, after)
+}
+
+/** A short label can have no intact words. Walk the strings together so
+ * only missing glyphs can change, even if the replacement uses two UTF-16 units. */
+function repairsOnlyMissingLetters(before: string, after: string) {
+  if (!hasBrokenArabicMapping(before)) {
+    return false
+  }
+  const replacement = after[Symbol.iterator]()
+  for (const original of before) {
+    const next = replacement.next().value
+    if (next === original) {
+      continue
+    }
+    if (!next || !brokenGlyph.test(original) || !/(?=\p{L})\p{Script=Arabic}/u.test(next)) {
+      return false
+    }
+  }
+  return replacement.next().done === true
 }
 
 /** Stored layers expose counts without image bytes. Fresh results have the
