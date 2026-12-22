@@ -1018,6 +1018,37 @@ fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
+#[test]
+fn isolated_native_glyphs_keep_their_anchor_inside_the_page() {
+    use crate::document_uploads::pdf::page_text::PageTextBlock;
+    let page = PageTextLayer {
+        schema_version: 1,
+        page_index: 0,
+        width: 100.,
+        height: 100.,
+        ocr: None,
+        blocks: [[42., 10., 0., 12.], [100., 100., 0., 0.], [5., 2., 0.3, 4.]]
+            .into_iter()
+            .enumerate()
+            .map(|(i, bounds)| PageTextBlock {
+                text: "ي\n".into(),
+                bounds,
+                order: i as u32,
+                confidence: None,
+                styles: vec![],
+            })
+            .collect(),
+    };
+    let lines = ordered_native_lines(&page);
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0].bounds, [42., 10., 43., 22.]);
+    assert_eq!(lines[1].bounds, [99., 99., 100., 100.]);
+    assert_eq!(lines[2].bounds, [5., 2., 5.3, 6.]);
+    assert!(lines
+        .iter()
+        .all(|line| line.text == "ي" && line.bounds == line.layout_bounds));
+}
+
 /// PDF.js may emit one run per glyph. Preserve native run order and byte
 /// offsets for styles. The OCR decoder's visual-order conversion is specific
 /// to its model and would corrupt already logical native Arabic text.
@@ -1074,6 +1105,18 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
     lines.retain_mut(|line| {
         super::super::page_text::trim_text_styles(&line.text, &mut line.styles);
         line.text = line.text.trim().into();
+        // PDF.js can give a painted glyph zero advance. Only after joining
+        // runs, give isolated anchors one point for selection. Never enlarge
+        // the native mask or turn off-page coordinates into valid OCR.
+        for (axis, limit) in [page.width, page.height].into_iter().enumerate() {
+            let anchor = line.bounds[axis];
+            if line.bounds[axis + 2] == anchor && (0.0..=limit).contains(&anchor) {
+                let end = (anchor + 1.).min(limit);
+                line.bounds[axis] = (end - 1.).max(0.);
+                line.bounds[axis + 2] = end;
+            }
+        }
+        line.layout_bounds = line.bounds;
         !line.text.is_empty()
     });
     lines
