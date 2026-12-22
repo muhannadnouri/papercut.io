@@ -374,6 +374,7 @@ pub(super) fn write_html(
     // Apply the same policy to saved layouts before computing navigation,
     // review counts and paragraph joins. The ZIP always includes original.pdf.
     for blocks in &mut pages {
+        reflow::restore_prose(blocks);
         crate::document_uploads::pdf::visuals::remove_crop_noise(blocks);
         // Older OCR layouts lack an artwork marker. Inspect only a stored
         // fallback that would otherwise be discarded.

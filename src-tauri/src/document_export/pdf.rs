@@ -316,6 +316,7 @@ mod html;
 pub(crate) mod images;
 mod navigation;
 mod notes;
+mod reflow;
 #[cfg(test)]
 mod tests;
 
