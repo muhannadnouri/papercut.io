@@ -18,7 +18,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../../tts/playAnywhere/browserCaptureFixture'
+} from '../../test/browser/browserCaptureFixture'
 
 it.skipIf(!browser)('groups Import and Manage in both views and restores focus after Done', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'papercut-gallery-manage-'))

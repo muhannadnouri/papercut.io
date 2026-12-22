@@ -17,7 +17,7 @@ import {
 import {
   browser,
   runBrowserFixture,
-} from '../tts/playAnywhere/browserCaptureFixture'
+} from '../test/browser/browserCaptureFixture'
 
 it.skipIf(!browser)('guides the real transfer dialog through the wizard on desktop and enlarged RTL mobile', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'papercut-transfer-wizard-'))
