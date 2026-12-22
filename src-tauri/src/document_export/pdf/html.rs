@@ -1,14 +1,60 @@
 use super::*;
-/// An equals sign alone is common in prose. Require a second math symbol
-/// before asking the reader to compare the line with the original.
+/// Layout recovery can move a formula out of a paragraph on re-export.
+/// Keep fields independent so "x = 2" and "10 × 12" in adjacent cells never combine.
 fn contains_math(block: &ReadingBlock) -> bool {
-    let ReadingBlock::Paragraph(lines) = block else {
-        return false;
-    };
-    lines.iter().any(|line| {
-        let formula = line.contains('=') && line.contains(['×', '÷', '−']);
-        formula || line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠'])
-    })
+    fn notation(text: &str) -> bool {
+        text.lines().any(|line| {
+            let formula = line.contains('=') && line.contains(['×', '÷', '−']);
+            formula || line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠'])
+        })
+    }
+
+    match block {
+        ReadingBlock::Paragraph(lines) | ReadingBlock::List(lines) => {
+            lines.iter().any(|line| notation(line))
+        }
+        ReadingBlock::Heading { text, .. } | ReadingBlock::Footnote { text, .. } => notation(text),
+        ReadingBlock::Figure { caption, .. } => notation(caption),
+        ReadingBlock::Contents(entries) => entries.iter().any(|(title, _)| notation(title)),
+        ReadingBlock::Table { rows, .. } => {
+            rows.iter().flatten().flatten().any(|cell| notation(cell))
+        }
+        ReadingBlock::SectionBreak | ReadingBlock::PagePreview { .. } => false,
+    }
+}
+
+#[test]
+fn math_review_follows_text_across_layouts_without_combining_fields() {
+    let formula = "القيمة ≤ ١٢".to_owned();
+    for block in [
+        ReadingBlock::Paragraph(vec![formula.clone()]),
+        ReadingBlock::List(vec![formula.clone()]),
+        ReadingBlock::Heading {
+            text: formula.clone(),
+            secondary: false,
+        },
+        ReadingBlock::Footnote {
+            number: 1,
+            text: formula.clone(),
+        },
+        ReadingBlock::Figure {
+            caption: formula.clone(),
+            jpeg: String::new(),
+            page_width_percent: None,
+        },
+        ReadingBlock::Contents(vec![(formula.clone(), ContentsPage::Number(1))]),
+        ReadingBlock::Table {
+            rows: vec![vec![None, Some(formula)]],
+            headers: 0,
+        },
+    ] {
+        assert!(contains_math(&block), "{block:?}");
+    }
+    assert!(!contains_math(&ReadingBlock::Table {
+        rows: vec![vec![Some("x = 2".into()), Some("10 × 12".into())]],
+        headers: 0,
+    }));
+    assert!(contains_math(&ReadingBlock::List(vec!["6 = 2 × 3".into()])));
 }
 
 /// Open the notice summary before page-specific counts. Source names are
