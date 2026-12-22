@@ -2,6 +2,102 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use image::{DynamicImage, ImageFormat, ImageReader};
 use std::io::Cursor;
 
+/// A flagged scan may have been read down columns instead of across rows.
+/// Keep the numbers visible in their original context without inferring any
+/// values or changing the searchable text. Re-export can reuse a saved JPEG.
+pub(super) fn prefer_grid_preview(
+    page: &mut super::page_text::PageTextLayer,
+    render: impl FnOnce() -> Option<String>,
+) {
+    use super::{page_text::PageOcr, ReadingBlock};
+    let Some(PageOcr::Myna {
+        needs_review: true,
+        reading_layout: Some(layout),
+        text_rotation,
+        block_rotations,
+        ..
+    }) = &mut page.ocr
+    else {
+        return;
+    };
+    if !block_rotations.is_empty()
+        || page.blocks.len() < 12
+        || layout.iter().any(|b| {
+            !matches!(
+                b,
+                ReadingBlock::Heading { .. }
+                    | ReadingBlock::Paragraph(_)
+                    | ReadingBlock::List(_)
+                    | ReadingBlock::PagePreview { .. }
+            )
+        })
+    {
+        return;
+    }
+    // Reject prose before testing geometry. Allow labels and misread digits
+    // among short cells, but require numeric evidence in at least one fifth.
+    let short: Vec<_> = page
+        .blocks
+        .iter()
+        .filter(|b| b.text.trim().chars().count() <= 12)
+        .collect();
+    let numeric = short
+        .iter()
+        .filter(|b| b.text.chars().any(char::is_numeric))
+        .count();
+    let total = page.blocks.len();
+    if short.len() * 5 < total * 4 || numeric * 5 < total {
+        return;
+    }
+    // Only relative positions matter. Map vertical baselines back to reading order.
+    let points: Vec<_> = short
+        .iter()
+        .map(|block| {
+            let [x, y, w, h] = block.bounds;
+            let (x, y) = (x + w / 2., y + h / 2.);
+            match *text_rotation {
+                90 => (y, -x, w),
+                180 => (-x, -y, h),
+                270 => (-y, x, w),
+                _ => (x, y, h),
+            }
+        })
+        .collect();
+    let mut heights: Vec<_> = points.iter().map(|p| p.2).collect();
+    let mid = heights.len() / 2;
+    let unit = heights
+        .select_nth_unstable_by(mid, f32::total_cmp)
+        .1
+        .max(1.);
+    let mut columns = 0;
+    let mut cells = 0;
+    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+    // Require three sustained vertical runs, covering most of the page.
+    for col in points.chunk_by(|a, b| (a.0 - b.0).abs() <= unit * 1.5 && b.1 - a.1 >= unit) {
+        if col.len() >= 3 {
+            columns += 1;
+            cells += col.len();
+            left = left.min(col[0].0);
+            right = right.max(col[0].0);
+        }
+    }
+    if columns < 3 || cells * 2 < total || right - left <= unit * 6. {
+        return;
+    }
+    if let Some(ReadingBlock::PagePreview { art, .. }) = layout.first_mut() {
+        *art = true;
+    } else if let Some(jpeg) = render() {
+        layout.insert(
+            0,
+            ReadingBlock::PagePreview {
+                jpeg,
+                art: true,
+                uncovered: true,
+            },
+        );
+    }
+}
+
 // Layouts can predate the current image classifier. Bound legacy JPEGs before
 // decoding and leave unfamiliar formats untouched.
 pub(crate) fn saved_image(jpeg: &str) -> Option<DynamicImage> {
@@ -142,6 +238,90 @@ fn crop_noise(image: &DynamicImage, percent: u8, printed: Option<u32>) -> bool {
 mod tests {
     use super::*;
     use image::{GrayImage, Luma};
+
+    #[test]
+    fn only_flagged_column_runs_promote_a_source_preview() {
+        use super::super::{page_text::PageOcr, ReadingBlock};
+        let blocks: Vec<_> = (0..16)
+            .map(|i| {
+                // Right-to-left columns on a page displayed a quarter turn clockwise.
+                let x = 400 - 100 * (i / 4);
+                let y = 50 + 40 * (i % 4);
+                serde_json::json!({"order":i,"text":"١٢٫٥","bounds":[490-y,x,10,10]})
+            })
+            .collect();
+        let mut page: super::super::page_text::PageTextLayer =
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion":2,"pageIndex":0,"width":500,"height":500,"blocks":blocks,
+                "ocr":{"engine":"myna","modelRevision":"a".repeat(40),"textRotation":90,
+                    "needsReview":true,"readingLayout":[{"kind":"paragraph","value":["١٢٫٥"]}]}
+            }))
+            .unwrap();
+        let original = page.clone();
+        prefer_grid_preview(&mut page, || None);
+        assert_eq!(page, original);
+        prefer_grid_preview(&mut page, || Some("source".into()));
+        assert_eq!(page.blocks, original.blocks);
+        let Some(PageOcr::Myna {
+            reading_layout: Some(layout),
+            ..
+        }) = &mut page.ocr
+        else {
+            panic!()
+        };
+        assert_eq!(layout.len(), 2);
+        let ReadingBlock::PagePreview { art, .. } = &mut layout[0] else {
+            panic!()
+        };
+        assert!(*art);
+        *art = false;
+        prefer_grid_preview(&mut page, || panic!("reuse the saved preview"));
+        let Some(PageOcr::Myna {
+            reading_layout: Some(layout),
+            ..
+        }) = &page.ocr
+        else {
+            panic!()
+        };
+        assert!(matches!(
+            layout.as_slice(),
+            [
+                ReadingBlock::PagePreview { art: true, .. },
+                ReadingBlock::Paragraph(_)
+            ]
+        ));
+        for case in ["clean", "prose", "row order", "structured", "mixed"] {
+            let mut page = original.clone();
+            let Some(PageOcr::Myna {
+                needs_review,
+                reading_layout,
+                block_rotations,
+                ..
+            }) = &mut page.ocr
+            else {
+                panic!()
+            };
+            match case {
+                "clean" => *needs_review = false,
+                "prose" => {
+                    for b in &mut page.blocks {
+                        b.text = "A sentence with 12 words".into()
+                    }
+                }
+                "row order" => page
+                    .blocks
+                    .sort_by(|a, b| b.bounds[0].total_cmp(&a.bounds[0])),
+                "structured" => {
+                    *reading_layout = Some(vec![ReadingBlock::Table {
+                        rows: vec![vec![Some("١".into()); 4]; 4],
+                        headers: 0,
+                    }])
+                }
+                _ => *block_rotations = vec![90; 16],
+            }
+            prefer_grid_preview(&mut page, || panic!("{case}"));
+        }
+    }
 
     #[test]
     fn sparse_connectors_survive_rotation_and_saved_previews() {

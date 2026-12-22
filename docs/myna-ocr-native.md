@@ -117,6 +117,27 @@ matching whole-page replay from the same model, including text, positions
 and formatting. Changed or missing blocks and previously structured tables
 are protected. Re-export alone does not start recognition.
 
+Layout version 18 added a narrow exception for version 17 regional results
+that lost a stamp or small graphic. The replay must match the saved blocks
+and their rotations before adding anything. A stamp enters the reading text
+only when its complete painted text agrees with a whole-page OCR line inside
+its bounds. A partial reading could turn “NOT APPROVED” into “APPROVED”.
+If verification fails, regional reconstruction yields to the ordinary page
+checks. Popup comments are never a source of reading text.
+
+Layout version 19 shows the scan first on flagged Myna pages where short,
+often numeric lines run down several columns and no table was recovered.
+Expand **Recognized Text** to read or copy the OCR. Check amounts against
+the original PDF, especially small decimal separators and Arabic-Indic digits.
+Independent readers can agree on an incorrect number. The preview changes
+neither the digits nor the text offsets used by Find and narration.
+
+Re-export can promote an existing preview using the saved line positions.
+If an older result has no preview, run **Recognize Entire PDF** with Myna
+to generate one. The usual retry checks still protect the saved text.
+Mixed rotations and structured tables bypass this fallback. A large gap
+alone cannot distinguish adjacent tables from column groups in one table.
+
 A flagged older Myna table page can require a second pass in its original
 orientation to verify the old result before replacement. If that verification
 fails, the saved text stays in place. Re-exporting alone cannot restore text
