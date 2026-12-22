@@ -25,36 +25,59 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
     {
         return;
     }
-    // A run of heading-sized lines can be a single sentence. Require a
-    // continuation, so standalone titles retain their original level.
-    for i in (0..blocks.len().saturating_sub(1)).rev() {
+    // Work backwards so consecutive fragments first recover their sentence tail.
+    for i in (0..blocks.len()).rev() {
         let ReadingBlock::Heading { text, .. } = &blocks[i] else {
             continue;
         };
         if !prose_fragment(text) {
             continue;
         }
-        let next = match &blocks[i + 1] {
-            ReadingBlock::Paragraph(lines) => lines.first(),
-            ReadingBlock::Heading { text, .. } if prose_fragment(text) => Some(text),
+        let previous = match i.checked_sub(1).and_then(|j| blocks.get(j)) {
+            Some(ReadingBlock::Paragraph(lines)) => lines.last(),
             _ => None,
         };
-        let Some(next) = next else { continue };
-        let wraps = reading_continues(text, next, true)
-            || (text.split_whitespace().count() >= 8
-                && !text.ends_with(['.', '?', '!', '؟'])
-                && next.starts_with(char::is_uppercase)
-                && prose_fragment(next));
-        if !wraps {
+        let next = match blocks.get(i + 1) {
+            Some(ReadingBlock::Paragraph(lines)) => lines.first(),
+            Some(ReadingBlock::Heading { text, .. }) if prose_fragment(text) => Some(text),
+            _ => None,
+        };
+        let left = previous.is_some_and(|line| reading_continues(line, text, true));
+        let right = next.is_some_and(|line| reading_continues(text, line, true));
+        // A capital can start a proper name in mid-sentence. Only use this
+        // weaker cue between substantial lines, never across a quotation end.
+        let capital = |a: &str, b: &str| {
+            a.split_whitespace().count() >= 8
+                && a.ends_with(char::is_lowercase)
+                && b.starts_with(char::is_uppercase)
+                && prose_fragment(b)
+                && ![".'", ".”", ".’"].iter().any(|stop| a.contains(stop))
+        };
+        let lowercase_tail = next.is_some_and(|line| line.starts_with(char::is_lowercase));
+        let bridge = right && lowercase_tail && previous.is_some_and(|line| capital(line, text));
+        let forward = !left && next.is_some_and(|line| capital(text, line));
+        if !left && !right && !forward {
             continue;
         }
+        // Without case evidence (including RTL text), two plausible seams
+        // aren't enough to collapse two independent paragraphs.
+        let ambiguous = left && right && !lowercase_tail;
         let mut lines = vec![text.clone()];
-        match blocks.remove(i + 1) {
-            ReadingBlock::Paragraph(rest) => lines.extend(rest),
-            ReadingBlock::Heading { text, .. } => lines.push(text),
-            _ => unreachable!(),
+        if !ambiguous && (forward || right) {
+            match blocks.remove(i + 1) {
+                ReadingBlock::Paragraph(rest) => lines.extend(rest),
+                ReadingBlock::Heading { text, .. } => lines.push(text),
+                _ => unreachable!(),
+            }
         }
-        blocks[i] = ReadingBlock::Paragraph(lines);
+        if !ambiguous && (left || bridge) {
+            if let ReadingBlock::Paragraph(previous) = &mut blocks[i - 1] {
+                previous.extend(lines);
+                blocks.remove(i);
+            }
+        } else {
+            blocks[i] = ReadingBlock::Paragraph(lines);
+        }
     }
 }
 
@@ -159,4 +182,64 @@ fn splits_dense_entries_without_splitting_wrapped_titles() {
         separate_entries(&mut blocks);
         assert_eq!(blocks.len(), count);
     }
+}
+
+#[test]
+fn recovered_fragment_can_finish_or_bridge_paragraphs() {
+    for (before, fragment, after, bridge) in [
+        (
+            "The sailors had traveled all the way to",
+            "Iceland and the islands off the coast",
+            "before turning home.",
+            true,
+        ),
+        (
+            "The final report described the whole community",
+            "(including the families in the valley) as safe.'s",
+            "Another expedition arrived the following week.",
+            false,
+        ),
+        (
+            "وصلت القافلة عند الغروب إلى",
+            "المدينة القديمة، بعد رحلة طويلة عبر الجبال.",
+            "في الصباح بدأت رحلة جديدة.",
+            false,
+        ),
+    ] {
+        let paragraph = |line: &str| ReadingBlock::Paragraph(vec![line.into()]);
+        let mut blocks = vec![
+            paragraph(before),
+            ReadingBlock::Heading {
+                text: fragment.into(),
+                secondary: false,
+            },
+            paragraph(after),
+        ];
+        restore_prose(&mut blocks);
+        let mut lines = vec![before.to_owned(), fragment.to_owned()];
+        if bridge {
+            lines.push(after.into());
+        }
+        assert_eq!(blocks[0], ReadingBlock::Paragraph(lines));
+        if !bridge {
+            assert_eq!(blocks[1], paragraph(after));
+        }
+    }
+}
+
+#[test]
+fn competing_uncased_seams_preserve_independent_paragraphs() {
+    let mut blocks = vec![
+        ReadingBlock::Paragraph(vec!["وصلت القافلة عند الغروب إلى".into()]),
+        ReadingBlock::Heading {
+            text: "المدينة القديمة، بعد رحلة طويلة عبر الجبال".into(),
+            secondary: false,
+        },
+        ReadingBlock::Paragraph(vec!["في الصباح بدأت رحلة جديدة.".into()]),
+    ];
+    restore_prose(&mut blocks);
+    assert_eq!(blocks.len(), 3);
+    assert!(blocks
+        .iter()
+        .all(|b| matches!(b, ReadingBlock::Paragraph(_))));
 }
