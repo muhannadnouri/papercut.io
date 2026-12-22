@@ -140,3 +140,60 @@ The native archive scorer checks the original PDF hash, page links, global
 anchors, heading rank, ordered list contents, table grids, and figure-caption
 pairs. The [stage reports at the prior review commit](https://github.com/muhannadnouri/papercut.io/tree/67e3369e073049bf2da9f2058df5910a9cc64ddf/docs)
 preserve the original measurements and stage-by-stage decisions.
+
+## Selective Line Rereading
+
+This local Rust experiment checks whether a second Myna reading could repair
+one damaged character. It runs only in tests. It never writes to the library,
+changes an export or runs on a user's device during recognition.
+
+Run from the repository root with the pinned model files and ONNX Runtime
+available to the dynamic loader. Use a private folder of trusted PNG pages.
+The test prints filenames and recognized text, so keep its output local.
+
+```sh
+PAPERCUT_MYNA_MODELS=/path/to/models \
+PAPERCUT_MYNA_RASTERS=/path/to/pages \
+cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
+  --features myna-ocr-dynamic -- reread --include-ignored --nocapture
+```
+
+By default Myna reads each page from scratch. To evaluate existing text,
+put a matching JSON file beside the PNG. For example, `page.json` supplies
+lines for `page.png` as `[["cl�ar text", [20, 30, 240, 64]]]`. Each box
+uses left, top, right and bottom pixel coordinates on the upright raster.
+Convert PDF coordinates and group runs into lines before replay. A sidecar
+replaces the initial read. It does not exercise PDF import or library storage.
+
+The test looks for a replacement character or a stray parenthesis between
+Latin or Arabic letters. It skips ambiguous lines and rotated first reads.
+It searches for quiet rows near the line edges, adds white padding and runs
+Myna on the crop. A candidate must replace only the marker with one letter
+of the same script. Every other character must match exactly, including
+spaces, numbers, direction controls and diacritics.
+
+Each page reports its rotation, line count, elapsed retry time in milliseconds
+and individual outcomes. Compare candidates with the page image. Count missed
+repairs and false changes separately. A page with no retries tells us about
+the trigger's coverage and says nothing about recognition accuracy.
+
+### Pilot Results
+
+A local CPU run used 23 existing benchmark rasters and 18 pages from four
+books. Fresh Myna reads triggered no retries on those 41 pages. Two rotated
+pages were skipped. In a separate replay, Poppler supplied embedded text and
+line boxes scaled to the PNG dimensions. Across 49 pages (1,798 lines) from
+the four books, nine lines triggered a retry. Two candidates matched visual
+inspection. All nine triggers came from one book. The other books included
+valid parentheses inside words. These samples overlap and cannot establish
+a general correction rate.
+
+Six deliberately damaged synthetic lines produced no candidates. Four
+contained Arabic or mixed text. Myna treated two crops as rotated and three
+did not return a single line. The remaining read changed script. Two clean
+controls triggered no retries.
+
+Keep this experiment offline. Compare the line reader directly with the
+current full-page detector on the same crops, particularly short Arabic
+lines. Score against manual transcriptions, including numbers, punctuation
+and diacritics, before considering any replacement of stored text.

@@ -218,3 +218,6 @@ fn collapse(ids: &[i64], confidence: &[f32], _frame_width: f64) -> Vec<Glyph> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reread;
