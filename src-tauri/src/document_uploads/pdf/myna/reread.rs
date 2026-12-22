@@ -64,6 +64,85 @@ fn plausible(original: &str, retry: &str) -> bool {
             .all(|c| letter(c) && scripts.get(c) == scripts.get(anchor))
 }
 
+// Only borrow the missing character. Even a convincing reread may change nearby numbers.
+fn repair_word(original: &str, retry: &str) -> Option<String> {
+    let (i, anchor) = suspect(original)?;
+    let (before, rest) = original.split_at(i);
+    let after = rest.strip_prefix('�')?;
+    let left = before.split_whitespace().next_back()?;
+    let right = after.split_whitespace().next()?;
+    let previous = before.split_whitespace().rev().nth(1);
+    let next = after.split_whitespace().nth(1);
+    if previous.is_none() && next.is_none() {
+        return None;
+    }
+
+    unique_target(original, previous, next)?;
+    let word = unique_target(retry, previous, next)?;
+    let change = word.strip_prefix(left)?.strip_suffix(right)?;
+    let c = change.chars().next()?;
+    let scripts = CodePointMapData::<Script>::new();
+    let script = scripts.get(anchor);
+    let same_script = letter(c) && scripts.get(c) == script;
+    let compound = c == '-' && script == Script::Latin;
+    (change.len() == c.len_utf8() && (same_script || compound))
+        .then(|| format!("{before}{c}{after}"))
+}
+
+// A missing neighbour must also be a line boundary in the reread.
+fn unique_target<'a>(line: &'a str, previous: Option<&str>, next: Option<&str>) -> Option<&'a str> {
+    let mut words = line.split_whitespace().peekable();
+    let mut prev = None;
+    let mut found = None;
+    while let Some(word) = words.next() {
+        if prev == previous && words.peek().copied() == next {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(word);
+        }
+        prev = Some(word);
+    }
+    found
+}
+
+#[test]
+fn word_repair_keeps_the_source_context_in_logical_order() {
+    assert_eq!(
+        repair_word("© 31 the cl�ar sky", "C 32 the clear sky").as_deref(),
+        Some("© 31 the clear sky")
+    );
+    assert_eq!(
+        repair_word("في الك�اب الجديد ٣١، PDF", "في الكتاب الجديد 31 PDF").as_deref(),
+        Some("في الكتاب الجديد ٣١، PDF")
+    );
+    assert_eq!(
+        repair_word("a well�known fact", "a well-known fact").as_deref(),
+        Some("a well-known fact")
+    );
+    for retry in [
+        "the clear day",
+        "the cl1ar sky",
+        "the clعar sky",
+        "the cl\u{202e}ar sky",
+        "the clear sky the clear sky",
+        "the clever sky",
+    ] {
+        assert!(repair_word("the cl�ar sky", retry).is_none());
+    }
+    assert!(repair_word("a cl)ar sky", "a clear sky").is_none());
+    assert!(repair_word("في الك�اب الجديد", "الجديد الكتاب في").is_none());
+    assert!(repair_word("في الك�اب الجديد", "في الك-اب الجديد").is_none());
+    assert!(repair_word("cl�ar", "clear").is_none());
+    assert!(repair_word("the cl�ar sky the blue sky", "the clear sky").is_none());
+    assert!(repair_word("cl�ar sky", "a clear sky").is_none());
+    assert!(repair_word("the cl�ar", "the clear sky").is_none());
+    assert_eq!(
+        repair_word("cl�ar  sky ٣", "clear sky 3").as_deref(),
+        Some("clear  sky ٣")
+    );
+}
+
 fn crop(gray: &GrayImage, [x0, y0, x1, y1]: [f32; 4]) -> Option<(GrayImage, u32)> {
     if !(0. <= x0
         && x0 < x1
@@ -209,7 +288,8 @@ fn benchmark_rereads() {
                         Ok(_) => "rejected",
                         Err(reason) => reason,
                     };
-                    serde_json::json!({"retry": result.ok(), "outcome": outcome, "us": us})
+                    let word = result.as_ref().ok().and_then(|s| repair_word(text, s));
+                    serde_json::json!({"retry": result.ok(), "outcome": outcome, "us": us, "word": word})
                 };
                 let now = std::time::Instant::now();
                 let (mut detected, angle, _, _) = read(&mut worker, &img).unwrap();

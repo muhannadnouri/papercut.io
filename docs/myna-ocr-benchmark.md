@@ -248,3 +248,69 @@ Keep the experiment offline. Next, compare word-only repairs using known
 word boundaries and verified neighbouring text. Include clean but unusual
 words, real Arabic scans and additional books with damaged text. Measure
 false replacements and verify on a physical phone before integration.
+
+### Phase 3C Word-Level Recovery
+
+The same test now reports a `word` field for each reading alongside the
+Phase 3B outcome. A non-null value is the original line with only the
+replacement character (`�`) changed. The benchmark never writes the result
+back. The earlier whole-line check remains available for comparison.
+
+The immediate whitespace-delimited neighbours must identify a unique target
+in both readings, in logical order. At a line edge the same boundary must
+match, with at least one neighbouring token. The rest of the target,
+including punctuation and diacritics, must match exactly. Only a single
+letter from the adjacent script or an ASCII hyphen between Latin letters
+can fill the gap. This excludes isolated words, ambiguous repeats and
+parenthesis repairs. Any changes elsewhere in the reread are discarded.
+
+#### What Changed in the Results
+
+The table counts lines with at least one proposal from any reader. Multiple
+proposals for a line count once. These are offline comparisons, with no
+automatic selection between conflicting proposals. Exactness means the
+missing character matches the printed target, including diacritics. It does
+not imply that the rest of the source line is accurate.
+
+| Input | Triggered | Whole-line proposals | Word proposals | Exact word repairs |
+| --- | ---: | ---: | ---: | ---: |
+| Original 49-page replay | 9 | 2 | 4 | 4 |
+| Same replay at 1,280 px | 9 | 2 | 4 | 4 |
+| Additional 28 pages with natural damage | 40 | 9 | 16 | 4 |
+| Seeded English and Spanish text from seven other PDFs | 84 | 69 | 78 | 78 |
+| Same lines at 900 px with Gaussian blur | 84 | 68 | 78 | 78 |
+| Phase 3B synthetic damage | 28 | 9 | 13 | 13 |
+| Additional synthetic Arabic RTL lines | 60 | 10 | 27 | 27 |
+| Phone captures with seeded damage | 4 | 1 | 2 | 2 |
+| Arabic and mixed fixtures with seeded damage | 3 | 1 | 2 | 2 |
+
+The initial replay gained a hyphen and a letter while preserving a copyright
+sign elsewhere in the source. On the additional pages, manual image checks
+found only **4 exact repairs in 16 proposed locations**. The whole-line
+check got 3 of 9 right. The word check added one correct repair and six
+incorrect ones. One location produced conflicting letters. Requiring the
+page and direct readers to agree still left nine errors in 13 proposals.
+Repeated names with marks below letters accounted for many misses, so
+these observations are correlated. This is a failure case, not a population
+estimate. The 28 pages were the first additional pages with a replacement
+character between letters in extracted text from the same book.
+
+The other seven PDFs supplied 21 pages with four lines each. I replaced one
+interior letter in a lowercase word and compared against the extracted
+original, also testing the clean lines. The smaller versions used a 900 px
+long edge and 0.55 px blur. The RTL set rendered ten phrases at 26 and 44 px
+in Noto Naskh Arabic, Noto Sans Arabic and Noto Kufi Arabic. It included
+Arabic-Indic times and decimals. Page detection recovered 11 of 60, direct
+reading 20, and explicit Arabic routing 24. No clean counterpart triggered
+a retry. These controlled substitutions cannot establish accuracy on
+unseen natural damage.
+
+Both phone successes came from the simulated capture. The physical photo
+still yielded no repairs. These were desktop CPU tests with phone images.
+The Android ARM64 library compiled, but the test-only benchmark has no
+on-device latency, memory or battery measurements.
+
+**Decision:** keep word proposals out of production. Context matching
+protects neighbouring text but cannot verify the missing letter. Before
+further integration, compare an independent source of evidence for
+diacritics against manually transcribed lines from unrelated scans.
