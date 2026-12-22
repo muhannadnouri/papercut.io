@@ -133,10 +133,14 @@ export async function verifiesRotationRepair(
   if (compact(native) !== compact(candidate)) {
     return false
   }
-  const prior = await replay()
+  return sameSourceBlocks(existing, await replay())
+}
+
+export function sameSourceBlocks(existing: PdfPageTextLayer, prior: PdfPageTextLayer | null) {
   return prior?.blocks.length === existing.blocks.length && prior.blocks.every((block, i) => {
     const saved = existing.blocks[i]
-    return block.text === saved.text && block.bounds.every((v, axis) => Math.abs(v - saved.bounds[axis]) < 0.01) &&
+    return block.order === saved.order && block.confidence === saved.confidence &&
+      block.text === saved.text && block.bounds.every((v, axis) => Math.abs(v - saved.bounds[axis]) < 0.01) &&
       JSON.stringify(block.styles ?? []) === JSON.stringify(saved.styles ?? [])
   })
 }

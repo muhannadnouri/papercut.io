@@ -1,9 +1,16 @@
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import {
+  mixedBaselines,
   nativeTextTurn,
+  type Turn,
   restoreDisplayBoxes,
   verifiesRotationRepair,
 } from './nativeOrientation'
+import {
+  canRecoverRegions,
+  hasNonGridGraphics,
+  regionalTables,
+} from './regionalTables'
 import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
@@ -303,6 +310,43 @@ async function recognizePdfAttempt(
             issues.lowConfidencePages.push(pageNumber)
           }
           continue
+        }
+        // Keep the ordinary pass for ambiguous regions, scans and artwork.
+        // The extra renders are sequential and use the same page pixel budget.
+        const split = engine.id === 'myna' && native && sourceText && !turn && !mixed &&
+          visibility === 'visible' && !hasImages && display.transform && mixedBaselines(sourceText, display.transform)
+        if (split && native && candidate.ocr) {
+          const sourcePage = page
+          const regionLayer = (content: TextContent, angle: Turn) => {
+            const view = sourcePage.getViewport({
+              scale: 1,
+              rotation: (sourcePage.rotate - angle + 360) % 360,
+            })
+            return pageTextLayer(pdfjs.Util.transform, content, pageIndex, view.width, view.height, view.transform, sourcePage)
+          }
+          const groups = new Map<Turn, PdfPageTextLayer>()
+          for (const [angle, content] of split.groups) {
+            groups.set(angle, regionLayer(content, angle))
+          }
+          const regional = await regionalTables(candidate, regionLayer(split.upright, 0), groups,
+            (layer, angle, bounds) => engine.recognize(sourcePage, pageIndex, options.signal,
+              layer, visibility, false, [], (sourcePage.rotate - angle + 360) % 360, bounds),
+            hasNonGridGraphics(operatorList, pdfjs.OPS)).catch(error => {
+            throwIfPdfAborted(options.signal)
+            console.warn('Myna could not verify rotated tables', error)
+          })
+          throwIfPdfAborted(options.signal)
+          if (regional) {
+            // A regional result has already passed stricter, per-region coverage
+            // checks. Comparing it to the sideways character count rewards noise.
+            if (existing && !canRecoverRegions(existing, native, candidate)) {
+              recordPage(existing, pdfOcrPageQuality(existing))
+              continue
+            }
+            await store(regional)
+            recordPage(regional, pdfOcrPageQuality(regional))
+            continue
+          }
         }
         const quality = pdfOcrPageQuality(candidate)
         // Confidence covers recognized words only. A lone page number can score 100%.

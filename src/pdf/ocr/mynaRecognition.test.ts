@@ -152,3 +152,16 @@ it('renders the native mask and raster with the same explicit zero rotation', as
     expect(params?.rotation).toBe(0)
   }
 })
+
+it('masks surrounding prose without shifting the rotated viewport', async () => {
+  const scale = vi.fn()
+  const fillRect = vi.fn()
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    scale,
+    fillRect,
+  } as unknown as CanvasRenderingContext2D)
+  ipc.mockReset().mockResolvedValue(corrected)
+  await engine.recognize(page, 0, undefined, native, 'visible', false, [], 270, [30, 40, 250, 400])
+  expect(scale).toHaveBeenCalledWith(200 / 72, 200 / 72)
+  expect(fillRect.mock.calls).toEqual([[0,0,400,31],[0,409,400,600],[0,0,21,600],[259,0,400,600]])
+})

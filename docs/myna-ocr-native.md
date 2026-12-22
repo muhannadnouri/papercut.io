@@ -97,8 +97,25 @@ in their original script.
 For sideways native text, run Myna again. When all visible text shares a
 quarter-turn orientation, recognition uses an upright page and maps selection
 boxes back to the displayed PDF. This applies to 90°, 180° and 270° turns.
-Pages with mixed orientations keep the existing layout path. Image-only
-scans still use Myna’s orientation detector.
+On visible, text-only pages with upright prose and rotated tables, Myna
+checks each distinct angle separately. It keeps Arabic spacing and line
+breaks, verifies the positioned text against the PDF, and requires one
+complete table per rotated group. Overlapping notes, sparse body rows,
+multiple tables in one group, mixed hidden text and embedded images stay
+on the ordinary recognition path. Image-only scans still use Myna’s
+orientation detector.
+
+Layout version 17 stores optional `blockRotations` in logical reading
+order. Each entry describes a newline-terminated line in display coordinates.
+Older pages continue to use `textRotation`. Selection, Find and narration
+refer to the same ordered text blocks. A verified grid can move the original
+page into **Preview PDF Page**. Unresolved graphics keep their preview.
+
+To refresh an older result, run **Recognize Entire PDF** or retry the affected
+pages with Myna. Regional recovery requires the original native blocks or a
+matching whole-page replay from the same model, including text, positions
+and formatting. Changed or missing blocks and previously structured tables
+are protected. Re-export alone does not start recognition.
 
 A flagged older Myna table page can require a second pass in its original
 orientation to verify the old result before replacement. If that verification

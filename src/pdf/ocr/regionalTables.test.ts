@@ -3,7 +3,11 @@ import {
   it,
 } from 'vitest'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
-import { regionalTables } from './regionalTables'
+import {
+  canRecoverRegions,
+  hasNonGridGraphics,
+  regionalTables,
+} from './regionalTables'
 
 function example() {
   const rows = [['المدينة','السعر'],['جدة','٢٫٢٥'],['عدن','٠٫٠٠']]
@@ -73,4 +77,50 @@ it('declines overprinted notes and sparse merged grids', async () => {
   frame.blocks[0].bounds[1] = 5
   rows[1][0] = ''
   expect(await run()).toBeUndefined()
+})
+
+it('requires an exact replay of a native import or older Myna page before regional repair', () => {
+  const {frame} = example()
+  const native = {
+    ...frame,
+    ocr: undefined,
+  }
+  const old = structuredClone(frame)
+  old.ocr!.layoutVersion = 16
+  delete old.ocr!.readingLayout
+  expect(canRecoverRegions(old, native, frame)).toBe(true)
+  expect(canRecoverRegions(native, native, frame)).toBe(true)
+  expect(canRecoverRegions({
+    ...old,
+    structure: { table: 1 },
+  }, native, frame)).toBe(false)
+  old.blocks[0].text = 'تصحيح\n'
+  expect(canRecoverRegions(old, native, frame)).toBe(false)
+  expect(canRecoverRegions({
+    ...old,
+    ocr: undefined,
+  }, native, frame)).toBe(false)
+  old.blocks = []
+  expect(canRecoverRegions(old, native, frame)).toBe(false)
+})
+
+it('distinguishes repeated rectangular cell outlines from unknown artwork', () => {
+  const ops = {
+    constructPath: 1,
+    endPath: 2,
+    shadingFill: 3,
+    stroke: 4,
+    fill: 5,
+  }
+  const rows = [0, 20, 40].flatMap(y => [0, 30].map(x => [
+    ops.stroke,
+    [new Float32Array([0, x, y, 1, x+30, y, 1, x+30, y+20, 1, x, y+20, 4])],
+  ]))
+  const list = {
+    fnArray: rows.map(() => ops.constructPath),
+    argsArray: rows,
+  }
+  expect(hasNonGridGraphics(list, ops)).toBe(false)
+  list.argsArray[0][1] = [new Float32Array([0, 0, 1])]
+  expect(hasNonGridGraphics(list, ops)).toBe(true)
 })
