@@ -29,6 +29,7 @@ export function LibraryNotice({ item }: { item: DocumentsPanelStatus }) {
   const { t } = useTranslation()
   const notice = useRef<HTMLDivElement>(null)
   const icon = NOTICE_ICONS[item.status]
+  const canPause = Boolean(item.onPause)
   const updatePause = (node: HTMLElement) => item.onPause?.(
     node.matches(':hover, :focus-within') || Boolean(node.querySelector('details[open]')),
   )
@@ -36,7 +37,7 @@ export function LibraryNotice({ item }: { item: DocumentsPanelStatus }) {
   const release = useEffectEvent(() => item.onPause?.(false))
   useLayoutEffect(() => {
     const node = notice.current
-    if (!node) {
+    if (!node || !canPause) {
       return
     }
     const update = () => syncPause(node)
@@ -46,7 +47,7 @@ export function LibraryNotice({ item }: { item: DocumentsPanelStatus }) {
       node.removeEventListener('toggle', update, true)
       release()
     }
-  }, [])
+  }, [canPause])
   return item.message && item.status !== 'idle' ? (
     <div
       className={'document-import-status document-import-' + item.status}
