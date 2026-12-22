@@ -265,8 +265,9 @@ async function recognizePdfAttempt(
         }
         const inspectNativeImages = engine.id === 'myna' && native && visibility === 'visible' && hasImages
         const imageRegions = inspectNativeImages
-          ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : []
-        const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, hasImages, imageRegions)
+          ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : null
+        const preserveImages = hasImages && imageRegions?.length !== 0
+        const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, preserveImages, imageRegions ?? [])
         throwIfPdfAborted(options.signal)
         if (!candidate) {
           if (!nativeUsable) {
