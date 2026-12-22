@@ -49,7 +49,9 @@ pub(super) fn analyze<'a>(
     let mut ordered = Vec::with_capacity(lines.len());
     let mut index = 0;
     while index < rows.len() {
-        if let Some((count, table)) = table_at(&rows[index..], unit, rtl) {
+        if let Some((count, mut table)) = table_at(&rows[index..], unit, rtl) {
+            // Consume the whole group so its tail cannot become another table.
+            table.demote_chart_axes();
             text_blocks(
                 std::mem::take(&mut pending),
                 unit,
@@ -1280,6 +1282,31 @@ mod tests {
             )
         );
         assert_eq!(entries[4].1, ContentsPage::Number(40));
+    }
+
+    #[test]
+    fn chart_ticks_keep_their_labels_without_table_semantics() {
+        let mut lines = Vec::new();
+        for (i, tick) in ["١٠", "٨", "٦", "٤", "٢"].iter().enumerate() {
+            let y = i as f32 * 15.;
+            lines.push(line(tick, [10., y, 20., y + 10.]));
+            if i == 1 {
+                lines.push(line("س", [100., y, 110., y + 10.]));
+            }
+            lines.push(line(&(75 - i * 5).to_string(), [200., y, 210., y + 10.]));
+        }
+        let (ordered, blocks, _) = analyze(&lines, false, None);
+        assert_eq!(ordered.len(), lines.len());
+        assert!(
+            matches!(blocks.as_slice(), [ReadingBlock::Paragraph(labels)]
+            if labels.len() == 5 && labels[1].contains("س") && labels[1].contains("٨")),
+            "{blocks:?}"
+        );
+        lines.last_mut().unwrap().text = "51".into();
+        assert!(matches!(
+            analyze(&lines, false, None).1.as_slice(),
+            [ReadingBlock::Table { .. }]
+        ));
     }
 
     #[test]

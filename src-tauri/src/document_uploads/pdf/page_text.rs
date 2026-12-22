@@ -52,6 +52,51 @@ pub(crate) enum ReadingBlock {
 }
 
 impl ReadingBlock {
+    /// Twin chart axes can look like a sparse grid. Saved layouts lack
+    /// coordinates, so require two distinct, evenly spaced scales with an
+    /// almost empty gutter. Keep every label, including stray plot text.
+    pub(crate) fn demote_chart_axes(&mut self) {
+        let Self::Table { rows, headers: 0 } = self else {
+            return;
+        };
+        if rows.len() < 4
+            || rows.iter().any(|row| row.len() != 3)
+            || rows.iter().filter(|row| row[1].is_some()).count() > 1
+        {
+            return;
+        }
+        let step = |column: usize| -> Option<i64> {
+            let mut ticks = rows.iter().map(|row| {
+                let text = row[column].as_deref()?.trim();
+                if text.chars().any(char::is_whitespace) {
+                    return None;
+                }
+                page_number(text).map(i64::from)
+            });
+            let first = ticks.next()??;
+            let second = ticks.next()??;
+            let delta = second - first;
+            let mut previous = second;
+            for tick in ticks {
+                let value = tick?;
+                if value - previous != delta {
+                    return None;
+                }
+                previous = value;
+            }
+            Some(delta)
+        };
+        if let (Some(left), Some(right)) = (step(0), step(2)) {
+            if left != right && left.signum() == right.signum() {
+                *self = Self::Paragraph(
+                    rows.iter()
+                        .map(|row| row.iter().flatten().cloned().collect::<Vec<_>>().join(" "))
+                        .collect(),
+                );
+            }
+        }
+    }
+
     /// Ignore page numbers, headings and captions when deciding whether text can
     /// stand on its own. Count letters rather than bytes or space-separated words.
     pub(crate) fn has_body_text(blocks: &[Self]) -> bool {
