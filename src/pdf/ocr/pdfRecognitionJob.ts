@@ -1,7 +1,10 @@
 import type { PdfOcrEngineId } from './pdfOcrEngine'
 import type { PdfRecognitionIssues } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
-import { isUploadedPdfDocumentUrl } from '../../uploads/DocumentUploads'
+import {
+  isUploadedPdfDocumentUrl,
+  type UploadedDocument,
+} from '../../uploads/DocumentUploads'
 
 const STORAGE_KEY = 'papercut.pdfRecognitionJob.v1'
 const SESSION_ID = globalThis.crypto?.randomUUID?.() ?? String(Date.now())
@@ -17,6 +20,12 @@ export interface PdfRecognitionJob {
   attempt?: string
   generation?: number
   sessionId: string
+}
+
+export function matchesRecognitionDocument(job: PdfRecognitionJob, document: UploadedDocument) {
+  // Legacy jobs predate staged attempts and generation numbers.
+  const generationMatches = !job.attempt || job.generation === document.ocrGeneration
+  return document.sourceKind === 'pdf' && document.url === job.documentUrl && generationMatches
 }
 
 /** Read the small recovery marker; recognized page payloads remain in native storage. */

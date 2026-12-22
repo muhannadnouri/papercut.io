@@ -596,6 +596,11 @@ it('protects interrupted pages from another PDF and resumes the original Arabic 
     })
     expect(recognizePdfDocument).toHaveBeenCalledExactlyOnceWith(pdf, 'ara', expect.objectContaining({ attempt: 'saved-page-job' }))
     expect(localStorage.getItem(marker)).toBeNull()
+    // A stale Resume action must never start a fresh full-document pass.
+    await act(async () => {
+      expect(await resume()).toBe(false)
+    })
+    expect(recognizePdfDocument).toHaveBeenCalledOnce()
   } finally {
     localStorage.removeItem(marker)
     await view.dispose()

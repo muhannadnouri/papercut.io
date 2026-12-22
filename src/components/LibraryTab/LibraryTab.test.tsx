@@ -10,6 +10,7 @@ import {
   vi,
 } from 'vitest'
 import type { UploadedDocument } from '../../uploads/DocumentUploads'
+import { libraryNoticeTone } from '../../hooks/libraryOperationStatus'
 import { LibraryTab } from './LibraryTab'
 
 vi.mock('react-i18next', () => ({
@@ -30,6 +31,18 @@ vi.mock('../DocumentsPanel/DocumentsPanel', () => ({
 
 /** Render the actual batch outcome through its normal Library entry point. */
 function imported(documents: UploadedDocument[], status?: ComponentProps<typeof LibraryTab>['documentImport']) {
+  const documentImport: ComponentProps<typeof LibraryTab>['documentImport'] = status ?? {
+    status: 'imported',
+    format: 'batch',
+    batchResult: {
+      selected: documents.length,
+      processed: documents.length,
+      imported: documents,
+      alreadyInLibrary: [],
+      failures: [],
+      cancelled: false,
+    },
+  }
   const props: ComponentProps<typeof LibraryTab> = {
     allDocuments: [],
     audioSavedOnly: false,
@@ -37,18 +50,8 @@ function imported(documents: UploadedDocument[], status?: ComponentProps<typeof 
     collapsedAuthors: new Set(),
     docFilterLower: '',
     documentFilter: '',
-    documentImport: status ?? {
-      status: 'imported',
-      format: 'batch',
-      batchResult: {
-        selected: documents.length,
-        processed: documents.length,
-        imported: documents,
-        alreadyInLibrary: [],
-        failures: [],
-        cancelled: false,
-      },
-    },
+    documentImport,
+    noticeTone: libraryNoticeTone(documentImport),
     documentScannerSupported: false,
     documentPhotoImportSupported: false,
     documentOpening: false,

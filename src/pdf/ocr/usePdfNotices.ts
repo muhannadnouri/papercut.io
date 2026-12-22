@@ -4,7 +4,7 @@ import {
   useRef,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
+import type { DocumentImportStatus } from '../../hooks/libraryOperationStatus'
 import { useActionNotice } from '../../hooks/useActionNotice'
 
 /**

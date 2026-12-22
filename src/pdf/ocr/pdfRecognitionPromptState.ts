@@ -1,4 +1,4 @@
-import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
+import type { DocumentImportStatus } from '../../hooks/libraryOperationStatus'
 import type { UploadedDocumentTextStatus } from '../../uploads/DocumentUploads'
 import type { PdfRecognitionIssues } from './recognizePdf'
 import { PDF_OCR_INTERRUPTED } from './pdfRecognitionJob'

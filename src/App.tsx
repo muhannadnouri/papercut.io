@@ -818,6 +818,7 @@ function App() {
             groupedDocs={libraryGroupedDocs}
             docFilterLower={libraryDocFilterLower}
             documentImport={documentImport}
+            noticeTone={library.noticeTone}
             operationBusy={libraryOperationBusy}
             documentScannerSupported={documentScanner.supported}
             documentPhotoImportSupported={documentScanner.photoImportSupported}

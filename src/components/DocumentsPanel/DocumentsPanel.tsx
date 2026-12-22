@@ -1,9 +1,7 @@
 import {
-  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -31,69 +29,13 @@ import {
   DocumentImportMenu,
   type DocumentImportOption,
 } from './DocumentImportMenu'
+import {
+  LibraryNotice,
+  type DocumentsPanelStatus,
+} from './LibraryNotice'
 import '../DocumentBrowser/DocumentBrowser.css'
 
 export type { DocumentImportOption } from './DocumentImportMenu'
-
-interface DocumentsPanelStatus {
-  status: string
-  message: ReactNode
-  /** Keep Manage-owned operations with the controls that started them. */
-  manageContext?: boolean
-  onDismiss?: () => void
-  onPause?: (paused: boolean) => void
-}
-
-function LibraryNotice({ item }: { item: DocumentsPanelStatus }) {
-  const { t } = useTranslation()
-  const notice = useRef<HTMLDivElement>(null)
-  const icon = item.status === 'error' || item.status === 'warning' ? '!'
-    : item.status === 'info' || item.status === 'cancelled' ? 'i'
-      : ['recognized', 'imported', 'deleted'].includes(item.status) ? '✓' : null
-  const updatePause = (node: HTMLElement) => item.onPause?.(
-    node.matches(':hover, :focus-within') || Boolean(node.querySelector('details[open]')),
-  )
-  const syncPause = useEffectEvent((node: HTMLElement) => updatePause(node))
-  const release = useEffectEvent(() => item.onPause?.(false))
-  useLayoutEffect(() => {
-    const node = notice.current
-    if (!node) {
-      return
-    }
-    const update = () => syncPause(node)
-    update()
-    node.addEventListener('toggle', update, true)
-    return () => {
-      node.removeEventListener('toggle', update, true)
-      release()
-    }
-  }, [])
-  return item.message && item.status !== 'idle' ? (
-    <div
-      className={'document-import-status document-import-' + item.status}
-      role={item.status === 'error' ? 'alert' : 'status'}
-      onPointerEnter={() => item.onPause?.(true)}
-      onPointerLeave={event => updatePause(event.currentTarget)}
-      onFocus={() => item.onPause?.(true)}
-      onBlur={event => updatePause(event.currentTarget)}
-      ref={notice}
-    >
-      {icon && <span className="document-notice-icon" aria-hidden="true">{icon}</span>}
-      <div className="document-import-status-content">{item.message}</div>
-      {item.onDismiss && (
-        <button
-          type="button"
-          className="document-import-dismiss"
-          aria-label={t('library.status.dismissNotice')}
-          title={t('common.close')}
-          onClick={item.onDismiss}
-        >
-          &times;
-        </button>
-      )}
-    </div>
-  ) : null
-}
 
 interface DocumentsPanelProps {
   allDocuments: DocumentInfo[]

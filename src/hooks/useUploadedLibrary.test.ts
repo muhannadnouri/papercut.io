@@ -6,12 +6,18 @@ import {
 import type { UploadedDocument } from '../uploads/DocumentUploads'
 import {
   libraryNoticeTone,
-  shouldAutoDismissDocumentImport,
-  shouldRecognizeImportedScan,
+  isAutoDismissibleTone,
   type DocumentImportStatus,
+} from './libraryOperationStatus'
+import {
+  shouldRecognizeImportedScan,
 } from './useUploadedLibrary'
 
-describe('shouldAutoDismissDocumentImport', () => {
+function shouldAutoDismissDocumentImport(status: DocumentImportStatus) {
+  return isAutoDismissibleTone(libraryNoticeTone(status))
+}
+
+describe('notice dismissal', () => {
   it('keeps failures visible while dismissing successful and cancelled imports', () => {
     const failed: DocumentImportStatus = {
       status: 'imported',

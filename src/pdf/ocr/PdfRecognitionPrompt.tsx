@@ -22,7 +22,7 @@ import { AppSelect } from '../../components/AppSelect/AppSelect'
 import { PdfReadingCopyExport } from '../../document-export/PdfReadingCopyExport'
 import { PdfRecognitionReview } from './PdfRecognitionReview'
 import type { ActionNoticeState } from '../../hooks/useActionNotice'
-import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
+import type { DocumentImportStatus } from '../../hooks/libraryOperationStatus'
 import {
   uploadedPdfHasOcrText,
   type PdfReview,

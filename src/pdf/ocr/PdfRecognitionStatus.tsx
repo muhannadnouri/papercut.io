@@ -15,7 +15,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { PdfRecognitionReview } from './PdfRecognitionReview'
-import type { DocumentImportStatus } from '../../hooks/useUploadedLibrary'
+import type { DocumentImportStatus } from '../../hooks/libraryOperationStatus'
 import { PDF_OCR_NO_TEXT } from './recognizePdf'
 import type { PdfOcrLanguage } from './tesseractOcr'
 import { PDF_OCR_INTERRUPTED } from './pdfRecognitionJob'
