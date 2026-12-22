@@ -118,6 +118,8 @@ function Activity() {
   return <span className="spinner document-batch-spinner" aria-hidden="true" />
 }
 
+/** Count completed files across the batch. PDF preparation has its own
+ * activity indicator so a new stage cannot reset file progress. */
 function FileMeter({ processed, total, label }: {
   processed: number
   total: number

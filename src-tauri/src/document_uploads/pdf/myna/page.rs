@@ -431,6 +431,9 @@ fn short_line(line: &detector::DetectedLine) -> bool {
     bounds[2] - bounds[0] <= 4.0 * line.height
 }
 
+/// The flag records agreement on the numeric value across readings.
+/// A plausible isolated glyph can be retained for review without granting
+/// it the same weight as a corroborated page number.
 fn select_arabic_number(
     original: (String, f32),
     variants: [Option<(String, f32)>; 2],
@@ -1015,6 +1018,9 @@ fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {
         .collect()
 }
 
+/// PDF.js may emit one run per glyph. Preserve native run order and byte
+/// offsets for styles. The OCR decoder's visual-order conversion is specific
+/// to its model and would corrupt already logical native Arabic text.
 fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
     let mut continues = false;

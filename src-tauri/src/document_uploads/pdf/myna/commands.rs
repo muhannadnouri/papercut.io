@@ -371,6 +371,9 @@ fn decode_png(png: &str, layer: &PageTextLayer) -> Result<DynamicImage, String> 
     reader.decode().map_err(|error| error.to_string())
 }
 
+/// Search needs ordered text even where the reading copy needs a scan.
+/// Decide preview coverage after layout has accounted for tables and figures,
+/// while the original raster is still available to catch omitted artwork.
 fn recognize_layer_checked(
     reader: &mut PageReader,
     raster: &DynamicImage,

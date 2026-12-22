@@ -123,6 +123,9 @@ pub async fn export_pdf_reading_copy<R: Runtime>(
     .map_err(save_error)?
 }
 
+/// Project the finalized snapshot without running OCR or updating search.
+/// The index flattens tables and notes, so use its text only on pages that
+/// lack a layout. Any future editor must publish both representations together.
 fn write_copy<W: Write + Seek>(
     file: W,
     text: PdfReadingText,

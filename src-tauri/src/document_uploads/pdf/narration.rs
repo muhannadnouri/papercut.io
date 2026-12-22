@@ -313,6 +313,8 @@ pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
         .collect()
 }
 
+/// Collect candidates for comparison across pages. Position alone would
+/// mistake chapter openings and the last lines of short pages for furniture.
 fn margin_lines(lines: &[TextLine]) -> impl Iterator<Item = &TextLine> {
     let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
     heights.sort_by(f32::total_cmp);

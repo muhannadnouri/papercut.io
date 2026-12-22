@@ -310,6 +310,9 @@ fn committed_incomplete(db: &Connection, id: &str) -> Result<Option<bool>, Strin
 }
 
 /// Read the committed text, layout and coverage from one SQLite snapshot.
+/// An interrupted retry may have newer rows for only part of a document.
+/// Read published layers first and consult the legacy layout table only for
+/// pages without one. Keep omitted slots so PDF page numbers stay stable.
 pub(crate) fn pdf_reading_text<R: Runtime>(
     app: &tauri::AppHandle<R>,
     document_url: &str,

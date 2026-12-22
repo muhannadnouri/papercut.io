@@ -14,6 +14,9 @@ fn prose_fragment(text: &str) -> bool {
                 >= 3)
 }
 
+/// OCR can promote a wrapped sentence fragment to a heading. Recover it
+/// before building navigation so it cannot become a spurious chapter link.
+/// On outline and art pages, short isolated titles are expected.
 pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
     if is_outline_page(blocks)
         || blocks.iter().any(|b| {

@@ -25,6 +25,8 @@ const NOTICE_ICONS: Record<string, string | undefined> = {
   deleted: '✓',
 }
 
+/** Keep a timed result visible while someone reads expanded details,
+ * even after keyboard focus or the pointer leaves the disclosure. */
 export function LibraryNotice({ item }: { item: DocumentsPanelStatus }) {
   const { t } = useTranslation()
   const notice = useRef<HTMLDivElement>(null)
