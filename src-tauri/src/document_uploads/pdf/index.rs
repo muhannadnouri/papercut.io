@@ -817,6 +817,7 @@ mod tests {
                     ocr: Some(PageOcr::Myna {
                         model_revision: "cb972d4a26b23913321752586b580e673c678feb".into(),
                         text_rotation: 0,
+                        block_rotations: Vec::new(),
                         layout_version: 1,
                         needs_review: true,
                         blank_page: false,
@@ -889,6 +890,7 @@ mod tests {
                         ocr: (!text.is_empty() && !native).then(|| PageOcr::Myna {
                             model_revision: "cb972d4a26b23913321752586b580e673c678feb".into(),
                             text_rotation: 0,
+                            block_rotations: Vec::new(),
                             layout_version: 0,
                             blank_page: false,
                             needs_review: false,

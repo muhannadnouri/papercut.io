@@ -108,9 +108,9 @@ export async function regionalTables(
   groups: Map<Turn, PdfPageTextLayer>,
   read: (native: PdfPageTextLayer, turn: Turn, rect: Rect) => Promise<PdfPageTextLayer | null>,
   hasGraphics: boolean,
-) {
+): Promise<PdfPageTextLayer | undefined> {
   const layout = base.ocr?.readingLayout
-  if (!layout || layout.some(b => ['figure','table','footnote','contents'].includes(b.kind)) ||
+  if (!base.ocr || !layout || layout.some(b => ['figure','table','footnote','contents'].includes(b.kind)) ||
       textDamage(pageText(upright)) >= 2) {
     return
   }
@@ -123,7 +123,7 @@ export async function regionalTables(
   for (const [turn, native] of groups) {
     const result = await read(native, turn, regionBounds(native.blocks))
     const reading = result && verifiedTable(native, result)
-    if (!result || !reading) {
+    if (!result || !reading || result.blocks.some(block => !block.text.endsWith('\n'))) {
       return
     }
     const { blocks } = restoreDisplayBoxes(result, turn)
@@ -160,7 +160,19 @@ export async function regionalTables(
       },
     })
   return {
-    regions,
-    readingLayout: [...previews,...regions.flatMap(r => r.layout)],
+    ...base,
+    schemaVersion: 2,
+    blocks: regions.flatMap(r => r.blocks).map((block, order) => ({
+      ...block,
+      order,
+    })),
+    ocr: {
+      ...base.ocr,
+      blankPage: false,
+      textRotation: 0,
+      blockRotations: regions.flatMap(r => r.blocks.map(() => r.turn)),
+      needsReview: hasGraphics && previews.some(p => !Array.isArray(p.value) && p.value?.uncovered),
+      readingLayout: [...previews, ...regions.flatMap(r => r.layout)],
+    },
   }
 }

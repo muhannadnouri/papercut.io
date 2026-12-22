@@ -141,3 +141,27 @@ it('keeps Arabic EOLs with their region and declines marginal labels and skew', 
   expect(mixedBaselines(content([10, 0], side), upright)).toBeUndefined()
   expect(mixedBaselines(content([3, 10], ...Array(8).fill(side)), upright)).toBeUndefined()
 })
+
+it('keeps the upright heading and rotated Arabic selection in one overlay', () => {
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  try {
+    const page = document.createElement('div')
+    const mixed = layer()
+    mixed.ocr!.blockRotations = [0,270]
+    mixed.blocks.push({
+      ...mixed.blocks[0],
+      text: 'عدن ٢١\n',
+      bounds: [40,60,12,80],
+      order: 1,
+    })
+    mixed.blocks[0].text = 'Heading\n'
+    const overlay = renderPdfOcrTextLayer(page, page, mixed)!
+    const [heading, arabic] = overlay.querySelectorAll('span')
+    expect(heading.style.transform).toContain('rotate(0deg)')
+    expect(arabic.style.transform).toContain('rotate(270deg)')
+    expect(pdfOcrSourcePoint(arabic, 4)?.blockOrder).toBe(1)
+    expect(pdfOcrDisplayRanges(overlay, 1, 4, 6)[0].node).toBe(arabic)
+  } finally {
+    context.mockRestore()
+  }
+})

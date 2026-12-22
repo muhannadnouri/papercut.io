@@ -102,9 +102,10 @@ export function renderPdfOcrTextLayer(
   overlay.style.transform = `scale(${scale.x}, ${scale.y})`
 
   const measurement = page.ownerDocument.createElement('canvas').getContext('2d')
-  const rotation = layer.ocr?.textRotation ?? 0
-  const vertical = rotation === 90 || rotation === 270
   for (const line of pdfOcrTextLines(layer.blocks, pdfOcrEngineOf(layer) === undefined)) {
+    // Regional Myna blocks are newline-terminated, so a line never spans turns.
+    const rotation = layer.ocr?.blockRotations?.[line.sourceRuns[0].blockOrder] ?? layer.ocr?.textRotation ?? 0
+    const vertical = rotation === 90 || rotation === 270
     const [left, top, width, height] = line.bounds
     const fontSize = vertical ? width : height
     const text = page.ownerDocument.createElement('span')

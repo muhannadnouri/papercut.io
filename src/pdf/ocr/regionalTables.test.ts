@@ -57,13 +57,13 @@ function example() {
 it('keeps Arabic logical order, decimal marks and artwork while mapping rotated cells', async () => {
   const {run} = example()
   const result = await run()
-  expect(result?.regions.map(r => r.turn)).toEqual([0,90])
-  expect(result?.regions[1].blocks[3]).toMatchObject({
+  expect(result?.ocr?.blockRotations).toEqual([0,90,90,90,90,90,90])
+  expect(result?.blocks[4]).toMatchObject({
     text: '٢٫٢٥\n',
     bounds: [203,90,12,40],
   })
-  expect(result?.readingLayout[0].value).toMatchObject({ art: false })
-  expect((await run(true))?.readingLayout[0].value).toMatchObject({ art: true })
+  expect(result?.ocr?.readingLayout?.[0].value).toMatchObject({ art: false })
+  expect((await run(true))?.ocr?.readingLayout?.[0].value).toMatchObject({ art: true })
 })
 
 it('declines overprinted notes and sparse merged grids', async () => {

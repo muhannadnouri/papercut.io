@@ -189,6 +189,7 @@ export interface PdfPageTextLayer {
     engine: 'myna'
     modelRevision: string
     textRotation: 0 | 90 | 180 | 270
+    blockRotations?: Array<0 | 90 | 180 | 270>
     layoutVersion?: number
     needsReview?: boolean
     blankPage?: boolean

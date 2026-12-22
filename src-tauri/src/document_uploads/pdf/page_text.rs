@@ -152,6 +152,10 @@ pub(crate) enum PageOcr {
     Myna {
         model_revision: String,
         text_rotation: u16,
+        // Mixed pages store one display angle per ordered line. Older
+        // sidecars use the page angle and omit this field entirely.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        block_rotations: Vec<u16>,
         #[serde(default)]
         layout_version: u8,
         #[serde(default)]
@@ -489,11 +493,22 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if let Some(PageOcr::Myna {
         model_revision,
         text_rotation,
+        block_rotations,
         reading_layout,
         blank_page,
         ..
     }) = &layer.ocr
     {
+        if !block_rotations.is_empty()
+            && (*text_rotation != 0
+                || block_rotations.len() != layer.blocks.len()
+                || block_rotations
+                    .iter()
+                    .any(|turn| !matches!(turn, 0 | 90 | 180 | 270))
+                || layer.blocks.iter().any(|block| !block.text.ends_with('\n')))
+        {
+            return Err("Invalid PDF text line rotations".into());
+        }
         if *blank_page
             && (!layer.blocks.is_empty()
                 || reading_layout
@@ -569,6 +584,32 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
+
+    #[test]
+    fn mixed_rotations_round_trip_and_require_one_cardinal_angle_per_line() {
+        let mut layer: PageTextLayer = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 2, "pageIndex": 0, "width": 200, "height": 200,
+            "ocr": {"engine":"myna","modelRevision":"a".repeat(40),
+                    "textRotation":0,"blockRotations":[0,270]},
+            "blocks":[{"text":"Title\n","order":0,"bounds":[10,10,100,15]},
+                      {"text":"عدن ٢١\n","order":1,"bounds":[20,50,15,80]}]
+        }))
+        .unwrap();
+        assert_eq!(
+            decode_layer(&encode_layer(&layer).unwrap(), 0).unwrap(),
+            layer
+        );
+        for invalid in [vec![0], vec![0, 45]] {
+            let Some(PageOcr::Myna {
+                block_rotations, ..
+            }) = &mut layer.ocr
+            else {
+                unreachable!()
+            };
+            *block_rotations = invalid;
+            assert!(validate(&layer).is_err());
+        }
+    }
 
     #[test]
     fn page_text_layer_replaces_atomically_and_rejects_invalid_geometry() {

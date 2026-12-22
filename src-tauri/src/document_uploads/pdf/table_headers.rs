@@ -7,12 +7,17 @@ use super::page_text::{
 pub(super) fn recover(page: &mut PageTextLayer) {
     let Some(PageOcr::Myna {
         text_rotation: 0,
+        block_rotations,
         reading_layout: Some(layout),
         ..
     }) = &mut page.ocr
     else {
         return;
     };
+    // Regional headers were recovered upright before mapping to display boxes.
+    if !block_rotations.is_empty() {
+        return;
+    }
     let mut i = 0;
     while i < layout.len() {
         let (before, rest) = layout.split_at_mut(i);

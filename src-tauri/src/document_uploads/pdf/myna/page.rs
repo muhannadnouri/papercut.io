@@ -1125,6 +1125,7 @@ fn saved_wide_grid_requires_unchanged_text_and_boxes() {
         ocr: Some(PageOcr::Myna {
             model_revision: "old".into(),
             text_rotation: 0,
+            block_rotations: Vec::new(),
             layout_version: 14,
             needs_review: false,
             blank_page: false,

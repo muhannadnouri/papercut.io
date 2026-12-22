@@ -472,6 +472,7 @@ fn recognize_layer_checked(
     layer.ocr = Some(PageOcr::Myna {
         model_revision: models::REVISION.into(),
         text_rotation: rotation,
+        block_rotations: Vec::new(),
         layout_version: LAYOUT_VERSION,
         needs_review: needs_review || visual,
         blank_page,
