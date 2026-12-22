@@ -65,9 +65,14 @@ layout and image text. The label applies to whole pages. Review warnings apply
 to selected pages when page-level review data is available.
 **View Page Details** groups consecutive omitted pages into ranges. Each
 range links to its first page in the HTML and the original PDF. Pages included
-as images and pages to review still appear individually. When a page has both
-a cropped figure and a supplementary preview, expand **Preview PDF Page**
-to see the whole page.
+as images and pages to review still appear individually.
+
+Re-exporting saved results removes redundant page previews from prose without
+changing review flags. Cropped figures, illustration pages and image-only pages
+stay visible. Expand **Preview PDF Page** to check sparse text or artwork
+that Myna couldn't fully crop. Older results don't record whether a preview
+covered additional artwork. Check the original PDF for missing illustrations.
+
 Uncertain contents page numbers are marked with a dotted underline.
 Review warnings remain available after closing the recognition notice.
 Check exact wording, numbers, and diagrams against the PDF.
@@ -83,6 +88,10 @@ Check exact wording, numbers, and diagrams against the PDF.
   before OCR to reduce false detections from remaining glyph fragments.
   On mixed PDF pages, the app keeps visible PDF.js runs when it can match them
   to the painting operations and flags ambiguous pages for review.
+  For visible native text, Myna ignores image fragments smaller than 8 points
+  on both axes when deciding whether to keep a preview. Unknown image bounds
+  still trigger a fallback. A review warning alone doesn't require a preview
+  once paragraphs and lists contain at least 32 alphabetic characters.
 - [PDF indexing](../src-tauri/src/document_uploads/pdf/index.rs) stages OCR
   by attempt and publishes the page layers, Find and Library search rows,
   reading layout, and coverage in one SQLite transaction. Cancellation

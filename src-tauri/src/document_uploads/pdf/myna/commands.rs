@@ -65,7 +65,7 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-pub(super) const LAYOUT_VERSION: u8 = 7;
+pub(super) const LAYOUT_VERSION: u8 = 8;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -416,14 +416,20 @@ fn recognize_layer_checked(
         && layout::has_unrepresented_art(raster, &lines, native.width, native.height, &covered);
     let missing_images = has_native_images && !all_images_covered;
     // A captioned figure covers only its own crop. Preserve artwork elsewhere.
-    let needs_preview =
-        !blank_page && (visual || missing_images || (needs_review && covered.is_empty()));
+    let uncovered = visual || missing_images;
+    let sparse_review =
+        needs_review && covered.is_empty() && !ReadingBlock::has_body_text(&reading_layout);
+    let needs_preview = !blank_page && (uncovered || sparse_review);
     if !blank_page && ordered.is_empty() {
         // A failed recognition can look like an illustration. Preserve the
         // full source page and keep it in the review list.
         let jpeg = layout::full_page_jpeg(raster)
             .ok_or("Could not preserve the unrecognized PDF page.")?;
-        reading_layout = vec![ReadingBlock::PagePreview { jpeg, art: true }];
+        reading_layout = vec![ReadingBlock::PagePreview {
+            jpeg,
+            art: true,
+            uncovered: true,
+        }];
         needs_review = true;
     } else if needs_preview {
         if let Some(jpeg) = layout::preview_jpeg(raster) {
@@ -432,6 +438,7 @@ fn recognize_layer_checked(
                 ReadingBlock::PagePreview {
                     jpeg,
                     art: visual && native.blocks.is_empty(),
+                    uncovered,
                 },
             );
         }

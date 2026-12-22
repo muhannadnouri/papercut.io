@@ -449,7 +449,8 @@ export function isPdfOcrPageImprovement(
   if (existing.structure) {
     const layout = candidate.ocr?.readingLayout ?? []
     for (const [kind, count] of Object.entries(existing.structure)) {
-      const retained = layout.filter(block => block.kind === kind && (kind !== 'pagePreview' || block.value?.art))
+      const retained = layout.filter(block => block.kind === kind &&
+        (kind !== 'pagePreview' || block.value?.art || block.value?.uncovered))
       if (retained.length < count) {
         return false
       }

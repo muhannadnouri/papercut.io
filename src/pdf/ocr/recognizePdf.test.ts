@@ -5,7 +5,10 @@ import {
   vi,
 } from 'vitest'
 import { indexImportedPdfs } from '../pdfImport'
-import { recognizePdfDocument } from './recognizePdf'
+import {
+  isPdfOcrPageImprovement,
+  recognizePdfDocument,
+} from './recognizePdf'
 import {
   beginUploadedPdfRecognition,
   discardUploadedPdfRecognition,
@@ -250,6 +253,29 @@ it.each([true, false])('retains artwork or stronger text on weak retries (art %s
   worker.recognize.mockResolvedValueOnce(result)
   await recognizePdfDocument(document, 'eng', { engine: worker })
   expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([1, 2])
+})
+
+it('protects uncropped artwork on text pages during retries', () => {
+  const existing = {
+    ...layer('A', 0),
+    structure: { pagePreview: 1 },
+  }
+  const candidate = layer('A longer paragraph', 0)
+  candidate.ocr = {
+    engine: 'myna',
+    modelRevision: 'test',
+    textRotation: 0,
+    readingLayout: [{
+      kind: 'pagePreview',
+      value: { art: false },
+    }],
+  }
+  expect(isPdfOcrPageImprovement(existing, candidate)).toBe(false)
+  candidate.ocr.readingLayout = [{
+    kind: 'pagePreview',
+    value: { uncovered: true },
+  }]
+  expect(isPdfOcrPageImprovement(existing, candidate)).toBe(true)
 })
 
 it('indexes the rest of a PDF after one unreadable page', async () => {

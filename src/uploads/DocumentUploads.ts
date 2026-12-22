@@ -193,7 +193,8 @@ export interface PdfPageTextLayer {
     needsReview?: boolean
     blankPage?: boolean
     readingLayout?: Array<{ kind: string;
-      value?: { art?: boolean } }>
+      value?: { art?: boolean;
+        uncovered?: boolean } }>
   }
   blocks: Array<{
     text: string

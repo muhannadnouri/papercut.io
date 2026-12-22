@@ -462,7 +462,11 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
     let paragraph = |text: &str| ReadingBlock::Paragraph(vec![text.into()]);
     let pages = vec![
         vec![paragraph("The expedition followed the river,")],
-        vec![paragraph("through the valley and across")],
+        vec![
+            serde_json::from_str(r#"{"kind":"pagePreview","value":{"jpeg":"/9j/legacy"}}"#)
+                .unwrap(),
+            paragraph("through the winding valley and across"),
+        ],
         vec![
             paragraph("the bridge before returning."),
             ReadingBlock::Figure {
@@ -478,8 +482,8 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
             ..Default::default()
         },
         ReadingSeamEdges {
-            top: HashSet::from(["through the valley and across".into()]),
-            bottom: HashSet::from(["through the valley and across".into()]),
+            top: HashSet::from(["through the winding valley and across".into()]),
+            bottom: HashSet::from(["through the winding valley and across".into()]),
         },
         ReadingSeamEdges {
             top: HashSet::from(["the bridge before returning.".into()]),
@@ -514,7 +518,8 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
                 .split("</p>")
                 .next()
                 .unwrap();
-            assert!(paragraph.contains("through the valley and across"));
+            assert!(!html.contains("/9j/legacy"));
+            assert!(paragraph.contains("through the winding valley and across"));
             assert!(paragraph.contains("the bridge before returning."));
             for page in 1..=3 {
                 assert_eq!(html.matches(&format!(r#"id="page-{page}""#)).count(), 1);
@@ -531,8 +536,73 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
                 html.matches("data-papercut-pdf-link=").count(),
                 if show_source_page_links { 5 } else { 1 }
             );
-            assert_eq!(html.matches("through the valley and across").count(), 1);
+            assert_eq!(
+                html.matches("through the winding valley and across")
+                    .count(),
+                1
+            );
         }
+    }
+}
+
+#[test]
+fn arabic_prose_keeps_review_warnings_and_only_necessary_previews() {
+    let prose = ReadingBlock::Paragraph(vec![
+        "عند غروب الشمس عاد المسافرون إلى القرية بعد رحلة طويلة.".into(),
+    ]);
+    let preview = |jpeg: &str, uncovered| ReadingBlock::PagePreview {
+        jpeg: jpeg.into(),
+        art: false,
+        uncovered,
+    };
+    for continuous in [true, false] {
+        let mut html = Vec::new();
+        write_html(
+            &mut html,
+            "كتاب",
+            "source",
+            true,
+            [
+                vec![preview("/9j/legacy", false), prose.clone()],
+                vec![preview("/9j/artwork", true), prose.clone()],
+                vec![
+                    preview("/9j/short", false),
+                    ReadingBlock::Paragraph(vec!["١٢".into()]),
+                ],
+                vec![
+                    ReadingBlock::PagePreview {
+                        jpeg: "/9j/cover".into(),
+                        art: true,
+                        uncovered: false,
+                    },
+                    prose.clone(),
+                ],
+            ],
+            &[],
+            &[PdfPageReview::Flagged; 4],
+            &[],
+            &[],
+            ReadingCopyOptions {
+                continuous,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.contains(r#"dir="rtl""#));
+        assert!(!html.contains("/9j/legacy"));
+        assert!(html.contains("Pages to Review: 4"));
+        assert!(html.contains("Check recognized text"));
+        for (page, jpeg) in [(2, "/9j/artwork"), (3, "/9j/short")] {
+            let summary = format!(
+                r#"<details><summary lang="en" dir="ltr">Preview PDF Page {page}</summary>"#
+            );
+            let (_, rest) = html.split_once(&summary).unwrap();
+            assert!(rest.split_once("</details>").unwrap().0.contains(jpeg));
+        }
+        assert!(html.contains("/9j/cover"));
+        assert!(!html.contains("Preview PDF Page 4"));
+        assert!(html.contains("Recognized Text</summary>"));
     }
 }
 
@@ -552,6 +622,7 @@ fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
                     ReadingBlock::PagePreview {
                         jpeg: "/9j/preview".into(),
                         art: false,
+                        uncovered: false,
                     },
                     ReadingBlock::Figure {
                         caption: String::new(),
@@ -563,6 +634,7 @@ fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
                 vec![ReadingBlock::PagePreview {
                     jpeg: "/9j/example".into(),
                     art: true,
+                    uncovered: false,
                 }],
             ],
             &[],

@@ -250,7 +250,12 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
     let mut structure = std::collections::BTreeMap::new();
     for block in layout {
         let kind = match block {
-            ReadingBlock::Paragraph(_) | ReadingBlock::PagePreview { art: false, .. } => continue,
+            ReadingBlock::Paragraph(_)
+            | ReadingBlock::PagePreview {
+                art: false,
+                uncovered: false,
+                ..
+            } => continue,
             ReadingBlock::Figure { .. } => "figure",
             ReadingBlock::Table { .. } => "table",
             ReadingBlock::PagePreview { .. } => "pagePreview",
@@ -811,6 +816,7 @@ mod tests {
                         reading_layout: Some(vec![ReadingBlock::PagePreview {
                             jpeg: "/9j/".into(),
                             art: true,
+                            uncovered: false,
                         }]),
                     }),
                 },

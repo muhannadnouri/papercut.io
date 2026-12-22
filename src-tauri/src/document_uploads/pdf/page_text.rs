@@ -37,6 +37,9 @@ pub(crate) enum ReadingBlock {
         jpeg: String,
         #[serde(default)]
         art: bool,
+        // A text page can still contain artwork that no figure crop represents.
+        #[serde(default)]
+        uncovered: bool,
     },
     Footnote {
         number: u16,
@@ -46,6 +49,25 @@ pub(crate) enum ReadingBlock {
         rows: Vec<Vec<Option<String>>>,
         headers: usize,
     },
+}
+
+impl ReadingBlock {
+    /// Ignore page numbers, headings and captions when deciding whether text can
+    /// stand on its own. Count letters rather than bytes or space-separated words.
+    pub(crate) fn has_body_text(blocks: &[Self]) -> bool {
+        const MIN_BODY_LETTERS: usize = 32;
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Self::Paragraph(lines) | Self::List(lines) => Some(lines),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|line| line.chars())
+            .filter(|c| c.is_alphabetic())
+            .nth(MIN_BODY_LETTERS - 1)
+            .is_some()
+    }
 }
 
 /// Keep the original OCR token when a contents destination is uncertain.

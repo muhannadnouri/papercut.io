@@ -113,7 +113,6 @@ figure img {{ max-width: 100%; height: auto }}
 .page-header .page-links {{ margin: 0 }}
 .export-note {{ border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }}
 .export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
-.export-note summary {{ cursor: pointer }}
 .export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
 .contents {{ list-style: none; padding: 0 }}
 .contents li {{ display: flex; justify-content: space-between; gap: 1em }}
@@ -126,6 +125,7 @@ figure img {{ max-width: 100%; height: auto }}
 [lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
 [lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
 .page-preview img {{ width: auto; max-height: 36em }}
+details > summary {{ cursor: pointer; padding-block: .5em; overflow-wrap: anywhere }}
 table {{ border-collapse: collapse }}
 th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
 </style></head><body><main><h1 dir="auto">{title}</h1>
@@ -178,7 +178,7 @@ fn write_review_notice(
             .iter()
             .any(|block| matches!(block, ReadingBlock::PagePreview { .. }));
         let no_text = blocks.iter().all(|block| match block {
-            ReadingBlock::PagePreview { .. } => true,
+            ReadingBlock::PagePreview { .. } | ReadingBlock::SectionBreak => true,
             ReadingBlock::Figure { caption, .. } => caption.is_empty(),
             _ => false,
         });
@@ -371,6 +371,22 @@ pub(super) fn write_html(
     let title = escape_html_text(title);
     let mut pages: Vec<_> = pages.into_iter().collect();
     let included = selection(&options, pages.len())?;
+    // Apply the same policy to saved layouts before computing navigation,
+    // review counts and paragraph joins. The ZIP always includes original.pdf.
+    for blocks in &mut pages {
+        if ReadingBlock::has_body_text(blocks) {
+            blocks.retain(|block| {
+                !matches!(
+                    block,
+                    ReadingBlock::PagePreview {
+                        art: false,
+                        uncovered: false,
+                        ..
+                    }
+                )
+            });
+        }
+    }
     let arabic = predominantly_arabic(
         pages
             .iter()
@@ -809,12 +825,14 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</ul>")?;
                 }
-                ReadingBlock::PagePreview { jpeg, art } => {
-                    // A fallback preview includes every figure already cropped on this page.
+                ReadingBlock::PagePreview { jpeg, art, .. } => {
                     let supplementary = !art
-                        && blocks
-                            .iter()
-                            .any(|b| matches!(b, ReadingBlock::Figure { .. }));
+                        && blocks.iter().any(|b| {
+                            !matches!(
+                                b,
+                                ReadingBlock::PagePreview { .. } | ReadingBlock::SectionBreak
+                            )
+                        });
                     if supplementary {
                         write!(
                             writer,
