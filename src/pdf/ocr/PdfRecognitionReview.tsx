@@ -32,7 +32,7 @@ export function PdfRecognitionReview({ documentUrl, issues, onClose }: {
   const [target, setTarget] = useState('')
   const [miss, setMiss] = useState<number>()
   const hintId = useId()
-  const field = useRef<HTMLInputElement>(null)
+  const position = useRef<HTMLDivElement>(null)
   const page = pages[index]
   const reason = issues.failedPages.includes(page) ? 'reader.pdf.pageFailed'
     : issues.unrecognizedPages.includes(page) ? 'reader.pdf.pageEmpty' : 'reader.pdf.partialExport'
@@ -70,7 +70,7 @@ export function PdfRecognitionReview({ documentUrl, issues, onClose }: {
         <div className="pdf-review-nav">
           {pages.length > 1 && <button type="button" className="app-dialog-cancel" aria-label={t('reader.pdf.previousFlagged')}
             disabled={index === 0} onClick={() => navigate(index - 1)}><ChevronIcon direction="end" className="pdf-review-previous" /></button>}
-          <div role="status" aria-atomic="true">
+          <div role="status" aria-atomic="true" ref={position} tabIndex={-1}>
             <strong>{t('reader.pdf.pdfPage', { page })}</strong>
             {pages.length > 1 && <small>{t('reader.pdf.flaggedPosition', {
               current: index + 1,
@@ -87,12 +87,13 @@ export function PdfRecognitionReview({ documentUrl, issues, onClose }: {
           const found = pages.indexOf(number)
           if (found >= 0) {
             navigate(found)
+            position.current?.focus()
           } else {
             setMiss(number <= pdf.numPages ? number : 0)
           }
         }}>
           <label>{t('reader.pdf.goToPage')}
-            <input ref={field} inputMode="numeric" dir="ltr" value={target} aria-invalid={miss !== undefined}
+            <input inputMode="numeric" dir="ltr" value={target} aria-invalid={miss !== undefined}
               aria-describedby={miss !== undefined ? hintId : undefined}
               onChange={event => {
                 setTarget(event.target.value)
@@ -106,7 +107,7 @@ export function PdfRecognitionReview({ documentUrl, issues, onClose }: {
             {t('reader.pdf.notFlagged', { page: miss })}
             {nearby.map(i => <button key={i} type="button" className="app-dialog-cancel" onClick={() => {
               navigate(i)
-              field.current?.focus()
+              position.current?.focus()
             }}>
               {t('reader.pdf.pdfPage', { page: pages[i] })}
             </button>)}

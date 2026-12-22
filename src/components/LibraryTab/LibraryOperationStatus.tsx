@@ -1,4 +1,9 @@
-import type { ReactNode } from 'react'
+import {
+  useState,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { AppDialog } from '../AppDialog/AppDialog'
 import {
   Trans,
   useTranslation,
@@ -45,10 +50,12 @@ export function LibraryOperationStatus({
   onCancelBatch,
   onRecognizeDocument,
   documents,
+  onReviewPending,
   ...recovery
 }: {
   status: DocumentImportStatus
   onCancelBatch: () => void | Promise<void>
+  onReviewPending: () => void
   onRecognizeDocument: PdfRecognitionHandler
   documents: DocumentInfo[]
   onDiscard: () => Promise<void>
@@ -80,7 +87,8 @@ export function LibraryOperationStatus({
     />
   }
   if (isDocumentBatchImportFormat(status.format)) {
-    return <DocumentBatchImportStatus format={status.format} status={status} t={t} onCancel={onCancelBatch} />
+    return <DocumentBatchImportStatus format={status.format} status={status} t={t}
+      onCancel={onCancelBatch} onReviewPending={onReviewPending} />
   }
   if (status.status === 'cancelled') {
     return t('library.status.cancelled')
@@ -204,12 +212,15 @@ function DocumentBatchImportStatus({
   status,
   t,
   onCancel,
+  onReviewPending,
 }: {
+  onReviewPending: () => void
   format: DocumentBatchImportFormat
   status: DocumentImportStatus
   t: TFunction
   onCancel: () => void | Promise<void>
 }) {
+  const [confirmScan, setConfirmScan] = useState(false)
   const progress = status.batchProgress
   const result = status.batchResult
   const failures = result?.failures ?? []
@@ -283,13 +294,33 @@ function DocumentBatchImportStatus({
         </div>
         {importing && !isRefreshing && (
           <button type="button" className="job-cancel-button" disabled={status.cancelRequested}
-            onClick={() => void onCancel()}>
+            onClick={() => format === 'scan' ? setConfirmScan(true) : void onCancel()}>
             <StopIcon />
             {t('common.cancel')}
           </button>
         )}
       </div>
-      {status.recognitionDeferred && <span>{t('library.status.recognitionDeferred')}</span>}
+      {confirmScan && format === 'scan' && showFileDetails && createPortal(
+        <AppDialog title={t('library.status.cancelScanTitle')} description={t('library.status.cancelScanDescription')}
+          onCancel={() => setConfirmScan(false)}
+          actions={<>
+            <button type="button" className="app-dialog-cancel" onClick={() => setConfirmScan(false)}>
+              {t('library.status.keepScan')}
+            </button>
+            <button type="button" className="app-dialog-danger" onClick={() => {
+              setConfirmScan(false)
+              void onCancel()
+            }}>{t('library.status.discardScan')}</button>
+          </>} />, document.body,
+      )}
+      {status.recognitionDeferred && <>
+        <span>{t('library.status.recognitionDeferred')}</span>
+        <div className="pdf-recognition-actions">
+          <button type="button" className="pdf-recognition-action pdf-recognition-action-primary" onClick={onReviewPending}>
+            {t('library.status.reviewPending')}
+          </button>
+        </div>
+      </>}
       {importing && status.cancelError !== undefined && <div role="alert">
         {t('library.status.cancelFailed')} {status.cancelError && <bdi>{status.cancelError}</bdi>}
       </div>}

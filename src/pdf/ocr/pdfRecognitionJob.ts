@@ -8,6 +8,7 @@ import {
 
 const STORAGE_KEY = 'papercut.pdfRecognitionJob.v1'
 const SESSION_ID = globalThis.crypto?.randomUUID?.() ?? String(Date.now())
+let pausedAttempt: string | undefined
 const MAX_RECOVERY_PAGES = 2_000
 
 export const PDF_OCR_INTERRUPTED = 'pdf-ocr-interrupted'
@@ -38,10 +39,22 @@ export function getPdfRecognitionJob(): PdfRecognitionJob | null {
   }
 }
 
-/** Return only work left by an earlier app session, never the current live job. */
+/** Release a failed attempt for immediate retry without deleting its staged pages. */
+export function pausePdfRecognitionJob(attempt: string): boolean {
+  const job = getPdfRecognitionJob()
+  if (!job || job.attempt !== attempt) {
+    return false
+  }
+  // The persisted marker already survives a restart.
+  pausedAttempt = attempt
+  return true
+}
+
+/** Return paused or previous-session work, never the current live job. */
 export function getInterruptedPdfRecognitionJob(): PdfRecognitionJob | null {
   const job = getPdfRecognitionJob()
-  return job?.sessionId !== SESSION_ID ? job : null
+  const paused = pausedAttempt !== undefined && job?.attempt === pausedAttempt
+  return paused || job?.sessionId !== SESSION_ID ? job : null
 }
 
 /** Persist enough intent to resume while each completed page is stored atomically. */
@@ -54,6 +67,7 @@ export function savePdfRecognitionJob(
   generation?: number,
 ): void {
   try {
+    pausedAttempt = undefined
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       documentUrl,
       language,
@@ -76,6 +90,7 @@ export function newPdfRecognitionAttempt(): string {
 export function clearPdfRecognitionJob(documentUrl: string): void {
   try {
     if (getPdfRecognitionJob()?.documentUrl === documentUrl) {
+      pausedAttempt = undefined
       localStorage.removeItem(STORAGE_KEY)
     }
   } catch {

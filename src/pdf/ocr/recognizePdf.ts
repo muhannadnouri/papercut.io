@@ -72,6 +72,7 @@ interface PdfRecognitionOptions {
   improveIssues?: PdfRecognitionIssues
   attempt?: string
   onStarted?: () => void
+  onInterrupted?: (attempt: string) => boolean
   engine?: PdfOcrEngine
 }
 
@@ -117,7 +118,10 @@ export async function recognizePdfDocument(
     throwIfPdfAborted(options.signal)
     return await recognizePdfAttempt(document, language, options, attempt)
   } catch (error) {
-    await discard()
+    const canRetry = !options.signal?.aborted && !(error instanceof PdfRecognitionNoTextError)
+    if (!canRetry || !options.onInterrupted?.(attempt)) {
+      await discard()
+    }
     throw error
   } finally {
     options.signal?.removeEventListener('abort', abort)

@@ -515,6 +515,11 @@
       "discardConfirm": "Se borrarán los resultados guardados. El PDF seguirá en la biblioteca.",
       "resumeFailed": "No se pudo reanudar el reconocimiento de texto. Tu progreso sigue guardado. Inténtalo de nuevo.",
       "discardFailed": "No se pudo descartar el progreso. Inténtalo de nuevo.",
+      "cancelScanTitle": "¿Descartar este escaneo?",
+      "cancelScanDescription": "Cancelar la importación puede eliminar la única copia del escaneo.",
+      "keepScan": "Continuar la importación",
+      "discardScan": "Descartar escaneo",
+      "reviewPending": "Revisar reconocimiento pendiente",
       "recognitionDeferred": "El reconocimiento no ha comenzado. Reanuda o descarta la tarea anterior en la biblioteca."
     },
     "groups": {

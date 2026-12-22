@@ -515,6 +515,11 @@
       "discardConfirm": "I risultati salvati verranno eliminati. Il PDF resterà nella biblioteca.",
       "resumeFailed": "Impossibile riprendere il riconoscimento del testo. I tuoi progressi sono ancora salvati. Riprova.",
       "discardFailed": "Impossibile eliminare i progressi. Riprova.",
+      "cancelScanTitle": "Eliminare questa scansione?",
+      "cancelScanDescription": "Annullando l’importazione potresti perdere l’unica copia della scansione.",
+      "keepScan": "Continua importazione",
+      "discardScan": "Elimina scansione",
+      "reviewPending": "Controlla il riconoscimento in sospeso",
       "recognitionDeferred": "Riconoscimento non avviato. Riprendi o elimina il lavoro precedente nella biblioteca."
     },
     "groups": {

@@ -45,19 +45,21 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
             title:(rtl?'عنوان المستند ':'Title ')+i,
           }));
           const noop = () => {};
+          let opened;
           createRoot(q('#root')).render(<div className="app app-browse"><AppHeader/>
             <TabNav active="library" onChange={noop}/>
             <section className="tab-panel"><DocumentsPanel allDocuments={docs} groupedDocs={[{author:'Uploads',docs}]}
               libraryOrganization={{folders:[],documentLocations:[]}} collapsedAuthors={new Set()} showDocuments
               documentFilter="1" docFilterLower="1" documentsLoading={false} onFilterChange={noop} onToggleShow={noop}
               importStatuses={[{status:'warning',message:<details open><summary>Warning</summary>Details</details>}]}
-              onToggleAuthor={noop} onViewDocument={noop} onCreateLibraryFolder={noop} onDeleteDocuments={noop}
+              onToggleAuthor={noop} onViewDocument={url=>opened=url} onCreateLibraryFolder={noop} onDeleteDocuments={noop}
               onDeleteLibraryFolder={noop} onMoveLibraryItems={noop} onRenameLibraryFolder={noop}/>
             </section></div>);
           while (!q('.library-gallery-category')) await frame();
           await document.fonts.ready;
           const body=q('.panel-body');
           const heights=new Set();
+          let step=0;
           for (const [control,target] of [
             ['.library-gallery-category:first-child','.library-book-open'],
             ['.library-gallery-category:last-child','.document-item-open'],
@@ -71,13 +73,31 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
             if (!last) return {missing:target};
             heights.add(body.clientHeight);
             body.scrollTop=body.scrollHeight;
-            window.scrollTo(0,document.documentElement.scrollHeight);
+            if (innerWidth < 768) {
+              window.scrollTo(0,0);
+              await frame();
+              await frame();
+              const top=body.getBoundingClientRect().top;
+              const bottom=Math.min(body.getBoundingClientRect().bottom,q('.tab-nav').getBoundingClientRect().top);
+              const x=innerWidth/2, y=(top+bottom)/2;
+              if (!body.contains(document.elementFromPoint(x,y))) return {outside:target};
+              window.wheelTarget={step:++step,x,y};
+              for (let i=0;i<120 && scrollY+innerHeight<document.documentElement.scrollHeight-1;i++) await frame();
+              window.wheelTarget=null;
+              if (!scrollY) return {noScroll:target};
+            } else {
+              last.scrollIntoView({block:"nearest"});
+            }
             const box=last.getBoundingClientRect();
             const nav=q('.tab-nav').getBoundingClientRect();
             if ((innerWidth<768 && box.bottom>nav.top) || last.disabled ||
               !last.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2))) {
               return {blocked:target,bottom:box.bottom,nav:nav.top};
             }
+            opened=undefined;
+            last.click();
+            await frame();
+            if (last.type==='checkbox' ? !last.checked : !opened) return {inactive:target};
           }
           return {heights:heights.size,scroll:getComputedStyle(body).overscrollBehaviorY};
         }
@@ -272,6 +292,7 @@ it.skipIf(!browser)('groups Import and Manage in both views and restores focus a
       const viewport = width >= 768 ? width : {
         width,
         height: width < 500 ? 640 : 390,
+        wheelSteps: 4,
         mobile: true as const,
       }
       expect(await runBrowserFixture(join(directory, 'scroll-' + width), join(directory, 'dist/scroll.html'), viewport),

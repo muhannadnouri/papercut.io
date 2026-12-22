@@ -449,12 +449,13 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
         const fits=[dialog,dialog.querySelector('.app-dialog-body'),field.form].every(el=>el.scrollWidth<=el.clientWidth+1);
         choices[1]?.click();
         await new Promise(requestAnimationFrame);
+        const positionFocused=document.activeElement===dialog.querySelector('.pdf-review-nav [role=status]');
         const last=dialog.querySelector('.pdf-review-nav button:last-child').disabled;
         await go('۱');
         const first=dialog.querySelector('.pdf-review-nav button:first-child').disabled;
         dialog.querySelector('.app-dialog-submit').click();
         await new Promise(requestAnimationFrame);
-        parent.postMessage({type:'capture-result',result:{original,recognized,keptPane,bilingual,reachable,invalid,nearby,last,first,fits,closed:!dialog.isConnected,focus:document.activeElement.matches('.pdf-recognition-trigger')}},'*');
+        parent.postMessage({type:'capture-result',result:{original,recognized,keptPane,bilingual,reachable,invalid,nearby,positionFocused,last,first,fits,closed:!dialog.isConnected,focus:document.activeElement.matches('.pdf-recognition-trigger')}},'*');
       })();</script>`)
     expect(await runBrowserFixture(directory, frame, {
       width,
@@ -468,6 +469,7 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
       keptPane: true,
       invalid: true,
       nearby: true,
+      positionFocused: true,
       first: true,
       last: true,
       focus: true,

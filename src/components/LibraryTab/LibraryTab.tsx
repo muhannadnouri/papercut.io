@@ -226,6 +226,7 @@ export function LibraryTab({
             <LibraryOperationStatus status={documentImport}
               documents={allDocuments}
               onCancelBatch={onCancelDocumentBatch}
+              onReviewPending={onDismissDocumentImportStatus}
               onRecognizeDocument={onRecognizeDocument}
               onDiscard={onDiscardRecognition}
               busy={operationBusy}

@@ -515,6 +515,11 @@
       "discardConfirm": "Les résultats enregistrés seront supprimés. Le PDF restera dans la bibliothèque.",
       "resumeFailed": "Impossible de reprendre la reconnaissance du texte. Votre progression est toujours enregistrée. Réessayez.",
       "discardFailed": "Impossible de supprimer la progression. Réessayez.",
+      "cancelScanTitle": "Supprimer cette numérisation ?",
+      "cancelScanDescription": "Annuler l’importation risque de supprimer la seule copie du document numérisé.",
+      "keepScan": "Continuer l’importation",
+      "discardScan": "Supprimer la numérisation",
+      "reviewPending": "Vérifier la reconnaissance en attente",
       "recognitionDeferred": "La reconnaissance n’a pas commencé. Reprenez ou supprimez la tâche précédente dans la bibliothèque."
     },
     "groups": {

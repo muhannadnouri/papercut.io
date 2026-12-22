@@ -515,6 +515,11 @@
       "discardConfirm": "Os resultados salvos serão excluídos. O PDF ficará na biblioteca.",
       "resumeFailed": "Não foi possível retomar o reconhecimento de texto. Seu progresso continua salvo. Tente de novo.",
       "discardFailed": "Não foi possível descartar o progresso. Tente novamente.",
+      "cancelScanTitle": "Descartar esta digitalização?",
+      "cancelScanDescription": "Cancelar a importação pode excluir a única cópia da digitalização.",
+      "keepScan": "Continuar importando",
+      "discardScan": "Descartar digitalização",
+      "reviewPending": "Revisar reconhecimento pendente",
       "recognitionDeferred": "O reconhecimento não começou. Retome ou descarte a tarefa anterior na biblioteca."
     },
     "groups": {

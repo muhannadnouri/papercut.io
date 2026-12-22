@@ -33,6 +33,7 @@ import {
   getInterruptedPdfRecognitionJob,
   matchesRecognitionDocument,
   newPdfRecognitionAttempt,
+  pausePdfRecognitionJob,
   savePdfRecognitionJob,
 } from '../pdf/ocr/pdfRecognitionJob'
 import {
@@ -328,8 +329,9 @@ export function useUploadedLibrary() {
     signal: AbortSignal,
     improveIssues?: PdfRecognitionIssues,
     recognitionEngine: PdfOcrEngineId = 'tesseract',
-    attempt = newPdfRecognitionAttempt(),
+    savedAttempt?: string,
   ) => {
+    const attempt = savedAttempt ?? newPdfRecognitionAttempt()
     let opened = false
     setDocumentImport({
       status: 'recognizing',
@@ -343,6 +345,7 @@ export function useUploadedLibrary() {
       const recognition = await recognizePdfDocument(document, recognitionLanguage, {
         signal,
         attempt,
+        onInterrupted: savedAttempt ? pausePdfRecognitionJob : undefined,
         onStarted: () => {
           opened = true
           savePdfRecognitionJob(document.url, recognitionLanguage, attempt, improveIssues, recognitionEngine, document.ocrGeneration)
@@ -371,7 +374,7 @@ export function useUploadedLibrary() {
       })
       return recognition
     } catch (err) {
-      if (!opened && getInterruptedPdfRecognitionJob()?.documentUrl === document.url) {
+      if (getInterruptedPdfRecognitionJob()?.documentUrl === document.url) {
         setDocumentImport({
           status: 'error',
           format: 'pdf-ocr',
