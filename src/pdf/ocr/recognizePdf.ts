@@ -1,4 +1,9 @@
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
+import {
+  nativeTextTurn,
+  restoreDisplayBoxes,
+  verifiesRotationRepair,
+} from './nativeOrientation'
 import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
@@ -225,7 +230,14 @@ async function recognizePdfAttempt(
         // Unmappable mixed text needs a raster pass. Never forward the unfiltered layer.
         const repairTextOnly = !existing && defaultTesseractPass && !hasImages
         const nativeUsable = Boolean(sourceText && visibility !== 'hidden' && (mixed || hasUsableNativePdfText(sourceText)))
-        const viewport = page.getViewport({ scale: 1 })
+        const display = page.getViewport({ scale: 1 })
+        const turn = engine.id === 'myna' && nativeUsable && sourceText
+          ? nativeTextTurn(sourceText, display.transform) : 0
+        const rotation = turn ? (page.rotate - turn + 360) % 360 : undefined
+        const viewport = turn ? page.getViewport({
+          scale: 1,
+          rotation,
+        }) : display
         const native = (nativeUsable || (repairTextOnly && visibility !== 'hidden')) && sourceText
           ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform, page, mixed)
           : undefined
@@ -282,7 +294,7 @@ async function recognizePdfAttempt(
         const imageRegions = inspectNativeImages
           ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : null
         const preserveImages = hasImages && imageRegions?.length !== 0
-        const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, preserveImages, imageRegions ?? [])
+        const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, preserveImages, imageRegions ?? [], rotation)
         throwIfPdfAborted(options.signal)
         if (!candidate) {
           if (!nativeUsable) {
@@ -301,7 +313,20 @@ async function recognizePdfAttempt(
         const savedArabic = existing && native && /\p{Script=Arabic}/u.test(pageText(existing))
         const protectNativeText = native && (!candidate.ocr || savedArabic)
         const requireImprovement = existing?.structure || protectNativeText || compareOcr
-        const rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
+        let rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
+        if (rejected && existing && turn && native && sourceText && !hasImages && !mixed) {
+          const sourcePage = page
+          const repaired = await verifiesRotationRepair(existing, candidate, native, async () => {
+            const original = pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, display.width, display.height, display.transform, sourcePage)
+            // An untouched native import can be verified without a second render.
+            if (!existing.ocr) {
+              return original
+            }
+            return engine.recognize(sourcePage, pageIndex, options.signal, original, visibility)
+          })
+          throwIfPdfAborted(options.signal)
+          rejected = !repaired
+        }
         if (degraded || rejected) {
           const flagged = existing?.ocr?.needsReview || candidate.ocr?.needsReview
           const damaged = existing && hasBrokenArabicMapping(pageText(existing))
@@ -313,7 +338,7 @@ async function recognizePdfAttempt(
         // An empty Myna result may still carry artwork or an intentional blank.
         const preserveLayout = candidate.ocr && previousLength === 0
         if (quality.characters > 0 || preserveLayout || !existing) {
-          await store(candidate)
+          await store(restoreDisplayBoxes(candidate, turn))
         }
         recordPage(candidate, quality)
       } catch (error) {

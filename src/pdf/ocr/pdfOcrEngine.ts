@@ -22,6 +22,7 @@ export interface PdfOcrEngine {
     visibility?: PdfTextVisibility,
     hasImages?: boolean,
     imageRegions?: Array<[number, number, number, number]>,
+    rotation?: number,
   ): Promise<PdfPageTextLayer | null>
   close(): Promise<void>
 }
@@ -39,9 +40,13 @@ export async function withPdfOcrCanvas<T>(
   scale: number,
   signal: AbortSignal | undefined,
   consume: (canvas: HTMLCanvasElement) => T | Promise<T>,
+  rotation?: number,
 ): Promise<T> {
   throwIfPdfAborted(signal)
-  const viewport = page.getViewport({ scale })
+  const viewport = page.getViewport({
+    scale,
+    rotation,
+  })
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(viewport.width))
   canvas.height = Math.max(1, Math.round(viewport.height))

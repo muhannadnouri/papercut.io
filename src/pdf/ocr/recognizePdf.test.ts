@@ -659,3 +659,67 @@ it('accepts only verified splits of saved numeric runs when the native footer wa
   next.blocks[1].bounds[0] += 7
   expect(isPdfOcrPageImprovement(old, next, native, source)).toBe(false)
 })
+
+it('recognizes a sideways native page upright and persists displayed selection coordinates', async () => {
+  const page = await getPage()
+  getPage.mockResolvedValueOnce({
+    ...page,
+    rotate: 90,
+    getViewport: ({ rotation = 90 }: { rotation?: number }) => rotation === 90
+      ? {
+        width: 300,
+        height: 200,
+        transform: [0, 1, 1, 0, 0, 0],
+      }
+      : {
+        width: 200,
+        height: 300,
+        transform: [1, 0, 0, -1, 0, 300],
+      },
+    getTextContent: async () => ({
+      items: [{
+        str: 'A long native paragraph followed by a table',
+        transform: [10, 0, 0, 10, 20, 40],
+        width: 100,
+      }],
+    }),
+  } as unknown as typeof page)
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce({
+    ...layer('', 0),
+    blocks: [],
+  })
+  const candidate = layer('A long native paragraph followed by a table', 0)
+  candidate.width = 200
+  candidate.height = 300
+  candidate.blocks[0].bounds = [20, 30, 100, 10]
+  candidate.blocks[0].confidence = null
+  candidate.ocr = {
+    engine: 'myna',
+    textRotation: 0,
+    modelRevision: 'test',
+  }
+  const recognize = vi.fn<(...args: unknown[]) => Promise<PdfPageTextLayer>>().mockResolvedValue(candidate)
+  await recognizePdfDocument(document, 'eng', {
+    engine: {
+      id: 'myna',
+      recognize,
+      close: vi.fn(async () => {}),
+    },
+    improveIssues: {
+      failedPages: [1],
+      unrecognizedPages: [],
+      lowConfidencePages: [],
+    },
+  })
+  expect(recognize.mock.calls[0][7]).toBe(0)
+  expect(recognize.mock.calls[0][3]).toMatchObject({
+    width: 200,
+    height: 300,
+  })
+  expect(vi.mocked(storeUploadedPdfPageText).mock.calls[0][1]).toMatchObject({
+    width: 300,
+    height: 200,
+    ocr: {textRotation: 90},
+    blocks: [{bounds: [260, 20, 10, 100]}],
+  })
+})

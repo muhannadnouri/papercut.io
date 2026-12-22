@@ -33,12 +33,15 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
       return version?.layoutVersion
     },
     start,
-    async recognize(page, pageIndex, signal, native, visibility = 'none', hasImages = false, imageRegions = []) {
-      const { width, height } = page.getViewport({ scale: 1 })
+    async recognize(page, pageIndex, signal, native, visibility = 'none', hasImages = false, imageRegions = [], rotation) {
+      const { width, height } = page.getViewport({
+        scale: 1,
+        rotation,
+      })
       // Match the 200 DPI corpus capture, and stay below decoder canvas limits.
       const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
       const png = await withPdfOcrCanvas(page, scale, signal, (canvas) =>
-        canvas.toDataURL('image/png').slice('data:image/png;base64,'.length))
+        canvas.toDataURL('image/png').slice('data:image/png;base64,'.length), rotation)
       throwIfPdfAborted(signal)
       // Reuse the bounded raster and image coordinates. Only the text mask changes.
       const empty: PdfPageTextLayer = {

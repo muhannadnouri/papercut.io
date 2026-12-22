@@ -88,6 +88,23 @@ closely spaced values. If the PDF itself supplies one combined string, check
 the original. Review warnings also cover repeated empty columns between
 numbers and suspected values packed into a neighboring cell.
 
+Re-exporting also restores nested table headings and recognizes sequences
+of years above numeric columns. Papercut can reconnect detached group labels
+when the original positions and repeated subheadings establish which columns
+belong together. Ambiguous labels remain separate. The exported digits stay
+in their original script.
+
+For sideways native text, run Myna again. When all visible text shares a
+quarter-turn orientation, recognition uses an upright page and maps selection
+boxes back to the displayed PDF. This applies to 90°, 180° and 270° turns.
+Pages with mixed orientations keep the existing layout path. Image-only
+scans still use Myna’s orientation detector.
+
+A flagged older Myna table page can require a second pass in its original
+orientation to verify the old result before replacement. If that verification
+fails, the saved text stays in place. Re-exporting alone cannot restore text
+that earlier recognition missed.
+
 **View Page Details** groups consecutive omitted pages into ranges. Each
 range links to its first page in the HTML and the original PDF. Pages included
 as images and pages to review still appear individually.

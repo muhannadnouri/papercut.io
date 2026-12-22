@@ -142,3 +142,13 @@ it.each(['\0', '\u0001', '\uE000'])('compares Arabic font mapping failures (%#) 
   expect(ipc).toHaveBeenCalledTimes(2)
   expect(render).toHaveBeenCalledOnce()
 })
+
+it('renders the native mask and raster with the same explicit zero rotation', async () => {
+  const getViewport = vi.spyOn(page, 'getViewport')
+  ipc.mockReset().mockResolvedValue(corrected)
+  await engine.recognize(page, 0, undefined, native, 'visible', false, [], 0)
+  expect(getViewport).toHaveBeenCalledTimes(2)
+  for (const [params] of getViewport.mock.calls) {
+    expect(params?.rotation).toBe(0)
+  }
+})
