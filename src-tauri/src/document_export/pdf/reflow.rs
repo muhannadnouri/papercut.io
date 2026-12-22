@@ -269,3 +269,19 @@ fn saved_indexes_keep_wrapped_labels_and_separate_complete_neighbors() {
         );
     }
 }
+
+#[test]
+fn completed_cross_references_release_the_next_subject() {
+    for (entry, next) in [
+        ("Coast, 12; see also Harbor", "Docks, 13"),
+        ("الساحل، ١٢؛ انظر أيضا الميناء", "المرفأ، ١٣"),
+    ] {
+        let mut blocks = vec![ReadingBlock::Paragraph(
+            [entry, next, "River, 14", "Valley, 15", "Wood, 16"]
+                .map(String::from)
+                .to_vec(),
+        )];
+        separate_entries(&mut blocks, None);
+        assert_eq!(blocks.len(), 5);
+    }
+}

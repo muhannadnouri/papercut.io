@@ -541,9 +541,64 @@ pub(crate) fn index_entry_complete(line: &str) -> bool {
         return false;
     }
     let token = line.split_whitespace().next_back().unwrap_or_default();
-    super::page_text::navigation_entry(line)
+    index_cross_reference(line)
+        || inline_index_reference(line)
+        || super::page_text::navigation_entry(line)
         || super::page_text::page_number(token).is_some()
         || page_references(token)
+}
+
+// A cross-reference can close an entry without a final page number.
+// Require a delimiter and a target, since "see also" may itself wrap.
+fn inline_index_reference(line: &str) -> bool {
+    let Some((label, tail)) = line.rsplit_once([';', '؛', ',', '،']) else {
+        return false;
+    };
+    if !label.chars().any(char::is_alphabetic) {
+        return false;
+    }
+    let tail = tail.trim().to_lowercase();
+    let Some(rest) = tail
+        .strip_prefix("see ")
+        .or_else(|| tail.strip_prefix("انظر "))
+    else {
+        return false;
+    };
+    let target = rest.trim().trim_start_matches([':', '：']).trim();
+    let first = target
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches([':', '：']);
+    let target = if matches!(first, "also" | "أيضا" | "أيضًا" | "أيضاً" | "ايضا")
+    {
+        target[first.len()..].trim_start_matches([' ', ':'])
+    } else {
+        target
+    };
+    target.chars().any(char::is_alphabetic)
+}
+
+#[test]
+fn cross_references_need_a_destination_before_the_next_subject() {
+    for line in [
+        "Harbor, 12; see also Port",
+        "Harbor (see also Port)",
+        "Harbor, see Port",
+        "الميناء، ١٢؛ انظر أيضًا المرفأ",
+    ] {
+        assert!(index_entry_complete(line), "{line}");
+    }
+    for line in [
+        "Harbor, 12; see also",
+        "Harbor, 12; see also:",
+        "Harbor (see also",
+        "Harbor, see",
+        "الميناء، ١٢؛ انظر أيضًا",
+        "Coast, north of",
+    ] {
+        assert!(!index_entry_complete(line), "{line}");
+    }
 }
 
 /// Combine independent page-list cues; numbers alone cannot distinguish an index from a table.
