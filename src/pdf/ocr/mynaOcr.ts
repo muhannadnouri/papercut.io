@@ -1,5 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
+import {
+  isMynaCorrection,
+  pageText,
+  retainsStructure,
+  textDamage,
+} from './mynaTextQuality'
 import { throwIfPdfAborted } from '../pdfAbort'
 import {
   withPdfOcrCanvas,
@@ -34,21 +40,49 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
       const png = await withPdfOcrCanvas(page, scale, signal, (canvas) =>
         canvas.toDataURL('image/png').slice('data:image/png;base64,'.length))
       throwIfPdfAborted(signal)
-      return invoke<PdfPageTextLayer | null>('myna_ocr_recognize', {
-        job,
-        page: {
-          native: native ?? {
-            schemaVersion: 1,
-            pageIndex,
-            width,
-            height,
-            blocks: [],
+      // Reuse the bounded raster and image coordinates. Only the text mask changes.
+      const empty: PdfPageTextLayer = {
+        schemaVersion: 1,
+        pageIndex,
+        width,
+        height,
+        blocks: [],
+      }
+      const read = (source: PdfPageTextLayer, paint: typeof visibility) =>
+        invoke<PdfPageTextLayer | null>('myna_ocr_recognize', {
+          job,
+          page: {
+            native: source,
+            png,
+            visibility: paint,
+            ...(hasImages && native && visibility === 'visible' ? {
+              hasNativeImages: true,
+              imageRegions,
+            } : {}),
           },
-          png,
-          visibility,
-          ...(hasImages && native && visibility === 'visible' ? { hasNativeImages: true, imageRegions } : {}),
-        },
-      })
+        })
+      const hybrid = await read(native ?? empty, visibility)
+      throwIfPdfAborted(signal)
+      if (!hybrid?.ocr || !native?.blocks.length || visibility === 'hidden') {
+        return hybrid
+      }
+      const before = pageText(hybrid)
+      if (textDamage(before) < 2) {
+        return hybrid
+      }
+      let raster
+      try {
+        raster = await read(empty, 'none')
+      } catch (error) {
+        throwIfPdfAborted(signal)
+        console.warn('Myna could not compare the page image', error)
+        return hybrid
+      }
+      throwIfPdfAborted(signal)
+      if (!raster?.ocr || (raster.ocr.needsReview && !hybrid.ocr.needsReview)) {
+        return hybrid
+      }
+      return retainsStructure(hybrid, raster) && isMynaCorrection(before, pageText(raster)) ? raster : hybrid
     },
     async close() {
       if (opening) {

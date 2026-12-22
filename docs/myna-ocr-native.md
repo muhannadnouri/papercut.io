@@ -21,8 +21,11 @@ Myna improves recognition and where the existing paths perform better.
 3. Papercut saves usable text automatically. Open **Affected Pages** and
    choose a page number to compare the PDF with the recognized text. On a
    narrow screen, switch between **Original PDF** and **Recognized Text**.
-   **Retry Pages** processes only the affected pages. **Recognize Again**
+   **Retry Pages** processes only the affected pages. **Recognize Entire PDF**
    runs the chosen engine across the document, even when warnings remain.
+   Use this option with Myna to check older results for damaged embedded text,
+   including pages without warnings. Exporting alone doesn't rerun recognition.
+   Myna may read a suspicious page twice, which can increase processing time.
    After a retry, Papercut reports how many pages it updated and how many
    it left unchanged. An update means the app saved a new result. It does
    not guarantee that every word is correct.
@@ -86,6 +89,13 @@ Check exact wording, numbers, and diagrams against the PDF.
   handles orientation, skew, script routing, OCR, and native text reconciliation.
   The page reader masks painted text runs with bounded font-edge padding
   before OCR to reduce false detections from remaining glyph fragments.
+  When the combined text shows signs of corruption, the [Myna engine](../src/pdf/ocr/mynaOcr.ts)
+  reads the same image again without masking embedded text. It keeps image
+  coordinates for both passes. Scans without usable native runs need one pass.
+  The [comparison](../src/pdf/ocr/mynaTextQuality.ts) requires fewer signs of
+  corruption, comparable text length, word coverage, preserved numbers and
+  structured blocks, and no new review warning. A correction can be shorter
+  than a saved Myna result. Ambiguous changes keep the earlier reading.
   On mixed PDF pages, the app keeps visible PDF.js runs when it can match them
   to the painting operations and flags ambiguous pages for review.
   For visible native text, Myna ignores image fragments smaller than 8 points

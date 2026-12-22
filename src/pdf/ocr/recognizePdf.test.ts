@@ -503,3 +503,44 @@ it('accepts a shorter Myna correction without sacrificing warnings, layout or co
   improved.ocr!.readingLayout = [{ kind: 'figure' }]
   expect(isPdfOcrPageImprovement(old, improved)).toBe(true)
 })
+
+it('rechecks older staged Myna results and resumes current corrections on targeted retries', async () => {
+  const saved = (index: number, layoutVersion: number, text: string): PdfPageTextLayer => ({
+    ...layer(text, index),
+    ocr: {
+      engine: 'myna',
+      modelRevision: 'current',
+      textRotation: 0,
+      layoutVersion,
+    },
+  })
+  const body = 'قراءة النص العربي مع الحفاظ على ترتيب الكلمات والأرقام في هذه الصفحة ١٢٣'
+  const damaged = saved(0, 8, body + ' ك}:تاب')
+  const fixed = saved(0, 9, body + ' كتاب')
+  vi.mocked(getUploadedPdfPageText)
+    .mockResolvedValueOnce(damaged).mockResolvedValueOnce(damaged)
+    .mockResolvedValueOnce(saved(1, 8, body)).mockResolvedValueOnce(saved(1, 9, body))
+  const recognize = vi.fn(async () => fixed)
+  const result = await recognizePdfDocument(document, 'ara', {
+    engine: {
+      id: 'myna',
+      modelRevision: 'current',
+      layoutVersion: 9,
+      close: async () => {},
+      recognize,
+    },
+    attempt: 'resume',
+    improveIssues: {
+      failedPages: [],
+      lowConfidencePages: [1, 2],
+      unrecognizedPages: [],
+    },
+  })
+  expect(recognize).toHaveBeenCalledOnce()
+  expect(storeUploadedPdfPageText).toHaveBeenCalledWith(document.url, fixed, 'resume')
+  expect(vi.mocked(finalizeUploadedPdf).mock.calls[0][7]).toEqual([0, 1])
+  expect(result.retrySummary).toEqual({
+    updated: 2,
+    unchanged: 0,
+  })
+})
