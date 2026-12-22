@@ -1,4 +1,5 @@
 use super::*;
+use crate::document_uploads::pdf::running_key;
 /// Suppress only repeated edge text and verified printed page numbers. Keep a
 /// printed label only when it agrees with a neighboring page's numbering.
 pub(super) fn remove_running_furniture(
@@ -14,8 +15,12 @@ pub(super) fn remove_running_furniture(
     };
     let mut counts = HashMap::new();
     for edge in edges {
-        for line in edge.iter().map(|line| line.trim()).collect::<HashSet<_>>() {
-            if line.chars().count() >= 4 {
+        for line in edge
+            .iter()
+            .map(|line| running_key(line))
+            .collect::<HashSet<_>>()
+        {
+            if line.chars().filter(|c| c.is_alphabetic()).count() >= 4 {
                 *counts.entry(line).or_insert(0usize) += 1;
             }
         }
@@ -77,10 +82,23 @@ pub(super) fn remove_running_furniture(
         }
     }
     for (i, (blocks, edge)) in pages.iter_mut().zip(edges).enumerate() {
-        let furniture = |line: &str| {
-            edge.iter().any(|candidate| candidate.trim() == line.trim())
-                && (counts.get(line.trim()).copied().unwrap_or(0) >= 3
-                    || labels[i].is_some_and(|label| number(line) == Some(label)))
+        // A display heading can repeat the running title on the very same page.
+        // Consume each actual margin occurrence only once.
+        let mut candidates = edge.iter().map(|line| line.trim()).collect::<Vec<_>>();
+        let mut furniture = |line: &str| {
+            let Some(index) = candidates
+                .iter()
+                .position(|&candidate| candidate == line.trim())
+            else {
+                return false;
+            };
+            let repeated = counts.get(&running_key(line)).copied().unwrap_or(0) >= 3;
+            let printed = labels[i].is_some_and(|label| number(line) == Some(label));
+            if repeated || printed {
+                candidates.swap_remove(index);
+                return true;
+            }
+            false
         };
         let count = blocks.len();
         for (position, block) in blocks.iter_mut().enumerate() {

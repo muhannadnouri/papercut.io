@@ -828,3 +828,37 @@ fn keeps_cross_page_paragraphs_notes_and_source_links_after_import() {
     let wrong = format!(r#"<a href="other.pdf#page=2" data-papercut-pdf-link="{sha}:2">Wrong</a>"#);
     assert!(!crate::document_uploads::sanitize_html(&wrong).contains("href="));
 }
+
+#[test]
+fn alternating_margin_variants_do_not_remove_a_chapter_title() {
+    let titles = [
+        "S U M M E R",
+        "فصل الشّتاء",
+        "Summ er",
+        "فـصل الشتاء",
+        "SUMMER",
+        "فصل الشتاء",
+    ];
+    let edges: Vec<_> = titles.iter().map(|s| vec![s.to_string()]).collect();
+    let mut pages: Vec<_> = titles
+        .iter()
+        .map(|s| {
+            vec![
+                ReadingBlock::Heading {
+                    text: s.to_string(),
+                    secondary: false,
+                },
+                ReadingBlock::Paragraph(vec!["Body text".into()]),
+            ]
+        })
+        .collect();
+    pages[0].push(ReadingBlock::Heading {
+        text: titles[0].into(),
+        secondary: false,
+    });
+    remove_running_furniture(&mut pages, &edges);
+    assert_eq!(pages[0].len(), 2);
+    assert!(pages
+        .iter()
+        .all(|blocks| matches!(blocks.first(), Some(ReadingBlock::Paragraph(_)))));
+}

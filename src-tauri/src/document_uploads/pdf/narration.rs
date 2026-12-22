@@ -93,8 +93,17 @@ pub(crate) fn reconstruct_narration_segments<E>(
     mut read_page: impl FnMut(u32) -> Result<PageTextLayer, E>,
 ) -> Result<Vec<PdfNarrationSegment>, E> {
     let mut compounds = HashSet::new();
+    let mut counts = std::collections::HashMap::new();
     for page_index in 0..page_count {
-        for line in page_lines(read_page(page_index)?) {
+        let lines = page_lines(read_page(page_index)?);
+        let keys: HashSet<_> = margin_lines(&lines)
+            .map(|line| running_key(&line.text()))
+            .filter(|key| key.chars().filter(|c| c.is_alphabetic()).count() >= 4)
+            .collect();
+        for key in keys {
+            *counts.entry(key).or_insert(0usize) += 1;
+        }
+        for line in lines {
             collect_compounds(&line.text(), &mut compounds);
         }
     }
@@ -103,7 +112,19 @@ pub(crate) fn reconstruct_narration_segments<E>(
     let mut current = Vec::new();
 
     for page_index in 0..page_count {
-        for line in page_lines(read_page(page_index)?) {
+        let lines = page_lines(read_page(page_index)?);
+        let skip: HashSet<_> = margin_lines(&lines)
+            .filter(|line| {
+                counts
+                    .get(&running_key(&line.text()))
+                    .is_some_and(|n| *n >= 3)
+            })
+            .map(|line| line.pieces[0].block_order)
+            .collect();
+        for line in lines {
+            if skip.contains(&line.pieces[0].block_order) {
+                continue;
+            }
             if current
                 .last()
                 .is_some_and(|previous| !continues_paragraph(previous, &line))
@@ -262,23 +283,49 @@ pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool)
 
 /// Candidate running furniture in page margins, excluding larger display text.
 pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
-    let lines = page_lines(page);
-    if lines.len() < 4 {
-        return Vec::new();
-    }
+    margin_lines(&page_lines(page))
+        .map(TextLine::text)
+        .collect()
+}
+
+fn margin_lines(lines: &[TextLine]) -> impl Iterator<Item = &TextLine> {
     let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
     heights.sort_by(f32::total_cmp);
-    let typical = heights[heights.len() / 2];
-    lines
-        .iter()
-        .filter(|line| line.top < line.page_height * 0.16 || line.bottom > line.page_height * 0.87)
-        .filter(|line| {
-            let text = line.text();
-            line.height <= typical * 1.2
-                && (text.split_whitespace().count() <= 8
-                    || (edge(line) && text.chars().count() <= 512))
+    let typical = heights.get(heights.len() / 2).copied().unwrap_or_default();
+    lines.iter().filter(move |line| {
+        if lines.len() < 4
+            || line.height > typical * 1.2
+            || (line.top >= line.page_height * 0.16 && line.bottom <= line.page_height * 0.87)
+        {
+            return false;
+        }
+        let text = line.text();
+        let spaced = text
+            .split_whitespace()
+            .filter(|s| s.chars().count() == 1)
+            .take(4)
+            .count()
+            == 4;
+        text.len() <= 2048
+            && (text.split_whitespace().count() <= 8
+                || edge(line)
+                || (spaced && text.chars().count() <= 80))
+    })
+}
+
+/// Comparison only. Keep the original glyphs and source offsets in every layer.
+pub(crate) fn running_key(text: &str) -> String {
+    ComposingNormalizer::new_nfkc()
+        .normalize(text)
+        .chars()
+        .filter(|c| {
+            !c.is_whitespace()
+                && !matches!(
+                    c,
+                    '\u{0640}' | '\u{064b}'..='\u{0652}' | '\u{200e}' | '\u{200f}' | '\u{061c}'
+                )
         })
-        .map(TextLine::text)
+        .flat_map(char::to_lowercase)
         .collect()
 }
 
@@ -287,12 +334,10 @@ fn edge(line: &TextLine) -> bool {
 }
 
 fn edge_key(text: &str) -> String {
-    text.chars()
+    running_key(text)
+        .chars()
         .filter(|ch| !ch.is_numeric())
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
 /// Classify derived spans without sorting columns or changing canonical text/reader offsets.
@@ -1047,7 +1092,7 @@ mod tests {
                 block(3, "Harbor Guide | 12", 760.0, 10.0),
             ],
         );
-        let repeated = std::collections::HashSet::from(["Harbor Guide |".into()]);
+        let repeated = std::collections::HashSet::from([edge_key("Harbor Guide |")]);
         let canonical = reconstruct_search_text(page.clone());
         let (text, ranges) = search_content(page, &repeated);
         assert_eq!(text, canonical);
@@ -1106,6 +1151,32 @@ mod tests {
             edge_keys(layer(0, vec![block(0, "Harbor Guide | 14", 760.0, 10.0)])),
             edge_keys(layer(1, vec![block(0, "Harbor Guide | 15", 760.0, 10.0)]))
         );
+    }
+
+    #[test]
+    fn narration_skips_spaced_margins_but_keeps_title_and_source_runs() {
+        let pages = ["S U M M E R", "Summ er", "SUMMER"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, title)| {
+                layer(
+                    i as u32,
+                    vec![
+                        block(0, title, 30., 10.),
+                        block(1, "Summer", 85., 25.),
+                        block(2, "Body text.", 300., 12.),
+                        block(3, ["فصل الشتاء", "فـصل الشتاء", "فصل الشّتاء"][i], 760., 10.),
+                    ],
+                )
+            })
+            .collect();
+        let spoken = reconstruct(pages);
+        let text = spoken.iter().map(|s| s.text.as_str()).collect::<String>();
+        assert_eq!(text.matches("Summer").count(), 3);
+        assert!(spoken
+            .iter()
+            .flat_map(|s| &s.source_runs)
+            .all(|run| matches!(run.block_order, 1 | 2)));
     }
 
     #[test]
