@@ -2,6 +2,7 @@
 //! Reading order uses whitespace cuts in the upright page. Tables require
 //! repeated cell alignment and numeric rows before they receive table semantics.
 
+use super::super::number_cell;
 use super::page::Line;
 use crate::document_uploads::pdf::{
     catalog_number, heading_label_tail, index_entry_complete, navigation_entry, page_number,
@@ -479,13 +480,6 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
             headers,
         },
     ))
-}
-
-fn number_cell(text: &str) -> bool {
-    text.chars().any(char::is_numeric)
-        && text
-            .chars()
-            .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%[]()٫٬:/".contains(c))
 }
 
 /// Merge adjacent display lines only when their alignment and type size match.

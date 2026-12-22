@@ -1,4 +1,6 @@
 use super::*;
+use crate::document_uploads::pdf::number_cell;
+
 /// Layout recovery can move a formula out of a paragraph on re-export.
 /// Keep fields independent so "x = 2" and "10 × 12" in adjacent cells never combine.
 fn contains_math(block: &ReadingBlock) -> bool {
@@ -52,22 +54,57 @@ fn check_table_cells(block: &ReadingBlock) -> bool {
     let body = rows.get(*headers..).unwrap_or_default();
     let columns = body.iter().map(Vec::len).max().unwrap_or_default();
     (0..columns).any(|column| {
-        let mut blank = false;
+        let mut blanks = 0;
         let mut numeric = false;
+        let mut suspicious = 0;
         for row in body {
-            let cell = row
-                .get(column)
-                .and_then(Option::as_deref)
-                .unwrap_or("")
-                .trim();
-            blank |= cell.is_empty();
-            numeric |= cell.chars().any(char::is_numeric);
-            if blank && numeric {
-                return true;
+            let cell = |i| row.get(i).and_then(Option::as_deref).unwrap_or("").trim();
+            let value = cell(column);
+            if !value.is_empty() {
+                numeric |= value.chars().any(char::is_numeric);
+                continue;
+            }
+            blanks += 1;
+            // A wholly missing column has no surviving value to compare.
+            // Look for repeated numeric neighbors or several values packed
+            // into one neighboring cell. Never split or infer the values.
+            let left = column.checked_sub(1).map(cell).unwrap_or("");
+            let right = cell(column + 1);
+            let packed = |s: &str| {
+                number_cell(s)
+                    && s.split_whitespace()
+                        .filter(|v| number_cell(v))
+                        .nth(1)
+                        .is_some()
+            };
+            if (number_cell(left) && number_cell(right)) || packed(left) || packed(right) {
+                suspicious += 1;
             }
         }
-        false
+        (blanks > 0 && numeric) || (blanks == body.len() && suspicious >= 2)
     })
+}
+
+#[test]
+fn review_repeated_gaps_and_collapsed_values_in_saved_tables() {
+    let check = |left: &str, middle: Option<&str>, right: &str| {
+        let row = vec![
+            Some(left.into()),
+            middle.map(str::to_owned),
+            Some(right.into()),
+        ];
+        check_table_cells(&ReadingBlock::Table {
+            headers: 0,
+            rows: vec![row; 3],
+        })
+    };
+    assert!(check("١٠٫٥٠", None, "۲۱٫۰۰"));
+    assert!(check("11.00 12.00 13.00", Some(" "), ""));
+    assert!(check("", None, "١٠ ٢٠"));
+    assert!(!check("10", Some("—"), "20"));
+    assert!(!check("10", Some("0"), "20"));
+    assert!(!check("Part 2", None, "21"));
+    assert!(!check("عدن", None, "٣"));
 }
 
 #[test]

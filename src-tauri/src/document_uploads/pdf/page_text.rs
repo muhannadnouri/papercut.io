@@ -51,6 +51,13 @@ pub(crate) enum ReadingBlock {
     },
 }
 
+pub(crate) fn number_cell(text: &str) -> bool {
+    text.chars().any(char::is_numeric)
+        && text
+            .chars()
+            .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%[]()٫٬:/".contains(c))
+}
+
 impl ReadingBlock {
     /// Twin chart axes can look like a sparse grid. Saved layouts lack
     /// coordinates, so require two distinct, evenly spaced scales with an
