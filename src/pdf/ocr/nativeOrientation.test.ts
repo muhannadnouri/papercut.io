@@ -11,6 +11,7 @@ import {
 } from 'vitest'
 import {
   nativeTextTurn,
+  mixedBaselines,
   restoreDisplayBoxes,
   verifiesRotationRepair,
 } from './nativeOrientation'
@@ -126,4 +127,17 @@ it('verifies the original native import before replacing sideways Arabic runs', 
   expect(await verifiesRotationRepair(edited, layer(), layer(), replay)).toBe(false)
   original.blocks[0].confidence = 0.9
   expect(await verifiesRotationRepair(original, layer(), layer(), replay)).toBe(false)
+})
+
+it('keeps Arabic EOLs with their region and declines marginal labels and skew', () => {
+  const side = [0, 10]
+  const page = content([10, 0], ...Array(8).fill(side))
+  Object.assign(page.items[3], {
+    str: '',
+    hasEOL: true,
+  })
+  Object.assign(page.items[5], { str: ' ' })
+  expect(mixedBaselines(page, upright)?.groups.get(270)?.items).toEqual(page.items.slice(1))
+  expect(mixedBaselines(content([10, 0], side), upright)).toBeUndefined()
+  expect(mixedBaselines(content([3, 10], ...Array(8).fill(side)), upright)).toBeUndefined()
 })

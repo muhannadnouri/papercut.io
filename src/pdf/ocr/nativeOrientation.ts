@@ -1,7 +1,7 @@
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 
-type Turn = 0 | 90 | 180 | 270
+export type Turn = 0 | 90 | 180 | 270
 
 /** Measure the displayed baseline. A PDF's Rotate entry may already correct
  * sideways text. Mixed baselines and vertical writing need regional layout. */
@@ -10,27 +10,65 @@ export function nativeTextTurn(content: TextContent, viewport: number[]): Turn {
   if (!viewport) {
     return 0
   }
-  const [a, b, c, d] = viewport
   for (const item of content.items) {
     if (!('str' in item) || !item.str.trim()) {
       continue
     }
-    if (item.dir === 'ttb' || !item.transform) {
-      return 0
-    }
-    const [x, y] = item.transform
-    const angle = Math.atan2(b * x + d * y, a * x + c * y) * 180 / Math.PI
-    const quarter = Math.round(angle / 90) * 90
-    if (!Number.isFinite(angle) || Math.abs(angle - quarter) > 3) {
-      return 0
-    }
-    const current = ((quarter + 360) % 360) as Turn
+    const current = baselineTurn(item, viewport)
     if (!current || (turn !== undefined && turn !== current)) {
       return 0
     }
     turn = current
   }
   return turn ?? 0
+}
+
+function baselineTurn(item: Extract<TextContent['items'][number], { str: string }>, viewport: number[]): Turn | undefined {
+  if (item.dir === 'ttb' || !item.transform) {
+    return
+  }
+  const [a, b, c, d] = viewport
+  const [x, y] = item.transform
+  const angle = Math.atan2(b * x + d * y, a * x + c * y) * 180 / Math.PI
+  const quarter = Math.round(angle / 90) * 90
+  if (Number.isFinite(angle) && Math.abs(angle - quarter) <= 3 && (x || y)) {
+    return ((quarter + 360) % 360) as Turn
+  }
+}
+
+/** Keep empty EOLs and space runs in their original orientation. Dropping
+ * them before native Arabic assembly can reverse names and join words.
+ * A marginal label alone is insufficient evidence for a rotated grid. */
+export function mixedBaselines(content: TextContent, viewport: number[]) {
+  const groups = new Map<Turn, TextContent>()
+  for (const item of content.items) {
+    if (!('str' in item)) {
+      continue
+    }
+    const turn = baselineTurn(item, viewport)
+    if (turn === undefined) {
+      return
+    }
+    let group = groups.get(turn)
+    if (!group) {
+      group = {
+        ...content,
+        items: [],
+      }
+      groups.set(turn, group)
+    }
+    group.items.push(item)
+  }
+  const upright = groups.get(0)
+  groups.delete(0)
+  if (!upright?.items.some(item => 'str' in item && item.str.trim()) || !groups.size ||
+      [...groups.values()].some(group => group.items.filter(item => 'str' in item && item.str.trim()).length < 6)) {
+    return
+  }
+  return {
+    upright,
+    groups,
+  }
 }
 
 /** Recognition, masks and figure crops use upright coordinates. Only the
