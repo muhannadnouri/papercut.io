@@ -1143,13 +1143,138 @@ fn saved_wide_grid_requires_unchanged_text_and_boxes() {
     );
 }
 
+#[test]
+fn tight_native_decimals_retain_their_boxes_in_both_directions() {
+    use super::super::page_text::{PageTextBlock, ReadingBlock};
+    for rtl in [false, true] {
+        let values = if rtl {
+            ["عدن", "١٠٫٥٠", "۲", "٢١٫٠٠"]
+        } else {
+            ["City", "10.50", "2", "21.00"]
+        };
+        let mut page = PageTextLayer {
+            schema_version: 1,
+            page_index: 0,
+            width: 200.,
+            height: 100.,
+            ocr: None,
+            blocks: vec![],
+        };
+        for i in 0..3 {
+            for (column, value) in values.iter().enumerate() {
+                let x = if rtl {
+                    120. - column as f32 * 35.
+                } else {
+                    5. + column as f32 * 35.
+                };
+                let y = 5. + i as f32 * 15.;
+                let mut push = |text: String, left, width| {
+                    page.blocks.push(PageTextBlock {
+                        text,
+                        order: page.blocks.len() as u32,
+                        bounds: [left, y, width, 10.],
+                        confidence: None,
+                        styles: vec![],
+                    })
+                };
+                let end = column == 0 || column == 3;
+                push(
+                    if end {
+                        format!("{value}\n")
+                    } else {
+                        value.to_string()
+                    },
+                    x,
+                    28.,
+                );
+                if !rtl && !end {
+                    push(" ".into(), x + 28., 7.);
+                }
+            }
+        }
+        let lines = ordered_native_lines(&page);
+        assert_eq!(lines.len(), 12);
+        assert_eq!(lines[1].bounds[2] - lines[1].bounds[0], 28.);
+        let (_, layout, _) = super::layout::analyze(&lines, false, None);
+        let [ReadingBlock::Table { rows, .. }] = layout.as_slice() else {
+            panic!("{layout:?}")
+        };
+        assert_eq!(rows[0], values.map(|v| Some(v.to_owned())));
+        page.blocks.retain(|block| block.bounds[1] < 10.);
+        assert_eq!(ordered_native_lines(&page).len(), 2);
+    }
+}
+
+/// PDF.js sometimes emits a narrow space between cells, sometimes no
+/// separator at all. Only break at repeated numeric columns on nearby
+/// baselines. A single string, including a decimal, is never split.
+fn numeric_cell_breaks(page: &PageTextLayer) -> Vec<bool> {
+    use super::super::number_cell;
+    let mut breaks = vec![false; page.blocks.len()];
+    let mut rows: Vec<Vec<usize>> = vec![];
+    for (i, block) in page.blocks.iter().enumerate() {
+        let [_, y, w, h] = block.bounds;
+        if w <= 0. || h <= 0. || !number_cell(&block.text) {
+            continue;
+        }
+        if rows
+            .last()
+            .is_none_or(|row| (page.blocks[row[0]].bounds[1] - y).abs() > h * 0.4)
+        {
+            rows.push(Vec::new());
+        }
+        rows.last_mut().unwrap().push(i);
+    }
+    for pair in rows.windows(2) {
+        let [_, y, _, h] = page.blocks[pair[0][0]].bounds;
+        if (page.blocks[pair[1][0]].bounds[1] - y).abs() > 4. * h {
+            continue;
+        }
+        // Bound the comparison even for a PDF painted one glyph at a time.
+        if pair.iter().any(|row| !(3..=64).contains(&row.len())) {
+            continue;
+        }
+        for (row, other) in [(&pair[0], &pair[1]), (&pair[1], &pair[0])] {
+            for cells in row.windows(2) {
+                let (a, b) = (cells[0], cells[1]);
+                let prev = &page.blocks[a];
+                if prev.text.ends_with('\n')
+                    || page.blocks[a + 1..b]
+                        .iter()
+                        .any(|v| !v.text.trim().is_empty())
+                {
+                    continue;
+                }
+                let [x, _, w, _] = prev.bounds;
+                let [u, _, v, _] = page.blocks[b].bounds;
+                let gap = (u - x - w).max(x - u - v);
+                if gap < h * 0.5 {
+                    continue;
+                }
+                let aligned = other.iter().any(|&i| {
+                    let [left, _, width, _] = page.blocks[i].bounds;
+                    (left - u).abs().min((left + width - u - v).abs()) < 0.5 * h
+                });
+                if aligned {
+                    breaks[a + 1] = true;
+                }
+            }
+        }
+    }
+    breaks
+}
+
 /// PDF.js may emit one run per glyph. Preserve native run order and byte
 /// offsets for styles. The OCR decoder's visual-order conversion is specific
 /// to its model and would corrupt already logical native Arabic text.
 fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
     let mut lines: Vec<Line> = Vec::new();
     let mut continues = false;
-    for block in &page.blocks {
+    let breaks = numeric_cell_breaks(page);
+    for (block, separate) in page.blocks.iter().zip(breaks) {
+        if separate {
+            continues = false;
+        }
         let [x, y, w, h] = block.bounds;
         if block.text.trim().is_empty() && (block.text.contains('\n') || w > 1.5 * h) {
             // PDF.js supplies wide blank runs between positioned table cells.

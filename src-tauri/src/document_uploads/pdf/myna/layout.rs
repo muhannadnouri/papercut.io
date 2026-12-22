@@ -440,12 +440,15 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
     }
     let mut columns = template.clone();
     sort_inline(&mut columns, rtl);
-    if columns.windows(2).any(|pair| {
+    let mut tight = false;
+    for pair in columns.windows(2) {
         let left = pair[0].layout_bounds;
         let right = pair[1].layout_bounds;
-        (right[0] - left[2]).max(left[0] - right[2]) < unit
-    }) {
-        return None;
+        let gap = (right[0] - left[2]).max(left[0] - right[2]);
+        if gap < unit * 0.5 {
+            return None;
+        }
+        tight |= gap < unit;
     }
     let mut mapped = Vec::new();
     let mut dense_rows = 0;
@@ -491,7 +494,7 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
     }
     // A single long row could be a line of labels above unrelated text.
     // Require repeated alignment across most of a wide numeric grid.
-    if columns.len() > 8 && (dense_rows < 3 || dense_rows * 2 < numeric_rows) {
+    if (columns.len() > 8 || tight) && (dense_rows < 3 || dense_rows * 2 < numeric_rows) {
         return None;
     }
     (numeric_rows >= 2).then_some((

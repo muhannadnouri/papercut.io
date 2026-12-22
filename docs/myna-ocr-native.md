@@ -73,8 +73,21 @@ before using the values. Export leaves the cells unchanged and treats paired
 chart scales with a nearly empty middle column as text. These checks apply
 to saved layouts on re-export, without changing the OCR retry list.
 
-Run recognition again to rebuild a page that previously failed because a
-native glyph had no width. Re-export alone cannot recover missing text.
+Myna can recognize tables up to 16 columns wide when numeric values align
+across rows. On narrow screens, scroll within the table. The first column
+appears on the right for Arabic tables and on the left for English tables.
+
+Try exporting again first. On builds with Myna support, an older page saved
+as individual lines can become a wide table if the entire grid still has
+matching text and positions. Export leaves the saved search layer untouched.
+A retry can keep the original text if replacing it would lose headings.
+
+Run recognition again if separate values were saved as one line or a native
+glyph had no width. Myna uses the original PDF positions to distinguish
+closely spaced values. If the PDF itself supplies one combined string, check
+the original. Review warnings also cover repeated empty columns between
+numbers and suspected values packed into a neighboring cell.
+
 **View Page Details** groups consecutive omitted pages into ranges. Each
 range links to its first page in the HTML and the original PDF. Pages included
 as images and pages to review still appear individually.

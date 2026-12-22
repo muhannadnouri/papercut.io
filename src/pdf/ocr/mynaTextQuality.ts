@@ -138,3 +138,49 @@ export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageT
   const available = counts(candidate)
   return Object.entries(counts(existing)).every(([kind, count]) => (available[kind] ?? 0) >= count)
 }
+
+/** Native PDF drawing order can put the footer first. Match each line to
+ * consecutive source items by text and position, regardless of reading order.
+ * A one-point tolerance accommodates rounding between PDF.js and Rust. */
+export function matchesNativeTable(next: PdfPageTextLayer, native: PdfPageTextLayer) {
+  const key = (text: string, x: number, y: number) => `${Math.round(x)},${Math.round(y)}:${text}`
+  const lines = new Map(next.blocks.map(({ text, bounds: [x, y, w, h] }) =>
+    [key(text.trim(), x, y), [x + w, y + h]]))
+  if (lines.size !== next.blocks.length) {
+    return false
+  }
+  let text = ''
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  for (const block of native.blocks) {
+    if (!block.text.trim() && !text) {
+      continue
+    }
+    const [x, y, w, h] = block.bounds
+    // A matching outer rectangle must not justify fusing two quantities.
+    const gap = Math.max(x - right, left - x - w)
+    if (text && gap >= h * 0.5 && /\p{Nd}$/u.test(text) && /^\p{Nd}/u.test(block.text)) {
+      return false
+    }
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x + w)
+    bottom = Math.max(bottom, y + h)
+    text += block.text
+    // Bound work on mismatched pages with long sequences of tiny glyphs.
+    if (text.length > 1024) {
+      return false
+    }
+    const id = key(text.trim(), left, top)
+    const end = lines.get(id)
+    if (end && Math.abs(end[0] - right) < 1 && Math.abs(end[1] - bottom) < 1) {
+      lines.delete(id)
+      text = ''
+      left = top = Infinity
+      right = bottom = -Infinity
+    }
+  }
+  return !text && lines.size === 0
+}

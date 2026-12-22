@@ -5,6 +5,7 @@ import {
   pageText,
   preservesArabicReferences,
   retainsStructure,
+  matchesNativeTable,
   textDamage,
 } from './mynaTextQuality'
 import { newPdfRecognitionAttempt } from './pdfRecognitionJob'
@@ -483,6 +484,13 @@ export function isPdfOcrPageImprovement(
       // A legacy export may join a numeric cell to a flight code. Compare
       // both representations with the PDF before relaxing the digit check.
       const compact = (value: string) => value.normalize('NFC').replace(/\s/gu, '')
+      // New table boundaries can split previously joined quantities.
+      // Require the saved characters and the original positioned items.
+      if (candidate.ocr.readingLayout?.some(block => block.kind === 'table') &&
+          (compact(before) === compact(after) || compact(before) === compact(pageText(native))) &&
+          matchesNativeTable(candidate, native)) {
+        return true
+      }
       const original = source.items.map(item => 'str' in item ? item.str : '').join('')
       if (/[\uFB50-\uFDFF\uFE70-\uFEFC]/u.test(original) && compact(after) === compact(pageText(native))) {
         const unchanged = compact(before) === compact(after)

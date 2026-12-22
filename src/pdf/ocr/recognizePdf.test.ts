@@ -596,3 +596,66 @@ it('keeps a damaged saved Arabic page in review when a full Tesseract pass skips
   expect(result.issues.lowConfidencePages).toContain(1)
   expect(worker.recognize.mock.calls.map(call => call[1])).not.toContain(0)
 })
+
+it('requires native evidence for new Arabic table boundaries on retry', () => {
+  const values = ['عدن', '١٠٫٥٠', '٢', '٢١٫٠٠']
+  const native = layer('', 0)
+  native.blocks = values.map((text, order) => ({
+    ...layer(text, 0).blocks[0],
+    bounds: [order * 20, 0, 10, 10],
+    order,
+    confidence: null,
+  }))
+  const source = { items: values.map(str => ({ str })) } as Parameters<typeof isPdfOcrPageImprovement>[3]
+  const saved = layer(values.join(' '), 0)
+  saved.ocr = {
+    engine: 'myna',
+    modelRevision: 'r',
+    textRotation: 0,
+    readingLayout: [{ kind: 'table' }],
+  }
+  const candidate = {
+    ...native,
+    blocks: native.blocks.map(block => ({
+      ...block,
+      text: block.text + '\n',
+    })),
+    ocr: saved.ocr,
+  }
+  expect(isPdfOcrPageImprovement(saved, candidate, native, source)).toBe(true)
+  expect(isPdfOcrPageImprovement(saved, candidate, layer(values.join(' '), 0), source)).toBe(false)
+  candidate.blocks[1].text = '١٠٫٥٠٢\n'
+  candidate.blocks[1].bounds = [20, 0, 30, 10]
+  candidate.blocks.splice(2, 1)
+  expect(isPdfOcrPageImprovement(saved, candidate, native, source)).toBe(false)
+})
+
+it('accepts only verified splits of saved numeric runs when the native footer was painted first', () => {
+  const ocr = {
+    engine: 'myna',
+    textRotation: 0,
+    modelRevision: 'r',
+    readingLayout: [{ kind: 'table' }],
+  } as const
+  function grid(values: string[]) {
+    const page = layer('', 0)
+    page.ocr = {
+      ...ocr,
+      readingLayout: [...ocr.readingLayout],
+    }
+    page.blocks = values.map((text, order) => ({
+      ...layer(text + '\n', 0).blocks[0],
+      bounds: [order * 20, 0, 10, 10],
+      order,
+    }))
+    return page
+  }
+  const old = grid(['عدن', '١٠٫٥٠٢٫٠٠', 'نهاية'])
+  const next = grid(['عدن', '١٠٫٥٠', '٢٫٠٠', 'نهاية'])
+  const native = grid(['عدن', '١٠٫٥٠', '٢٫٠٠', 'نهاية'])
+  native.blocks.unshift(native.blocks.pop()!)
+  const source = { items: native.blocks.map(({ text }) => ({ str: text })) } as Parameters<typeof isPdfOcrPageImprovement>[3]
+  expect(isPdfOcrPageImprovement(old, next, native, source)).toBe(true)
+  next.blocks[1].bounds[0] += 7
+  expect(isPdfOcrPageImprovement(old, next, native, source)).toBe(false)
+})
