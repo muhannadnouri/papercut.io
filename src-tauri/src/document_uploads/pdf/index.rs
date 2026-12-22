@@ -964,6 +964,19 @@ mod tests {
         assert_eq!(selected.review_pages[1], PdfPageReview::Unflagged);
         assert!(pdf_reading_text(app.handle(), &doc.url, |_| Err("invalid".into())).is_err());
         assert!(pdf_reading_text(app.handle(), &doc.url, |n| Ok(vec![true; n])).is_err());
+        // Legacy layouts can be the only surviving structure. A staged
+        // retry on another page must not replace either committed page.
+        db.execute(
+            "UPDATE uploaded_pdf_reading_layout SET layout=?1 WHERE document_id=?2 AND page_index=1",
+            [r#"[{"kind":"list","value":["المجموع ≤ ١٢"]}]"#, &doc.id],
+        )
+        .unwrap();
+        let legacy = pdf_reading_text(app.handle(), &doc.url, |n| Ok(vec![true; n])).unwrap();
+        assert_eq!(legacy.layouts[0], snapshot.layouts[0]);
+        assert_eq!(
+            legacy.layouts[1],
+            Some(vec![ReadingBlock::List(vec!["المجموع ≤ ١٢".into()])])
+        );
         db.execute(
             "DELETE FROM uploaded_pdf_reading_layout WHERE document_id=?1 AND page_index=1",
             [&doc.id],

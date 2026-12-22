@@ -1016,3 +1016,45 @@ fn punctuation_led_fragments_finish_the_previous_paragraph() {
         }
     }
 }
+
+#[test]
+fn reexport_uses_saved_layout_and_falls_back_to_finalized_text_per_page() {
+    // Older snapshots have no current model metadata. Keep the serialized
+    // fixture independent of today's layout detector and its field defaults.
+    let layout = serde_json::from_str(
+        r#"[{"kind":"table","value":{"headers":1,
+        "rows":[["C932","AB-704"],["الكمية المتاحة","≤ ١٢"],["بيروت",null]]}}]"#,
+    )
+    .unwrap();
+    let snapshot = PdfReadingText {
+        title: "تقرير المخزون".into(),
+        text_sources: vec!["Myna OCR"],
+        partial: false,
+        pages: vec!["Flattened index".into(), "تصحيح نهائي ١٢ AB-704".into()],
+        layouts: vec![Some(layout), None],
+        edges: vec![vec![], vec![]],
+        review_pages: vec![PdfPageReview::Unflagged, PdfPageReview::MissingGeometry],
+        styles: vec![Default::default(), Default::default()],
+        seam_edges: vec![Default::default(), Default::default()],
+    };
+    let mut zip = Cursor::new(Vec::new());
+    write_copy(
+        &mut zip,
+        snapshot,
+        &mut Cursor::new(b"%PDF-1.7"),
+        Default::default(),
+    )
+    .unwrap();
+    let mut html = String::new();
+    zip::ZipArchive::new(zip)
+        .unwrap()
+        .by_name("reading.html")
+        .unwrap()
+        .read_to_string(&mut html)
+        .unwrap();
+    assert!(html.contains(r#"<table id="page-1-block-1" dir="rtl">"#));
+    assert!(html.contains("Check mathematical notation"));
+    assert!(html.contains("≤ ١٢"));
+    assert!(html.contains("تصحيح نهائي ١٢ AB-704"));
+    assert!(!html.contains("Flattened index"));
+}
