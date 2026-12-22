@@ -478,3 +478,28 @@ it('repairs an out-of-scope missing layer without inflating retry counts', async
     unchanged: 0,
   })
 })
+
+it('accepts a shorter Myna correction without sacrificing warnings, layout or coverage', () => {
+  const myna = (text: string): PdfPageTextLayer => ({
+    ...layer(text, 0),
+    ocr: {
+      engine: 'myna',
+      modelRevision: 'model',
+      textRotation: 0,
+    },
+  })
+  const body = 'This passage about the city has enough words to verify the correction.'
+  const old = myna(body + ' Co}:lumn 42\nنهاية الفصل')
+  const improved = myna(body + ' Column 42\nنهاية الفصل')
+  expect(isPdfOcrPageImprovement(old, improved)).toBe(true)
+  expect(isPdfOcrPageImprovement(improved, old)).toBe(false)
+  expect(isPdfOcrPageImprovement(old, myna(body + ' Column 43\nنهاية الفصل'))).toBe(false)
+  expect(isPdfOcrPageImprovement(old, myna(body + ' Column 42'))).toBe(false)
+  improved.ocr!.needsReview = true
+  expect(isPdfOcrPageImprovement(old, improved)).toBe(false)
+  old.ocr!.needsReview = true
+  old.structure = { figure: 1 }
+  expect(isPdfOcrPageImprovement(old, improved)).toBe(false)
+  improved.ocr!.readingLayout = [{ kind: 'figure' }]
+  expect(isPdfOcrPageImprovement(old, improved)).toBe(true)
+})

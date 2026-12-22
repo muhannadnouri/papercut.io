@@ -1,3 +1,9 @@
+import {
+  isMynaCorrection,
+  pageText,
+  retainsStructure,
+  textDamage,
+} from './mynaTextQuality'
 import { newPdfRecognitionAttempt } from './pdfRecognitionJob'
 import {
   beginUploadedPdfRecognition,
@@ -445,16 +451,8 @@ export function isPdfOcrPageImprovement(
   }
   const current = pdfOcrPageQuality(existing)
   const next = pdfOcrPageQuality(candidate)
-  // Compare multiplicity too. One heading cannot stand in for two figures.
-  if (existing.structure) {
-    const layout = candidate.ocr?.readingLayout ?? []
-    for (const [kind, count] of Object.entries(existing.structure)) {
-      const retained = layout.filter(block => block.kind === kind &&
-        (kind !== 'pagePreview' || block.value?.art || block.value?.uncovered))
-      if (retained.length < count) {
-        return false
-      }
-    }
+  if (!retainsStructure(existing, candidate)) {
+    return false
   }
   if (!candidate.ocr && (existing.ocr || !pdfOcrEngineOf(existing)) &&
       (next.confidence === null || next.confidence < LOW_OCR_CONFIDENCE)) {
@@ -465,7 +463,20 @@ export function isPdfOcrPageImprovement(
     if (existing.ocr && !candidate.ocr && next.characters <= current.characters) {
       return false
     }
-    return next.characters >= current.characters && (!candidate.ocr?.needsReview || Boolean(existing.ocr?.needsReview))
+    if (candidate.ocr?.needsReview && !existing.ocr?.needsReview) {
+      return false
+    }
+    if (existing.ocr && candidate.ocr) {
+      const before = pageText(existing)
+      const after = pageText(candidate)
+      const previousDamage = textDamage(before)
+      const nextDamage = textDamage(after)
+      if (next.characters < current.characters || (previousDamage >= 2 && nextDamage < previousDamage)) {
+        return isMynaCorrection(before, after)
+      }
+      return nextDamage <= previousDamage
+    }
+    return next.characters >= current.characters
   }
   const currentConfidence = current.confidence ?? -1
   const nextConfidence = next.confidence ?? -1

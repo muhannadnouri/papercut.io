@@ -3,6 +3,7 @@ import {
   it,
 } from 'vitest'
 import {
+  isMynaCorrection,
   pageText,
   textDamage,
 } from './mynaTextQuality'
@@ -35,4 +36,20 @@ it.each([
 it('joins positioned PDF runs without manufacturing spaces', () => {
   const blocks = ['te', 'x', 't\n', 'نص'].map(text => ({ text }))
   expect(pageText({ blocks } as Parameters<typeof pageText>[0])).toBe('text\nنص')
+})
+
+it('protects numbers and whole lines even within the length tolerance', () => {
+  const body = 'The river runs between the two hills and continues east to the sea. '.repeat(8)
+  const before = body + 'A broken wor�d\nخاتمة\nTable ١٢٣'
+  const corrected = body + 'A broken word\nخاتمة\nTable ١٢٣'
+  expect(isMynaCorrection(before, corrected)).toBe(true)
+  expect(isMynaCorrection(before, corrected.replace('١٢٣', '١٢٤'))).toBe(false)
+  expect(isMynaCorrection(before, corrected.replace('خاتمة', 'river'))).toBe(false)
+  expect(isMynaCorrection(before, corrected.replaceAll('river', 'brook'))).toBe(false)
+  expect(isMynaCorrection(corrected, corrected.slice(1))).toBe(false)
+})
+
+it('accepts repaired Arabic references without changing digit order', () => {
+  const words = 'هذا النص يحتوي على أرقام الصفحات في الفهرس'
+  expect(isMynaCorrection(words + ' ١ ٢ ٣، ٤ ٥ ٦', words + ' ١٢٣، ٤٥٦')).toBe(true)
 })

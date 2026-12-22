@@ -26,3 +26,79 @@ export function textDamage(text: string): number {
   damage += 2 * (text.match(/[a-z]{2}\n[^\S\n]*(?!(?:\p{Script=Latin}|\p{Script=Arabic}))[\p{L}\p{M}]{1,2}\n[a-z]{2}/gu)?.length ?? 0)
   return damage
 }
+
+// Count occurrences, not just distinct words. Repeating a paragraph must not
+// compensate for losing another one, even when the total length increases.
+function retainsWords(before: string, after: string) {
+  function words(line: string) {
+    // Letter-spaced running headers often become a single word in fresh OCR.
+    const text = /^[A-Z ]+$/.test(line) ? line.replaceAll(' ', '') : line
+    return text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []
+  }
+  const available = new Map<string, number>()
+  for (const word of after.split('\n').flatMap(words)) {
+    available.set(word, (available.get(word) ?? 0) + 1)
+  }
+  let total = 0
+  let retained = 0
+  for (const line of before.split('\n')) {
+    const tokens = words(line)
+    const start = retained
+    for (const word of tokens) {
+      const count = available.get(word) ?? 0
+      available.set(word, count - 1)
+      if (count > 0) {
+        retained++
+      } else if (count <= -2) {
+        // Repeated omissions are unlikely repairs.
+        return false
+      }
+    }
+    if (tokens.length && start === retained && !textDamage(line)) {
+      return false
+    }
+    total += tokens.length
+  }
+  return total > 0 && retained >= total * 0.9
+}
+
+/** Require positive evidence before giving up native text or accepting fewer
+ * characters. A missing footnote or line can be shorter than the tolerance. */
+export function isMynaCorrection(before: string, after: string) {
+  const damage = textDamage(before)
+  if (damage < 2 || textDamage(after) >= damage) {
+    return false
+  }
+  const length = (text: string) => text.replace(/\s/gu, '').length
+  const previous = length(before)
+  const next = length(after)
+  if (next < previous * 0.95 || next > previous * 1.05) {
+    return false
+  }
+  // Keep page references and footnotes, allowing spacing changes within numbers.
+  const digits = (text: string) => text.replace(/[ \t]/gu, '').match(/\p{Nd}+/gu)?.join('|')
+  if (digits(before) !== digits(after)) {
+    return false
+  }
+  return retainsWords(before, after)
+}
+
+/** Stored layers expose counts without image bytes. Fresh results have the
+ * full layout. Protect the same blocks when comparing either representation. */
+export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageTextLayer) {
+  function counts(layer: PdfPageTextLayer) {
+    if (layer.structure) {
+      return layer.structure
+    }
+    const result: Record<string, number> = {}
+    for (const block of layer.ocr?.readingLayout ?? []) {
+      const decorative = block.kind === 'pagePreview' && !block.value?.art && !block.value?.uncovered
+      if (block.kind !== 'paragraph' && !decorative) {
+        result[block.kind] = (result[block.kind] ?? 0) + 1
+      }
+    }
+    return result
+  }
+  const available = counts(candidate)
+  return Object.entries(counts(existing)).every(([kind, count]) => (available[kind] ?? 0) >= count)
+}
