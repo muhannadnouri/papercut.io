@@ -5,6 +5,7 @@ import {
   textDamage,
 } from './mynaTextQuality'
 import {
+  displayBounds,
   restoreDisplayBoxes,
   sameSourceBlocks,
   type Turn,
@@ -127,7 +128,18 @@ export async function regionalTables(
   }
   const tables: Region[] = []
   for (const [turn, native] of groups) {
-    const result = await read(native, turn, regionBounds(native.blocks))
+    // Reject damaged glyphs or upright text crossing the proposed grid
+    // before rendering another page. The final OCR bounds are checked below.
+    const bounds = regionBounds(native.blocks)
+    const [x, y, rightEdge, bottomEdge] = bounds
+    const [, start, , height] = displayBounds(native, turn, [x, y, rightEdge - x, bottomEdge - y])
+    if (pageText(native).includes('\uFFFD') || lines.some(line => {
+      const [, top, , h] = line.blocks[0].bounds
+      return top < start + height && top + h > start
+    })) {
+      return
+    }
+    const result = await read(native, turn, bounds)
     const reading = result && verifiedTable(native, result)
     if (!result || !reading || result.blocks.some(block => !block.text.endsWith('\n'))) {
       return

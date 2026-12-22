@@ -1,6 +1,7 @@
 import {
   expect,
   it,
+  vi,
 } from 'vitest'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 import {
@@ -50,9 +51,12 @@ function example() {
       }],
     },
   }
-  const run = (graphics = false) => regionalTables(frame, frame, new Map([[90,page]]), async () => page, graphics)
+  const read = vi.fn(async () => page)
+  const run = (graphics = false) => regionalTables(frame, frame, new Map([[90, page]]), read, graphics)
   return {
     frame,
+    read,
+    page,
     rows,
     run,
   }
@@ -71,9 +75,10 @@ it('keeps Arabic logical order, decimal marks and artwork while mapping rotated 
 })
 
 it('declines overprinted notes and sparse merged grids', async () => {
-  const {frame, rows, run} = example()
+  const {frame, rows, run, read} = example()
   frame.blocks[0].bounds[1] = 105
   expect(await run()).toBeUndefined()
+  expect(read).not.toHaveBeenCalled()
   frame.blocks[0].bounds[1] = 5
   rows[1][0] = ''
   expect(await run()).toBeUndefined()
@@ -134,4 +139,11 @@ it('refreshes a prior regional preview only when all rotated source runs still m
   expect(canRecoverRegions(prior, frame, frame, current)).toBe(true)
   prior.blocks[1].text = 'تعديل\n'
   expect(canRecoverRegions(prior, frame, frame, current)).toBe(false)
+})
+
+it('skips a raster pass when a replacement glyph prevents exact verification', async () => {
+  const { page, run, read } = example()
+  page.blocks[2].text = 'ع\uFFFDن\n'
+  expect(await run()).toBeUndefined()
+  expect(read).not.toHaveBeenCalled()
 })

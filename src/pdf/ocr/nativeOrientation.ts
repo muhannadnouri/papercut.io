@@ -71,6 +71,21 @@ export function mixedBaselines(content: TextContent, viewport: number[]) {
   }
 }
 
+type Bounds = PdfPageTextLayer['blocks'][number]['bounds']
+
+/** Use the same inverse transform for region checks and selectable text. */
+export function displayBounds(layer: PdfPageTextLayer, turn: Turn, bounds: Bounds): Bounds {
+  const [x, y, w, h] = bounds
+  const right = Math.max(0, layer.width - x - w)
+  const bottom = Math.max(0, layer.height - y - h)
+  switch (turn) {
+    case 90: return [bottom, x, h, w]
+    case 180: return [right, bottom, w, h]
+    case 270: return [y, right, h, w]
+    default: return bounds
+  }
+}
+
 /** Recognition, masks and figure crops use upright coordinates. Only the
  * selectable boxes return to the PDF.js display frame before persistence.
  * The OCR reader can additionally rotate its own image-only fallback. */
@@ -88,17 +103,10 @@ export function restoreDisplayBoxes(layer: PdfPageTextLayer, turn: Turn): PdfPag
       ...layer.ocr,
       textRotation: ((layer.ocr.textRotation + turn) % 360) as Turn,
     },
-    blocks: layer.blocks.map(block => {
-      const [x, y, w, h] = block.bounds
-      const right = Math.max(0, width - x - w)
-      const bottom = Math.max(0, height - y - h)
-      const bounds: typeof block.bounds = turn === 90 ? [bottom, x, h, w]
-        : turn === 270 ? [y, right, h, w] : [right, bottom, w, h]
-      return {
-        ...block,
-        bounds,
-      }
-    }),
+    blocks: layer.blocks.map(block => ({
+      ...block,
+      bounds: displayBounds(layer, turn, block.bounds),
+    })),
   }
 }
 
