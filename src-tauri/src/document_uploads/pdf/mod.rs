@@ -9,6 +9,7 @@ pub(crate) mod myna;
 pub(super) mod narration;
 pub(super) mod page_text;
 mod source;
+pub(crate) mod visuals;
 
 pub(crate) use index::{
     begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,

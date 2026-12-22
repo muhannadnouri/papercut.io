@@ -65,7 +65,7 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-pub(super) const LAYOUT_VERSION: u8 = 9;
+pub(super) const LAYOUT_VERSION: u8 = 10;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -415,8 +415,22 @@ fn recognize_layer_checked(
         && !ordered.is_empty()
         && layout::has_unrepresented_art(raster, &lines, native.width, native.height, &covered);
     let missing_images = has_native_images && !all_images_covered;
-    // A captioned figure covers only its own crop. Preserve artwork elsewhere.
-    let uncovered = visual || missing_images;
+    // Thin connectors survive poorly at thumbnail scale. Keep their original
+    // orientation even when OCR rotated the labels to recover reading order.
+    let diagram = !blank_page && !ordered.is_empty() && super::super::visuals::diagram(raster);
+    // A border around prose or a ruled table shouldn't hide the reading text.
+    let diagram_first = diagram
+        && covered.is_empty()
+        && lines
+            .iter()
+            .filter(|line| line.text.split_whitespace().count() <= 5)
+            .count()
+            * 2
+            >= lines.len()
+        && !reading_layout
+            .iter()
+            .any(|b| matches!(b, ReadingBlock::Table { .. }));
+    let uncovered = visual || missing_images || diagram;
     let sparse_review =
         needs_review && covered.is_empty() && !ReadingBlock::has_body_text(&reading_layout);
     let needs_preview = !blank_page && (uncovered || sparse_review);
@@ -432,12 +446,17 @@ fn recognize_layer_checked(
         }];
         needs_review = true;
     } else if needs_preview {
-        if let Some(jpeg) = layout::preview_jpeg(raster) {
+        let preview = if diagram {
+            layout::full_page_jpeg(raster)
+        } else {
+            layout::preview_jpeg(raster)
+        };
+        if let Some(jpeg) = preview {
             reading_layout.insert(
                 0,
                 ReadingBlock::PagePreview {
                     jpeg,
-                    art: visual && native.blocks.is_empty(),
+                    art: diagram_first || (visual && native.blocks.is_empty()),
                     uncovered,
                 },
             );

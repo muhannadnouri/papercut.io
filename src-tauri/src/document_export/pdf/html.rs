@@ -374,16 +374,24 @@ pub(super) fn write_html(
     // Apply the same policy to saved layouts before computing navigation,
     // review counts and paragraph joins. The ZIP always includes original.pdf.
     for blocks in &mut pages {
+        // Older OCR layouts lack an artwork marker. Inspect only a stored
+        // fallback that would otherwise be discarded.
         if ReadingBlock::has_body_text(blocks) {
-            blocks.retain(|block| {
-                !matches!(
-                    block,
-                    ReadingBlock::PagePreview {
-                        art: false,
-                        uncovered: false,
-                        ..
+            blocks.retain_mut(|block| {
+                use crate::document_uploads::pdf::visuals;
+                if let ReadingBlock::PagePreview {
+                    jpeg,
+                    art: false,
+                    uncovered,
+                } = block
+                {
+                    if !*uncovered {
+                        *uncovered = visuals::saved_image(jpeg)
+                            .is_some_and(|image| visuals::diagram(&image));
                     }
-                )
+                    return *uncovered;
+                }
+                true
             });
         }
     }

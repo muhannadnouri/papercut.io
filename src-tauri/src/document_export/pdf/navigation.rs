@@ -157,6 +157,7 @@ pub(super) fn is_outline_page(blocks: &[ReadingBlock]) -> bool {
                     numbered += 1;
                 }
             }
+            ReadingBlock::PagePreview { .. } => return false,
             ReadingBlock::List(entries) => items += entries.len(),
             ReadingBlock::Paragraph(lines) => {
                 prose += lines
