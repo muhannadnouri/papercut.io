@@ -373,10 +373,13 @@ pub(super) fn write_html(
     let included = selection(&options, pages.len())?;
     // Apply the same policy to saved layouts before computing navigation,
     // review counts and paragraph joins. The ZIP always includes original.pdf.
-    for blocks in &mut pages {
+    for (index, blocks) in pages.iter_mut().enumerate() {
         reflow::separate_entries(blocks);
         reflow::restore_prose(blocks);
-        crate::document_uploads::pdf::visuals::remove_crop_noise(blocks);
+        crate::document_uploads::pdf::visuals::remove_crop_noise(
+            blocks,
+            labels.get(index).copied().flatten(),
+        );
         // Older OCR layouts lack an artwork marker. Inspect only a stored
         // fallback that would otherwise be discarded.
         if ReadingBlock::has_body_text(blocks) {

@@ -411,7 +411,7 @@ fn recognize_layer_checked(
             image_regions,
             &mut covered,
         );
-    super::super::visuals::remove_crop_noise(&mut reading_layout);
+    super::super::visuals::remove_crop_noise(&mut reading_layout, None);
     let visual = !blank_page
         && !ordered.is_empty()
         && layout::has_unrepresented_art(raster, &lines, native.width, native.height, &covered);
