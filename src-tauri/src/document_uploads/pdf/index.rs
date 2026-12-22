@@ -237,10 +237,11 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
         committed_layer(&db, &id, &upload_dir(app, &id)?, request.page_index)?
     };
     // Report what a text-only replacement would lose without sending images over IPC.
-    let layout = match &mut layer.ocr {
+    let mut layout = match &mut layer.ocr {
         Some(PageOcr::Myna { reading_layout, .. }) => reading_layout.take().unwrap_or_default(),
         None => Vec::new(),
     };
+    super::visuals::remove_crop_noise(&mut layout);
     let has_preview = layout.iter().any(|block| {
         matches!(
             block,

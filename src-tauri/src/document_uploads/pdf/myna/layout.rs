@@ -852,9 +852,27 @@ pub(super) fn insert_native_images(
     let sx = raster.width() as f32 / width;
     let sy = raster.height() as f32 / height;
     let crops = image_crops(regions);
+    let body = ReadingBlock::has_body_text(blocks);
     let mut complete = !crops.is_empty();
     for rect @ [x, y, x_end, y_end] in crops {
         if covered.iter().any(|&existing| overlaps(rect, existing)) {
+            continue;
+        }
+        // A small native mask inside an existing line duplicates the printed
+        // glyphs. Compare in source coordinates, independent of reading direction.
+        if body
+            && x_end - x <= width * 0.15
+            && lines.iter().any(|line| {
+                let [l, t, r, b] = line.bounds;
+                let pad = (b - t) * 0.2;
+                x >= l - pad
+                    && x_end <= r + pad
+                    && y >= t - pad
+                    && y_end <= b + pad
+                    && ((line.source == "text" && line.text.chars().count() >= 4)
+                        || page_number(line.text.trim()).is_some())
+            })
+        {
             continue;
         }
         let left = (x * sx).floor().clamp(0.0, raster.width() as f32) as u32;
@@ -1468,6 +1486,32 @@ mod tests {
         assert!(caption.is_empty());
         let decoded = image::load_from_memory(&STANDARD.decode(jpeg).unwrap()).unwrap();
         assert_eq!(decoded.dimensions(), (10, 10));
+    }
+
+    #[test]
+    fn skips_text_masks_without_losing_a_neighboring_icon() {
+        let mut body = line(
+            "هذا نص عربي طويل لاختبار الصور داخل السطر وخارجه",
+            [10., 10., 90., 20.],
+        );
+        body.source = "text";
+        let mut blocks = vec![ReadingBlock::Paragraph(vec![body.text.clone()])];
+        let mut covered = vec![];
+        assert!(insert_native_images(
+            &mut blocks,
+            &[body, line("٣٢", [42., 90., 56., 99.])],
+            &DynamicImage::new_rgb8(100, 100),
+            100.,
+            100.,
+            &[
+                [76., 10., 10., 10.],
+                [42., 90., 14., 9.],
+                [76., 40., 10., 10.]
+            ],
+            &mut covered
+        ));
+        assert_eq!(covered, [[76., 40., 86., 50.]]);
+        assert_eq!(blocks.len(), 2);
     }
 
     #[test]
