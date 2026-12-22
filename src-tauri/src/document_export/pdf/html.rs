@@ -1227,12 +1227,7 @@ fn write_table(
     } else {
         "ltr"
     };
-    let spans =
-        if headers == 2 && rows.len() > 2 && rows.iter().all(|row| row.len() == rows[0].len()) {
-            two_tier_headers(&rows[0], &rows[1])
-        } else {
-            None
-        };
+    let spans = rows.get(..headers).and_then(header_spans);
     writeln!(
         writer,
         r#"<div class="table-scroll" dir="{direction}"><table id="{id}" dir="{direction}">"#
@@ -1250,18 +1245,19 @@ fn write_table(
         writeln!(writer, "<tr>")?;
         for (column, cell) in cells.into_iter().enumerate() {
             let text = escape_html_text(cell.as_deref().unwrap_or(""));
-            let (rowspan, colspan) = spans.as_ref().map_or((1, 1), |values| values[column]);
-            let covered_by_previous_column = index == 0 && colspan == 0;
-            let covered_by_previous_row = index == 1 && rowspan == 2;
-            if covered_by_previous_column || covered_by_previous_row {
+            let (rowspan, colspan) = spans
+                .as_ref()
+                .and_then(|grid| grid.get(index))
+                .map_or((1, 1), |row| row[column]);
+            if colspan == 0 {
                 continue;
             }
-            if index == 0 && rowspan == 2 {
+            if rowspan > 1 {
                 writeln!(
                     writer,
-                    r#"<th scope="col" rowspan="2" dir="auto">{text}</th>"#
+                    r#"<th scope="col" rowspan="{rowspan}" dir="auto">{text}</th>"#
                 )?;
-            } else if index == 0 && colspan > 1 {
+            } else if colspan > 1 {
                 writeln!(
                     writer,
                     r#"<th scope="colgroup" dir="auto" colspan="{colspan}">{text}</th>"#
@@ -1277,30 +1273,73 @@ fn write_table(
     writeln!(writer, "</tbody></table></div>")
 }
 
-fn two_tier_headers(
-    top: &[Option<String>],
-    lower: &[Option<String>],
-) -> Option<Vec<(usize, usize)>> {
-    if top.len() != lower.len() {
+/// A group extends through empty slots with labels beneath them. A leaf
+/// covers the remaining tiers vertically. Reject orphan slots or subgroups
+/// crossing a parent boundary instead of hiding a potentially meaningful cell.
+fn header_spans(rows: &[Vec<Option<String>>]) -> Option<Vec<Vec<(usize, usize)>>> {
+    if rows.len() < 2 {
         return None;
     }
-    let mut spans = vec![(1, 1); top.len()];
-    let mut group: Option<usize> = None;
-    for (i, (above, below)) in top.iter().zip(lower).enumerate() {
-        match (above, below) {
-            (Some(_), Some(_)) => group = Some(i),
-            (Some(_), None) => {
-                spans[i].0 = 2;
-                group = None;
+    let width = rows[0].len();
+    if !rows.iter().all(|row| row.len() == width) {
+        return None;
+    }
+    let mut last = vec![0; width];
+    for (level, row) in rows.iter().enumerate() {
+        for (i, label) in row.iter().enumerate() {
+            if label.is_some() {
+                last[i] = level;
             }
-            (None, Some(_)) => {
-                spans[group?].1 += 1;
-                spans[i].1 = 0;
-            }
-            (None, None) => return None,
         }
     }
-    Some(spans)
+    let mut grid = vec![vec![(0, 0); width]; rows.len()];
+    let mut boundaries = vec![false; width];
+    for (level, row) in rows.iter().enumerate() {
+        let mut group: Option<usize> = None;
+        for (i, label) in row.iter().enumerate() {
+            if boundaries[i] {
+                group = None;
+            }
+            if label.is_some() {
+                boundaries[i] = true;
+                let leaf = last[i] == level;
+                grid[level][i] = (if leaf { rows.len() - level } else { 1 }, 1);
+                group = (!leaf).then_some(i);
+            } else if last[i] < level {
+                group = None;
+            } else if last[i] > level {
+                grid[level][group?].1 += 1;
+            } else {
+                return None;
+            }
+        }
+    }
+    Some(grid)
+}
+
+#[test]
+fn nested_headers_span_only_their_own_columns() {
+    let row = |labels: [&str; 5]| {
+        labels
+            .map(|v| (!v.is_empty()).then(|| v.to_owned()))
+            .to_vec()
+    };
+    let mut rows = vec![
+        row(["المدينة", "السنة", "", "", ""]),
+        row(["", "الشمال", "", "الجنوب", ""]),
+        row(["", "صباح", "مساء", "صباح", "مساء"]),
+        row(["عدن", "١", "٢", "٣", "٤"]),
+    ];
+    let mut html = vec![];
+    write_table(&mut html, "example", &rows, 3, true).unwrap();
+    let html = String::from_utf8(html).unwrap();
+    assert!(html.contains("rowspan=\"3\""));
+    assert_eq!(html.matches("colspan=\"4\"").count(), 1);
+    assert_eq!(html.matches("colspan=\"2\"").count(), 2);
+    assert_eq!(html.matches("<td ").count(), 5);
+    rows[0] = row(["المدينة", "السنة", "", "المجموع", ""]);
+    rows[1][3] = None;
+    assert!(header_spans(&rows[..3]).is_none());
 }
 
 #[test]
