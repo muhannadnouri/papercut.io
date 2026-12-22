@@ -186,8 +186,21 @@ export async function regionalTables(
 /** The ordinary whole-page pass doubles as a replay of pre-regional Myna.
  * Compare stored source lines, including formatting, before replacing them.
  * A flattened layout by itself cannot prove that a user never edited it. */
-export function canRecoverRegions(existing: PdfPageTextLayer, native: PdfPageTextLayer, base: PdfPageTextLayer) {
+export function canRecoverRegions(
+  existing: PdfPageTextLayer,
+  native: PdfPageTextLayer,
+  base: PdfPageTextLayer,
+  replay?: PdfPageTextLayer,
+) {
   const old = existing.ocr
+  // Layout 17 could drop stamps while keeping the table. Only refresh a
+  // reproducible regional result, before adding the verified stamp lines.
+  if (replay && old?.layoutVersion === 17 && old.blockRotations?.length &&
+      old.modelRevision === replay.ocr?.modelRevision && !existing.structure?.figure &&
+      !existing.structure?.contents && !existing.structure?.footnote) {
+    return sameSourceBlocks(existing, replay) &&
+      JSON.stringify(old.blockRotations) === JSON.stringify(replay.ocr?.blockRotations)
+  }
   if (protectedKinds.some(kind => existing.structure?.[kind] || old?.readingLayout?.some(b => b.kind === kind))) {
     return false
   }

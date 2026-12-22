@@ -124,3 +124,14 @@ it('distinguishes repeated rectangular cell outlines from unknown artwork', () =
   list.argsArray[0][1] = [new Float32Array([0, 0, 1])]
   expect(hasNonGridGraphics(list, ops)).toBe(true)
 })
+
+it('refreshes a prior regional preview only when all rotated source runs still match', async () => {
+  const {run, frame} = example()
+  const current = (await run(true))!
+  const prior = structuredClone(current)
+  prior.ocr!.layoutVersion = 17
+  prior.structure = {table: 1}
+  expect(canRecoverRegions(prior, frame, frame, current)).toBe(true)
+  prior.blocks[1].text = 'تعديل\n'
+  expect(canRecoverRegions(prior, frame, frame, current)).toBe(false)
+})

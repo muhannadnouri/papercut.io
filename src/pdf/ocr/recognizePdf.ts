@@ -11,6 +11,7 @@ import {
   hasNonGridGraphics,
   regionalTables,
 } from './regionalTables'
+import { annotationLines } from './regionalAnnotations'
 import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
@@ -300,7 +301,13 @@ async function recognizePdfAttempt(
         const inspectNativeImages = engine.id === 'myna' && native && visibility === 'visible' && hasImages
         const imageRegions = inspectNativeImages
           ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : null
-        const preserveImages = hasImages && imageRegions?.length !== 0
+        const split = engine.id === 'myna' && native && sourceText && !turn && !mixed &&
+          visibility === 'visible' && !hasImages && display.transform && mixedBaselines(sourceText, display.transform)
+        const annotated = Boolean(split && operatorList.fnArray.includes(pdfjs.OPS.beginAnnotation))
+        const graphics = annotated || Boolean(split && hasNonGridGraphics(operatorList, pdfjs.OPS))
+        // With no image crops, the whole-page pass keeps a source preview
+        // for painted annotations and small vector art missed by ink density.
+        const preserveImages = graphics || (hasImages && imageRegions?.length !== 0)
         const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, preserveImages, imageRegions ?? [], rotation)
         throwIfPdfAborted(options.signal)
         if (!candidate) {
@@ -313,8 +320,6 @@ async function recognizePdfAttempt(
         }
         // Keep the ordinary pass for ambiguous regions, scans and artwork.
         // The extra renders are sequential and use the same page pixel budget.
-        const split = engine.id === 'myna' && native && sourceText && !turn && !mixed &&
-          visibility === 'visible' && !hasImages && display.transform && mixedBaselines(sourceText, display.transform)
         if (split && native && candidate.ocr) {
           const sourcePage = page
           const regionLayer = (content: TextContent, angle: Turn) => {
@@ -331,17 +336,30 @@ async function recognizePdfAttempt(
           const regional = await regionalTables(candidate, regionLayer(split.upright, 0), groups,
             (layer, angle, bounds) => engine.recognize(sourcePage, pageIndex, options.signal,
               layer, visibility, false, [], (sourcePage.rotate - angle + 360) % 360, bounds),
-            hasNonGridGraphics(operatorList, pdfjs.OPS)).catch(error => {
+            graphics).catch(error => {
             throwIfPdfAborted(options.signal)
             console.warn('Myna could not verify rotated tables', error)
           })
           throwIfPdfAborted(options.signal)
-          if (regional) {
+          const annotations = annotated && regional
+            ? annotationLines(operatorList, pdfjs.OPS, display, candidate) : []
+          if (regional?.ocr?.readingLayout && annotations) {
             // A regional result has already passed stricter, per-region coverage
             // checks. Comparing it to the sideways character count rewards noise.
-            if (existing && !canRecoverRegions(existing, native, candidate)) {
+            if (existing && !canRecoverRegions(existing, native, candidate, graphics ? regional : undefined)) {
               recordPage(existing, pdfOcrPageQuality(existing))
               continue
+            }
+            for (const line of annotations) {
+              regional.blocks.push({
+                ...line,
+                order: regional.blocks.length,
+              })
+              regional.ocr.blockRotations?.push(0)
+              regional.ocr.readingLayout.push({
+                kind: 'paragraph',
+                value: [line.text.trim()],
+              })
             }
             await store(regional)
             recordPage(regional, pdfOcrPageQuality(regional))
