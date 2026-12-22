@@ -1093,7 +1093,7 @@
       "recognitionInterrupted": "Text recognition stopped early. You can resume from the last finished page.",
       "readingCopyExportDescription": "The ZIP includes the HTML file and the entire original PDF, even if you omit pages from the HTML.",
       "readingCopyExportOptions": "Export as HTML",
-      "readingCopyExportOptionsAction": "Export as HTML…",
+      "readingCopyExportOptionsAction": "Export HTML",
       "readingCopyLayout": "Layout",
       "readingCopyPageByPage": "Page-by-Page",
       "readingCopyContinuous": "Continuous",

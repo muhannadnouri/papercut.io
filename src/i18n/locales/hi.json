@@ -1093,7 +1093,7 @@
       "recognitionInterrupted": "टेक्स्ट पहचान बीच में रुक गई। आप आखिरी पूरे हुए पृष्ठ से फिर शुरू कर सकते हैं।",
       "readingCopyExportDescription": "ZIP में HTML फ़ाइल और पूरी मूल PDF शामिल है, यहाँ तक कि HTML से हटाए गए पेज भी।",
       "readingCopyExportOptions": "HTML में निर्यात करें",
-      "readingCopyExportOptionsAction": "HTML में निर्यात करें…",
+      "readingCopyExportOptionsAction": "HTML में निर्यात करें",
       "readingCopyLayout": "पठन लेआउट",
       "readingCopyPageByPage": "पृष्ठ दर पृष्ठ",
       "readingCopyContinuous": "निरंतर",

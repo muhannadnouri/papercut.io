@@ -1101,7 +1101,7 @@
       "recognitionInterrupted": "O reconhecimento parou antes de terminar. Você pode retomar a partir da última página concluída.",
       "readingCopyExportDescription": "O ZIP inclui o HTML e o PDF original completo, inclusive as páginas omitidas do HTML.",
       "readingCopyExportOptions": "Exportar como HTML",
-      "readingCopyExportOptionsAction": "Exportar como HTML…",
+      "readingCopyExportOptionsAction": "Exportar como HTML",
       "readingCopyLayout": "Layout de leitura",
       "readingCopyPageByPage": "Página por página",
       "readingCopyContinuous": "Contínuo",

@@ -1125,7 +1125,7 @@
       "recognitionInterrupted": "توقّف التعرّف على النص قبل اكتماله. يمكنك الاستئناف من آخر صفحة اكتملت معالجتها.",
       "readingCopyExportDescription": "يتضمن ملف ZIP ملف HTML وملف PDF الأصلي بالكامل، حتى الصفحات المحذوفة من HTML.",
       "readingCopyExportOptions": "تصدير بصيغة HTML",
-      "readingCopyExportOptionsAction": "تصدير بصيغة HTML…",
+      "readingCopyExportOptionsAction": "تصدير بصيغة HTML",
       "readingCopyLayout": "تخطيط القراءة",
       "readingCopyPageByPage": "صفحة بصفحة",
       "readingCopyContinuous": "متواصل",

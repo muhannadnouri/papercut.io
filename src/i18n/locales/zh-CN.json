@@ -1085,7 +1085,7 @@
       "recognitionInterrupted": "文字识别提前停止。可以从上次完成的页面继续。",
       "readingCopyExportDescription": "ZIP 包含 HTML 文件和完整的原始 PDF，包括从 HTML 中省略的页面。",
       "readingCopyExportOptions": "导出为 HTML",
-      "readingCopyExportOptionsAction": "导出为 HTML…",
+      "readingCopyExportOptionsAction": "导出为 HTML",
       "readingCopyLayout": "阅读布局",
       "readingCopyPageByPage": "逐页",
       "readingCopyContinuous": "连续",
