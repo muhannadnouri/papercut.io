@@ -1,3 +1,4 @@
+import { restoreNativeArabic } from './nativeArabic'
 import type {
   PDFPageProxy,
   TextContent,
@@ -280,8 +281,9 @@ export function pageTextLayer(
   }
 
   separatePositionedRuns(blocks)
+  const reordered = restoreNativeArabic(blocks, encoder)
   return {
-    schemaVersion: filtered ? 2 : 1,
+    schemaVersion: filtered || reordered ? 2 : 1,
     pageIndex,
     width,
     height,

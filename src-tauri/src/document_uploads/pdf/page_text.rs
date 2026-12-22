@@ -111,7 +111,7 @@ pub(crate) enum PageOcr {
 
 impl PageTextLayer {
     pub(crate) fn has_ocr_text(&self) -> bool {
-        // Version 2 uses filtered native runs, which also require indexed Find.
+        // Version 2 uses filtered or reordered native runs, which also require indexed Find.
         self.schema_version == 2
             || (self.ocr.is_some() && !self.blocks.is_empty())
             || self.blocks.iter().any(|block| block.confidence.is_some())

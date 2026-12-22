@@ -134,3 +134,24 @@ function textItem(str: string, x: number) {
     hasEOL: false,
   }
 }
+
+it('repairs visual Arabic by cell while retaining boxes, style bytes and numeric order', () => {
+  const items = ['١', '٢', ' ', 'AB', '-', '704', ' ', 'ﻡ', 'ﻼ', 'ﺳ'].map((str, i) => ({
+    ...textItem(str, i * 10), width: 10, hasEOL: i === 9,
+  }))
+  const page = { commonObjs: { has: () => true, get: () => ({ bold: true }) } } as unknown as Parameters<typeof pageTextLayer>[6]
+  const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent,
+    0, 612, 792, [], page)
+  expect(layer.schemaVersion).toBe(2)
+  expect(layer.blocks.map(b => b.text).join('')).toBe('سلام AB-704 ١٢\n')
+  expect(layer.blocks[1]).toMatchObject({ order: 1, bounds: [80, 18, 10, 12], styles: [{ start: 0, end: 4, flags: 1 }] })
+})
+
+it('leaves logical Arabic, complete words and ambiguous marks in source order', () => {
+  for (const texts of [['ﺳ', 'ﻼ', 'ﻡ'], ['ﻡﻼﺳ'], ['ﻡ', 'َ', 'ﻼ', 'ﺳ']]) {
+    const items = texts.map((text, i) => textItem(text, texts[0] === 'ﺳ' ? 40 - i * 10 : i * 10))
+    const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent, 0, 612, 792, [])
+    expect(layer.blocks.map(b => b.text)).toEqual(texts)
+    expect(layer.schemaVersion).toBe(1)
+  }
+})

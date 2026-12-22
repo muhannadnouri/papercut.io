@@ -180,7 +180,7 @@ export interface UploadedDocumentBatchResult {
 export interface PdfPageTextLayer {
   structure?: Record<string, number>
   hasPreview?: boolean
-  /** Version 2 has filtered native runs with different indices from PDF.js. */
+  /** Version 2 has filtered or reordered native runs with different indices from PDF.js. */
   schemaVersion: 1 | 2
   pageIndex: number
   width: number
