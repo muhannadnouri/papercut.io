@@ -88,14 +88,24 @@ impl PageReader {
         }
         // PDF.js text extraction includes suppressed drawing operations. A
         // mixed page needs per-run mapping before any native run can be trusted.
-        let recovered = match visibility {
+        let mut recovered = match visibility {
             TextVisibility::None | TextVisibility::Visible => ordered_native_lines(native),
             TextVisibility::Hidden => Vec::new(),
             TextVisibility::Mixed => {
                 return Err("Mixed PDF text must be mapped to visible runs first".into())
             }
         };
-        let masked = (!recovered.is_empty()).then(|| mask_native_runs(gray, native));
+        let masked = (!recovered.is_empty()).then(|| {
+            let mut masked = mask_native_runs(gray, native);
+            recover_wrap_hyphens(
+                gray,
+                &mut masked,
+                &mut recovered,
+                native.width,
+                native.height,
+            );
+            masked
+        });
         let gray = masked.as_ref().unwrap_or(gray);
         check()?;
         let initial = self.detect(gray)?;
@@ -820,6 +830,137 @@ fn preserves_pixels_between_painted_runs_on_the_same_line() {
     assert_eq!(masked.get_pixel(2, 2).0, [255]);
     assert_eq!(masked.get_pixel(2, 12).0, [255]);
     assert_eq!(masked.get_pixel(10, 2).0, [0]);
+}
+
+/// A PDF can omit a discretionary hyphen from its text runs but still paint
+/// it. Confirm the ink before masking it; never discard a script by name.
+fn recover_wrap_hyphens(
+    original: &GrayImage,
+    masked: &mut GrayImage,
+    lines: &mut [Line],
+    width: f32,
+    height: f32,
+) {
+    let sx = original.width() as f32 / width;
+    let sy = original.height() as f32 / height;
+    for i in 1..lines.len() {
+        let (previous, next) = lines.split_at_mut(i);
+        let line = previous.last_mut().unwrap();
+        let next = &next[0];
+        let [l, t, r, b] = line.bounds;
+        let h = b - t;
+        let [left, top, _, bottom] = next.bounds;
+        if h <= 0.
+            || r - l < h * 8.
+            || (left - l).abs() > h * 3.
+            || !(0.65..=2.1).contains(&((top - t) / h))
+            || !(0.6..=1.6).contains(&((bottom - top) / h))
+            || !line.text.ends_with(char::is_lowercase)
+            || !next.text.starts_with(char::is_lowercase)
+            || predominantly_arabic(line.text.chars())
+            || predominantly_arabic(next.text.chars())
+        {
+            continue;
+        }
+        let x = (r * sx).round() as u32;
+        let y = (t * sy).max(0.).round() as u32;
+        let size = (h * sy).round() as u32;
+        if !(10..=96).contains(&size)
+            || x.saturating_add(size) > original.width()
+            || y.saturating_add(size) > original.height()
+        {
+            continue;
+        }
+        if let Some([x0, y0, x1, y1]) = printed_hyphen(original, x, y, size) {
+            line.text.push('-');
+            line.bounds[2] = x1 as f32 / sx;
+            line.layout_bounds[2] = line.bounds[2];
+            for row in y0..y1 {
+                for col in x0..x1 {
+                    masked.put_pixel(col, row, image::Luma([255]));
+                }
+            }
+        }
+    }
+}
+
+fn printed_hyphen(image: &GrayImage, x: u32, y: u32, size: u32) -> Option<[u32; 4]> {
+    let (mut left, mut top, mut right, mut bottom) = (size, size, 0, 0);
+    let mut ink = 0;
+    for row in size / 4..size {
+        for col in 0..size {
+            if image.get_pixel(x + col, y + row)[0] < 145 {
+                ink += 1;
+                left = left.min(col);
+                top = top.min(row);
+                right = right.max(col + 1);
+                bottom = bottom.max(row + 1);
+            }
+        }
+    }
+    if ink == 0 {
+        return None;
+    }
+    let w = right - left;
+    let h = bottom - top;
+    let is_dash = left * 5 <= size
+        && top * 2 >= size
+        && bottom * 10 <= size * 9
+        && w * 4 >= size
+        && w * 5 <= size * 3
+        && w * 5 >= h * 8
+        && ink * 2 >= w * h;
+    is_dash.then_some([
+        x + left.saturating_sub(1),
+        y + top - 1,
+        x + right + 1,
+        y + bottom + 1,
+    ])
+}
+
+#[test]
+fn recovers_only_printed_wrap_hyphens_between_aligned_native_lines() {
+    let line = |text: &str, bounds| Line {
+        text: text.into(),
+        bounds,
+        layout_bounds: bounds,
+        source: "text",
+        styles: vec![],
+        number_confirmed: true,
+        low_contrast: false,
+    };
+    for (first, second, left, mark_width, expected) in [
+        ("inter", "national", 10., 8, true),
+        ("inter", "national", 10., 0, false),
+        ("inter", "national", 10., 3, false),
+        ("inter-", "national", 10., 8, false),
+        ("inter", "National", 10., 8, false),
+        ("inter", "national", 110., 8, false),
+        ("الكتاب a", "b الصفحة", 10., 8, false),
+        ("שלום", "עולם", 10., 8, false),
+    ] {
+        let mut image = GrayImage::from_pixel(260, 100, image::Luma([255]));
+        image.put_pixel(215, 12, image::Luma([0]));
+        for x in 211..211 + mark_width {
+            for y in 22..25 {
+                image.put_pixel(x, y, image::Luma([0]));
+            }
+        }
+        let mut masked = image.clone();
+        let mut lines = [
+            line(first, [10., 10., 210., 30.]),
+            line(second, [left, 38., 220., 58.]),
+        ];
+        recover_wrap_hyphens(&image, &mut masked, &mut lines, 260., 100.);
+        assert_eq!(masked.get_pixel(215, 12)[0], 0);
+        if expected {
+            assert_eq!(lines[0].text, "inter-");
+            assert_eq!(masked.get_pixel(215, 23)[0], 255);
+        } else {
+            assert_eq!(lines[0].text, first);
+            assert_eq!(masked, image);
+        }
+    }
 }
 
 fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {

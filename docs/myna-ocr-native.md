@@ -70,11 +70,15 @@ to selected pages when page-level review data is available.
 range links to its first page in the HTML and the original PDF. Pages included
 as images and pages to review still appear individually.
 
-Re-exporting saved results removes redundant page previews from prose without
-changing review flags. Cropped figures, illustration pages and image-only pages
-stay visible. Expand **Preview PDF Page** to check sparse text or artwork
-that Myna couldn't fully crop. Older results don't record whether a preview
-covered additional artwork. Check the original PDF for missing illustrations.
+Re-exporting saved results filters repeated running headers and footers,
+redundant prose previews and small crops that look like stray marks or page
+numbers. It keeps captioned figures and checks saved previews for linework
+such as maps and family trees. Expand **Preview PDF Page** to check artwork.
+Re-exporting leaves saved text and review flags unchanged.
+
+If a diagram has no saved preview or you see stray characters at word breaks,
+choose **Recognize Entire PDF** with Myna, then export again. Check the result
+against the original PDF. Faint or curved lines can still escape detection.
 
 Uncertain contents page numbers are marked with a dotted underline.
 Review warnings remain available after closing the recognition notice.
@@ -89,6 +93,10 @@ Check exact wording, numbers, and diagrams against the PDF.
   handles orientation, skew, script routing, OCR, and native text reconciliation.
   The page reader masks painted text runs with bounded font-edge padding
   before OCR to reduce false detections from remaining glyph fragments.
+  Between aligned lines that end and start with lowercase letters, Myna
+  checks for a printed hyphen missing from the native text. It restores the
+  hyphen and masks the mark before recognition. This check skips predominantly
+  Arabic lines.
   When the combined text shows signs of corruption, the [Myna engine](../src/pdf/ocr/mynaOcr.ts)
   reads the same image again without masking embedded text. It keeps image
   coordinates for both passes. Scans without usable native runs need one pass.
