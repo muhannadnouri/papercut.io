@@ -128,7 +128,7 @@ export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageT
     }
     const result: Record<string, number> = {}
     for (const block of layer.ocr?.readingLayout ?? []) {
-      const decorative = block.kind === 'pagePreview' && !block.value?.art && !block.value?.uncovered
+      const decorative = block.kind === 'pagePreview' && !Array.isArray(block.value) && !block.value?.art && !block.value?.uncovered
       if (block.kind !== 'paragraph' && !decorative) {
         result[block.kind] = (result[block.kind] ?? 0) + 1
       }
@@ -143,7 +143,8 @@ export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageT
  * consecutive source items by text and position, regardless of reading order.
  * A one-point tolerance accommodates rounding between PDF.js and Rust. */
 export function matchesNativeTable(next: PdfPageTextLayer, native: PdfPageTextLayer) {
-  const key = (text: string, x: number, y: number) => `${Math.round(x)},${Math.round(y)}:${text}`
+  // Match the sidecar's f32 coordinates before rounding half-point boundaries.
+  const key = (text: string, x: number, y: number) => `${Math.round(Math.fround(x))},${Math.round(Math.fround(y))}:${text}`
   const lines = new Map(next.blocks.map(({ text, bounds: [x, y, w, h] }) =>
     [key(text.trim(), x, y), [x + w, y + h]]))
   if (lines.size !== next.blocks.length) {

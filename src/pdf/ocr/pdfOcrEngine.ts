@@ -23,6 +23,7 @@ export interface PdfOcrEngine {
     hasImages?: boolean,
     imageRegions?: Array<[number, number, number, number]>,
     rotation?: number,
+    region?: [number, number, number, number],
   ): Promise<PdfPageTextLayer | null>
   close(): Promise<void>
 }

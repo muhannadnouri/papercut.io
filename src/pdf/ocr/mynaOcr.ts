@@ -33,15 +33,31 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
       return version?.layoutVersion
     },
     start,
-    async recognize(page, pageIndex, signal, native, visibility = 'none', hasImages = false, imageRegions = [], rotation) {
+    async recognize(page, pageIndex, signal, native, visibility = 'none', hasImages = false, imageRegions = [], rotation, region) {
       const { width, height } = page.getViewport({
         scale: 1,
         rotation,
       })
       // Match the 200 DPI corpus capture, and stay below decoder canvas limits.
       const scale = Math.min(200 / 72, Math.sqrt(8_990_000 / (width * height)), 4096 / Math.max(width, height))
-      const png = await withPdfOcrCanvas(page, scale, signal, (canvas) =>
-        canvas.toDataURL('image/png').slice('data:image/png;base64,'.length), rotation)
+      const png = await withPdfOcrCanvas(page, scale, signal, (canvas) => {
+        // Keep the viewport origin so all native masks and returned boxes
+        // still agree. Leave room for ascenders outside PDF font bounds.
+        if (region) {
+          const ctx = canvas.getContext('2d')
+          if (!ctx) {
+            throw new Error('Cannot mask PDF region')
+          }
+          const [left, top, right, bottom] = region
+          ctx.scale(scale, scale)
+          ctx.fillStyle = 'white'
+          ctx.fillRect(0, 0, width, Math.max(0, top - 9))
+          ctx.fillRect(0, bottom + 9, width, height)
+          ctx.fillRect(0, 0, Math.max(0, left - 9), height)
+          ctx.fillRect(right + 9, 0, width, height)
+        }
+        return canvas.toDataURL('image/png').slice('data:image/png;base64,'.length)
+      }, rotation)
       throwIfPdfAborted(signal)
       // Reuse the bounded raster and image coordinates. Only the text mask changes.
       const empty: PdfPageTextLayer = {
