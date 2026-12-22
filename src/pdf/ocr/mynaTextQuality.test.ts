@@ -53,3 +53,9 @@ it('accepts repaired Arabic references without changing digit order', () => {
   const words = 'هذا النص يحتوي على أرقام الصفحات في الفهرس'
   expect(isMynaCorrection(words + ' ١ ٢ ٣، ٤ ٥ ٦', words + ' ١٢٣، ٤٥٦')).toBe(true)
 })
+
+it('distinguishes broken Arabic mappings from shaping and layout controls', () => {
+  expect(textDamage('تقرير\tالمبيعات\n\u200f١٢٣\u200c')).toBe(0)
+  expect(textDamage('تقرير\u0001المبيعات')).toBeGreaterThanOrEqual(2)
+  expect(textDamage('تقرير\uE011المبيعات')).toBeGreaterThanOrEqual(2)
+})

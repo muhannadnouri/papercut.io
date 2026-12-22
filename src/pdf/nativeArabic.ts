@@ -72,7 +72,7 @@ function isVisualArabic(runs: Block[]) {
       continue
     }
     const [, top, , h] = runs[0].bounds
-    if (y >= top + h || top >= y + height || x < previous || /[\p{Cc}\p{M}]/u.test(token)) {
+    if (y >= top + h || top >= y + height || x < previous || /[\p{Cc}\p{M}\uFFFD\p{Co}]/u.test(token)) {
       return false
     }
     previous = x
@@ -81,4 +81,10 @@ function isVisualArabic(runs: Block[]) {
     }
   }
   return shaped >= 2 && runs[0].bounds[0] < previous
+}
+
+/** A missing font map can emit control or private-use glyphs instead of
+ * letters. Allow ordinary layout whitespace and bidi formatting marks. */
+export function hasBrokenArabicMapping(text: string) {
+  return /\p{Script=Arabic}/u.test(text) && /[^\P{Cc}\t\r\n]|\p{Co}|\uFFFD/u.test(text)
 }

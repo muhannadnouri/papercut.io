@@ -1,3 +1,4 @@
+import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
   pageText,
@@ -260,7 +261,7 @@ async function recognizePdfAttempt(
           }
           hasUsableText = true
           const weakConfidence = quality.confidence !== null && quality.confidence < LOW_OCR_CONFIDENCE
-          if (!sourceText || layer.ocr?.needsReview || weakConfidence) {
+          if (!sourceText || layer.ocr?.needsReview || weakConfidence || hasBrokenArabicMapping(pageText(layer))) {
             issues.lowConfidencePages.push(pageNumber)
           }
         }
@@ -294,7 +295,8 @@ async function recognizePdfAttempt(
         const rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native)
         if (degraded || rejected) {
           const flagged = existing?.ocr?.needsReview || candidate.ocr?.needsReview
-          if (degraded || improvingPage || switchingEngine || flagged) {
+          const damaged = existing && hasBrokenArabicMapping(pageText(existing))
+          if (degraded || improvingPage || switchingEngine || flagged || damaged) {
             issues.lowConfidencePages.push(pageNumber)
           }
           continue

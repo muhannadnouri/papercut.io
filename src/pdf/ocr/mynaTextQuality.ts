@@ -1,3 +1,4 @@
+import { hasBrokenArabicMapping } from '../nativeArabic'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 
 // PDF.js splits runs even inside a word. Only explicit line endings separate runs.
@@ -8,7 +9,7 @@ export function pageText(layer: Pick<PdfPageTextLayer, 'blocks'>) {
 /** One strong signal or two weaker ones justify comparing a second reading.
  * This is evidence of damaged text, not a confidence score or a review flag. */
 export function textDamage(text: string): number {
-  let damage = 0
+  let damage = !text.includes('\uFFFD') && hasBrokenArabicMapping(text) ? 2 : 0
   for (const line of text.split('\n')) {
     // Broken glyphs inside a word, including stray punctuation and OCR digit substitutions.
     damage += 2 * (line.match(/\uFFFD|\p{L}[{}|:;]{2,3}\p{L}|\p{L}0{2}\p{L}/gu)?.length ?? 0)

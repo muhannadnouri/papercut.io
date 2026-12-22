@@ -155,3 +155,10 @@ it('leaves logical Arabic, complete words and ambiguous marks in source order', 
     expect(layer.schemaVersion).toBe(1)
   }
 })
+
+it('preserves positional indices without creating phantom rows from empty font glyphs', () => {
+  const items = [{ ...textItem('\0', 30), width: 0, hasEOL: true }, textItem('عدن', 30)]
+  const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent, 0, 612, 792, [])
+  expect(layer.blocks.map(b => b.text)).toEqual(['\n', 'عدن'])
+  expect(layer.blocks[1].order).toBe(1)
+})

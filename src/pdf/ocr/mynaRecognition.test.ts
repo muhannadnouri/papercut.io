@@ -134,3 +134,11 @@ it.each([1, 2])('honours cancellation during pass %i', async pass => {
   await expect(engine.recognize(page, 0, controller.signal, native, 'visible')).rejects.toMatchObject({ name: 'AbortError' })
   expect(ipc).toHaveBeenCalledTimes(pass)
 })
+
+it.each(['\0', '\u0001', '\uE000'])('compares Arabic font mapping failures (%#) with the same raster', async glyph => {
+  const broken = layer(text + ' تقرير' + glyph)
+  ipc.mockReset().mockResolvedValueOnce(broken).mockResolvedValueOnce(null)
+  expect(await engine.recognize(page, 0, undefined, native, 'visible')).toBe(broken)
+  expect(ipc).toHaveBeenCalledTimes(2)
+  expect(render).toHaveBeenCalledOnce()
+})
