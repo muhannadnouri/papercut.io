@@ -66,6 +66,15 @@ The **Text Processing** field in **About This HTML Copy** lists the methods
 used on selected pages. Myna can preserve original PDF text while recovering
 layout and image text. The label applies to whole pages. Review warnings apply
 to selected pages when page-level review data is available.
+
+**View Page Details** also flags unreadable glyphs and gaps in table columns
+that contain numbers. A blank may be intentional. Check the original PDF
+before using the values. Export leaves the cells unchanged and treats paired
+chart scales with a nearly empty middle column as text. These checks apply
+to saved layouts on re-export, without changing the OCR retry list.
+
+Run recognition again to rebuild a page that previously failed because a
+native glyph had no width. Re-export alone cannot recover missing text.
 **View Page Details** groups consecutive omitted pages into ranges. Each
 range links to its first page in the HTML and the original PDF. Pages included
 as images and pages to review still appear individually.

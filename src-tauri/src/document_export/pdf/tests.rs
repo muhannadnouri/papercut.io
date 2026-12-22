@@ -1054,6 +1054,8 @@ fn reexport_uses_saved_layout_and_falls_back_to_finalized_text_per_page() {
         .unwrap();
     assert!(html.contains(r#"<table id="page-1-block-1" dir="rtl">"#));
     assert!(html.contains("Check mathematical notation"));
+    assert!(html.contains("Check missing or unreadable table values"));
+    assert!(html.contains("Pages to Review: 2"));
     assert!(html.contains("≤ ١٢"));
     assert!(html.contains("تصحيح نهائي ١٢ AB-704"));
     assert!(!html.contains("Flattened index"));

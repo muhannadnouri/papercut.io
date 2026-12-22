@@ -9,18 +9,93 @@ fn contains_math(block: &ReadingBlock) -> bool {
         })
     }
 
+    any_field(block, notation)
+}
+
+fn any_field(block: &ReadingBlock, matches: impl Fn(&str) -> bool) -> bool {
     match block {
         ReadingBlock::Paragraph(lines) | ReadingBlock::List(lines) => {
-            lines.iter().any(|line| notation(line))
+            lines.iter().any(|line| matches(line))
         }
-        ReadingBlock::Heading { text, .. } | ReadingBlock::Footnote { text, .. } => notation(text),
-        ReadingBlock::Figure { caption, .. } => notation(caption),
-        ReadingBlock::Contents(entries) => entries.iter().any(|(title, _)| notation(title)),
+        ReadingBlock::Heading { text, .. } | ReadingBlock::Footnote { text, .. } => matches(text),
+        ReadingBlock::Figure { caption, .. } => matches(caption),
+        ReadingBlock::Contents(entries) => entries.iter().any(|(title, _)| matches(title)),
         ReadingBlock::Table { rows, .. } => {
-            rows.iter().flatten().flatten().any(|cell| notation(cell))
+            rows.iter().flatten().flatten().any(|cell| matches(cell))
         }
         ReadingBlock::SectionBreak | ReadingBlock::PagePreview { .. } => false,
     }
+}
+
+fn missing_glyphs(block: &ReadingBlock) -> bool {
+    // Font-map failures can survive even a successful native extraction.
+    // Keep table-specific advice separate and count the page only once.
+    !matches!(block, ReadingBlock::Table { .. }) && any_field(block, |text| text.contains('�'))
+}
+
+/// Review the exported layout, including older sidecars. This is a hint
+/// for comparing cells with the PDF, not an OCR retry or replacement signal.
+/// Header gaps often encode spans. A dash or a zero is an explicit value.
+fn check_table_cells(block: &ReadingBlock) -> bool {
+    let ReadingBlock::Table { rows, headers } = block else {
+        return false;
+    };
+    let damaged = rows.iter().flatten().flatten().any(|text| {
+        text.chars().any(|c| {
+            matches!(c, '\u{fffd}' | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}' | '\u{100000}'..='\u{10fffd}')
+                || (c.is_control() && !c.is_whitespace())
+        })
+    });
+    if damaged {
+        return true;
+    }
+    let body = rows.get(*headers..).unwrap_or_default();
+    let columns = body.iter().map(Vec::len).max().unwrap_or_default();
+    (0..columns).any(|column| {
+        let mut blank = false;
+        let mut numeric = false;
+        for row in body {
+            let cell = row
+                .get(column)
+                .and_then(Option::as_deref)
+                .unwrap_or("")
+                .trim();
+            blank |= cell.is_empty();
+            numeric |= cell.chars().any(char::is_numeric);
+            if blank && numeric {
+                return true;
+            }
+        }
+        false
+    })
+}
+
+#[test]
+fn review_only_suspect_table_cells() {
+    assert!(missing_glyphs(&ReadingBlock::Paragraph(
+        vec!["كت�ب".into()]
+    )));
+    assert!(!missing_glyphs(&ReadingBlock::Paragraph(vec![
+        "كتاب".into()
+    ])));
+    let check = |value: &str, other: &str| {
+        check_table_cells(&ReadingBlock::Table {
+            headers: 2,
+            rows: vec![
+                vec![Some("بيانات".into()), None],
+                vec![None, Some("الكمية".into())],
+                vec![Some("أ".into()), Some(value.into())],
+                vec![Some("ب".into()), Some(other.into())],
+            ],
+        })
+    };
+    assert!(check(" ", "١٢"));
+    assert!(check("۲", ""));
+    assert!(check("�", "a"));
+    assert!(check("a\u{e000}", "b"));
+    assert!(!check("—", "١٢"));
+    assert!(!check("0", "20.4"));
+    assert!(!check("", "Optional"));
 }
 
 #[test]
@@ -233,11 +308,16 @@ fn write_review_notice(
         }
         if no_text {
             reasons.push("No text recognized");
+        } else if blocks.iter().any(missing_glyphs) {
+            reasons.push("Some characters could not be read");
         } else if review == Some(&PdfPageReview::Flagged) {
             reasons.push("Check recognized text");
         }
         if review == Some(&PdfPageReview::MissingGeometry) {
             reasons.push("Layout information unavailable");
+        }
+        if blocks.iter().any(check_table_cells) {
+            reasons.push("Check missing or unreadable table values");
         }
         if blocks.iter().any(contains_math) {
             reasons.push("Check mathematical notation");
