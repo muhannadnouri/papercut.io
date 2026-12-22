@@ -374,7 +374,7 @@ pub(super) fn write_html(
     // Apply the same policy to saved layouts before computing navigation,
     // review counts and paragraph joins. The ZIP always includes original.pdf.
     for (index, blocks) in pages.iter_mut().enumerate() {
-        reflow::separate_entries(blocks);
+        reflow::separate_entries(blocks, seam_edges.get(index));
         reflow::restore_prose(blocks);
         crate::document_uploads::pdf::visuals::remove_crop_noise(
             blocks,

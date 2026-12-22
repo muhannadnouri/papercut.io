@@ -234,10 +234,31 @@ pub(crate) fn reading_styles(page: PageTextLayer) -> ReadingStyles {
 pub(crate) struct ReadingSeamEdges {
     pub(crate) top: HashSet<String>,
     pub(crate) bottom: HashSet<String>,
+    pub(crate) hanging: HashSet<String>,
 }
 
 pub(crate) fn reading_seam_edges(page: PageTextLayer) -> ReadingSeamEdges {
     let mut edges = ReadingSeamEdges::default();
+    // Carry exact continuation evidence through export without modifying
+    // persisted layouts or the source text used by Find.
+    for pair in page.blocks.windows(2) {
+        let [previous, current] = pair else { continue };
+        let text = current.text.trim();
+        if !text.contains([',', '،']) || !super::page_text::navigation_entry(text) {
+            continue;
+        }
+        let [x, y, w, h] = previous.bounds;
+        let [left, top, width, _] = current.bounds;
+        let indent = if super::page_text::predominantly_arabic(text.chars()) {
+            x + w - left - width
+        } else {
+            left - x
+        };
+        let same_column = left < x + w && left + width > x;
+        if same_column && top > y + h * 0.5 && top <= y + h * 2. && indent > h * 0.8 {
+            edges.hanging.insert(text.into());
+        }
+    }
     for line in page_lines(page) {
         // A short line in the running-header band may be a damaged header.
         if line.top <= line.page_height * PAGE_EDGE_RATIO
@@ -508,6 +529,23 @@ fn printed_reference(text: &str) -> bool {
             .any(|number| number.len() == 4 && matches!(number.as_bytes()[0], b'1' | b'2'))
 }
 
+fn unfinished_label(line: &str) -> bool {
+    line.ends_with(['-', '‐', '\u{ad}']) || (line.contains('(') && !line.contains(')'))
+}
+
+// In dense indexes a line with a locator can finish a wrapped label.
+// Require evidence that the preceding entry actually ended before splitting.
+pub(crate) fn index_entry_complete(line: &str) -> bool {
+    let line = line.trim();
+    if unfinished_label(line) || line.ends_with([',', '،', '–', '—']) {
+        return false;
+    }
+    let token = line.split_whitespace().next_back().unwrap_or_default();
+    super::page_text::navigation_entry(line)
+        || super::page_text::page_number(token).is_some()
+        || page_references(token)
+}
+
 /// Combine independent page-list cues; numbers alone cannot distinguish an index from a table.
 fn subject_index(lines: &[String]) -> bool {
     // Join only cued wraps for classification; canonical text and source locators stay untouched.
@@ -517,8 +555,7 @@ fn subject_index(lines: &[String]) -> bool {
         if let Some(previous) = logical.last_mut() {
             let wrapping = (page_references(value)
                 && (index_entry(previous).is_none() || previous.ends_with(',')))
-                || previous.ends_with(['-', '‐', '\u{ad}'])
-                || (previous.contains('(') && !previous.contains(')'));
+                || unfinished_label(previous);
             if wrapping {
                 let joined = format!("{previous} {value}");
                 if index_entry(&joined).is_some() || index_cross_reference(&joined) {
@@ -1923,6 +1960,20 @@ mod tests {
                 .unwrap()
                 .trim()
                 .is_empty());
+        }
+    }
+
+    #[test]
+    fn hanging_rows_follow_the_leading_edge_in_both_directions() {
+        for (text, x) in [("later works, 13", 60.), ("أعمال أخرى، ١٣", 40.)] {
+            let first = block(0, "First, 12", 40., 10.);
+            let mut second = block(1, text, 55., 10.);
+            second.bounds = [x, 55., 480., 10.];
+            let edges = reading_seam_edges(layer(
+                0,
+                vec![first, second, block(2, "Next, 15", 70., 10.)],
+            ));
+            assert_eq!(edges.hanging, HashSet::from([text.to_owned()]));
         }
     }
 

@@ -484,6 +484,7 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
         ReadingSeamEdges {
             top: HashSet::from(["through the winding valley and across".into()]),
             bottom: HashSet::from(["through the winding valley and across".into()]),
+            ..Default::default()
         },
         ReadingSeamEdges {
             top: HashSet::from(["the bridge before returning.".into()]),
@@ -932,4 +933,43 @@ fn omitted_chapters_and_duplicate_titles_do_not_gain_contents_links() {
     assert!(pages[0][1..]
         .iter()
         .all(|b| matches!(b, ReadingBlock::Paragraph(_))));
+}
+
+#[test]
+fn hanging_index_rows_survive_both_html_layouts() {
+    for continuous in [false, true] {
+        let edges = ReadingSeamEdges {
+            hanging: HashSet::from(["later works, 23".into()]),
+            ..Default::default()
+        };
+        let lines = [
+            "Author, 11",
+            "later works, 23",
+            "Bridge, 29",
+            "Cedar, 36",
+            "Delta, 44",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut out = Vec::new();
+        write_html(
+            &mut out,
+            "Index",
+            "source",
+            false,
+            vec![vec![ReadingBlock::Paragraph(lines)]],
+            &[],
+            &[],
+            &[],
+            &[edges],
+            ReadingCopyOptions {
+                continuous,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(out).unwrap();
+        assert!(html.contains("Author, 11 later works, 23</p>"));
+        assert!(html.contains(">Bridge, 29</p>"));
+    }
 }

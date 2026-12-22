@@ -4,8 +4,8 @@
 
 use super::page::Line;
 use crate::document_uploads::pdf::{
-    catalog_number, heading_label_tail, navigation_entry, page_number, predominantly_arabic,
-    ContentsPage, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
+    catalog_number, heading_label_tail, index_entry_complete, navigation_entry, page_number,
+    predominantly_arabic, ContentsPage, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
@@ -619,9 +619,13 @@ fn text_blocks<'a>(
                 let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
                 let new_column = overlap <= 0.0 || b[1] < a[1];
                 let extra_spacing = b[1] - a[3] > 0.95 * unit;
-                let indented_sentence = indent > 0.8 * unit && previous_ends;
+                // In a hanging index, a deeper line continues the previous
+                // label. The leading edge is on the right for RTL columns.
+                let continuation = index_page && indent > 0.8 * unit;
+                let indented_sentence = !index_page && indent > 0.8 * unit && previous_ends;
                 let new_subject = index_page
-                    && navigation_entry(&old.text)
+                    && !continuation
+                    && index_entry_complete(&old.text)
                     && line.text.starts_with(char::is_alphabetic);
                 let hanging_indent = indent < -0.8 * unit && (index_page || bibliography);
                 new_column || extra_spacing || indented_sentence || new_subject || hanging_indent
@@ -1349,6 +1353,44 @@ mod tests {
             ordered.iter().map(|line| &line.text).collect::<Vec<_>>(),
             expected.iter().collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn hanging_rows_stay_with_their_index_entry() {
+        for rtl in [false, true] {
+            let mut lines = Vec::new();
+            for (row, text) in [
+                "Author, 11",
+                "later works, 23",
+                "Bridge, 29",
+                "Cedar, 36",
+                "Delta, 44",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let y = 20. + row as f32 * 14.;
+                let indent = if row == 1 { 15. } else { 0. };
+                let bounds = if rtl {
+                    [10., y, 190. - indent, y + 10.]
+                } else {
+                    [10. + indent, y, 190., y + 10.]
+                };
+                lines.push(line(text, bounds));
+            }
+            let mut blocks = Vec::new();
+            text_blocks(
+                lines.iter().collect(),
+                10.,
+                rtl,
+                None,
+                &mut Vec::new(),
+                &mut blocks,
+                &mut Vec::new(),
+            );
+            assert_eq!(blocks.len(), 4, "{blocks:?}");
+            assert!(matches!(&blocks[0],ReadingBlock::Paragraph(lines) if lines.len()==2));
+        }
     }
 
     #[test]

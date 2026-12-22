@@ -124,8 +124,8 @@ fn note_number(line: &str) -> Option<u32> {
 }
 
 // Only split at surviving visual line boundaries. Keep wrapped lines and style keys intact.
-pub(super) fn separate_entries(blocks: &mut Vec<ReadingBlock>) {
-    use crate::document_uploads::pdf::navigation_entry;
+pub(super) fn separate_entries(blocks: &mut Vec<ReadingBlock>, edges: Option<&ReadingSeamEdges>) {
+    use crate::document_uploads::pdf::{index_entry_complete, navigation_entry};
     let lines = blocks
         .iter()
         .filter_map(|block| match block {
@@ -151,7 +151,10 @@ pub(super) fn separate_entries(blocks: &mut Vec<ReadingBlock>) {
         let mut group: Vec<String> = Vec::new();
         for line in lines {
             let subject = index
-                && navigation_entry(&line)
+                && !edges.is_some_and(|e| e.hanging.contains(line.trim()))
+                && group
+                    .last()
+                    .is_some_and(|previous| index_entry_complete(previous))
                 && line.contains([',', '،'])
                 && line.trim_start().starts_with(char::is_alphabetic);
             if !group.is_empty() && (subject || numbered && note_number(&line).is_some()) {
@@ -179,7 +182,7 @@ fn splits_dense_entries_without_splitting_wrapped_titles() {
         let mut blocks = vec![ReadingBlock::Paragraph(
             lines.into_iter().map(String::from).collect(),
         )];
-        separate_entries(&mut blocks);
+        separate_entries(&mut blocks, None);
         assert_eq!(blocks.len(), count);
     }
 }
@@ -242,4 +245,27 @@ fn competing_uncased_seams_preserve_independent_paragraphs() {
     assert!(blocks
         .iter()
         .all(|b| matches!(b, ReadingBlock::Paragraph(_))));
+}
+
+#[test]
+fn saved_indexes_keep_wrapped_labels_and_separate_complete_neighbors() {
+    for (start, end) in [
+        ("Builder, apprentice of", "Marin, 12, 19"),
+        ("Harbor, northern (pier 3", "extension), 21"),
+        ("الميناء، بالقرب من", "المدينة، ١٢، ١٣"),
+        ("Architect, 12,", "later works, 24"),
+        ("Old harbor, cross-", "section, 15"),
+    ] {
+        let mut blocks = vec![ReadingBlock::Paragraph(
+            ["Alpine, 2", start, end, "Valley, 30", "Woods, 44"]
+                .map(String::from)
+                .to_vec(),
+        )];
+        separate_entries(&mut blocks, None);
+        assert_eq!(blocks.len(), 4, "{blocks:?}");
+        assert_eq!(
+            blocks[1],
+            ReadingBlock::Paragraph(vec![start.into(), end.into()])
+        );
+    }
 }
