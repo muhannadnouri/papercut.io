@@ -804,7 +804,7 @@ fn mask_native_runs(gray: &GrayImage, page: &PageTextLayer) -> GrayImage {
 #[test]
 fn preserves_pixels_between_painted_runs_on_the_same_line() {
     use crate::document_uploads::pdf::page_text::PageTextBlock;
-    let native = PageTextLayer {
+    let mut native = PageTextLayer {
         schema_version: 1,
         page_index: 0,
         width: 10.0,
@@ -830,6 +830,9 @@ fn preserves_pixels_between_painted_runs_on_the_same_line() {
     assert_eq!(masked.get_pixel(2, 2).0, [255]);
     assert_eq!(masked.get_pixel(2, 12).0, [255]);
     assert_eq!(masked.get_pixel(10, 2).0, [0]);
+    assert_eq!(ordered_native_lines(&native).len(), 1);
+    native.blocks[1].bounds[1] = 6.;
+    assert_eq!(ordered_native_lines(&native).len(), 2);
 }
 
 /// A PDF can omit a discretionary hyphen from its text runs but still paint
@@ -1021,7 +1024,12 @@ fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
         if block.text.trim().is_empty() && !continues {
             continue;
         }
-        if let Some(last) = lines.last_mut().filter(|_| continues) {
+        if let Some(last) = lines.last_mut().filter(|line| {
+            // PDF.js can omit EOL between separately positioned entries.
+            let [_, top, _, bottom] = line.bounds;
+            let separated = h > 0. && bottom > top && (y >= bottom || y + h <= top);
+            continues && !separated
+        }) {
             let offset = last.text.len();
             last.styles
                 .extend(block.styles.iter().cloned().map(|mut run| {

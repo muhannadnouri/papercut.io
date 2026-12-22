@@ -65,7 +65,7 @@ pub(crate) struct ModelStatus {
 }
 
 // A newer layout version invalidates reusable OCR when the user runs Myna again.
-pub(super) const LAYOUT_VERSION: u8 = 10;
+pub(super) const LAYOUT_VERSION: u8 = 11;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -24,8 +24,8 @@ pub(crate) use narration::{
 #[cfg(feature = "myna-ocr-linked")]
 pub(crate) use page_text::{catalog_number, PageTextLayer};
 pub(crate) use page_text::{
-    heading_label_tail, page_number, predominantly_arabic, ContentsPage, ReadingBlock,
-    TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
+    heading_label_tail, navigation_entry, page_number, predominantly_arabic, ContentsPage,
+    ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
 };
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;

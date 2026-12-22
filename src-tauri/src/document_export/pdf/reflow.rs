@@ -92,3 +92,71 @@ fn wrapped_body_lines_keep_their_text_and_real_titles() {
         );
     }
 }
+
+fn note_number(line: &str) -> Option<u32> {
+    let (token, rest) = line.trim().split_once(char::is_whitespace)?;
+    let digits = token.strip_suffix(['.', ')', '-'])?;
+    (digits.chars().count() <= 3 && rest.chars().any(char::is_alphabetic))
+        .then(|| page_number(digits))?
+}
+
+// Only split at surviving visual line boundaries. Keep wrapped lines and style keys intact.
+pub(super) fn separate_entries(blocks: &mut Vec<ReadingBlock>) {
+    use crate::document_uploads::pdf::navigation_entry;
+    let lines = blocks
+        .iter()
+        .filter_map(|block| match block {
+            ReadingBlock::Paragraph(lines) => Some(lines),
+            _ => None,
+        })
+        .flatten();
+    let entries = lines
+        .clone()
+        .filter(|s| navigation_entry(s) && s.contains([',', '،']))
+        .count();
+    let index = entries >= 4 && entries * 3 >= lines.clone().count();
+    let numbers: Vec<_> = lines.filter_map(|s| note_number(s)).collect();
+    let numbered = numbers.windows(2).any(|pair| pair[0] + 1 == pair[1]);
+    if !index && !numbered {
+        return;
+    }
+    for block in std::mem::take(blocks) {
+        let ReadingBlock::Paragraph(lines) = block else {
+            blocks.push(block);
+            continue;
+        };
+        let mut group: Vec<String> = Vec::new();
+        for line in lines {
+            let subject = index
+                && navigation_entry(&line)
+                && line.contains([',', '،'])
+                && line.trim_start().starts_with(char::is_alphabetic);
+            if !group.is_empty() && (subject || numbered && note_number(&line).is_some()) {
+                blocks.push(ReadingBlock::Paragraph(std::mem::take(&mut group)));
+            }
+            group.push(line);
+        }
+        if !group.is_empty() {
+            blocks.push(ReadingBlock::Paragraph(group));
+        }
+    }
+}
+
+#[test]
+fn splits_dense_entries_without_splitting_wrapped_titles() {
+    for (lines, count) in [
+        (
+            vec!["1. A writer,", "a wrapped title", "2. Another writer"],
+            2,
+        ),
+        (vec!["١. المرجع الأول", "٢. المرجع الثاني"], 2),
+        (vec!["بحر، ١", "جبل، ٢", "سهل، ٣", "نهر، ٤"], 4),
+        (vec!["River, 12", "Forest, 15"], 1),
+    ] {
+        let mut blocks = vec![ReadingBlock::Paragraph(
+            lines.into_iter().map(String::from).collect(),
+        )];
+        separate_entries(&mut blocks);
+        assert_eq!(blocks.len(), count);
+    }
+}

@@ -4,8 +4,8 @@
 
 use super::page::Line;
 use crate::document_uploads::pdf::{
-    catalog_number, heading_label_tail, page_number, predominantly_arabic, ContentsPage,
-    ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
+    catalog_number, heading_label_tail, navigation_entry, page_number, predominantly_arabic,
+    ContentsPage, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use icu_properties::{props::BidiClass, CodePointMapData};
@@ -637,18 +637,6 @@ fn text_blocks<'a>(
         blocks.push(ReadingBlock::List(items));
     }
     flush_paragraph(&mut paragraph, blocks);
-}
-
-fn navigation_entry(text: &str) -> bool {
-    let Some((label, last)) = text.trim().rsplit_once(char::is_whitespace) else {
-        return false;
-    };
-    label.split_whitespace().count() <= 9
-        && label.chars().any(char::is_alphabetic)
-        && last.chars().any(|c| c.is_ascii_digit())
-        && last
-            .chars()
-            .all(|c| c.is_ascii_digit() || ",–-f.".contains(c))
 }
 
 fn flush_paragraph(paragraph: &mut Vec<String>, blocks: &mut Vec<ReadingBlock>) {

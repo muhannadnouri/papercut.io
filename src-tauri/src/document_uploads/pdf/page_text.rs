@@ -142,6 +142,17 @@ pub(crate) const STYLE_BOLD: u8 = 1;
 pub(crate) const STYLE_ITALIC: u8 = 2;
 pub(crate) const STYLE_SUPERSCRIPT: u8 = 4;
 
+pub(crate) fn navigation_entry(text: &str) -> bool {
+    let Some((label, last)) = text.trim().rsplit_once(char::is_whitespace) else {
+        return false;
+    };
+    let digit = |c: char| matches!(c, '0'..='9'|'٠'..='٩'|'۰'..='۹');
+    label.split_whitespace().count() <= 9
+        && label.chars().any(char::is_alphabetic)
+        && last.chars().any(digit)
+        && last.chars().all(|c| digit(c) || ",،–-f.".contains(c))
+}
+
 /// Decimal page labels may use either Arabic digit set or Western digits.
 pub(crate) fn page_number(text: &str) -> Option<u32> {
     let mut digits = text.chars().filter(|c| !c.is_whitespace());
