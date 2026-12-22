@@ -1198,7 +1198,7 @@ fn write_table(
         };
     writeln!(
         writer,
-        r#"<div class="table-scroll"><table id="{id}" dir="{direction}">"#
+        r#"<div class="table-scroll" dir="{direction}"><table id="{id}" dir="{direction}">"#
     )?;
     for (index, cells) in rows.into_iter().enumerate() {
         if index == 0 && headers > 0 {
@@ -1278,7 +1278,9 @@ fn table_direction_uses_all_cells_and_falls_back_for_numbers() {
         let mut output = Vec::new();
         write_table(&mut output, "grid", &rows, 1, document_rtl).unwrap();
         let html = String::from_utf8(output).unwrap();
-        assert!(html.contains(&format!(r#"<table id="grid" dir="{expected}">"#)));
+        assert!(html.contains(&format!(
+            r#"<div class="table-scroll" dir="{expected}"><table id="grid" dir="{expected}">"#
+        )));
         assert!(html.contains(r#"<th scope="col" dir="auto">١٢</th>"#));
         assert!(html.contains(r#"<td dir="auto"></td>"#));
     }
