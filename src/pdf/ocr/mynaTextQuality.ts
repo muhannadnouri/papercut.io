@@ -113,23 +113,34 @@ function preservesReferences(before: string, after: string) {
   })
 }
 
+function hasTable(layer: PdfPageTextLayer) {
+  return layer.structure?.table || layer.ocr?.readingLayout?.some(b => b.kind === 'table')
+}
+
 /** A scan can add a missing total to an invoice. Require every original
  * block in order and a separate, previously empty area for each addition. */
 export function preservesPageReferences(saved: PdfPageTextLayer, next: PdfPageTextLayer) {
-  if (preservesReferences(pageText(saved), pageText(next))) {
+  // Myna ends every cell with a newline. Without the saved rows, comparing
+  // numbers alone would allow labels to trade places. Require a positioned replay.
+  const positioned = hasTable(saved) && saved.blocks.some(b => /\p{Nd}/u.test(b.text))
+  if (!positioned && preservesReferences(pageText(saved), pageText(next))) {
     return true
   }
-  if (next.blocks.length <= saved.blocks.length || saved.width !== next.width || saved.height !== next.height) {
+  if (next.blocks.length < saved.blocks.length || saved.width !== next.width || saved.height !== next.height) {
     return false
   }
   let index = 0
-  const seen = new Set(saved.blocks.map(b => b.text.trim()))
+  const turn = (layer: PdfPageTextLayer, i: number) => layer.ocr?.blockRotations?.[i] ?? layer.ocr?.textRotation ?? 0
+  const occupied = saved.blocks.map(b => b.bounds)
   for (const [position, { text, bounds }] of next.blocks.entries()) {
     const original = saved.blocks[index]
     const matchesText = original && (original.text === text || (index === saved.blocks.length - 1 && text === original.text + '\n'))
-    if (matchesText && bounds.every((v, i) => v === original.bounds[i])) {
+    if (matchesText && bounds.every((v, i) => v === original.bounds[i]) && turn(saved, index) === turn(next, position)) {
       index++
       continue
+    }
+    if (next.blocks.length === saved.blocks.length) {
+      return false
     }
     // An insertion inside an existing run can silently turn 12 into 123.
     if ((position && !next.blocks[position - 1].text.endsWith('\n')) ||
@@ -137,12 +148,12 @@ export function preservesPageReferences(saved: PdfPageTextLayer, next: PdfPageTe
       return false
     }
     const [x, y, w, h] = bounds
-    if (!text.trim() || seen.has(text.trim()) || w <= 0 || h <= 0 ||
-        saved.blocks.some(({ bounds: [left, top, width, height] }) =>
+    if (!text.trim() || w <= 0 || h <= 0 ||
+        occupied.some(([left, top, width, height]) =>
           x < left + width && left < x + w && y < top + height && top < y + h)) {
       return false
     }
-    seen.add(text.trim())
+    occupied.push(bounds)
   }
   return index === saved.blocks.length
 }
@@ -150,10 +161,9 @@ export function preservesPageReferences(saved: PdfPageTextLayer, next: PdfPageTe
 // Hybrid comparison and persistence must agree on what counts as a repair.
 // A spaced digit sequence in a table may represent independent cells.
 export function isMynaPageCorrection(saved: PdfPageTextLayer, next: PdfPageTextLayer) {
-  const table = (layer: PdfPageTextLayer) => layer.structure?.table || layer.ocr?.readingLayout?.some(b => b.kind === 'table')
   const before = pageText(saved)
   const after = pageText(next)
-  return isMynaCorrection(before, after) && ((!table(saved) && !table(next)) || preservesReferences(before, after))
+  return isMynaCorrection(before, after) && ((!hasTable(saved) && !hasTable(next)) || preservesPageReferences(saved, next))
 }
 
 /** Require positive evidence before giving up native text or accepting fewer

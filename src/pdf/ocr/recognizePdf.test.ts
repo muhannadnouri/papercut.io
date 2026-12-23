@@ -813,3 +813,47 @@ it('persists a verified spaced Arabic reference repair only outside tables', asy
   next.ocr.readingLayout = [{ kind: 'table' }]
   expect(isPdfOcrPageImprovement(saved, next)).toBe(false)
 })
+
+it.each([
+  ['عدن', 'صنعاء', '١٢', true],
+  ['Aden', 'Sanaa', '12', false],
+] as const)('protects positioned Myna cells on retry for %s', (first, second, amount, rtl) => {
+  function grid(rows: string[][]): PdfPageTextLayer {
+    return {
+      ...layer('', 0),
+      ocr: {
+        engine: 'myna',
+        modelRevision: 'r',
+        textRotation: 0,
+        readingLayout: [{
+          kind: 'table',
+          value: {
+            rows,
+            rtl,
+          },
+        }],
+      },
+      blocks: rows.flatMap((row, i) => row.map((text, j) => ({
+        text: text + '\n',
+        order: i * 2 + j,
+        confidence: null,
+        bounds: [rtl ? 60 - j * 50 : j * 50, i * 20, 30, 10] as [number, number, number, number],
+      }))),
+    }
+  }
+  const rows = [[first, amount], [second, '34'], ['C', '56']]
+  const saved = grid(rows)
+  const swapped = grid([[second, amount], [first, '34'], rows[2]])
+  expect(isPdfOcrPageImprovement(saved, swapped)).toBe(false)
+  // The stored response includes counts and positioned lines, without images or rows.
+  delete saved.ocr!.readingLayout
+  saved.structure = { table: 1 }
+  expect(isPdfOcrPageImprovement(saved, swapped)).toBe(false)
+  expect(isPdfOcrPageImprovement(saved, grid(rows))).toBe(true)
+  const added = grid([...rows, ['D', amount], ['E', amount]])
+  expect(isPdfOcrPageImprovement(saved, added)).toBe(true)
+  added.blocks[9].bounds = added.blocks[7].bounds
+  expect(isPdfOcrPageImprovement(saved, added)).toBe(false)
+  added.blocks[9].bounds = saved.blocks[1].bounds
+  expect(isPdfOcrPageImprovement(saved, added)).toBe(false)
+})

@@ -66,7 +66,7 @@ pub(crate) struct ModelStatus {
 
 // Bump when staged recognition becomes incompatible. Committed pages
 // remain readable and are assessed from their text and geometry.
-pub(super) const LAYOUT_VERSION: u8 = 22;
+pub(super) const LAYOUT_VERSION: u8 = 23;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
