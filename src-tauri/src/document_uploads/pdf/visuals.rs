@@ -313,6 +313,7 @@ mod tests {
                     .sort_by(|a, b| b.bounds[0].total_cmp(&a.bounds[0])),
                 "structured" => {
                     *reading_layout = Some(vec![ReadingBlock::Table {
+                        rtl: None,
                         rows: vec![vec![Some("١".into()); 4]; 4],
                         headers: 0,
                     }])

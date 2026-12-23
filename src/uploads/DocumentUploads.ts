@@ -197,6 +197,7 @@ export interface PdfPageTextLayer {
       value?: { art?: boolean;
         uncovered?: boolean;
         rows?: Array<Array<string | null>>;
+        rtl?: boolean;
         headers?: number } | string[] }>
   }
   blocks: Array<{

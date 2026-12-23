@@ -500,6 +500,7 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
     (numeric_rows >= 2).then_some((
         length,
         ReadingBlock::Table {
+            rtl: Some(rtl),
             rows: mapped,
             headers,
         },

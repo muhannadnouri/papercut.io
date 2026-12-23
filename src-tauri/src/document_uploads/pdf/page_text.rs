@@ -50,6 +50,9 @@ pub(crate) enum ReadingBlock {
     Table {
         rows: Vec<Vec<Option<String>>>,
         headers: usize,
+        // The direction used to order the stored cells, independent of surrounding prose.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rtl: Option<bool>,
     },
 }
 
@@ -65,7 +68,10 @@ impl ReadingBlock {
     /// coordinates, so require two distinct, evenly spaced scales with an
     /// almost empty gutter. Keep every label, including stray plot text.
     pub(crate) fn demote_chart_axes(&mut self) {
-        let Self::Table { rows, headers: 0 } = self else {
+        let Self::Table {
+            rows, headers: 0, ..
+        } = self
+        else {
             return;
         };
         if rows.len() < 4
@@ -445,7 +451,7 @@ fn valid_reading_layout(layout: &[ReadingBlock], text_blocks: usize) -> bool {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
         }
-        ReadingBlock::Table { rows, headers } => {
+        ReadingBlock::Table { rows, headers, .. } => {
             let has_body = rows.len() >= 3 && *headers < rows.len();
             has_body
                 && (2..=MAX_TABLE_COLUMNS).contains(&rows[0].len())
@@ -460,6 +466,7 @@ fn validates_the_same_column_limit_as_recognition() {
     let valid = |columns| {
         valid_reading_layout(
             &[ReadingBlock::Table {
+                rtl: None,
                 rows: vec![vec![Some("١".into()); columns]; 3],
                 headers: 1,
             }],

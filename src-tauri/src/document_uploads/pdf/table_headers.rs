@@ -6,7 +6,7 @@ use super::page_text::{
 
 pub(super) fn recover(page: &mut PageTextLayer) {
     let Some(PageOcr::Myna {
-        text_rotation: 0,
+        text_rotation,
         block_rotations,
         reading_layout: Some(layout),
         ..
@@ -14,15 +14,22 @@ pub(super) fn recover(page: &mut PageTextLayer) {
     else {
         return;
     };
+    for block in layout.iter_mut() {
+        if let ReadingBlock::Table { rows, rtl, .. } = block {
+            if rtl.is_none() {
+                *rtl = saved_direction(rows, &page.blocks, *text_rotation, block_rotations);
+            }
+        }
+    }
     // Regional headers were recovered upright before mapping to display boxes.
-    if !block_rotations.is_empty() {
+    if *text_rotation != 0 || !block_rotations.is_empty() {
         return;
     }
     let mut i = 0;
     while i < layout.len() {
         let (before, rest) = layout.split_at_mut(i);
         rest[0].classify_years();
-        if let ReadingBlock::Table { rows, headers } = &mut rest[0] {
+        if let ReadingBlock::Table { rows, headers, .. } = &mut rest[0] {
             if *headers == 0 && rows.len() >= 2 {
                 if let Some(years) = detached_years(before.last(), &rows[0], &page.blocks) {
                     rows.insert(0, years);
@@ -71,7 +78,7 @@ fn year_series(labels: &[Option<String>]) -> bool {
 
 impl ReadingBlock {
     pub(crate) fn classify_years(&mut self) {
-        let Self::Table { rows, headers } = self else {
+        let Self::Table { rows, headers, .. } = self else {
             return;
         };
         let Some(body) = rows.get(*headers..) else {
@@ -292,12 +299,13 @@ fn year_headers_preserve_digit_scripts_and_reject_ambiguous_values() {
         top.extend(years.map(|s| Some(s.into())));
         let data = ["عدن", "١", "٢", "٣"].map(|s| Some(s.into())).to_vec();
         let mut table = ReadingBlock::Table {
+            rtl: None,
             rows: vec![top.clone(), data.clone(), data],
             headers: 0,
         };
         table.classify_years();
         assert!(
-            matches!(table,ReadingBlock::Table{headers,rows} if headers==expected && rows[0]==top)
+            matches!(table,ReadingBlock::Table{headers,rows,..} if headers==expected && rows[0]==top)
         );
     }
 }
@@ -327,4 +335,56 @@ fn detached_years_must_match_the_positions_of_the_first_data_row() {
     assert_eq!(years[1].as_deref(), Some("٢٠٢٠"));
     blocks[1].bounds[0] += 25.;
     assert!(detached_years(Some(&labels), &row, &blocks).is_none());
+}
+
+// Legacy rows have no direction flag. Infer it only from a unique line of
+// positioned cells on one baseline. Ambiguous rows keep the language fallback.
+fn saved_direction(
+    rows: &[Vec<Option<String>>],
+    blocks: &[PageTextBlock],
+    rotation: u16,
+    turns: &[u16],
+) -> Option<bool> {
+    let row = rows.iter().find(|r| r.iter().flatten().count() >= 2)?;
+    let labels: Vec<_> = row.iter().flatten().collect();
+    let cells = matching_boxes(&labels, blocks)?;
+    let angle = |b: &PageTextBlock| turns.get(b.order as usize).copied().unwrap_or(rotation);
+    let turn = angle(&cells[0]);
+    let axis = usize::from(matches!(turn, 90 | 270));
+    let center = |b: &PageTextBlock, i: usize| b.bounds[i] + b.bounds[i + 2] / 2.;
+    let delta = center(cells.last()?, axis) - center(&cells[0], axis);
+    for cell in cells {
+        if angle(cell) != turn
+            || (center(cell, 1 - axis) - center(&cells[0], 1 - axis)).abs() > cell.bounds[3 - axis]
+        {
+            return None;
+        }
+    }
+    let ordered = cells
+        .windows(2)
+        .all(|p| (center(&p[1], axis) - center(&p[0], axis)) * delta > 0.);
+    (delta.abs() > 1. && ordered).then_some((delta < 0.) != matches!(turn, 180 | 270))
+}
+
+#[test]
+fn legacy_direction_requires_an_unambiguous_baseline() {
+    let rows = vec![vec![Some("عدن".to_owned()), Some("١٢".to_owned())]];
+    let blocks: Vec<_> = rows[0]
+        .iter()
+        .enumerate()
+        .map(|(i, t)| PageTextBlock {
+            order: i as u32,
+            text: t.clone().unwrap(),
+            bounds: [50. - 30. * i as f32, 5., 15., 10.],
+            confidence: None,
+            styles: vec![],
+        })
+        .collect();
+    assert_eq!(saved_direction(&rows, &blocks, 0, &[]), Some(true));
+    assert_eq!(saved_direction(&rows, &blocks, 180, &[]), Some(false));
+    assert_eq!(saved_direction(&rows, &blocks, 0, &[0, 90]), None);
+    assert_eq!(
+        saved_direction(&rows, &[blocks.clone(), blocks.clone()].concat(), 0, &[]),
+        None
+    );
 }

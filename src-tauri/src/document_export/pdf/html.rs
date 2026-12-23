@@ -39,7 +39,7 @@ fn missing_glyphs(block: &ReadingBlock) -> bool {
 /// for comparing cells with the PDF, not an OCR retry or replacement signal.
 /// Header gaps often encode spans. A dash or a zero is an explicit value.
 fn check_table_cells(block: &ReadingBlock) -> bool {
-    let ReadingBlock::Table { rows, headers } = block else {
+    let ReadingBlock::Table { rows, headers, .. } = block else {
         return false;
     };
     let damaged = rows.iter().flatten().flatten().any(|text| {
@@ -94,6 +94,7 @@ fn review_repeated_gaps_and_collapsed_values_in_saved_tables() {
             Some(right.into()),
         ];
         check_table_cells(&ReadingBlock::Table {
+            rtl: None,
             headers: 0,
             rows: vec![row; 3],
         })
@@ -117,6 +118,7 @@ fn review_only_suspect_table_cells() {
     ])));
     let check = |value: &str, other: &str| {
         check_table_cells(&ReadingBlock::Table {
+            rtl: None,
             headers: 2,
             rows: vec![
                 vec![Some("بيانات".into()), None],
@@ -156,6 +158,7 @@ fn math_review_follows_text_across_layouts_without_combining_fields() {
         },
         ReadingBlock::Contents(vec![(formula.clone(), ContentsPage::Number(1))]),
         ReadingBlock::Table {
+            rtl: None,
             rows: vec![vec![None, Some(formula)]],
             headers: 0,
         },
@@ -163,6 +166,7 @@ fn math_review_follows_text_across_layouts_without_combining_fields() {
         assert!(contains_math(&block), "{block:?}");
     }
     assert!(!contains_math(&ReadingBlock::Table {
+        rtl: None,
         rows: vec![vec![Some("x = 2".into()), Some("10 × 12".into())]],
         headers: 0,
     }));
@@ -1063,8 +1067,8 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</aside>")?;
                 }
-                ReadingBlock::Table { rows, headers } => {
-                    write_table(writer, &id, rows, *headers, arabic)?
+                ReadingBlock::Table { rows, headers, rtl } => {
+                    write_table(writer, &id, rows, *headers, *rtl, arabic)?
                 }
             }
         }
@@ -1216,6 +1220,7 @@ fn write_table(
     id: &str,
     rows: &[Vec<Option<String>>],
     headers: usize,
+    stored_rtl: Option<bool>,
     document_rtl: bool,
 ) -> std::io::Result<()> {
     let letters = rows
@@ -1223,7 +1228,9 @@ fn write_table(
         .flatten()
         .flatten()
         .flat_map(|cell| cell.chars());
-    let direction = if crate::document_uploads::pdf::right_to_left(letters, document_rtl) {
+    let direction = if stored_rtl
+        .unwrap_or_else(|| crate::document_uploads::pdf::right_to_left(letters, document_rtl))
+    {
         "rtl"
     } else {
         "ltr"
@@ -1332,7 +1339,7 @@ fn nested_headers_span_only_their_own_columns() {
         row(["عدن", "١", "٢", "٣", "٤"]),
     ];
     let mut html = vec![];
-    write_table(&mut html, "example", &rows, 3, true).unwrap();
+    write_table(&mut html, "example", &rows, 3, None, true).unwrap();
     let html = String::from_utf8(html).unwrap();
     assert!(html.contains("rowspan=\"3\""));
     assert_eq!(html.matches("colspan=\"4\"").count(), 1);
@@ -1353,7 +1360,7 @@ fn table_direction_uses_all_cells_and_falls_back_for_numbers() {
     ] {
         let rows = labels.map(|label| vec![Some(label.to_owned()), None, Some("١٢".into())]);
         let mut output = Vec::new();
-        write_table(&mut output, "grid", &rows, 1, document_rtl).unwrap();
+        write_table(&mut output, "grid", &rows, 1, None, document_rtl).unwrap();
         let html = String::from_utf8(output).unwrap();
         assert!(html.contains(&format!(
             r#"<div class="table-scroll" dir="{expected}"><table id="grid" dir="{expected}">"#
@@ -1361,4 +1368,14 @@ fn table_direction_uses_all_cells_and_falls_back_for_numbers() {
         assert!(html.contains(r#"<th scope="col" dir="auto">١٢</th>"#));
         assert!(html.contains(r#"<td dir="auto"></td>"#));
     }
+}
+
+#[test]
+fn stored_column_order_beats_surrounding_language() {
+    let rows = vec![vec![Some("عدن".into()), Some("١٢".into())]];
+    let mut out = Vec::new();
+    write_table(&mut out, "grid", &rows, 0, Some(false), true).unwrap();
+    assert!(String::from_utf8(out)
+        .unwrap()
+        .contains(r#"<table id="grid" dir="ltr">"#));
 }
