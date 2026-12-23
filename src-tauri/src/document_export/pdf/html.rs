@@ -9,45 +9,14 @@ fn write_header(
     direction: &str,
     english: &str,
 ) -> std::io::Result<()> {
+    let styles = include_str!("reading-copy.css");
     writeln!(
         writer,
         r#"<!doctype html>
 <html lang="{language}"{direction}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
-html {{ color-scheme: light dark }}
-body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-family: system-ui, sans-serif }}
-section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
-hr.section-break {{ border: 0; text-align: center; margin-block: 1.5em }}
-hr.section-break::before {{ content: "* * *" }}
-.export-note details li {{ margin-block: .6em }}
-h1, h2, h3, h4, p, li, figcaption {{ overflow-wrap: anywhere }}
-.table-scroll {{ overflow-x: auto }}
-figure {{ margin-inline: 0 }}
-figure img {{ max-width: 100%; height: auto }}
-.page-heading {{ font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em }}
-.printed-page {{ font-weight: 400 }}
-.page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
-.page-header {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1em }}
-.page-header .page-links {{ margin: 0 }}
-.export-note {{ border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }}
-.export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
-.export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
-.contents {{ list-style: none; padding: 0 }}
-.contents li {{ display: flex; justify-content: space-between; gap: 1em; overflow-wrap: anywhere }}
-.uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
-.contents-note {{ font-size: 0.875em }}
-.contents li > :last-child {{ max-inline-size: 45%; flex-shrink: 0; unicode-bidi: isolate }}
-[role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
-[role="doc-backlink"] {{ display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 0.25em }}
-:is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
-[lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
-[lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
-.page-preview img {{ width: auto; max-height: 36em }}
-details > summary {{ cursor: pointer; padding-block: .5em; overflow-wrap: anywhere }}
-table {{ border-collapse: collapse }}
-th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
-</style></head><body><main><h1 dir="auto">{title}</h1>
+{styles}</style></head><body><main><h1 dir="auto">{title}</h1>
 <aside class="export-note" role="doc-notice" aria-label="About This HTML Copy" translate="no"{english}><h2 id="reading-copy-information">About This HTML Copy</h2>"#
     )?;
     Ok(())
