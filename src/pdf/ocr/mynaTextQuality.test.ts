@@ -49,6 +49,14 @@ it('protects numbers and whole lines even within the length tolerance', () => {
   expect(isMynaCorrection(corrected, corrected.slice(1))).toBe(false)
 })
 
+it.each(['No', 'لا', 'A B'])('protects repeated intact short answers like %s', answer => {
+  const body = 'The river runs between the two hills and continues east to the sea.\n'.repeat(4)
+  const before = body + 'Co}:lumn\n' + answer + '\n' + answer
+  const corrected = body + 'Column\n' + answer
+  expect(isMynaCorrection(before, corrected)).toBe(false)
+  expect(isMynaCorrection(before, corrected + '\n' + answer)).toBe(true)
+})
+
 it('accepts repaired Arabic references without changing digit order', () => {
   const words = 'هذا النص يحتوي على أرقام الصفحات في الفهرس'
   expect(isMynaCorrection(words + ' ١ ٢ ٣، ٤ ٥ ٦', words + ' ١٢٣، ٤٥٦')).toBe(true)

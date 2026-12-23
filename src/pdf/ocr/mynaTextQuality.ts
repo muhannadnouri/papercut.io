@@ -40,14 +40,33 @@ function retainsWords(before: string, after: string) {
     const text = /^[A-Z ]+$/.test(line) ? line.replaceAll(' ', '') : line
     return text.toLowerCase().match(/[\p{L}\p{M}]{3,}/gu) ?? []
   }
+  // A complete answer like "No" or "لا" has no long tokens. Count these
+  // lines independently so repeated answers cannot cover a missing one.
+  const shortLines = new Map<string, number>()
   const available = new Map<string, number>()
-  for (const word of after.split('\n').flatMap(words)) {
-    available.set(word, (available.get(word) ?? 0) + 1)
+  for (const line of after.split('\n')) {
+    const tokens = words(line)
+    if (!tokens.length && /\p{L}/u.test(line)) {
+      const key = line.trim().toLowerCase()
+      shortLines.set(key, (shortLines.get(key) ?? 0) + 1)
+    }
+    for (const word of tokens) {
+      available.set(word, (available.get(word) ?? 0) + 1)
+    }
   }
   let total = 0
   let retained = 0
   for (const line of before.split('\n')) {
     const tokens = words(line)
+    const shortAnswer = !tokens.length && /\p{L}/u.test(line) && !textDamage(line)
+    if (shortAnswer) {
+      const key = line.trim().toLowerCase()
+      const remaining = shortLines.get(key) ?? 0
+      if (!remaining) {
+        return false
+      }
+      shortLines.set(key, remaining - 1)
+    }
     const start = retained
     for (const word of tokens) {
       const count = available.get(word) ?? 0
