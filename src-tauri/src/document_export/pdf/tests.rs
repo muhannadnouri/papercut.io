@@ -112,6 +112,7 @@ fn arabic_numbers_and_direction_preserve_verified_destinations() {
     .unwrap();
     let html = String::from_utf8(html).unwrap();
     assert!(html.contains(r#"<html lang="und-Arab" dir="rtl">"#));
+    assert!(html.contains("h1, h2, h3, h4, p, li, figcaption { overflow-wrap: anywhere }"));
     assert!(html.contains(r#"<p id="page-2-block-1" dir="rtl" lang="und-Arab">PDF تاريخ العلوم"#));
     assert!(html.contains(r##"<a href="#page-2">تاريخ العلوم العربية الحديثة</a>"##));
     assert!(html.contains(r#"<span>النتائج النهائية للدراسة</span><span class="uncertain-page""#));

@@ -264,7 +264,7 @@ section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
 hr.section-break {{ border: 0; text-align: center; margin-block: 1.5em }}
 hr.section-break::before {{ content: "* * *" }}
 .export-note details li {{ margin-block: .6em }}
-p {{ overflow-wrap: anywhere }}
+h1, h2, h3, h4, p, li, figcaption {{ overflow-wrap: anywhere }}
 .table-scroll {{ overflow-x: auto }}
 figure {{ margin-inline: 0 }}
 figure img {{ max-width: 100%; height: auto }}
