@@ -30,7 +30,7 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
     }
     // Work backwards so consecutive fragments first recover their sentence tail.
     for i in (0..blocks.len()).rev() {
-        let ReadingBlock::Heading { text, .. } = &blocks[i] else {
+        let ReadingBlock::Heading { text, secondary } = &blocks[i] else {
             continue;
         };
         let punctuation = text.starts_with([',', '،', '؛', ';']);
@@ -64,7 +64,14 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
             reading_continues(line, text, true)
                 || punctuation && line.ends_with(char::is_alphanumeric)
         });
-        let right = !punctuation && next.is_some_and(|line| reading_continues(text, line, true));
+        // A following paragraph alone cannot disprove a title, especially
+        // in uncased scripts. A second heading after a title can be a wrap.
+        let follows_title =
+            *secondary && i > 0 && matches!(blocks[i - 1], ReadingBlock::Heading { .. });
+        let unfinished = text.ends_with([',', '،', ';', '؛', '–', '—']);
+        let allow_weak_join = left || follows_title || unfinished;
+        let right =
+            !punctuation && next.is_some_and(|line| reading_continues(text, line, allow_weak_join));
         // A capital can start a proper name in mid-sentence. Only use this
         // weaker cue between substantial lines, never across a quotation end.
         let capital = |a: &str, b: &str| {
@@ -99,6 +106,32 @@ pub(super) fn restore_prose(blocks: &mut Vec<ReadingBlock>) {
         } else {
             blocks[i] = ReadingBlock::Paragraph(lines);
         }
+    }
+}
+
+#[test]
+fn standalone_titles_survive_a_following_sentence() {
+    for (title, sentence) in [
+        (
+            "الحياة في الريف، في مطلع القرن العشرين",
+            "بدأت الحياة تتغير مع مرور الزمن.",
+        ),
+        (
+            "The road from the valley to London",
+            "The journey began at sunrise.",
+        ),
+    ] {
+        let heading = ReadingBlock::Heading {
+            text: title.into(),
+            secondary: false,
+        };
+        let mut blocks = vec![
+            heading.clone(),
+            ReadingBlock::Paragraph(vec![sentence.into()]),
+        ];
+        restore_prose(&mut blocks);
+        assert_eq!(blocks[0], heading);
+        assert_eq!(blocks.len(), 2);
     }
 }
 
