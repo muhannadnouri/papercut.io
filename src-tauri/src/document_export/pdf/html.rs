@@ -29,10 +29,17 @@ fn any_field(block: &ReadingBlock, matches: impl Fn(&str) -> bool) -> bool {
     }
 }
 
+fn damaged_glyph(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(c, '\u{fffd}' | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}' | '\u{100000}'..='\u{10fffd}')
+            || (c.is_control() && !c.is_whitespace())
+    })
+}
+
 fn missing_glyphs(block: &ReadingBlock) -> bool {
     // Font-map failures can survive even a successful native extraction.
     // Keep table-specific advice separate and count the page only once.
-    !matches!(block, ReadingBlock::Table { .. }) && any_field(block, |text| text.contains('�'))
+    !matches!(block, ReadingBlock::Table { .. }) && any_field(block, damaged_glyph)
 }
 
 /// Review the exported layout, including older sidecars. This is a hint
@@ -42,13 +49,7 @@ fn check_table_cells(block: &ReadingBlock) -> bool {
     let ReadingBlock::Table { rows, headers, .. } = block else {
         return false;
     };
-    let damaged = rows.iter().flatten().flatten().any(|text| {
-        text.chars().any(|c| {
-            matches!(c, '\u{fffd}' | '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{ffffd}' | '\u{100000}'..='\u{10fffd}')
-                || (c.is_control() && !c.is_whitespace())
-        })
-    });
-    if damaged {
+    if any_field(block, damaged_glyph) {
         return true;
     }
     let body = rows.get(*headers..).unwrap_or_default();
@@ -110,6 +111,14 @@ fn review_repeated_gaps_and_collapsed_values_in_saved_tables() {
 
 #[test]
 fn review_only_suspect_table_cells() {
+    for text in ["كت\u{e011}ب", "ن\u{100001}ص", "ab\u{1}cd"] {
+        assert!(missing_glyphs(&ReadingBlock::Heading {
+            text: text.into(),
+            secondary: false
+        }));
+        assert!(missing_glyphs(&ReadingBlock::List(vec![text.into()])));
+    }
+    assert!(!damaged_glyph("تقرير\tالمبيعات\n\u{200f}١٢٣"));
     assert!(missing_glyphs(&ReadingBlock::Paragraph(
         vec!["كت�ب".into()]
     )));
