@@ -68,6 +68,11 @@ pub(super) fn recover(page: &mut PageTextLayer) {
 // Reverse cells and direction together to keep physical order. Require
 // consistent evidence from each data row before changing a saved grid.
 fn restore_label_edge(rows: &mut [Vec<Option<String>>], headers: usize, rtl: &mut Option<bool>) {
+    // Group headers span the empty cells that follow them. Reversing a
+    // multi-level header moves those slots ahead of their parent label.
+    if headers > 1 {
+        return;
+    }
     let Some(direction) = rtl else { return };
     let body = rows.get(headers..).unwrap_or_default();
     let labels_last = |row: &Vec<Option<String>>| {
@@ -545,4 +550,27 @@ fn old_columns_require_intact_rows_and_keep_the_source_order() {
         moved[4].bounds[1] += 10.;
         assert!(saved_columns(&layout, &moved).is_none());
     }
+}
+
+#[test]
+fn grouped_headers_keep_their_original_span_direction() {
+    let row = |values: [&str; 3]| {
+        values
+            .map(|s| (!s.is_empty()).then(|| s.to_owned()))
+            .to_vec()
+    };
+    let mut rows = vec![
+        row(["Sales", "", "City"]),
+        row(["2024", "2025", ""]),
+        row(["1", "2", "عدن"]),
+        row(["3", "4", "صنعاء"]),
+        row(["5", "6", "تعز"]),
+    ];
+    let original = rows.clone();
+    let mut rtl = Some(false);
+    restore_label_edge(&mut rows, 2, &mut rtl);
+    assert_eq!(rtl, Some(false));
+    assert_eq!(rows, original);
+    restore_label_edge(&mut rows[1..], 1, &mut rtl);
+    assert_eq!(rtl, Some(true));
 }

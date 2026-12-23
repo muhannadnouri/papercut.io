@@ -219,6 +219,13 @@ pub(crate) struct PdfPageTextResponse {
     has_preview: bool,
 }
 
+// Retry protection and export must agree on recovered tables and on scans
+// that provide the only reliable view of a flattened numeric grid.
+fn prepare_saved_layout(layer: &mut PageTextLayer) {
+    super::table_recovery::recover_saved(layer);
+    super::visuals::prefer_grid_preview(layer, || None);
+}
+
 /// Return one validated derived page layer for viewer integrations without
 /// reparsing the canonical PDF or loading the rest of the document.
 pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
@@ -236,6 +243,25 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
     } else {
         committed_layer(&db, &id, &upload_dir(app, &id)?, request.page_index)?
     };
+    if request.attempt.is_none() {
+        if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
+            // Only file-backed pages can own a separate layout. Never borrow
+            // one from an earlier attempt for a newer committed result.
+            if reading_layout.is_none() {
+                let legacy: Option<String> = db.query_row(
+                    "SELECT layout FROM uploaded_pdf_reading_layout WHERE document_id=?1 AND page_index=?2
+                     AND NOT EXISTS (SELECT 1 FROM uploaded_pdf_ocr_layers
+                         WHERE document_id=?1 AND page_index=?2 AND attempt='')",
+                    params![id, request.page_index], |row| row.get(0)
+                ).optional().map_err(sql_error)?;
+                if let Some(json) = legacy {
+                    *reading_layout = Some(serde_json::from_str(&json).map_err(|e| e.to_string())?);
+                    super::page_text::validate(&layer)?;
+                }
+            }
+        }
+    }
+    prepare_saved_layout(&mut layer);
     // Report what a text-only replacement would lose without sending images over IPC.
     let mut layout = match &mut layer.ocr {
         Some(PageOcr::Myna { reading_layout, .. }) => reading_layout.take().unwrap_or_default(),
@@ -444,8 +470,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                         *reading_layout = layouts[page_index].take();
                     }
                 }
-                super::table_recovery::recover_saved(&mut layer);
-                super::visuals::prefer_grid_preview(&mut layer, || None);
+                prepare_saved_layout(&mut layer);
                 let structured = super::narration::structured_page(&layer);
                 // New documents keep one layout in the committed layer. Older snapshots may already have one.
                 if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
@@ -605,9 +630,13 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
     let mut projections = Vec::with_capacity(request.page_count as usize);
     let mut has_ocr_text = false;
 
+    // A rejected retry must keep the only copy of a file-backed layout.
+    // Published replacements own their layouts in the committed layer.
     tx.execute(
-        "DELETE FROM uploaded_pdf_reading_layout WHERE document_id=?1",
-        [&id],
+        "DELETE FROM uploaded_pdf_reading_layout WHERE document_id=?1 AND
+         (page_index>=?2 OR page_index IN
+          (SELECT page_index FROM uploaded_pdf_ocr_layers WHERE document_id=?1 AND attempt=''))",
+        params![id, request.page_count],
     )
     .map_err(|error| error.to_string())?;
     for page_index in 0..request.page_count {
@@ -622,7 +651,7 @@ pub(crate) fn finalize_pdf_index<R: Runtime>(
                 }) = &layer.ocr
                 {
                     tx.execute(
-                        "INSERT INTO uploaded_pdf_reading_layout (document_id, page_index, layout) VALUES (?1, ?2, ?3)",
+                        "INSERT OR REPLACE INTO uploaded_pdf_reading_layout (document_id, page_index, layout) VALUES (?1, ?2, ?3)",
                         params![id, page_index, serde_json::to_string(layout).map_err(|e| e.to_string())?],
                     ).map_err(sql_error)?;
                 }
@@ -800,6 +829,108 @@ mod tests {
         )
         .unwrap();
         (directory, app, doc)
+    }
+
+    #[test]
+    fn retry_protects_the_same_flattened_grid_preview_as_export() {
+        let (_directory, app, doc) = test_pdf();
+        let blocks: Vec<_> = (0..16)
+            .map(|i| PageTextBlock {
+                order: i,
+                text: if i < 4 {
+                    "١٢٫٥\n"
+                } else {
+                    "بيانات\n"
+                }
+                .into(),
+                bounds: [
+                    400. - 100. * (i / 4) as f32,
+                    50. + 40. * (i % 4) as f32,
+                    10.,
+                    10.,
+                ],
+                confidence: None,
+                styles: vec![],
+            })
+            .collect();
+        let layout = vec![
+            ReadingBlock::PagePreview {
+                jpeg: "/9j/".into(),
+                art: false,
+                uncovered: false,
+            },
+            ReadingBlock::Paragraph(blocks.iter().map(|b| b.text.trim().into()).collect()),
+        ];
+        let mut layer = PageTextLayer {
+            schema_version: 2,
+            page_index: 0,
+            width: 500.,
+            height: 500.,
+            blocks,
+            ocr: Some(PageOcr::Myna {
+                model_revision: "a".repeat(40),
+                text_rotation: 0,
+                block_rotations: vec![],
+                layout_version: 1,
+                needs_review: true,
+                blank_page: false,
+                reading_layout: Some(layout.clone()),
+            }),
+        };
+        let dir = upload_dir(app.handle(), &doc.id).unwrap();
+        for separate in [false, true] {
+            if separate {
+                let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr else {
+                    unreachable!()
+                };
+                *reading_layout = None;
+                open_db(app.handle()).unwrap().execute(
+                    "INSERT INTO uploaded_pdf_reading_layout (document_id,page_index,layout) VALUES (?1,0,?2)",
+                    params![doc.id,serde_json::to_string(&layout).unwrap()]).unwrap();
+            }
+            write_page_text_layer(&dir, &layer).unwrap();
+            if separate {
+                begin_pdf_recognition(
+                    app.handle(),
+                    PdfRecognitionRequest {
+                        document_url: doc.url.clone(),
+                        attempt: "retry".into(),
+                    },
+                )
+                .unwrap();
+                finalize_pdf_index(
+                    app.handle(),
+                    PdfFinalizeRequest {
+                        document_url: doc.url.clone(),
+                        attempt: Some("retry".into()),
+                        title: None,
+                        thumbnail: None,
+                        page_count: 1,
+                        accepted_pages: vec![],
+                        text_status: PdfTextStatus::Ready,
+                        review: None,
+                    },
+                )
+                .unwrap();
+                let copy = pdf_reading_text(app.handle(), &doc.url, |_| Ok(vec![true])).unwrap();
+                assert!(matches!(
+                    copy.layouts[0].as_ref().unwrap()[0],
+                    ReadingBlock::PagePreview { art: true, .. }
+                ));
+            }
+            let response = get_pdf_page_text_layer(
+                app.handle(),
+                PdfPageTextReadRequest {
+                    document_url: doc.url.clone(),
+                    page_index: 0,
+                    attempt: None,
+                },
+            )
+            .unwrap();
+            assert_eq!(response.structure.get("pagePreview"), Some(&1));
+            assert!(response.has_preview);
+            assert_eq!(response.layer.blocks, layer.blocks);
+        }
     }
 
     #[test]
