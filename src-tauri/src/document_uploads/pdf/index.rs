@@ -436,6 +436,14 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                         text_sources.push(source);
                     }
                 }
+                // Older sidecars can keep the layout separately from its boxes.
+                // Reunite them only on the export copy of the committed page.
+                let counted = layouts[page_index].is_some();
+                if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
+                    if reading_layout.is_none() {
+                        *reading_layout = layouts[page_index].take();
+                    }
+                }
                 #[cfg(feature = "myna-ocr-linked")]
                 super::myna::recover_saved_grid(&mut layer);
                 super::table_headers::recover(&mut layer);
@@ -444,7 +452,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                 // New documents keep one layout in the committed layer. Older snapshots may already have one.
                 if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
                     if let Some(layout) = reading_layout.take() {
-                        if layouts[page_index].is_none() {
+                        if !counted {
                             // One layer is bounded by MAX_LAYER_BYTES.
                             let size = serde_json::to_vec(&layout)
                                 .map_err(|e| e.to_string())?

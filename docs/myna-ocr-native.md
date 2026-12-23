@@ -180,6 +180,7 @@ the stored positions used for selection, search and narration.
 | 17 | A matching regional replay can restore missing stamps and previews. |
 | 18–19 | Re-export can recover a table's direction from a uniquely positioned row. The same check applies to older layouts. |
 | 20 | Tables store the direction used to order the cells. Surrounding text cannot flip them during export. |
+| 21 | Each table uses its own labels to determine direction. Re-export can pair older numeric and label columns when the saved text and positions agree. |
 
 Without reliable positions or a saved direction, the writer uses the table's
 letters and falls back to the document direction for a tie. Re-export can also

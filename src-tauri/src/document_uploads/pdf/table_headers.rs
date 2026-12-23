@@ -6,6 +6,7 @@ use super::page_text::{
 
 pub(super) fn recover(page: &mut PageTextLayer) {
     let Some(PageOcr::Myna {
+        layout_version,
         text_rotation,
         block_rotations,
         reading_layout: Some(layout),
@@ -15,10 +16,14 @@ pub(super) fn recover(page: &mut PageTextLayer) {
         return;
     };
     for block in layout.iter_mut() {
-        if let ReadingBlock::Table { rows, rtl, .. } = block {
-            if rtl.is_none() {
-                *rtl = saved_direction(rows, &page.blocks, *text_rotation, block_rotations);
-            }
+        let ReadingBlock::Table { rows, rtl, headers } = block else {
+            continue;
+        };
+        if rtl.is_none() {
+            *rtl = saved_direction(rows, &page.blocks, *text_rotation, block_rotations);
+        }
+        if *layout_version < 21 {
+            restore_label_edge(rows, *headers, rtl);
         }
     }
     // Regional headers were recovered upright before mapping to display boxes.
@@ -27,6 +32,12 @@ pub(super) fn recover(page: &mut PageTextLayer) {
     }
     let mut i = 0;
     while i < layout.len() {
+        if *layout_version < 21 {
+            if let Some(table) = saved_columns(&layout[i..], &page.blocks) {
+                layout[i] = table;
+                layout.remove(i + 1);
+            }
+        }
         let (before, rest) = layout.split_at_mut(i);
         rest[0].classify_years();
         if let ReadingBlock::Table { rows, headers, .. } = &mut rest[0] {
@@ -49,6 +60,78 @@ pub(super) fn recover(page: &mut PageTextLayer) {
         }
         i += 1;
     }
+}
+
+// Reverse cells and direction together to keep physical order. Require
+// consistent evidence from each data row before changing a saved grid.
+fn restore_label_edge(rows: &mut [Vec<Option<String>>], headers: usize, rtl: &mut Option<bool>) {
+    let Some(direction) = rtl else { return };
+    let body = rows.get(headers..).unwrap_or_default();
+    let labels_last = |row: &Vec<Option<String>>| {
+        row.first()
+            .and_then(Option::as_deref)
+            .is_some_and(number_cell)
+            && row
+                .last()
+                .and_then(Option::as_deref)
+                .is_some_and(|label| super::right_to_left(label.chars(), *direction) != *direction)
+    };
+    if body.len() >= 3 && body.iter().all(labels_last) {
+        *direction = !*direction;
+        for row in rows {
+            row.reverse();
+        }
+    }
+}
+
+/// Older mixed-script pages can store all the values, then all the labels.
+/// Only pair intact columns with unique boxes and matching row baselines.
+fn saved_columns(layout: &[ReadingBlock], blocks: &[PageTextBlock]) -> Option<ReadingBlock> {
+    let [ReadingBlock::Paragraph(values), ReadingBlock::Paragraph(labels), ..] = layout else {
+        return None;
+    };
+    if values.len() < 3
+        || values.len() != labels.len()
+        || !values.iter().all(|s| number_cell(s))
+        || !labels
+            .iter()
+            .all(|s| s.chars().any(char::is_alphabetic) && s.split_whitespace().count() <= 7)
+    {
+        return None;
+    }
+    let rtl = super::right_to_left(labels.iter().flat_map(|s| s.chars()), false);
+    let expected = values.iter().chain(labels).collect::<Vec<_>>();
+    let (amounts, names) = matching_boxes(&expected, blocks)?.split_at(values.len());
+    let aligned = |column: &[PageTextBlock], x: f32, width: f32, unit: f32| {
+        let [first, _, w, _] = column[0].bounds;
+        (x - first).abs().min((x + width - first - w).abs()) <= unit
+    };
+    let mut bottom = 0.;
+    for (amount, name) in amounts.iter().zip(names) {
+        let [x, y, w, h] = amount.bounds;
+        let [u, v, width, height] = name.bounds;
+        let gap = if rtl { u - x - w } else { x - u - width };
+        let unit = h.min(height);
+        if unit <= 0.
+            || gap < unit * 0.5
+            || y.min(v) < bottom
+            || (y + h).min(v + height) - y.max(v) < unit * 0.5
+            || !aligned(amounts, x, w, unit)
+            || !aligned(names, u, width, unit)
+        {
+            return None;
+        }
+        bottom = (y + h).max(v + height);
+    }
+    Some(ReadingBlock::Table {
+        rows: labels
+            .iter()
+            .zip(values)
+            .map(|(label, value)| vec![Some(label.clone()), Some(value.clone())])
+            .collect(),
+        rtl: Some(rtl),
+        headers: 0,
+    })
 }
 
 /// Require a sequence, not just a four-digit amount. A report may switch
@@ -387,4 +470,76 @@ fn legacy_direction_requires_an_unambiguous_baseline() {
         saved_direction(&rows, &[blocks.clone(), blocks.clone()].concat(), 0, &[]),
         None
     );
+}
+
+#[test]
+fn old_columns_require_intact_rows_and_keep_the_source_order() {
+    for (rtl, labels) in [
+        (true, ["عدن", "صنعاء", "تعز"]),
+        (false, ["Aden", "Sanaa", "Taiz"]),
+    ] {
+        let values = ["١٢", "٣٤", "٥٦"];
+        let blocks: Vec<_> = values
+            .iter()
+            .chain(&labels)
+            .enumerate()
+            .map(|(i, text)| PageTextBlock {
+                order: i as u32,
+                text: format!("{text}\n"),
+                bounds: [
+                    if (i < 3) == rtl { 10. } else { 70. },
+                    20. * (i % 3) as f32,
+                    25.,
+                    10.,
+                ],
+                confidence: None,
+                styles: vec![],
+            })
+            .collect();
+        let layout = vec![
+            ReadingBlock::Paragraph(values.map(String::from).to_vec()),
+            ReadingBlock::Paragraph(labels.map(String::from).to_vec()),
+        ];
+        let mut page = PageTextLayer {
+            schema_version: 1,
+            width: 110.,
+            height: 100.,
+            page_index: 0,
+            blocks: blocks.clone(),
+            ocr: Some(PageOcr::Myna {
+                model_revision: "old".into(),
+                text_rotation: 0,
+                block_rotations: vec![],
+                layout_version: 20,
+                needs_review: false,
+                blank_page: false,
+                reading_layout: Some(layout.clone()),
+            }),
+        };
+        recover(&mut page);
+        assert_eq!(page.blocks, blocks);
+        let Some(PageOcr::Myna {
+            reading_layout: Some(rebuilt),
+            ..
+        }) = &page.ocr
+        else {
+            panic!()
+        };
+        assert!(
+            matches!(rebuilt.as_slice(), [ReadingBlock::Table{rtl:Some(dir),rows,..}]
+            if *dir==rtl && rows[1]==[Some(labels[1].into()), Some("٣٤".into())])
+        );
+        let mut old_rows = values
+            .iter()
+            .zip(labels)
+            .map(|(value, label)| vec![Some(value.to_string()), Some(label.to_string())])
+            .collect::<Vec<_>>();
+        let mut old_direction = Some(!rtl);
+        restore_label_edge(&mut old_rows, 0, &mut old_direction);
+        assert_eq!(old_direction, Some(rtl));
+        assert_eq!(old_rows[0][0].as_deref(), Some(labels[0]));
+        let mut moved = blocks;
+        moved[4].bounds[1] += 10.;
+        assert!(saved_columns(&layout, &moved).is_none());
+    }
 }

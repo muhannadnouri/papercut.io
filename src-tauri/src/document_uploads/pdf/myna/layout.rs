@@ -63,7 +63,16 @@ pub(super) fn analyze<'a>(
                 &mut result,
                 &mut covered,
             );
-            ordered.extend(rows[index..index + count].iter().flatten().copied());
+            for row in &mut rows[index..index + count] {
+                if let ReadingBlock::Table {
+                    rtl: Some(direction),
+                    ..
+                } = &table
+                {
+                    sort_inline(row, *direction);
+                }
+                ordered.extend(row.iter().copied());
+            }
             result.push(table);
             index += count;
         } else {
@@ -438,6 +447,15 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
             length -= 1;
         }
     }
+    // A translated introduction can outweigh every label in the table.
+    // Choose the label edge before counting numeric cells in the other columns.
+    let rtl = super::super::right_to_left(
+        rows[..length]
+            .iter()
+            .flatten()
+            .flat_map(|line| line.text.chars()),
+        rtl,
+    );
     let mut columns = template.clone();
     sort_inline(&mut columns, rtl);
     let mut tight = false;
@@ -1373,6 +1391,44 @@ mod tests {
             analyze(&lines, false, None).1.as_slice(),
             [ReadingBlock::Table { .. }]
         ));
+    }
+
+    #[test]
+    fn table_order_is_local_to_the_grid() {
+        for (rtl, intro, label) in [
+            (
+                true,
+                "The following table compares stations along the coast.",
+                "عدن",
+            ),
+            (
+                false,
+                "يقارن الجدول التالي بين المحطات المختلفة على طول الساحل",
+                "Aden",
+            ),
+        ] {
+            for width in [2, 9] {
+                let mut lines = vec![line(intro, [0., 0., 350., 10.])];
+                for row in 0..4 {
+                    let y = 100. + row as f32 * 15.;
+                    for col in 0..width {
+                        let x = col as f32 * 45.;
+                        let text = if col == (if rtl { width - 1 } else { 0 }) {
+                            label
+                        } else {
+                            "١٢"
+                        };
+                        lines.push(line(text, [x, y, x + 20., y + 10.]));
+                    }
+                }
+                let (ordered, layout, _) = analyze(&lines, false, None);
+                assert_eq!(ordered[1].text, label);
+                assert!(
+                    matches!(layout.last(), Some(ReadingBlock::Table {rows, rtl: Some(direction), ..})
+                    if *direction == rtl && rows.len()==4 && rows[0][0].as_deref()==Some(label))
+                );
+            }
+        }
     }
 
     #[test]

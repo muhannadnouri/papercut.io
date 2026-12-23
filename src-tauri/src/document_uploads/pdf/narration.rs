@@ -356,6 +356,15 @@ fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &T
             return false;
         }
         let text = line.text();
+        // A form decision can repeat even in the outer margin. On sparse
+        // pages keep short body-sized labels unless they are page numbers.
+        if lines.len() < 8
+            && line.height >= typical * 0.95
+            && text.split_whitespace().count() <= 8
+            && !text.trim().chars().all(char::is_numeric)
+        {
+            return false;
+        }
         let spaced = text
             .split_whitespace()
             .filter(|s| s.chars().count() == 1)
@@ -1284,7 +1293,12 @@ mod tests {
 
     #[test]
     fn repeated_decisions_survive_in_narration_and_export() {
-        for warning in ["NOT APPROVED", "غير معتمد"] {
+        for (warning, top) in [
+            ("NOT APPROVED", 720.),
+            ("NOT APPROVED", 750.),
+            ("غير معتمد", 750.),
+            ("غير معتمد", 25.),
+        ] {
             let pages: Vec<_> = (0..3)
                 .map(|i| {
                     layer(
@@ -1293,7 +1307,7 @@ mod tests {
                             block(0, "Account", 100., 12.),
                             block(1, "Item", 240., 12.),
                             block(2, "Total", 340., 12.),
-                            block(3, warning, 720., 12.),
+                            block(3, warning, top, 12.),
                         ],
                     )
                 })
