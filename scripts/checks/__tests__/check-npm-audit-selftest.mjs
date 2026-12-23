@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { checkAudit } from '../check-npm-audit.mjs'
 
 const expiry = Date.parse('2027-01-06T04:15:00Z')
+
+test('the CLI attempts npm audit and fails when npm is unavailable', () => {
+  const script = fileURLToPath(new URL('../check-npm-audit.mjs', import.meta.url))
+  const result = spawnSync(process.execPath, [script], {
+    encoding: 'utf8',
+    env: { PATH: '' },
+  })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /npm ENOENT/)
+})
 
 function fixture() {
   const packages = { '': { devDependencies: { webdriverio: '10.2.0' } } }

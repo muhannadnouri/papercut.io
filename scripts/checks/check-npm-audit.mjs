@@ -107,6 +107,11 @@ export function checkAudit(report, packages, now = Date.now()) {
   }
 }
 
+// Older Node releases would silently skip the entire CI audit.
+if (typeof import.meta.main !== 'boolean') {
+  throw new Error('The npm audit requires Node with import.meta.main support (Node 22.18+ on CI)')
+}
+
 if (import.meta.main) {
   try {
     const result = spawnSync('npm', ['audit', '--audit-level=high', '--json'], {
