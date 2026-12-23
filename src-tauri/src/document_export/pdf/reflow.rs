@@ -327,3 +327,24 @@ fn detached_sources_do_not_absorb_the_next_paragraph() {
         assert_eq!(blocks[0], ReadingBlock::Paragraph(vec![source.into()]));
     }
 }
+
+pub(super) fn prepare_pages(
+    pages: &mut [Vec<ReadingBlock>],
+    labels: &[Option<u32>],
+    seam_edges: &[ReadingSeamEdges],
+) {
+    // Apply the same policy to saved layouts before computing navigation,
+    // review counts and paragraph joins. The ZIP always includes original.pdf.
+    for (index, blocks) in pages.iter_mut().enumerate() {
+        for block in blocks.iter_mut() {
+            block.demote_chart_axes();
+            block.classify_years();
+        }
+        separate_entries(blocks, seam_edges.get(index));
+        restore_prose(blocks);
+        crate::document_uploads::pdf::visuals::prepare_saved_visuals(
+            blocks,
+            labels.get(index).copied().flatten(),
+        );
+    }
+}

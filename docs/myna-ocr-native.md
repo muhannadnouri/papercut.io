@@ -167,6 +167,29 @@ Uncertain contents page numbers are marked with a dotted underline.
 Review warnings remain available after closing the recognition notice.
 Check exact wording, numbers, and diagrams against the PDF.
 
+## Saved Layout Compatibility
+
+Re-export uses a temporary copy. It never replaces recognized text or changes
+the stored positions used for selection, search and narration.
+
+| Saved Myna layout | What can change on export or retry |
+| --- | --- |
+| Through 14 | On Myna builds, re-export can recover a wide grid from unchanged single-line blocks. |
+| Through 15 | A flagged sideways page can qualify for a verified rotation repair on retry. |
+| Through 16 | Regional recovery requires matching native text or a whole-page replay. |
+| 17 | A matching regional replay can restore missing stamps and previews. |
+| 18–19 | Re-export can recover a table's direction from a uniquely positioned row. The same check applies to older layouts. |
+| 20 | Tables store the direction used to order the cells. Surrounding text cannot flip them during export. |
+
+Without reliable positions or a saved direction, the writer uses the table's
+letters and falls back to the document direction for a tie. Re-export can also
+protect diagrams in older previews and show flagged interleaved columns as a
+scan when the saved preview is available.
+
+Increment the layout version when recognition changes the output of a staged
+page. Resuming requires both the current version and matching model revision.
+A version change alone never discards a committed result.
+
 ## Implementation
 
 - The [OCR job](../src/pdf/ocr/recognizePdf.ts) owns engine selection, bounded
@@ -185,9 +208,12 @@ Check exact wording, numbers, and diagrams against the PDF.
   reorders fragmented presentation forms only when the positions support
   visual order. Repaired layers use indexed highlighting because the stored
   order can differ from PDF.js. Ambiguous marks stay in source order.
-  Layout version 13 invalidates older staged Myna pages on retry. Re-export
-  alone reads the saved layout. Run recognition again to apply extraction
-  changes to an existing document.
+  [Page preparation](../src/pdf/ocr/recognitionPage.ts) keeps upright recognition
+  coordinates separate from display coordinates. The [replacement policy](../src/pdf/ocr/recognitionReplacement.ts)
+  decides whether to accept, retain or flag a page before storage. It checks
+  signed quantities, percentages and identifiers. A changed table boundary
+  requires evidence from positioned native text. Run recognition again to
+  apply extraction changes to an existing document.
   When the combined text shows signs of corruption, the [Myna engine](../src/pdf/ocr/mynaOcr.ts)
   reads the same image again without masking embedded text. It keeps image
   coordinates for both passes. Scans without usable native runs need one pass.
@@ -220,6 +246,9 @@ Check exact wording, numbers, and diagrams against the PDF.
   as images, the reader [stages one JPEG at a time](../src-tauri/src/document_export/pdf/images.rs)
   in the private export cache. The ZIP writer takes ownership of that directory
   and releases it on completion, cancellation or failure. PDF-specific logic lives in
+  [layout preparation](../src-tauri/src/document_export/pdf/reflow.rs),
+  [review warnings](../src-tauri/src/document_export/pdf/review.rs),
+  [table rendering](../src-tauri/src/document_export/pdf/tables.rs),
   [HTML rendering](../src-tauri/src/document_export/pdf/html.rs),
   [navigation](../src-tauri/src/document_export/pdf/navigation.rs) and
   [footnotes](../src-tauri/src/document_export/pdf/notes.rs). The [HTML importer](../src-tauri/src/document_uploads/html/sanitize.rs)

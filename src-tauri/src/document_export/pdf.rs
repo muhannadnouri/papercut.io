@@ -320,6 +320,8 @@ pub(crate) mod images;
 mod navigation;
 mod notes;
 mod reflow;
+mod review;
+mod tables;
 #[cfg(test)]
 mod tests;
 
