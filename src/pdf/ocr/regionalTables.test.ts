@@ -91,7 +91,6 @@ it('requires an exact replay of a native import or older Myna page before region
     ocr: undefined,
   }
   const old = structuredClone(frame)
-  old.ocr!.layoutVersion = 16
   delete old.ocr!.readingLayout
   expect(canRecoverRegions(old, native, frame)).toBe(true)
   expect(canRecoverRegions(native, native, frame)).toBe(true)
@@ -134,7 +133,7 @@ it('refreshes a prior regional preview only when all rotated source runs still m
   const {run, frame} = example()
   const current = (await run(true))!
   const prior = structuredClone(current)
-  prior.ocr!.layoutVersion = 17
+  prior.ocr!.layoutVersion = 99
   prior.structure = {table: 1}
   expect(canRecoverRegions(prior, frame, frame, current)).toBe(true)
   prior.blocks[1].text = 'تعديل\n'

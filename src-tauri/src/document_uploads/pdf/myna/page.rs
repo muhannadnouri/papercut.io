@@ -1056,14 +1056,14 @@ pub(in crate::document_uploads::pdf) fn recover_saved_grid(page: &mut PageTextLa
     use super::super::page_text::{PageOcr, ReadingBlock};
     let Some(PageOcr::Myna {
         text_rotation: 0,
-        layout_version: 0..=14,
+        block_rotations,
         reading_layout: Some(layout),
         ..
     }) = &page.ocr
     else {
         return;
     };
-    if !(27..=MAX_DETECTED_LINES).contains(&page.blocks.len()) {
+    if !block_rotations.is_empty() || !(27..=MAX_DETECTED_LINES).contains(&page.blocks.len()) {
         return;
     }
     let skip = usize::from(matches!(
@@ -1126,7 +1126,7 @@ fn saved_wide_grid_requires_unchanged_text_and_boxes() {
             model_revision: "old".into(),
             text_rotation: 0,
             block_rotations: Vec::new(),
-            layout_version: 14,
+            layout_version: super::commands::LAYOUT_VERSION,
             needs_review: false,
             blank_page: false,
             reading_layout: Some(layout),

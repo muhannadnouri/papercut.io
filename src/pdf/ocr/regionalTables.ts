@@ -205,9 +205,9 @@ export function canRecoverRegions(
   replay?: PdfPageTextLayer,
 ) {
   const old = existing.ocr
-  // Layout 17 could drop stamps while keeping the table. Only refresh a
+  // A regional pass can miss stamps while keeping the table. Only refresh a
   // reproducible regional result, before adding the verified stamp lines.
-  if (replay && old?.layoutVersion === 17 && old.blockRotations?.length &&
+  if (replay && old?.blockRotations?.length &&
       old.modelRevision === replay.ocr?.modelRevision && !existing.structure?.figure &&
       !existing.structure?.contents && !existing.structure?.footnote) {
     return sameSourceBlocks(existing, replay) &&
@@ -219,7 +219,7 @@ export function canRecoverRegions(
   if (!old) {
     return !existing.blocks.length || sameSourceBlocks(existing, native)
   }
-  return (old.layoutVersion ?? 0) < 17 && !old.textRotation && !old.blockRotations?.length &&
+  return !old.textRotation && !old.blockRotations?.length &&
     old.modelRevision === base.ocr?.modelRevision && sameSourceBlocks(existing, base)
 }
 

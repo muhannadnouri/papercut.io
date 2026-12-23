@@ -126,7 +126,7 @@ export async function verifiesRotationRepair(
     return false
   }
   if (old) {
-    if (!old.needsReview || old.textRotation || (old.layoutVersion ?? 0) >= 16 ||
+    if (!old.needsReview || old.textRotation || old.blockRotations?.length ||
         candidate.ocr.modelRevision !== old.modelRevision) {
       return false
     }

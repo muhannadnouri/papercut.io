@@ -6,7 +6,6 @@ use super::page_text::{
 
 pub(super) fn recover(page: &mut PageTextLayer) {
     let Some(PageOcr::Myna {
-        layout_version,
         text_rotation,
         block_rotations,
         reading_layout: Some(layout),
@@ -22,9 +21,7 @@ pub(super) fn recover(page: &mut PageTextLayer) {
         if rtl.is_none() {
             *rtl = saved_direction(rows, &page.blocks, *text_rotation, block_rotations);
         }
-        if *layout_version < 21 {
-            restore_label_edge(rows, *headers, rtl);
-        }
+        restore_label_edge(rows, *headers, rtl);
     }
     // Regional headers were recovered upright before mapping to display boxes.
     if *text_rotation != 0 || !block_rotations.is_empty() {
@@ -32,11 +29,9 @@ pub(super) fn recover(page: &mut PageTextLayer) {
     }
     let mut i = 0;
     while i < layout.len() {
-        if *layout_version < 21 {
-            if let Some(table) = saved_columns(&layout[i..], &page.blocks) {
-                layout[i] = table;
-                layout.remove(i + 1);
-            }
+        if let Some(table) = saved_columns(&layout[i..], &page.blocks) {
+            layout[i] = table;
+            layout.remove(i + 1);
         }
         let (before, rest) = layout.split_at_mut(i);
         rest[0].classify_years();

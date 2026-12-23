@@ -84,7 +84,6 @@ it('repairs only reproducible flagged rotation failures and protects edits and e
   const old=layer()
   old.ocr!.readingLayout=[]
   old.ocr!.needsReview=true
-  old.ocr!.layoutVersion=15
   old.blocks[0].text+=' noise'
   const replay=vi.fn(async()=>structuredClone(old))
   expect(await verifiesRotationRepair(old,layer(),layer(),replay)).toBe(true)

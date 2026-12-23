@@ -105,7 +105,7 @@ multiple tables in one group, mixed hidden text and embedded images stay
 on the ordinary recognition path. Image-only scans still use Myna’s
 orientation detector.
 
-Layout version 17 stores optional `blockRotations` in logical reading
+Mixed pages store optional `blockRotations` in logical reading
 order. Each entry describes a newline-terminated line in display coordinates.
 Older pages continue to use `textRotation`. Selection, Find and narration
 refer to the same ordered text blocks. A verified grid can move the original
@@ -117,15 +117,14 @@ matching whole-page replay from the same model, including text, positions
 and formatting. Changed or missing blocks and previously structured tables
 are protected. Re-export alone does not start recognition.
 
-Layout version 18 added a narrow exception for version 17 regional results
-that lost a stamp or small graphic. The replay must match the saved blocks
+To restore missing stamps or graphics, a regional replay must match the saved blocks
 and their rotations before adding anything. A stamp enters the reading text
 only when its complete painted text agrees with a whole-page OCR line inside
 its bounds. A partial reading could turn “NOT APPROVED” into “APPROVED”.
 If verification fails, regional reconstruction yields to the ordinary page
 checks. Popup comments are never a source of reading text.
 
-Layout version 19 shows the scan first on flagged Myna pages where short,
+The reading copy shows the scan first on flagged Myna pages where short,
 often numeric lines run down several columns and no table was recovered.
 Expand **Recognized Text** to read or copy the OCR. Check amounts against
 the original PDF, especially small decimal separators and Arabic-Indic digits.
@@ -172,15 +171,10 @@ Check exact wording, numbers, and diagrams against the PDF.
 Re-export uses a temporary copy. It never replaces recognized text or changes
 the stored positions used for selection, search and narration.
 
-| Saved Myna layout | What can change on export or retry |
-| --- | --- |
-| Through 14 | On Myna builds, re-export can recover a wide grid from unchanged single-line blocks. |
-| Through 15 | A flagged sideways page can qualify for a verified rotation repair on retry. |
-| Through 16 | Regional recovery requires matching native text or a whole-page replay. |
-| 17 | A matching regional replay can restore missing stamps and previews. |
-| 18–19 | Re-export can recover a table's direction from a uniquely positioned row. The same check applies to older layouts. |
-| 20 | Tables store the direction used to order the cells. Surrounding text cannot flip them during export. |
-| 21 | Each table uses its own labels to determine direction. Re-export can pair older numeric and label columns when the saved text and positions agree. |
+Recovery depends on the available evidence. A retry can correct a flagged
+sideways page after verifying its original text. Re-export can pair numeric
+columns with labels when the positions and order agree. Myna builds can
+also reconstruct an entire wide grid from unchanged single-line blocks.
 
 Without reliable positions or a saved direction, the writer uses the table's
 letters and falls back to the document direction for a tie. Re-export can also

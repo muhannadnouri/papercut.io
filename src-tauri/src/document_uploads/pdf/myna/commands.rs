@@ -64,10 +64,9 @@ pub(crate) struct ModelStatus {
     download_pending: bool,
 }
 
-// A newer layout version invalidates reusable OCR when the user runs Myna again.
-// Version 16 rebuilds staged pages with grouped headers and native rotation.
-// Committed layouts stay readable until replaced.
-pub(super) const LAYOUT_VERSION: u8 = 21;
+// Bump when staged recognition becomes incompatible. Committed pages
+// remain readable and are assessed from their text and geometry.
+pub(super) const LAYOUT_VERSION: u8 = 22;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
