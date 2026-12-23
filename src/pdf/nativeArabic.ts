@@ -82,8 +82,25 @@ function attachArabicMarks(blocks: Block[], encoder: TextEncoder) {
 function restoreIdentifiers(runs: Block[]) {
   const groups: Block[][] = []
   const part = (b: Block) => /^[\p{Script=Latin}\p{Nd}\p{Bidi_Control}.,٫٬:/+%٪−-]+$/u.test(b.text.trimEnd())
-  for (const run of runs) {
+  // PDF.js emits standalone spaces. Join Latin words across those spaces
+  // without binding separate numeric references to a neighbouring identifier.
+  const latin = (b: Block) => /\p{Script=Latin}/u.test(b.text) && part(b)
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i]
     const previous = groups.at(-1)
+    if (previous && latin(previous.at(-1)!) && !run.text.trim()) {
+      let next = i + 1
+      while (next < runs.length && !runs[next].text.trim()) {
+        next++
+      }
+      if (next < runs.length && latin(runs[next])) {
+        while (i < next) {
+          previous.push(runs[i++])
+        }
+        previous.push(runs[next])
+        continue
+      }
+    }
     if (previous && part(previous[0]) && part(run)) {
       previous.push(run)
     } else {

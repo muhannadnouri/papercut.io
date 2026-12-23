@@ -169,6 +169,17 @@ function textItem(str: string, x: number) {
   }
 }
 
+it('keeps separate Latin word and space items together in visual Arabic', () => {
+  const items = ['New', ' ', ' ', 'York', ' ', 'ﻡ', 'ﻼ', 'ﺳ'].map((str, i) => ({
+    ...textItem(str, i * 10),
+    width: 10,
+    hasEOL: i === 7,
+  }))
+  const layer = pageTextLayer((_v, item) => item, { items, styles: {}, lang: null } as TextContent,
+    0, 612, 792, [])
+  expect(layer.blocks.map(b => b.text).join('')).toBe('سلام New  York\n')
+})
+
 it('repairs visual Arabic by cell while retaining boxes, style bytes and numeric order', () => {
   const items = ['١', '٢', ' ', 'AB', '-', '704', ' ', 'ﻡ', 'ﻼ', 'ﺳ'].map((str, i) => ({
     ...textItem(str, i * 10),
