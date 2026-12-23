@@ -60,7 +60,7 @@ pub(crate) fn number_cell(text: &str) -> bool {
     text.chars().any(char::is_numeric)
         && text
             .chars()
-            .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%[]()٫٬:/".contains(c))
+            .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%٪[]()٫٬:/".contains(c))
 }
 
 impl ReadingBlock {

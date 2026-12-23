@@ -100,6 +100,9 @@ fn review_repeated_gaps_and_collapsed_values_in_saved_tables() {
             rows: vec![row; 3],
         })
     };
+    assert!(check("١٠٪", None, "۲۱٫۵٪"));
+    assert!(check("١٠٪ ٢٠٪", None, ""));
+    assert!(!check("٪", None, "٪"));
     assert!(check("١٠٫٥٠", None, "۲۱٫۰۰"));
     assert!(check("11.00 12.00 13.00", Some(" "), ""));
     assert!(check("", None, "١٠ ٢٠"));
