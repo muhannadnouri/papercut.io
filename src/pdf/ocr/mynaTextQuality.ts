@@ -126,7 +126,7 @@ function repairsOnlyMissingLetters(before: string, after: string) {
 
 /** Stored layers expose counts without image bytes. Fresh results have the
  * full layout. Protect the same blocks when comparing either representation. */
-export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageTextLayer) {
+export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageTextLayer, only?: string[]) {
   function counts(layer: PdfPageTextLayer) {
     if (layer.structure) {
       return layer.structure
@@ -141,7 +141,7 @@ export function retainsStructure(existing: PdfPageTextLayer, candidate: PdfPageT
     return result
   }
   const available = counts(candidate)
-  return Object.entries(counts(existing)).every(([kind, count]) => (available[kind] ?? 0) >= count)
+  return Object.entries(counts(existing)).every(([kind, count]) => (only && !only.includes(kind)) || (available[kind] ?? 0) >= count)
 }
 
 /** Native PDF drawing order can put the footer first. Match each line to

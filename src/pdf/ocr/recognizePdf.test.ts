@@ -744,3 +744,10 @@ it.each([
   })).toBe(false)
   expect(isPdfOcrPageImprovement(layer(before, 0), layer(after + ' extra', 1))).toBe(false)
 })
+
+it('keeps a changed amount out of storage and flags the page on a full retry', async () => {
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(layer('Total -١٢٫٥٠', 0))
+  const result = await recognizePdfDocument(document, 'ara', { engine: engine('Total +١٢٫٥٠') })
+  expect(result.issues.lowConfidencePages).toContain(1)
+  expect(vi.mocked(storeUploadedPdfPageText).mock.calls.map(call => call[1].pageIndex)).toEqual([1, 2])
+})
