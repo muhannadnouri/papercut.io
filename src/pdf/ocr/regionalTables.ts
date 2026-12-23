@@ -1,5 +1,6 @@
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 import {
+  hasProtectedContent,
   matchesNativeTable,
   pageText,
   textDamage,
@@ -14,8 +15,6 @@ import {
 type Block = PdfPageTextLayer['blocks'][number]
 type Layout = NonNullable<NonNullable<PdfPageTextLayer['ocr']>['readingLayout']>
 type Rect = [number, number, number, number]
-
-const protectedKinds = ['figure', 'table', 'contents', 'footnote']
 
 function regionBounds(blocks: Block[]): Rect {
   const rect: Rect = [Infinity, Infinity, -Infinity, -Infinity]
@@ -114,7 +113,7 @@ export async function regionalTables(
   hasGraphics: boolean,
 ): Promise<PdfPageTextLayer | undefined> {
   const layout = base.ocr?.readingLayout
-  if (!base.ocr || !layout || layout.some(b => protectedKinds.includes(b.kind)) ||
+  if (!base.ocr || !layout || hasProtectedContent(base) ||
       textDamage(pageText(upright)) >= 2) {
     return
   }
@@ -208,12 +207,11 @@ export function canRecoverRegions(
   // A regional pass can miss stamps while keeping the table. Only refresh a
   // reproducible regional result, before adding the verified stamp lines.
   if (replay && old?.blockRotations?.length &&
-      old.modelRevision === replay.ocr?.modelRevision && !existing.structure?.figure &&
-      !existing.structure?.contents && !existing.structure?.footnote) {
+      old.modelRevision === replay.ocr?.modelRevision && !hasProtectedContent(existing, 'replayed-table')) {
     return sameSourceBlocks(existing, replay) &&
       JSON.stringify(old.blockRotations) === JSON.stringify(replay.ocr?.blockRotations)
   }
-  if (protectedKinds.some(kind => existing.structure?.[kind] || old?.readingLayout?.some(b => b.kind === kind))) {
+  if (hasProtectedContent(existing)) {
     return false
   }
   if (!old) {

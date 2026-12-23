@@ -1,6 +1,8 @@
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 
+import { hasProtectedContent } from './mynaTextQuality'
+
 export type Turn = 0 | 90 | 180 | 270
 
 /** Measure the displayed baseline. A PDF's Rotate entry may already correct
@@ -133,8 +135,7 @@ export async function verifiesRotationRepair(
   } else if (existing.blocks.some(block => block.confidence !== null)) {
     return false
   }
-  const protectedKinds = ['figure', 'table', 'contents', 'footnote']
-  if (protectedKinds.some(kind => existing.structure?.[kind] || old?.readingLayout?.some(b => b.kind === kind))) {
+  if (hasProtectedContent(existing)) {
     return false
   }
   const compact = (layer: PdfPageTextLayer) => layer.blocks.map(b => b.text).join('').replace(/\s/gu, '')

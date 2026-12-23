@@ -64,13 +64,30 @@ function retainsWords(before: string, after: string) {
     }
     total += tokens.length
   }
-  return total > 0 && retained >= total * 0.9
+  // Permit isolated OCR substitutions, but losing a whole line fails above.
+  const minimumRetainedWords = total * 0.9
+  return total > 0 && retained >= minimumRetainedWords
 }
 
-// Keep the grouping of quantities per line or cell. A page-wide list cannot
-// distinguish "12 34 / 56" from "12 / 34 56" when a value moves rows.
+// Keep adjacent tab-separated cells together. A flattened reference list
+// would accept swapping two city names while leaving their totals in place.
+function labelWords(text: string) {
+  return text.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []
+}
+
 function referenceRows(text: string) {
-  return text.split(/[\n\t]/u).map(numericReferences).filter(row => row.length)
+  const rows = []
+  for (const line of text.split('\n')) {
+    const parts = line.split('\t')
+    const cells = parts.map(numericReferences)
+    if (cells.some(cell => cell.length)) {
+      rows.push({
+        cells,
+        labels: parts.map(labelWords),
+      })
+    }
+  }
+  return rows
 }
 
 function preservesReferences(before: string, after: string) {
@@ -79,8 +96,21 @@ function preservesReferences(before: string, after: string) {
     return true
   }
   const next = referenceRows(after)
-  return saved.length === next.length && saved.every((row, i) =>
-    row.length === next[i].length && row.every((value, j) => value === next[i][j]))
+  if (saved.length !== next.length) {
+    return false
+  }
+  const survivingWords = new Set(labelWords(after))
+  return saved.every(({ cells, labels }, i) => {
+    const row = next[i]
+    if (JSON.stringify(cells) !== JSON.stringify(row.cells)) {
+      return false
+    }
+    // Permit corrected spellings, but never move a surviving label off its row.
+    return labels.every((cell, j) => {
+      const words = new Set(row.labels[j])
+      return cell.every(label => !survivingWords.has(label) || words.has(label))
+    })
+  })
 }
 
 /** A scan can add a missing total to an invoice. Require every original
@@ -136,7 +166,9 @@ export function isMynaCorrection(before: string, after: string) {
   const length = (text: string) => text.replace(/\s/gu, '').length
   const previous = length(before)
   const next = length(after)
-  if (next < previous * 0.95 || next > previous * 1.05) {
+  // A correction may close gaps or restore letters, but should stay close in size.
+  const lengthTolerance = previous * 0.05
+  if (Math.abs(next - previous) > lengthTolerance) {
     return false
   }
   // Permit a damaged letter-spaced reference to close up within its line.
@@ -165,6 +197,15 @@ function repairsOnlyMissingLetters(before: string, after: string) {
     }
   }
   return replacement.next().done === true
+}
+
+/** Stored pages expose counts while live results carry layout blocks. */
+export function hasProtectedContent(layer: PdfPageTextLayer, exception?: 'replayed-table') {
+  const kinds = ['figure', 'contents', 'footnote']
+  if (!exception) {
+    kinds.push('table')
+  }
+  return kinds.some(kind => layer.structure?.[kind] || layer.ocr?.readingLayout?.some(b => b.kind === kind))
 }
 
 /** Stored layers expose counts without image bytes. Fresh results have the

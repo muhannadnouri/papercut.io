@@ -129,8 +129,14 @@ export function hasBrokenArabicMapping(text: string) {
   return /\p{Script=Arabic}/u.test(text) && brokenGlyph.test(text)
 }
 
-/** Preserve spelling, signs and script. Never collapse whitespace between cells. */
+// Match within one line. Keep the sign on either side of an amount and
+// preserve spaces in identifiers such as "XY - ١٢".
+const identifier = /\b\p{Script=Latin}+(?: *[-/] *)?/u
+const amount = /(?:[+−-] *)?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*/u
+const suffix = /(?: *[%٪]|\p{Script=Latin}+)?(?: *[+−-](?! *\p{Nd}))?/u
+const reference = new RegExp('(?:' + identifier.source + ')?' + amount.source + suffix.source, 'gu')
+
 export function numericReferences(text: string) {
   // A directional mark can sit between a sign and its digits in PDF.js.
-  return text.replace(/\p{Bidi_Control}/gu, '').match(/(?:\b\p{Script=Latin}+(?: *[-/] *)?)?(?:[+−-] *)?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*(?: *[%٪]|\p{Script=Latin}+)?(?: *[+−-](?! *\p{Nd}))?/gu) ?? []
+  return text.replace(/\p{Bidi_Control}/gu, '').match(reference) ?? []
 }

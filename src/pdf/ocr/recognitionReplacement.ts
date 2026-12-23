@@ -117,6 +117,12 @@ export async function evaluateReplacement(input: ReplacementInput): Promise<Deci
   }
 }
 
+// Both initial recognition and retries require evidence for changed references.
+function safeReferences(existing: PdfPageTextLayer, candidate: PdfPageTextLayer) {
+  return preservesPageReferences(existing, candidate) ||
+    Boolean(candidate.ocr && isMynaPageCorrection(existing, candidate))
+}
+
 async function rejectionReason(input: ReplacementInput, existing: PdfPageTextLayer): Promise<Decision | undefined> {
   const { prepared, engine, candidate, language, previousLength, improvingPage } = input
   const { native, sourceText } = prepared
@@ -130,16 +136,16 @@ async function rejectionReason(input: ReplacementInput, existing: PdfPageTextLay
   const compareOcr = priorEngine && (switchingEngine || improvingPage || engine.id === 'myna')
   const before = pageText(existing)
   const protectNative = native && (!candidate.ocr || /\p{Script=Arabic}/u.test(before))
-  const compare = existing.structure || protectNative || compareOcr
-  const accepted = compare
+  const requireImprovement = existing.structure || protectNative || compareOcr
+  const accepted = requireImprovement
     ? isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
-    : preservesPageReferences(existing, candidate) || (candidate.ocr && isMynaPageCorrection(existing, candidate))
+    : safeReferences(existing, candidate)
   if (accepted || await rotationRepair(input, existing)) {
     return
   }
   const flagged = existing.ocr?.needsReview || candidate.ocr?.needsReview
-  if (improvingPage || switchingEngine || flagged || hasBrokenArabicMapping(before) ||
-      !preservesPageReferences(existing, candidate)) {
+  const needsReview = !requireImprovement || improvingPage || switchingEngine || flagged || hasBrokenArabicMapping(before)
+  if (needsReview || !preservesPageReferences(existing, candidate)) {
     return { kind: 'review' }
   }
   return { kind: 'retain' }
@@ -228,33 +234,38 @@ export function isPdfOcrPageImprovement(
       (next.confidence === null || next.confidence < LOW_OCR_CONFIDENCE)) {
     return false
   }
-  if (existing.ocr || candidate.ocr) {
-    // Engines score confidence differently. Protect coverage and Myna's structured layout.
-    if (existing.ocr && !candidate.ocr && next.characters <= current.characters) {
-      return false
-    }
-    if (candidate.ocr?.needsReview && !existing.ocr?.needsReview) {
-      return false
-    }
-    const before = pageText(existing)
-    const after = pageText(candidate)
-    if (candidate.ocr && native && source && verifiedNativeRepair(before, after, candidate, native, source)) {
-      return true
-    }
-    if (candidate.ocr && (existing.ocr || hasBrokenArabicMapping(before))) {
-      const previousDamage = textDamage(before)
-      const nextDamage = textDamage(after)
-      if (next.characters < current.characters || (previousDamage >= 2 && nextDamage < previousDamage)) {
-        return isMynaPageCorrection(existing, candidate)
-      }
-      return nextDamage <= previousDamage && preservesPageReferences(existing, candidate)
-    }
-    return next.characters >= current.characters && (preservesPageReferences(existing, candidate) ||
-      Boolean(candidate.ocr && isMynaPageCorrection(existing, candidate)))
+  // Tesseract confidence is only comparable to another Tesseract result.
+  if (!existing.ocr && !candidate.ocr) {
+    return improvesTesseractQuality(current, next) && preservesPageReferences(existing, candidate)
   }
-  if (!preservesPageReferences(existing, candidate)) {
+  if (existing.ocr && !candidate.ocr) {
+    return next.characters > current.characters && preservesPageReferences(existing, candidate)
+  }
+  if (candidate.ocr?.needsReview && !existing.ocr?.needsReview) {
     return false
   }
+
+  const before = pageText(existing)
+  const after = pageText(candidate)
+  if (native && source && verifiedNativeRepair(before, after, candidate, native, source)) {
+    return true
+  }
+  if (!existing.ocr && !hasBrokenArabicMapping(before)) {
+    return next.characters >= current.characters && safeReferences(existing, candidate)
+  }
+
+  const previousDamage = textDamage(before)
+  const nextDamage = textDamage(after)
+  const repairingDamage = previousDamage >= 2 && nextDamage < previousDamage
+  if (next.characters < current.characters || repairingDamage) {
+    return isMynaPageCorrection(existing, candidate)
+  }
+  return nextDamage <= previousDamage && preservesPageReferences(existing, candidate)
+}
+
+type Quality = ReturnType<typeof pdfOcrPageQuality>
+
+function improvesTesseractQuality(current: Quality, next: Quality) {
   const currentConfidence = current.confidence ?? -1
   const nextConfidence = next.confidence ?? -1
   return next.characters >= current.characters &&

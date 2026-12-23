@@ -726,6 +726,10 @@ it('recognizes a sideways native page upright and persists displayed selection c
 
 it.each([
   ['Total 1200', 'Total 1201'],
+  ['عدن ١٢\nصنعاء ٣٤', 'صنعاء ١٢\nعدن ٣٤'],
+  ['A 12\nB', 'A\nB 12'],
+  ['A 12\tB 34', 'B 12\tA 34'],
+  ['عدن\t١٢\nصنعاء\t٣٤', 'صنعاء\t١٢\nعدن\t٣٤'],
   ['المبلغ -\u200f١٢', 'المبلغ +\u200f١٢'],
   ['المبلغ ١٢-', 'المبلغ ١٢+'],
   ['الرحلة XY - ١٢', 'الرحلة AB - ١٢'],
