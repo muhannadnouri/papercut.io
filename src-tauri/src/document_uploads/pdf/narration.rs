@@ -95,8 +95,10 @@ pub(crate) fn reconstruct_narration_segments<E>(
     let mut compounds = HashSet::new();
     let mut counts = std::collections::HashMap::new();
     for page_index in 0..page_count {
-        let lines = page_lines(read_page(page_index)?);
-        let keys: HashSet<_> = margin_lines(&lines)
+        let page = read_page(page_index)?;
+        let structured = structured_page(&page);
+        let lines = page_lines(page);
+        let keys: HashSet<_> = margin_lines(&lines, structured)
             .map(|line| running_key(&line.text()))
             .filter(|key| key.chars().filter(|c| c.is_alphabetic()).count() >= 4)
             .collect();
@@ -112,8 +114,10 @@ pub(crate) fn reconstruct_narration_segments<E>(
     let mut current = Vec::new();
 
     for page_index in 0..page_count {
-        let lines = page_lines(read_page(page_index)?);
-        let skip: HashSet<_> = margin_lines(&lines)
+        let page = read_page(page_index)?;
+        let structured = structured_page(&page);
+        let lines = page_lines(page);
+        let skip: HashSet<_> = margin_lines(&lines, structured)
             .filter(|line| {
                 counts
                     .get(&running_key(&line.text()))
@@ -308,19 +312,44 @@ pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool)
 
 /// Candidate running furniture in page margins, excluding larger display text.
 pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
-    margin_lines(&page_lines(page))
+    let structured = structured_page(&page);
+    margin_lines(&page_lines(page), structured)
         .map(TextLine::text)
         .collect()
 }
 
+// Mixed pages include verified stamps in display coordinates. Table cells
+// and form labels can also repeat at the same positions on every page.
+pub(super) fn structured_page(page: &PageTextLayer) -> bool {
+    use super::{page_text::PageOcr, ReadingBlock};
+    page.ocr.as_ref().is_some_and(
+        |PageOcr::Myna {
+             block_rotations,
+             text_rotation,
+             reading_layout,
+             ..
+         }| {
+            *text_rotation != 0
+                || !block_rotations.is_empty()
+                || reading_layout
+                    .iter()
+                    .flatten()
+                    .any(|b| matches!(b, ReadingBlock::Table { .. } | ReadingBlock::Contents(_)))
+        },
+    )
+}
+
 /// Collect candidates for comparison across pages. Position alone would
 /// mistake chapter openings and the last lines of short pages for furniture.
-fn margin_lines(lines: &[TextLine]) -> impl Iterator<Item = &TextLine> {
+fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &TextLine> {
     let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
     heights.sort_by(f32::total_cmp);
     let typical = heights.get(heights.len() / 2).copied().unwrap_or_default();
     lines.iter().filter(move |line| {
-        if lines.len() < 4
+        // Sparse pages need a true outer margin, not just a short line.
+        if structured
+            || lines.len() < 4
+            || (lines.len() < 8 && !edge(line))
             || line.height > typical * 1.2
             || (line.top >= line.page_height * 0.16 && line.bottom <= line.page_height * 0.87)
         {
@@ -1251,6 +1280,31 @@ mod tests {
             edge_keys(layer(0, vec![block(0, "Harbor Guide | 14", 760.0, 10.0)])),
             edge_keys(layer(1, vec![block(0, "Harbor Guide | 15", 760.0, 10.0)]))
         );
+    }
+
+    #[test]
+    fn repeated_decisions_survive_in_narration_and_export() {
+        for warning in ["NOT APPROVED", "غير معتمد"] {
+            let pages: Vec<_> = (0..3)
+                .map(|i| {
+                    layer(
+                        i,
+                        vec![
+                            block(0, "Account", 100., 12.),
+                            block(1, "Item", 240., 12.),
+                            block(2, "Total", 340., 12.),
+                            block(3, warning, 720., 12.),
+                        ],
+                    )
+                })
+                .collect();
+            assert!(reading_edges(pages[0].clone()).is_empty());
+            let spoken = reconstruct(pages);
+            assert_eq!(
+                spoken.iter().filter(|s| s.text.contains(warning)).count(),
+                3
+            );
+        }
     }
 
     #[test]

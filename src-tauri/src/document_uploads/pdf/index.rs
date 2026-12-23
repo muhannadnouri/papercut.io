@@ -440,6 +440,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                 super::myna::recover_saved_grid(&mut layer);
                 super::table_headers::recover(&mut layer);
                 super::visuals::prefer_grid_preview(&mut layer, || None);
+                let structured = super::narration::structured_page(&layer);
                 // New documents keep one layout in the committed layer. Older snapshots may already have one.
                 if let Some(PageOcr::Myna { reading_layout, .. }) = &mut layer.ocr {
                     if let Some(layout) = reading_layout.take() {
@@ -478,7 +479,11 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                 }
                 styles.push(page_styles);
                 seam_edges.push(super::narration::reading_seam_edges(layer.clone()));
-                edges.push(super::narration::reading_edges(layer));
+                edges.push(if structured {
+                    Vec::new()
+                } else {
+                    super::narration::reading_edges(layer)
+                });
             }
             Err(_) => {
                 review_pages.push(PdfPageReview::MissingGeometry);
