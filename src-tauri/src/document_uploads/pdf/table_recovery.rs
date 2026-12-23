@@ -48,7 +48,9 @@ pub(super) fn recover(page: &mut PageTextLayer) {
                 if let Some(years) = detached_years(before.last(), &rows[0], &page.blocks) {
                     rows.insert(0, years);
                     *headers = 1;
-                    layout.remove(i - 1);
+                    // Revisit the shifted table to attach a parent above the years.
+                    i -= 1;
+                    layout.remove(i);
                     continue;
                 }
             }
@@ -294,6 +296,75 @@ fn parent_row(
         top[start + 1] = Some(group.clone());
     }
     Some((count, top))
+}
+
+#[test]
+fn detached_years_and_groups_recover_together_in_either_direction() {
+    for rtl in [false, true] {
+        let groups = ["City", "North", "South"];
+        let years = ["٢٠٢٠", "٢٠٢١", "٢٠٢٢", "٢٠٢٠", "٢٠٢١", "٢٠٢٢"];
+        let data = ["A", "1", "2", "3", "4", "5", "6"];
+        let mut blocks = Vec::new();
+        let mut add = |text: &str, column: usize, y: f32| {
+            let x = if rtl { 6 - column } else { column };
+            blocks.push(PageTextBlock {
+                order: blocks.len() as u32,
+                text: text.into(),
+                bounds: [x as f32 * 30., y, 15., 10.],
+                confidence: None,
+                styles: vec![],
+            });
+        };
+        for (label, column) in groups.into_iter().zip([0, 2, 5]) {
+            add(label, column, 0.);
+        }
+        for (i, year) in years.iter().enumerate() {
+            add(year, i + 1, 20.);
+        }
+        for (i, cell) in data.iter().enumerate() {
+            add(cell, i, 40.);
+        }
+        let layout = vec![
+            ReadingBlock::Paragraph(groups.map(String::from).to_vec()),
+            ReadingBlock::Paragraph(years.map(String::from).to_vec()),
+            ReadingBlock::Table {
+                rows: vec![data.map(|text| Some(text.to_string())).to_vec(); 3],
+                headers: 0,
+                rtl: Some(rtl),
+            },
+        ];
+        let mut page = PageTextLayer {
+            schema_version: 1,
+            width: 200.,
+            height: 100.,
+            page_index: 0,
+            blocks: blocks.clone(),
+            ocr: Some(PageOcr::Myna {
+                model_revision: "old".into(),
+                text_rotation: 0,
+                block_rotations: vec![],
+                layout_version: 20,
+                needs_review: false,
+                blank_page: false,
+                reading_layout: Some(layout),
+            }),
+        };
+        recover(&mut page);
+        let Some(PageOcr::Myna {
+            reading_layout: Some(layout),
+            ..
+        }) = &page.ocr
+        else {
+            panic!()
+        };
+        assert!(
+            matches!(layout.as_slice(), [ReadingBlock::Table {headers: 2, rtl: Some(dir), ..}] if *dir == rtl)
+        );
+        assert_eq!(page.blocks, blocks);
+        let once = page.clone();
+        recover(&mut page);
+        assert_eq!(page, once);
+    }
 }
 
 #[test]
