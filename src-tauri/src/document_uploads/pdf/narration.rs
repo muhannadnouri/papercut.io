@@ -311,11 +311,29 @@ pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool)
 }
 
 /// Candidate running furniture in page margins, excluding larger display text.
-pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
+#[derive(Default)]
+pub(crate) struct ReadingMargins {
+    pub top: Vec<String>,
+    pub bottom: Vec<String>,
+}
+
+impl ReadingMargins {
+    pub fn lines(&self) -> impl Iterator<Item = &String> {
+        self.top.iter().chain(&self.bottom)
+    }
+}
+
+pub(crate) fn reading_edges(page: PageTextLayer) -> ReadingMargins {
     let structured = structured_page(&page);
-    margin_lines(&page_lines(page), structured)
-        .map(TextLine::text)
-        .collect()
+    let mut margins = ReadingMargins::default();
+    for line in margin_lines(&page_lines(page), structured) {
+        if line.top < line.page_height * 0.16 {
+            margins.top.push(line.text());
+        } else {
+            margins.bottom.push(line.text());
+        }
+    }
+    margins
 }
 
 // Mixed pages include verified stamps in display coordinates. Table cells
@@ -1219,7 +1237,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            reading_edges(page),
+            reading_edges(page).top,
             vec!["A Long Running Header With Multiple Contributors And More Words"]
         );
     }
@@ -1317,7 +1335,7 @@ mod tests {
                     )
                 })
                 .collect();
-            assert!(reading_edges(pages[0].clone()).is_empty());
+            assert!(reading_edges(pages[0].clone()).lines().next().is_none());
             let spoken = reconstruct(pages);
             assert_eq!(
                 spoken.iter().filter(|s| s.text.contains(warning)).count(),
@@ -1345,7 +1363,10 @@ mod tests {
                     })
                     .collect::<Vec<_>>();
                 let is_form = spacing == 80.;
-                assert_eq!(reading_edges(pages[0].clone()).is_empty(), is_form);
+                assert_eq!(
+                    reading_edges(pages[0].clone()).lines().next().is_none(),
+                    is_form
+                );
                 let spoken = reconstruct(pages);
                 assert_eq!(spoken.iter().any(|s| s.text.contains(warning)), is_form);
             }

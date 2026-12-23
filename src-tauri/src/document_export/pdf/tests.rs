@@ -1,5 +1,6 @@
 use super::html::{join_lines, line_separator};
 use super::*;
+use crate::document_uploads::pdf::ReadingMargins;
 use std::io::Cursor;
 
 #[test]
@@ -31,12 +32,12 @@ fn removes_repeated_edge_furniture_and_keeps_sequential_print_labels() {
         })
         .collect::<Vec<_>>();
     let edges = (10..13)
-        .map(|number| {
-            vec![
+        .map(|number| ReadingMargins {
+            top: vec![
                 "Long Running Header Listing Multiple Authors And Contributors To The Volume"
                     .into(),
-                number.to_string(),
-            ]
+            ],
+            bottom: vec![number.to_string()],
         })
         .collect::<Vec<_>>();
     let labels = remove_running_furniture(&mut pages, &edges);
@@ -51,11 +52,14 @@ fn rejects_conflicting_print_number_runs_inside_a_stable_sequence() {
     let numbers = [1, 2, 3, 4, 20, 21, 7, 8, 9, 10, 1, 2];
     let edges: Vec<_> = numbers
         .iter()
-        .map(|number| vec![number.to_string()])
+        .map(|number| ReadingMargins {
+            bottom: vec![number.to_string()],
+            ..Default::default()
+        })
         .collect();
     let mut pages: Vec<_> = edges
         .iter()
-        .map(|lines| vec![ReadingBlock::Paragraph(lines.clone())])
+        .map(|lines| vec![ReadingBlock::Paragraph(lines.bottom.clone())])
         .collect();
     let labels = remove_running_furniture(&mut pages, &edges);
     assert_eq!(&labels[4..6], &[None, None]);
@@ -90,7 +94,17 @@ fn arabic_numbers_and_direction_preserve_verified_destinations() {
     ];
     let labels = remove_running_furniture(
         &mut pages,
-        &[vec![], vec!["٩".into(), "١٢".into()], vec!["۱۳".into()]],
+        &[
+            Default::default(),
+            ReadingMargins {
+                bottom: vec!["٩".into(), "١٢".into()],
+                ..Default::default()
+            },
+            ReadingMargins {
+                bottom: vec!["۱۳".into()],
+                ..Default::default()
+            },
+        ],
     );
     assert!(
         matches!(&pages[1][0], ReadingBlock::Paragraph(lines) if lines.last().is_some_and(|line| line == "٩"))
@@ -841,7 +855,13 @@ fn alternating_margin_variants_do_not_remove_a_chapter_title() {
         "SUMMER",
         "فصل الشتاء",
     ];
-    let edges: Vec<_> = titles.iter().map(|s| vec![s.to_string()]).collect();
+    let edges: Vec<_> = titles
+        .iter()
+        .map(|s| ReadingMargins {
+            top: vec![s.to_string()],
+            ..Default::default()
+        })
+        .collect();
     let mut pages: Vec<_> = titles
         .iter()
         .map(|s| {
@@ -1033,7 +1053,7 @@ fn reexport_uses_saved_layout_and_falls_back_to_finalized_text_per_page() {
         partial: false,
         pages: vec!["Flattened index".into(), "تصحيح نهائي ١٢ AB-704".into()],
         layouts: vec![Some(layout), None],
-        edges: vec![vec![], vec![]],
+        edges: vec![Default::default(), Default::default()],
         review_pages: vec![PdfPageReview::Unflagged, PdfPageReview::MissingGeometry],
         styles: vec![Default::default(), Default::default()],
         seam_edges: vec![Default::default(), Default::default()],
@@ -1060,4 +1080,29 @@ fn reexport_uses_saved_layout_and_falls_back_to_finalized_text_per_page() {
     assert!(html.contains("≤ ١٢"));
     assert!(html.contains("تصحيح نهائي ١٢ AB-704"));
     assert!(!html.contains("Flattened index"));
+}
+
+#[test]
+fn repeated_footer_keeps_an_identical_chapter_heading() {
+    for text in ["Summer", "فصل الصيف"] {
+        let title = ReadingBlock::Heading {
+            text: text.into(),
+            secondary: false,
+        };
+        let footer = ReadingBlock::Paragraph(vec!["Body".into(), text.into()]);
+        let mut pages = vec![vec![title.clone(), footer]; 3];
+        let margins = (0..3)
+            .map(|_| ReadingMargins {
+                top: vec![],
+                bottom: vec![text.into()],
+            })
+            .collect::<Vec<_>>();
+        remove_running_furniture(&mut pages, &margins);
+        for page in pages {
+            assert_eq!(
+                page,
+                vec![title.clone(), ReadingBlock::Paragraph(vec!["Body".into()])]
+            );
+        }
+    }
 }

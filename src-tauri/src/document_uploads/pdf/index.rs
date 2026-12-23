@@ -38,7 +38,7 @@ pub(crate) struct PdfReadingText {
     pub(crate) partial: bool,
     pub(crate) pages: Vec<String>,
     pub(crate) layouts: Vec<Option<Vec<ReadingBlock>>>,
-    pub(crate) edges: Vec<Vec<String>>,
+    pub(crate) edges: Vec<super::narration::ReadingMargins>,
     pub(crate) review_pages: Vec<PdfPageReview>,
     pub(crate) styles: Vec<super::narration::ReadingStyles>,
     pub(crate) seam_edges: Vec<super::narration::ReadingSeamEdges>,
@@ -440,7 +440,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
     for (page_index, needs_review) in flagged.into_iter().enumerate() {
         if !included[page_index] {
             review_pages.push(PdfPageReview::Unflagged);
-            edges.push(Vec::new());
+            edges.push(Default::default());
             styles.push(Default::default());
             seam_edges.push(Default::default());
             continue;
@@ -511,14 +511,14 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                 styles.push(page_styles);
                 seam_edges.push(super::narration::reading_seam_edges(layer.clone()));
                 edges.push(if structured {
-                    Vec::new()
+                    Default::default()
                 } else {
                     super::narration::reading_edges(layer)
                 });
             }
             Err(_) => {
                 review_pages.push(PdfPageReview::MissingGeometry);
-                edges.push(Vec::new());
+                edges.push(Default::default());
                 styles.push(Default::default());
                 seam_edges.push(Default::default());
             }

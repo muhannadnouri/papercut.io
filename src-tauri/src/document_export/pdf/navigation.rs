@@ -1,10 +1,10 @@
 use super::*;
-use crate::document_uploads::pdf::running_key;
+use crate::document_uploads::pdf::{running_key, ReadingMargins};
 /// Suppress only repeated edge text and verified printed page numbers. Keep a
 /// printed label only when it agrees with a neighboring page's numbering.
 pub(super) fn remove_running_furniture(
     pages: &mut [Vec<ReadingBlock>],
-    edges: &[Vec<String>],
+    edges: &[ReadingMargins],
 ) -> Vec<Option<u32>> {
     let number = |text: &str| {
         let value = text.trim();
@@ -16,7 +16,7 @@ pub(super) fn remove_running_furniture(
     let mut counts = HashMap::new();
     for edge in edges {
         for line in edge
-            .iter()
+            .lines()
             .map(|line| running_key(line))
             .collect::<HashSet<_>>()
         {
@@ -27,7 +27,7 @@ pub(super) fn remove_running_furniture(
     }
     let candidates: Vec<HashSet<u32>> = edges
         .iter()
-        .map(|edge| edge.iter().filter_map(|line| number(line)).collect())
+        .map(|edge| edge.lines().filter_map(|line| number(line)).collect())
         .collect();
     let mut labels: Vec<_> = candidates
         .iter()
@@ -82,42 +82,47 @@ pub(super) fn remove_running_furniture(
         }
     }
     for (i, (blocks, edge)) in pages.iter_mut().zip(edges).enumerate() {
-        // A display heading can repeat the running title on the very same page.
-        // Consume each actual margin occurrence only once.
-        let mut candidates = edge.iter().map(|line| line.trim()).collect::<Vec<_>>();
-        let mut furniture = |line: &str| {
-            let Some(index) = candidates
+        // Match from the measured side. A chapter title and footer can
+        // have identical text even on a short page with just two blocks.
+        for (bottom, lines) in [(false, &edge.top), (true, &edge.bottom)] {
+            let mut candidates: Vec<_> = lines
                 .iter()
-                .position(|&candidate| candidate == line.trim())
-            else {
-                return false;
-            };
-            let repeated = counts.get(&running_key(line)).copied().unwrap_or(0) >= 3;
-            let printed = labels[i].is_some_and(|label| number(line) == Some(label));
-            if repeated || printed {
+                .map(|line| line.trim())
+                .filter(|line| {
+                    let repeated = counts.get(&running_key(line)).copied().unwrap_or(0) >= 3;
+                    let printed = labels[i].is_some_and(|label| number(line) == Some(label));
+                    repeated || printed
+                })
+                .collect();
+            let mut consume = |text: &str| {
+                let Some(index) = candidates.iter().position(|&line| line == text.trim()) else {
+                    return false;
+                };
                 candidates.swap_remove(index);
-                return true;
-            }
-            false
-        };
-        let count = blocks.len();
-        for (position, block) in blocks.iter_mut().enumerate() {
-            if position >= 3 && position + 3 < count {
-                continue;
-            }
-            match block {
-                ReadingBlock::Paragraph(lines) => {
-                    while lines.first().is_some_and(|line| furniture(line)) {
-                        lines.remove(0);
+                true
+            };
+            for offset in 0..blocks.len().min(3) {
+                let index = if bottom {
+                    blocks.len() - 1 - offset
+                } else {
+                    offset
+                };
+                match &mut blocks[index] {
+                    ReadingBlock::Paragraph(lines) if bottom => {
+                        while lines.last().is_some_and(|line| consume(line)) {
+                            lines.pop();
+                        }
                     }
-                    while lines.last().is_some_and(|line| furniture(line)) {
-                        lines.pop();
+                    ReadingBlock::Paragraph(lines) => {
+                        while lines.first().is_some_and(|line| consume(line)) {
+                            lines.remove(0);
+                        }
                     }
+                    ReadingBlock::Heading { text, .. } if consume(text) => {
+                        blocks[index] = ReadingBlock::Paragraph(Vec::new());
+                    }
+                    _ => {}
                 }
-                ReadingBlock::Heading { text, .. } if furniture(text) => {
-                    *block = ReadingBlock::Paragraph(Vec::new());
-                }
-                _ => {}
             }
         }
         blocks.retain(|block| !matches!(block, ReadingBlock::Paragraph(lines) if lines.is_empty()));

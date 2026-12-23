@@ -20,7 +20,7 @@ pub(crate) use index::{
 };
 pub(crate) use narration::{
     collect_compounds, index_entry_complete, reading_continues, running_key, visual_line_join,
-    LineJoin, PdfNarrationSegment, ReadingSeamEdges, ReadingStyles,
+    LineJoin, PdfNarrationSegment, ReadingMargins, ReadingSeamEdges, ReadingStyles,
 };
 #[cfg(feature = "myna-ocr-linked")]
 pub(crate) use page_text::{catalog_number, PageTextLayer};
