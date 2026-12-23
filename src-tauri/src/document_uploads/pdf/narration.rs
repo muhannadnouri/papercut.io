@@ -347,6 +347,15 @@ fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &T
     let typical = heights.get(heights.len() / 2).copied().unwrap_or_default();
     // Few lines provide little evidence that repeated text is furniture.
     let sparse = lines.len() < 8;
+    // A long form can have many isolated fields but no closely set prose.
+    let close_pairs = lines
+        .windows(2)
+        .filter(|pair| {
+            let gap = pair[1].top - pair[0].bottom;
+            (0.0..=typical).contains(&gap)
+        })
+        .count();
+    let isolated_fields = close_pairs * 2 < lines.len();
     lines.iter().filter(move |line| {
         let in_body = line.top >= line.page_height * 0.16 && line.bottom <= line.page_height * 0.87;
         let display_size = line.height > typical * 1.2;
@@ -357,7 +366,11 @@ fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &T
         let short = text.split_whitespace().take(9).count() <= 8;
         // Body-sized decisions repeat on forms, even in the outer margin.
         let body_size = line.height >= typical * 0.95;
-        if sparse && short && body_size && !text.trim().chars().all(char::is_numeric) {
+        if (sparse || isolated_fields)
+            && short
+            && body_size
+            && !text.trim().chars().all(char::is_numeric)
+        {
             return false;
         }
         let spaced = text
@@ -1310,6 +1323,32 @@ mod tests {
                 spoken.iter().filter(|s| s.text.contains(warning)).count(),
                 3
             );
+        }
+    }
+
+    #[test]
+    fn eight_fields_keep_body_sized_decisions_but_dense_prose_loses_running_titles() {
+        for warning in ["NOT APPROVED", "غير معتمد"] {
+            for spacing in [80., 16.] {
+                let warning = if spacing == 80. {
+                    warning
+                } else {
+                    "Harbor Guide"
+                };
+                let pages = (0..3)
+                    .map(|i| {
+                        let mut fields: Vec<_> = (0..7)
+                            .map(|j| block(j, "Field\n", 160. + j as f32 * spacing, 12.))
+                            .collect();
+                        fields.push(block(7, warning, 750., 12.));
+                        layer(i, fields)
+                    })
+                    .collect::<Vec<_>>();
+                let is_form = spacing == 80.;
+                assert_eq!(reading_edges(pages[0].clone()).is_empty(), is_form);
+                let spoken = reconstruct(pages);
+                assert_eq!(spoken.iter().any(|s| s.text.contains(warning)), is_form);
+            }
         }
     }
 
