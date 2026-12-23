@@ -265,3 +265,12 @@ it('anchors a detached Arabic vowel only at a unique final letter and retains st
     expect(read(items).schemaVersion).toBe(1)
   }
 })
+
+it.each(['١٢٫٥٠', '۱۲٬۳۴۵', '-12.50', '−١٢٫٥٪', '+۴۵%', 'AB-704'])('keeps the positioned value %s intact', value => {
+  const items = [...value, ' ', 'ﻡ', 'ﻼ', 'ﺳ'].map((text, i) => ({
+    ...textItem(text, i * 10),
+    width: 10,
+  }))
+  const layer = pageTextLayer((_v, item) => item, { items } as TextContent, 0, 612, 792, [])
+  expect(layer.blocks.map(b => b.text).join('')).toBe('سلام ' + value)
+})

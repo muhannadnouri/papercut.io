@@ -18,8 +18,10 @@ export function restoreNativeArabic(blocks: Block[], encoder: TextEncoder) {
     const runs = blocks.slice(start, stop)
     if (isVisualArabic(runs)) {
       const terminated = runs.at(-1)!.text.endsWith('\n')
-      runs.reverse()
-      restoreIdentifiers(runs)
+      if (!restoreIdentifiers(runs)) {
+        start = i + 1
+        continue
+      }
       for (const [offset, run] of runs.entries()) {
         const text = run.text.replace(/\n$/, '')
         run.text = shapedLetter.test(text) ? text.normalize('NFKC') : text
@@ -75,26 +77,29 @@ function attachArabicMarks(blocks: Block[], encoder: TextEncoder) {
   return changed
 }
 
-// Keep split codes and decimal values together, excluding trailing punctuation.
+// Reverse whole tokens, never the positioned digits within a quantity.
+// A mixed token that would change its value leaves the line in source order.
 function restoreIdentifiers(runs: Block[]) {
-  for (let i = 0; i < runs.length; i++) {
-    if (!/[\p{Script=Latin}\p{Nd}]/u.test(runs[i].text)) {
-      continue
-    }
-    let last = i
-    for (let j = i + 1; j < runs.length && /^[\p{Script=Latin}\p{Nd}.,:/+%-]+$/u.test(runs[j].text.trim()); j++) {
-      if (/[\p{Script=Latin}\p{Nd}]/u.test(runs[j].text)) {
-        last = j
-      }
-    }
-    if (last > i) {
-      const group = runs.slice(i, last + 1).reverse()
-      for (const [offset, run] of group.entries()) {
-        runs[i + offset] = run
-      }
-      i = last
+  const groups: Block[][] = []
+  const part = (b: Block) => /^[\p{Script=Latin}\p{Nd}.,٫٬:/+%٪−-]+$/u.test(b.text.trimEnd())
+  for (const run of runs) {
+    const previous = groups.at(-1)
+    if (previous && part(previous[0]) && part(run)) {
+      previous.push(run)
+    } else {
+      groups.push([run])
     }
   }
+  const restored = groups.reverse().flat()
+  const values = (blocks: Block[]) => blocks.map(b => b.text.replace(/\n$/, '')).join('')
+    .match(/[+−-]?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*[%٪]?/gu) ?? []
+  if (values(runs).sort().join('|') !== values(restored).sort().join('|')) {
+    return false
+  }
+  for (const [index, block] of restored.entries()) {
+    runs[index] = block
+  }
+  return true
 }
 
 function isVisualArabic(runs: Block[]) {
