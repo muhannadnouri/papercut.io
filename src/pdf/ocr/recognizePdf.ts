@@ -1,17 +1,13 @@
 import type { TextContent } from 'pdfjs-dist/types/src/display/api'
 import {
-  mixedBaselines,
-  nativeTextTurn,
-  type Turn,
+  preparePage,
+  recognizeRegions,
+} from './recognitionPage'
+import {
   restoreDisplayBoxes,
   verifiesRotationRepair,
 } from './nativeOrientation'
-import {
-  canRecoverRegions,
-  hasNonGridGraphics,
-  regionalTables,
-} from './regionalTables'
-import { annotationLines } from './regionalAnnotations'
+import { canRecoverRegions } from './regionalTables'
 import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
@@ -38,13 +34,10 @@ import {
   pdfJsAssetRoot,
 } from '../pdfJs'
 import {
-  inspectPdfPage,
   pageTextLayer,
 } from '../pdfImport'
 import {
   finalizedPdfTextStatus,
-  pdfImageRegions,
-  hasUsableNativePdfText,
 } from './pdfOcrReadiness'
 import {
   pdfOcrEngineOf,
@@ -234,21 +227,9 @@ async function recognizePdfAttempt(
       let page
       try {
         page = await pdf.getPage(pageNumber)
-        const { content: sourceText, visibility, mixed, hasImages, operatorList } = await inspectPdfPage(page, pdfjs.OPS)
-        // Unmappable mixed text needs a raster pass. Never forward the unfiltered layer.
-        const repairTextOnly = !existing && defaultTesseractPass && !hasImages
-        const nativeUsable = Boolean(sourceText && visibility !== 'hidden' && (mixed || hasUsableNativePdfText(sourceText)))
-        const display = page.getViewport({ scale: 1 })
-        const turn = engine.id === 'myna' && nativeUsable && sourceText
-          ? nativeTextTurn(sourceText, display.transform) : 0
-        const rotation = turn ? (page.rotate - turn + 360) % 360 : undefined
-        const viewport = turn ? page.getViewport({
-          scale: 1,
-          rotation,
-        }) : display
-        const native = (nativeUsable || (repairTextOnly && visibility !== 'hidden')) && sourceText
-          ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform, page, mixed)
-          : undefined
+        const prepared = await preparePage(page, pageIndex, pdfjs, engine, !existing && defaultTesseractPass)
+        const { sourceText, native, nativeUsable, mixed, hasImages, visibility, turn, display,
+          rotation, imageRegions, preserveImages } = prepared
         if (native && defaultTesseractPass) {
           // Repair empty imports and filtered native text without replacing a
           // previous OCR result, even an image-only Myna page.
@@ -298,16 +279,6 @@ async function recognizePdfAttempt(
           recordPage(staged, pdfOcrPageQuality(staged))
           continue
         }
-        const inspectNativeImages = engine.id === 'myna' && native && visibility === 'visible' && hasImages
-        const imageRegions = inspectNativeImages
-          ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : null
-        const split = engine.id === 'myna' && native && sourceText && !turn && !mixed &&
-          visibility === 'visible' && !hasImages && display.transform && mixedBaselines(sourceText, display.transform)
-        const annotated = Boolean(split && operatorList.fnArray.includes(pdfjs.OPS.beginAnnotation))
-        const graphics = annotated || Boolean(split && hasNonGridGraphics(operatorList, pdfjs.OPS))
-        // With no image crops, the whole-page pass keeps a source preview
-        // for painted annotations and small vector art missed by ink density.
-        const preserveImages = graphics || (hasImages && imageRegions?.length !== 0)
         const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, preserveImages, imageRegions ?? [], rotation)
         throwIfPdfAborted(options.signal)
         if (!candidate) {
@@ -318,53 +289,27 @@ async function recognizePdfAttempt(
           }
           continue
         }
-        // Keep the ordinary pass for ambiguous regions, scans and artwork.
-        // The extra renders are sequential and use the same page pixel budget.
-        if (split && native && candidate.ocr) {
-          const sourcePage = page
-          const regionLayer = (content: TextContent, angle: Turn) => {
-            const view = sourcePage.getViewport({
-              scale: 1,
-              rotation: (sourcePage.rotate - angle + 360) % 360,
-            })
-            return pageTextLayer(pdfjs.Util.transform, content, pageIndex, view.width, view.height, view.transform, sourcePage)
-          }
-          const groups = new Map<Turn, PdfPageTextLayer>()
-          for (const [angle, content] of split.groups) {
-            groups.set(angle, regionLayer(content, angle))
-          }
-          const regional = await regionalTables(candidate, regionLayer(split.upright, 0), groups,
-            (layer, angle, bounds) => engine.recognize(sourcePage, pageIndex, options.signal,
-              layer, visibility, false, [], (sourcePage.rotate - angle + 360) % 360, bounds),
-            graphics).catch(error => {
-            throwIfPdfAborted(options.signal)
-            console.warn('Myna could not verify rotated tables', error)
-          })
-          throwIfPdfAborted(options.signal)
-          const annotations = annotated && regional
-            ? annotationLines(operatorList, pdfjs.OPS, display, candidate) : []
-          if (regional?.ocr?.readingLayout && annotations) {
-            // A regional result has already passed stricter, per-region coverage
-            // checks. Comparing it to the sideways character count rewards noise.
-            if (existing && !canRecoverRegions(existing, native, candidate, graphics ? regional : undefined)) {
-              recordPage(existing, pdfOcrPageQuality(existing))
-              continue
-            }
-            for (const line of annotations) {
-              regional.blocks.push({
-                ...line,
-                order: regional.blocks.length,
-              })
-              regional.ocr.blockRotations?.push(0)
-              regional.ocr.readingLayout.push({
-                kind: 'paragraph',
-                value: [line.text.trim()],
-              })
-            }
-            await store(regional)
-            recordPage(regional, pdfOcrPageQuality(regional))
+        const recovery = await recognizeRegions(prepared, candidate, engine, options.signal)
+        if (recovery && native) {
+          const { regional, annotations, rotations, layout } = recovery
+          if (existing && !canRecoverRegions(existing, native, candidate, prepared.graphics ? regional : undefined)) {
+            recordPage(existing, pdfOcrPageQuality(existing))
             continue
           }
+          for (const line of annotations) {
+            regional.blocks.push({
+              ...line,
+              order: regional.blocks.length,
+            })
+            rotations.push(0)
+            layout.push({
+              kind: 'paragraph',
+              value: [line.text.trim()],
+            })
+          }
+          await store(regional)
+          recordPage(regional, pdfOcrPageQuality(regional))
+          continue
         }
         const quality = pdfOcrPageQuality(candidate)
         // Confidence covers recognized words only. A lone page number can score 100%.
