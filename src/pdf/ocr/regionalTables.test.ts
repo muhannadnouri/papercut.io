@@ -125,6 +125,11 @@ it('distinguishes repeated rectangular cell outlines from unknown artwork', () =
     argsArray: rows,
   }
   expect(hasNonGridGraphics(list, ops)).toBe(false)
+  const detached = [ops.stroke, [new Float32Array([0, 200, 100, 1, 230, 100, 1, 230, 120, 1, 200, 120, 4])]]
+  expect(hasNonGridGraphics({
+    fnArray: [...list.fnArray, ops.constructPath],
+    argsArray: [...rows, detached],
+  }, ops)).toBe(true)
   list.argsArray[0][1] = [new Float32Array([0, 0, 1])]
   expect(hasNonGridGraphics(list, ops)).toBe(true)
 })

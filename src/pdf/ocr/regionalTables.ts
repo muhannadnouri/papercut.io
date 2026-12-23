@@ -233,6 +233,7 @@ export function hasNonGridGraphics(
     fill: number;
     stroke: number },
 ) {
+  const cells: Rect[] = []
   const xs = new Set<number>()
   const ys = new Set<number>()
   for (const [index, op] of list.fnArray.entries()) {
@@ -260,8 +261,11 @@ export function hasNonGridGraphics(
     const width = Math.abs(path[1] - path[4])
     const height = Math.abs(path[2] - path[8])
     if (paint === ops.stroke) {
-      xs.add(path[1])
-      ys.add(path[2])
+      const left = Math.min(path[1], path[4])
+      const top = Math.min(path[2], path[8])
+      cells.push([left, top, Math.max(path[1], path[4]), Math.max(path[2], path[8])])
+      xs.add(left)
+      ys.add(top)
     } else if (paint === ops.fill && Math.min(width, height) <= 1) {
       if (width < height) {
         xs.add(path[1])
@@ -272,5 +276,26 @@ export function hasNonGridGraphics(
       return true
     }
   }
-  return xs.size + ys.size > 0 && (xs.size < 2 || ys.size < 3)
+  if (!cells.length) {
+    return xs.size + ys.size > 0 && (xs.size < 2 || ys.size < 3)
+  }
+  // An extra box can increase both coordinate counts. Require a complete
+  // lattice with shared edges before hiding the source preview.
+  const isComplete = xs.size >= 2 && ys.size >= 3 && cells.length === xs.size * ys.size
+  if (!isComplete) {
+    return true
+  }
+  cells.sort(([x, y], [u, v]) => y - v || x - u)
+  const columns = xs.size
+  return cells.some(([left, top, right, bottom], index) => {
+    if (!(left < right && top < bottom)) {
+      return true
+    }
+    const previous = cells[index - 1]
+    const above = cells[index - columns]
+    const joinsLeft = index % columns === 0 ||
+      (previous[2] === left && previous[1] === top && previous[3] === bottom)
+    const joinsAbove = !above || (above[3] === top && above[0] === left && above[2] === right)
+    return !joinsLeft || !joinsAbove
+  })
 }
