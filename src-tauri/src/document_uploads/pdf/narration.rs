@@ -345,24 +345,19 @@ fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &T
     let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
     heights.sort_by(f32::total_cmp);
     let typical = heights.get(heights.len() / 2).copied().unwrap_or_default();
+    // Few lines provide little evidence that repeated text is furniture.
+    let sparse = lines.len() < 8;
     lines.iter().filter(move |line| {
-        // Sparse pages need a true outer margin, not just a short line.
-        if structured
-            || lines.len() < 4
-            || (lines.len() < 8 && !edge(line))
-            || line.height > typical * 1.2
-            || (line.top >= line.page_height * 0.16 && line.bottom <= line.page_height * 0.87)
-        {
+        let in_body = line.top >= line.page_height * 0.16 && line.bottom <= line.page_height * 0.87;
+        let display_size = line.height > typical * 1.2;
+        if structured || lines.len() < 4 || in_body || display_size || (sparse && !edge(line)) {
             return false;
         }
         let text = line.text();
-        // A form decision can repeat even in the outer margin. On sparse
-        // pages keep short body-sized labels unless they are page numbers.
-        if lines.len() < 8
-            && line.height >= typical * 0.95
-            && text.split_whitespace().count() <= 8
-            && !text.trim().chars().all(char::is_numeric)
-        {
+        let short = text.split_whitespace().take(9).count() <= 8;
+        // Body-sized decisions repeat on forms, even in the outer margin.
+        let body_size = line.height >= typical * 0.95;
+        if sparse && short && body_size && !text.trim().chars().all(char::is_numeric) {
             return false;
         }
         let spaced = text
@@ -371,10 +366,7 @@ fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &T
             .take(4)
             .count()
             == 4;
-        text.len() <= 2048
-            && (text.split_whitespace().count() <= 8
-                || edge(line)
-                || (spaced && text.chars().count() <= 80))
+        text.len() <= 2048 && (short || edge(line) || (spaced && text.chars().count() <= 80))
     })
 }
 

@@ -9,7 +9,7 @@ pub(crate) mod myna;
 pub(super) mod narration;
 pub(super) mod page_text;
 mod source;
-mod table_headers;
+mod table_recovery;
 pub(crate) mod visuals;
 
 pub(crate) use index::{

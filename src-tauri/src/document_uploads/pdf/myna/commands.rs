@@ -495,7 +495,7 @@ fn recognize_layer_checked(
             }
         })
         .collect();
-    super::super::table_headers::recover(&mut layer);
+    super::super::table_recovery::recover(&mut layer);
     super::super::visuals::prefer_grid_preview(&mut layer, || layout::full_page_jpeg(raster));
     validate(&layer)?;
     Ok(Some(layer))

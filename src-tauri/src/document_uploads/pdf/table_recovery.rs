@@ -4,6 +4,14 @@ use super::page_text::{
     number_cell, page_number, PageOcr, PageTextBlock, PageTextLayer, ReadingBlock,
 };
 
+/// Only persisted pages can need a second pass through the Myna detector's
+/// layout rules. Fresh recognition already had access to the original raster.
+pub(super) fn recover_saved(page: &mut PageTextLayer) {
+    #[cfg(feature = "myna-ocr-linked")]
+    super::myna::recover_saved_grid(page);
+    recover(page);
+}
+
 pub(super) fn recover(page: &mut PageTextLayer) {
     let Some(PageOcr::Myna {
         text_rotation,

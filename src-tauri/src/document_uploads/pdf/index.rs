@@ -444,9 +444,7 @@ pub(crate) fn pdf_reading_text<R: Runtime>(
                         *reading_layout = layouts[page_index].take();
                     }
                 }
-                #[cfg(feature = "myna-ocr-linked")]
-                super::myna::recover_saved_grid(&mut layer);
-                super::table_headers::recover(&mut layer);
+                super::table_recovery::recover_saved(&mut layer);
                 super::visuals::prefer_grid_preview(&mut layer, || None);
                 let structured = super::narration::structured_page(&layer);
                 // New documents keep one layout in the committed layer. Older snapshots may already have one.

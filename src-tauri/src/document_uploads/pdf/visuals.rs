@@ -117,7 +117,11 @@ fn column_runs(points: &[(f32, f32, f32)], unit: f32, total: usize) -> bool {
             right = right.max(col[0].0);
         }
     }
-    columns >= 3 && cells * 2 >= total && right - left > unit * 6.
+    // Short lists can align by accident. Require half the page and a
+    // spread wider than six line heights before promoting the scan.
+    let covers_half = cells * 2 >= total;
+    let spans_grid = right - left > unit * 6.;
+    columns >= 3 && covers_half && spans_grid
 }
 
 // Layouts can predate the current image classifier. Bound legacy JPEGs before
@@ -240,8 +244,10 @@ fn crop_noise(image: &DynamicImage, percent: u8, printed: Option<u32>) -> bool {
         ink += count;
         widest = widest.max(count);
     }
-    // Printed separator, not a panoramic illustration.
-    if w >= 12 * h && widest * 10 >= w * 9 {
+    // A long crop could contain an illustration. Only remove a rule
+    // when a single row of ink spans at least 90% of its width.
+    let printed_rule = w >= 12 * h && widest * 10 >= w * 9;
+    if printed_rule {
         return true;
     }
     if percent > 40 || ink * 2 > w * h {
@@ -251,8 +257,8 @@ fn crop_noise(image: &DynamicImage, percent: u8, printed: Option<u32>) -> bool {
         .split(|&ink| ink == 0)
         .filter(|run| run.len() >= 2)
         .count();
-    let specks =
-        ink * 100 < w * h && percent <= 15 || (percent <= 12 && h <= 14 && ink * 5 < w * h);
+    let sparse_ink = ink * 100 < w * h && percent <= 15;
+    let tiny_fragment = percent <= 12 && h <= 14 && ink * 5 < w * h;
     let narrow_type = h <= 38 && w >= h && glyphs >= 2 && (percent <= 6 || glyphs >= 5);
     // Ignore padding around a short printed line. Repeated, equally tall
     // clipped lines are another sign of a mask crossing body text.
@@ -276,12 +282,24 @@ fn crop_noise(image: &DynamicImage, percent: u8, printed: Option<u32>) -> bool {
         glyphs.clone().count() == count
             && glyphs.all(|run| run.len() * 4 >= h && run.len() * 5 <= h * 4)
     });
-    specks || narrow_type || word || clipped || folio
+    sparse_ink || tiny_fragment || narrow_type || word || clipped || folio
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use image::{GrayImage, Luma};
+
+    #[test]
+    fn grid_preview_requires_both_coverage_and_column_separation() {
+        let grid = |step: f32| {
+            (0..9)
+                .map(|i| ((i / 3) as f32 * step, (i % 3) as f32, 1.))
+                .collect::<Vec<_>>()
+        };
+        assert!(!column_runs(&grid(3.), 1., 18));
+        assert!(column_runs(&grid(3.1), 1., 18));
+        assert!(!column_runs(&grid(3.1), 1., 19));
+    }
 
     #[test]
     fn only_flagged_column_runs_promote_a_source_preview() {

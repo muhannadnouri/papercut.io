@@ -8,10 +8,11 @@ mod crop;
 mod detector;
 mod layout;
 mod models;
+mod native_lines;
 mod page;
 
 pub(crate) use commands::*;
-pub(super) use page::recover_saved_grid;
+pub(super) use native_lines::recover_saved_grid;
 
 type NativeResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 

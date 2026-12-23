@@ -185,6 +185,20 @@ Increment the layout version when recognition changes the output of a staged
 page. Resuming requires both the current version and matching model revision.
 A version change alone never discards a committed result.
 
+## Recognition, Storage and Export
+
+| Representation | Lifetime and ownership |
+| --- | --- |
+| Original PDF | Authoritative source for page images, positions and native text. Recognition never edits the file. |
+| Staged OCR page | One attempt owns the candidate. A matching model revision and layout version permit reuse after interruption. |
+| Committed page | Finalization publishes accepted pages. Search, selection and narration depend on the ordered blocks and their offsets. Rejected candidates leave the committed result intact. |
+| Reading copy | Export works on a temporary layout. [Table recovery](../src-tauri/src/document_uploads/pdf/table_recovery.rs), visual filtering and paragraph joins affect the exported HTML only. |
+
+When reviewing a repair, check the same page after re-export, retry and
+interrupted resume. Confirm that edited lines, figures, numeric associations
+and rotated text survive. Check both table direction and physical column
+positions on mixed-language pages. Re-export must leave source offsets intact.
+
 ## Implementation
 
 - The [OCR job](../src/pdf/ocr/recognizePdf.ts) owns engine selection, bounded
@@ -192,7 +206,7 @@ A version change alone never discards a committed result.
   owns the browser worker. [Native Myna](../src-tauri/src/document_uploads/pdf/myna/commands.rs)
   uses the app’s ONNX Runtime. Its [page reader](../src-tauri/src/document_uploads/pdf/myna/page.rs)
   handles orientation, skew, script routing, OCR, and native text reconciliation.
-  The page reader masks painted text runs with bounded font-edge padding
+  [Native line preparation](../src-tauri/src/document_uploads/pdf/myna/native_lines.rs) masks painted text runs with bounded font-edge padding
   before OCR to reduce false detections from remaining glyph fragments.
   Between aligned lines that end and start with lowercase letters, Myna
   checks for a printed hyphen missing from the native text. It restores the
