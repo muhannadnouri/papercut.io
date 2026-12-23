@@ -726,6 +726,12 @@ it('recognizes a sideways native page upright and persists displayed selection c
 
 it.each([
   ['Total 1200', 'Total 1201'],
+  ['المبلغ -\u200f١٢', 'المبلغ +\u200f١٢'],
+  ['المبلغ ١٢-', 'المبلغ ١٢+'],
+  ['الرحلة XY - ١٢', 'الرحلة AB - ١٢'],
+  ['عدن ١٢\nصنعاء ٣٤', 'عدن\nصنعاء ١٢ ٣٤'],
+  ['12 34\n56', '12\n34 56'],
+  ['12\t34 56', '12 34\t56'],
   ['المبلغ -١٢٫٥٠', 'المبلغ +١٢٫٥٠'],
   ['رقم الرحلة XY123', 'رقم الرحلة AB123'],
   ['Tax ۱۲٪', 'Tax ۱۲ percent'],
@@ -750,4 +756,56 @@ it('keeps a changed amount out of storage and flags the page on a full retry', a
   const result = await recognizePdfDocument(document, 'ara', { engine: engine('Total +١٢٫٥٠') })
   expect(result.issues.lowConfidencePages).toContain(1)
   expect(vi.mocked(storeUploadedPdfPageText).mock.calls.map(call => call[1].pageIndex)).toEqual([1, 2])
+})
+
+it('only adds quantities from new areas when all saved blocks still match', () => {
+  const saved = layer('Invoice 12345\n', 0)
+  const next = layer('Invoice 12345\n', 0)
+  next.blocks.push({
+    text: 'المبلغ ٦٨٫٥٠\n',
+    order: 1,
+    confidence: 0.9,
+    bounds: [0, 20, 10, 10],
+  })
+  expect(isPdfOcrPageImprovement(saved, next)).toBe(true)
+  next.ocr = {
+    engine: 'myna',
+    modelRevision: 'r',
+    textRotation: 0,
+  }
+  saved.blocks[0].confidence = null
+  expect(isPdfOcrPageImprovement(saved, next)).toBe(true)
+  saved.ocr = next.ocr
+  expect(isPdfOcrPageImprovement(saved, next)).toBe(true)
+  next.blocks[1].bounds[1] = 5
+  expect(isPdfOcrPageImprovement(saved, next)).toBe(false)
+  next.blocks[1].bounds[1] = 20
+  next.blocks[0].text = 'Invoice 12346\n'
+  expect(isPdfOcrPageImprovement(saved, next)).toBe(false)
+})
+
+it('persists a verified spaced Arabic reference repair only outside tables', async () => {
+  const words = 'هذا النص يحتوي على أرقام الصفحات في الفهرس '
+  const saved = layer(words + '١ ٢ ٣، ٤ ٥ ٦', 0)
+  const next = layer(words + '١٢٣، ٤٥٦', 0)
+  saved.ocr = next.ocr = {
+    engine: 'myna',
+    modelRevision: 'r',
+    textRotation: 0,
+  }
+  vi.mocked(getUploadedPdfPageText).mockResolvedValueOnce(saved)
+  await recognizePdfDocument(document, 'ara', {
+    engine: {
+      ...engine(),
+      id: 'myna',
+      recognize: async (_, index) => ({
+        ...next,
+        pageIndex: index,
+      }),
+    },
+  })
+  expect(vi.mocked(storeUploadedPdfPageText).mock.calls[0][1]).toEqual(next)
+  saved.structure = { table: 1 }
+  next.ocr.readingLayout = [{ kind: 'table' }]
+  expect(isPdfOcrPageImprovement(saved, next)).toBe(false)
 })

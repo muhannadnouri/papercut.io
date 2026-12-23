@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { PdfPageTextLayer } from '../../uploads/DocumentUploads'
 import {
-  isMynaCorrection,
+  isMynaPageCorrection,
   pageText,
   retainsStructure,
   textDamage,
@@ -101,7 +101,7 @@ export function createNativeMynaPdfOcrEngine(): PdfOcrEngine {
       if (!raster?.ocr || (raster.ocr.needsReview && !hybrid.ocr.needsReview)) {
         return hybrid
       }
-      return retainsStructure(hybrid, raster) && isMynaCorrection(before, pageText(raster)) ? raster : hybrid
+      return retainsStructure(hybrid, raster) && isMynaPageCorrection(hybrid, raster) ? raster : hybrid
     },
     async close() {
       if (opening) {

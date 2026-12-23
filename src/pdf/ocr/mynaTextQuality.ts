@@ -67,20 +67,63 @@ function retainsWords(before: string, after: string) {
   return total > 0 && retained >= total * 0.9
 }
 
-/** Splitting adjoining quantities needs positioned native evidence.
- * A retry may discover numbers on a previously empty scan. */
-export function preservesReferences(before: string, after: string) {
-  const saved = numericReferences(before)
+// Keep the grouping of quantities per line or cell. A page-wide list cannot
+// distinguish "12 34 / 56" from "12 / 34 56" when a value moves rows.
+function referenceRows(text: string) {
+  return text.split(/[\n\t]/u).map(numericReferences).filter(row => row.length)
+}
+
+function preservesReferences(before: string, after: string) {
+  const saved = referenceRows(before)
   if (!saved.length) {
     return true
   }
-  // Turning an inline amount into separate rows needs source verification.
-  const boundaries = (text: string) => text.match(/(?<=\p{Nd})[ \t]*\n\s*(?=\p{Nd})/gu)?.length
-  if (boundaries(before) !== boundaries(after)) {
+  const next = referenceRows(after)
+  return saved.length === next.length && saved.every((row, i) =>
+    row.length === next[i].length && row.every((value, j) => value === next[i][j]))
+}
+
+/** A scan can add a missing total to an invoice. Require every original
+ * block in order and a separate, previously empty area for each addition. */
+export function preservesPageReferences(saved: PdfPageTextLayer, next: PdfPageTextLayer) {
+  if (preservesReferences(pageText(saved), pageText(next))) {
+    return true
+  }
+  if (next.blocks.length <= saved.blocks.length || saved.width !== next.width || saved.height !== next.height) {
     return false
   }
-  const next = numericReferences(after)
-  return saved.length === next.length && saved.every((value, i) => value === next[i])
+  let index = 0
+  const seen = new Set(saved.blocks.map(b => b.text.trim()))
+  for (const [position, { text, bounds }] of next.blocks.entries()) {
+    const original = saved.blocks[index]
+    const matchesText = original && (original.text === text || (index === saved.blocks.length - 1 && text === original.text + '\n'))
+    if (matchesText && bounds.every((v, i) => v === original.bounds[i])) {
+      index++
+      continue
+    }
+    // An insertion inside an existing run can silently turn 12 into 123.
+    if ((position && !next.blocks[position - 1].text.endsWith('\n')) ||
+        (position + 1 < next.blocks.length && !text.endsWith('\n'))) {
+      return false
+    }
+    const [x, y, w, h] = bounds
+    if (!text.trim() || seen.has(text.trim()) || w <= 0 || h <= 0 ||
+        saved.blocks.some(({ bounds: [left, top, width, height] }) =>
+          x < left + width && left < x + w && y < top + height && top < y + h)) {
+      return false
+    }
+    seen.add(text.trim())
+  }
+  return index === saved.blocks.length
+}
+
+// Hybrid comparison and persistence must agree on what counts as a repair.
+// A spaced digit sequence in a table may represent independent cells.
+export function isMynaPageCorrection(saved: PdfPageTextLayer, next: PdfPageTextLayer) {
+  const table = (layer: PdfPageTextLayer) => layer.structure?.table || layer.ocr?.readingLayout?.some(b => b.kind === 'table')
+  const before = pageText(saved)
+  const after = pageText(next)
+  return isMynaCorrection(before, after) && ((!table(saved) && !table(next)) || preservesReferences(before, after))
 }
 
 /** Require positive evidence before giving up native text or accepting fewer
@@ -97,8 +140,8 @@ export function isMynaCorrection(before: string, after: string) {
     return false
   }
   // Permit a damaged letter-spaced reference to close up within its line.
-  const joined = before.replace(/(?<!\p{Nd})\p{Nd}(?:[ \t]\p{Nd}){2,}(?!\p{Nd})/gu,
-    group => group.replace(/[ \t]/gu, ''))
+  const joined = before.replace(/(?<!\p{Nd})\p{Nd}(?: \p{Nd}){2,}(?!\p{Nd})/gu,
+    group => group.replaceAll(' ', ''))
   if (!preservesReferences(joined, after) || (!numericReferences(before).length && numericReferences(after).length)) {
     return false
   }

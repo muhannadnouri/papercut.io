@@ -81,7 +81,7 @@ function attachArabicMarks(blocks: Block[], encoder: TextEncoder) {
 // A mixed token that would change its value leaves the line in source order.
 function restoreIdentifiers(runs: Block[]) {
   const groups: Block[][] = []
-  const part = (b: Block) => /^[\p{Script=Latin}\p{Nd}.,٫٬:/+%٪−-]+$/u.test(b.text.trimEnd())
+  const part = (b: Block) => /^[\p{Script=Latin}\p{Nd}\p{Bidi_Control}.,٫٬:/+%٪−-]+$/u.test(b.text.trimEnd())
   for (const run of runs) {
     const previous = groups.at(-1)
     if (previous && part(previous[0]) && part(run)) {
@@ -131,5 +131,6 @@ export function hasBrokenArabicMapping(text: string) {
 
 /** Preserve spelling, signs and script. Never collapse whitespace between cells. */
 export function numericReferences(text: string) {
-  return text.match(/(?:\b\p{Script=Latin}+[-/]?)?(?:[+−-][ \t]*)?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*(?:[ \t]*[%٪]|\p{Script=Latin}+)?/gu) ?? []
+  // A directional mark can sit between a sign and its digits in PDF.js.
+  return text.replace(/\p{Bidi_Control}/gu, '').match(/(?:\b\p{Script=Latin}+(?: *[-/] *)?)?(?:[+−-] *)?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*(?: *[%٪]|\p{Script=Latin}+)?(?: *[+−-](?! *\p{Nd}))?/gu) ?? []
 }

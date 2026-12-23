@@ -10,9 +10,9 @@ import {
 import { canRecoverRegions } from './regionalTables'
 import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
-  isMynaCorrection,
+  isMynaPageCorrection,
   pageText,
-  preservesReferences,
+  preservesPageReferences,
   retainsStructure,
   matchesNativeTable,
   textDamage,
@@ -133,13 +133,13 @@ async function rejectionReason(input: ReplacementInput, existing: PdfPageTextLay
   const compare = existing.structure || protectNative || compareOcr
   const accepted = compare
     ? isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
-    : preservesReferences(before, pageText(candidate))
+    : preservesPageReferences(existing, candidate) || (candidate.ocr && isMynaPageCorrection(existing, candidate))
   if (accepted || await rotationRepair(input, existing)) {
     return
   }
   const flagged = existing.ocr?.needsReview || candidate.ocr?.needsReview
   if (improvingPage || switchingEngine || flagged || hasBrokenArabicMapping(before) ||
-      !preservesReferences(before, pageText(candidate))) {
+      !preservesPageReferences(existing, candidate)) {
     return { kind: 'review' }
   }
   return { kind: 'retain' }
@@ -241,20 +241,18 @@ export function isPdfOcrPageImprovement(
     if (candidate.ocr && native && source && verifiedNativeRepair(before, after, candidate, native, source)) {
       return true
     }
-    if (!preservesReferences(before, after)) {
-      return false
-    }
     if (candidate.ocr && (existing.ocr || hasBrokenArabicMapping(before))) {
       const previousDamage = textDamage(before)
       const nextDamage = textDamage(after)
       if (next.characters < current.characters || (previousDamage >= 2 && nextDamage < previousDamage)) {
-        return isMynaCorrection(before, after)
+        return isMynaPageCorrection(existing, candidate)
       }
-      return nextDamage <= previousDamage
+      return nextDamage <= previousDamage && preservesPageReferences(existing, candidate)
     }
-    return next.characters >= current.characters
+    return next.characters >= current.characters && (preservesPageReferences(existing, candidate) ||
+      Boolean(candidate.ocr && isMynaPageCorrection(existing, candidate)))
   }
-  if (!preservesReferences(pageText(existing), pageText(candidate))) {
+  if (!preservesPageReferences(existing, candidate)) {
     return false
   }
   const currentConfidence = current.confidence ?? -1
