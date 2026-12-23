@@ -91,8 +91,7 @@ function restoreIdentifiers(runs: Block[]) {
     }
   }
   const restored = groups.reverse().flat()
-  const values = (blocks: Block[]) => blocks.map(b => b.text.replace(/\n$/, '')).join('')
-    .match(/[+−-]?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*[%٪]?/gu) ?? []
+  const values = (blocks: Block[]) => numericReferences(blocks.map(b => b.text.replace(/\n$/, '')).join(''))
   if (values(runs).sort().join('|') !== values(restored).sort().join('|')) {
     return false
   }
@@ -128,4 +127,9 @@ export const brokenGlyph = /[^\P{Cc}\t\r\n]|\p{Co}|\uFFFD/u
  * letters. Allow ordinary layout whitespace and bidi formatting marks. */
 export function hasBrokenArabicMapping(text: string) {
   return /\p{Script=Arabic}/u.test(text) && brokenGlyph.test(text)
+}
+
+/** Preserve spelling, signs and script. Never collapse whitespace between cells. */
+export function numericReferences(text: string) {
+  return text.match(/(?:\b\p{Script=Latin}+[-/]?)?(?:[+−-][ \t]*)?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*(?:[ \t]*[%٪]|\p{Script=Latin}+)?/gu) ?? []
 }

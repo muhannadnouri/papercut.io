@@ -723,3 +723,24 @@ it('recognizes a sideways native page upright and persists displayed selection c
     blocks: [{bounds: [260, 20, 10, 100]}],
   })
 })
+
+it.each([
+  ['Total 1200', 'Total 1201'],
+  ['المبلغ -١٢٫٥٠', 'المبلغ +١٢٫٥٠'],
+  ['رقم الرحلة XY123', 'رقم الرحلة AB123'],
+  ['Tax ۱۲٪', 'Tax ۱۲ percent'],
+  ['12\n34', '1234'],
+  ['Item 12 34', 'Item 1234'],
+])('rejects changed values in %s even on longer retries', (before, after) => {
+  const saved = layer(before, 0)
+  saved.ocr = {
+    engine: 'myna',
+    modelRevision: 'r',
+    textRotation: 0,
+  }
+  expect(isPdfOcrPageImprovement(saved, {
+    ...layer(after, 0),
+    ocr: saved.ocr,
+  })).toBe(false)
+  expect(isPdfOcrPageImprovement(layer(before, 0), layer(after + ' extra', 1))).toBe(false)
+})

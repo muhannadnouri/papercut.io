@@ -16,7 +16,7 @@ import { hasBrokenArabicMapping } from '../nativeArabic'
 import {
   isMynaCorrection,
   pageText,
-  preservesArabicReferences,
+  preservesReferences,
   retainsStructure,
   matchesNativeTable,
   textDamage,
@@ -375,7 +375,9 @@ async function recognizePdfAttempt(
         const savedArabic = existing && native && /\p{Script=Arabic}/u.test(pageText(existing))
         const protectNativeText = native && (!candidate.ocr || savedArabic)
         const requireImprovement = existing?.structure || protectNativeText || compareOcr
-        let rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
+        let rejected = existing && (requireImprovement
+          ? !isPdfOcrPageImprovement(existing, candidate, native, sourceText ?? undefined)
+          : !preservesReferences(pageText(existing), pageText(candidate)))
         if (rejected && existing && turn && native && sourceText && !hasImages && !mixed) {
           const sourcePage = page
           const repaired = await verifiesRotationRepair(existing, candidate, native, async () => {
@@ -392,7 +394,8 @@ async function recognizePdfAttempt(
         if (degraded || rejected) {
           const flagged = existing?.ocr?.needsReview || candidate.ocr?.needsReview
           const damaged = existing && hasBrokenArabicMapping(pageText(existing))
-          if (degraded || improvingPage || switchingEngine || flagged || damaged) {
+          if (degraded || improvingPage || switchingEngine || flagged || damaged ||
+              (existing && !preservesReferences(pageText(existing), pageText(candidate)))) {
             issues.lowConfidencePages.push(pageNumber)
           }
           continue
@@ -586,7 +589,7 @@ export function isPdfOcrPageImprovement(
         return unchanged || (matchesSource && !newlyDamaged)
       }
     }
-    if (!preservesArabicReferences(before, after)) {
+    if (!preservesReferences(before, after)) {
       return false
     }
     if (candidate.ocr && (existing.ocr || hasBrokenArabicMapping(before))) {
@@ -598,6 +601,9 @@ export function isPdfOcrPageImprovement(
       return nextDamage <= previousDamage
     }
     return next.characters >= current.characters
+  }
+  if (!preservesReferences(pageText(existing), pageText(candidate))) {
+    return false
   }
   const currentConfidence = current.confidence ?? -1
   const nextConfidence = next.confidence ?? -1

@@ -1,4 +1,5 @@
 import {
+  numericReferences,
   brokenGlyph,
   hasBrokenArabicMapping,
 } from '../nativeArabic'
@@ -66,16 +67,19 @@ function retainsWords(before: string, after: string) {
   return total > 0 && retained >= total * 0.9
 }
 
-/** Keep the order and script of Arabic-page quantities and mixed identifiers.
- * Ignore horizontal OCR spacing, but never join values across table rows. */
-export function preservesArabicReferences(before: string, after: string) {
-  if (!/\p{Script=Arabic}/u.test(before)) {
+/** Splitting adjoining quantities needs positioned native evidence.
+ * A retry may discover numbers on a previously empty scan. */
+export function preservesReferences(before: string, after: string) {
+  const saved = numericReferences(before)
+  if (!saved.length) {
     return true
   }
-  const references = (text: string) => text.replace(/[ \t]/gu, '')
-    .match(/\p{Script=Latin}+[-/]\p{Nd}+|\p{Nd}+(?:[.,٫٬]\p{Nd}+)*/gu) ?? []
-  const saved = references(before)
-  const next = references(after)
+  // Turning an inline amount into separate rows needs source verification.
+  const boundaries = (text: string) => text.match(/(?<=\p{Nd})[ \t]*\n\s*(?=\p{Nd})/gu)?.length
+  if (boundaries(before) !== boundaries(after)) {
+    return false
+  }
+  const next = numericReferences(after)
   return saved.length === next.length && saved.every((value, i) => value === next[i])
 }
 
@@ -92,9 +96,10 @@ export function isMynaCorrection(before: string, after: string) {
   if (next < previous * 0.95 || next > previous * 1.05) {
     return false
   }
-  // Keep page references and footnotes, allowing spacing changes within numbers.
-  const digits = (text: string) => text.replace(/[ \t]/gu, '').match(/\p{Nd}+/gu)?.join('|')
-  if (digits(before) !== digits(after) || !preservesArabicReferences(before, after)) {
+  // Permit a damaged letter-spaced reference to close up within its line.
+  const joined = before.replace(/(?<!\p{Nd})\p{Nd}(?:[ \t]\p{Nd}){2,}(?!\p{Nd})/gu,
+    group => group.replace(/[ \t]/gu, ''))
+  if (!preservesReferences(joined, after) || (!numericReferences(before).length && numericReferences(after).length)) {
     return false
   }
   return repairsOnlyMissingLetters(before, after) || retainsWords(before, after)
