@@ -100,7 +100,7 @@ pub(super) fn prefer_grid_preview(
 
 // Layouts can predate the current image classifier. Bound legacy JPEGs before
 // decoding and leave unfamiliar formats untouched.
-pub(crate) fn saved_image(jpeg: &str) -> Option<DynamicImage> {
+fn saved_image(jpeg: &str) -> Option<DynamicImage> {
     if jpeg.len() > 250_000 {
         return None;
     }
@@ -142,6 +142,28 @@ pub(crate) fn diagram(image: &DynamicImage) -> bool {
         })
     };
     stroke(h, w, false) && stroke(w, h, true)
+}
+
+/// Older layers saved diagrams without an artwork flag. Apply the same
+/// classification before exporting or reporting what a retry would discard.
+pub(crate) fn prepare_saved_visuals(blocks: &mut Vec<super::ReadingBlock>, printed: Option<u32>) {
+    use super::ReadingBlock;
+    remove_crop_noise(blocks, printed);
+    let body = ReadingBlock::has_body_text(blocks);
+    blocks.retain_mut(|block| {
+        if let ReadingBlock::PagePreview {
+            jpeg,
+            art: false,
+            uncovered,
+        } = block
+        {
+            if !*uncovered {
+                *uncovered = saved_image(jpeg).is_some_and(|image| diagram(&image));
+            }
+            return !body || *uncovered;
+        }
+        true
+    });
 }
 
 // A mask can contain a rule, flecks of ink or isolated type. Use the same
@@ -340,7 +362,26 @@ mod tests {
         let mut bytes = Cursor::new(Vec::new());
         page.write_to(&mut bytes, ImageFormat::Jpeg).unwrap();
         assert!(diagram(
-            &saved_image(&STANDARD.encode(bytes.into_inner())).unwrap()
+            &saved_image(&STANDARD.encode(bytes.get_ref())).unwrap()
+        ));
+        use super::super::ReadingBlock;
+        let mut blocks = vec![
+            ReadingBlock::PagePreview {
+                jpeg: STANDARD.encode(bytes.into_inner()),
+                art: false,
+                uncovered: false,
+            },
+            ReadingBlock::Paragraph(vec![
+                "Enough body text to hide an ordinary redundant preview.".into(),
+            ]),
+        ];
+        prepare_saved_visuals(&mut blocks, None);
+        assert!(matches!(
+            blocks[0],
+            ReadingBlock::PagePreview {
+                uncovered: true,
+                ..
+            }
         ));
         assert!(!diagram(&DynamicImage::new_luma8(200, 300)));
     }

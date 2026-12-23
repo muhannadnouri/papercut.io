@@ -547,30 +547,10 @@ pub(super) fn write_html(
         }
         reflow::separate_entries(blocks, seam_edges.get(index));
         reflow::restore_prose(blocks);
-        crate::document_uploads::pdf::visuals::remove_crop_noise(
+        crate::document_uploads::pdf::visuals::prepare_saved_visuals(
             blocks,
             labels.get(index).copied().flatten(),
         );
-        // Older OCR layouts lack an artwork marker. Inspect only a stored
-        // fallback that would otherwise be discarded.
-        if ReadingBlock::has_body_text(blocks) {
-            blocks.retain_mut(|block| {
-                use crate::document_uploads::pdf::visuals;
-                if let ReadingBlock::PagePreview {
-                    jpeg,
-                    art: false,
-                    uncovered,
-                } = block
-                {
-                    if !*uncovered {
-                        *uncovered = visuals::saved_image(jpeg)
-                            .is_some_and(|image| visuals::diagram(&image));
-                    }
-                    return *uncovered;
-                }
-                true
-            });
-        }
     }
     let arabic = predominantly_arabic(
         pages

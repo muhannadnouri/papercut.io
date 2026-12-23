@@ -241,7 +241,7 @@ pub(crate) fn get_pdf_page_text_layer<R: Runtime>(
         Some(PageOcr::Myna { reading_layout, .. }) => reading_layout.take().unwrap_or_default(),
         None => Vec::new(),
     };
-    super::visuals::remove_crop_noise(&mut layout, None);
+    super::visuals::prepare_saved_visuals(&mut layout, None);
     let has_preview = layout.iter().any(|block| {
         matches!(
             block,
