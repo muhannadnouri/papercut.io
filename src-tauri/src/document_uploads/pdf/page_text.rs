@@ -593,6 +593,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn saved_tables_round_trip_across_the_old_eight_column_limit() {
+        for columns in [2, 8, 9, 16, 17] {
+            let blocks = (0..columns * 3)
+                .map(|order| {
+                    serde_json::json!({
+                        "text":"١\n", "order":order, "bounds":[10,10,10,10]
+                    })
+                })
+                .collect::<Vec<_>>();
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "schemaVersion": 1, "pageIndex": 0, "width": 200, "height": 200,
+                "ocr": {"engine":"myna","modelRevision":"a".repeat(40),"textRotation":0,
+                    "readingLayout":[{"kind":"table","value":{
+                        "headers":1,"rows":vec![vec!["١"; columns]; 3]
+                    }}]},
+                "blocks": blocks
+            }))
+            .unwrap();
+            let result = decode_layer(&bytes, 0);
+            if columns > 16 {
+                assert!(result.unwrap_err().contains("layout is invalid"));
+                continue;
+            }
+            let layer = result.unwrap();
+            assert_eq!(
+                decode_layer(&encode_layer(&layer).unwrap(), 0).unwrap(),
+                layer
+            );
+        }
+    }
+
+    #[test]
     fn mixed_rotations_round_trip_and_require_one_cardinal_angle_per_line() {
         let mut layer: PageTextLayer = serde_json::from_value(serde_json::json!({
             "schemaVersion": 2, "pageIndex": 0, "width": 200, "height": 200,

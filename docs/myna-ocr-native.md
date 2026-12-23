@@ -181,6 +181,14 @@ letters and falls back to the document direction for a tie. Re-export can also
 protect diagrams in older previews and show flagged interleaved columns as a
 scan when the saved preview is available.
 
+**Before downgrading**, back up your library. This build reads tables with
+2–16 columns. Older builds with an eight-column limit reject the entire
+saved text layer on a page containing a wider table. The original PDF
+remains available, but text selection, narration and table export can be
+affected. Reopen the library in a compatible build before running OCR
+again. An older build can replace the saved result during a successful
+retry, and upgrading again cannot undo that replacement.
+
 Increment the layout version when recognition changes the output of a staged
 page. Resuming requires both the current version and matching model revision.
 A version change alone never discards a committed result.
