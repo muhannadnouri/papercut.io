@@ -46,11 +46,13 @@ pub(super) fn prefer_grid_preview(
         .filter(|b| b.text.chars().any(char::is_numeric))
         .count();
     let total = page.blocks.len();
-    if short.len() * 5 < total * 4 || numeric * 5 < total {
+    let mostly_short = short.len() * 5 >= total * 4;
+    let numeric_grid = numeric * 5 >= total;
+    if !mostly_short || !numeric_grid {
         return;
     }
     // Only relative positions matter. Map vertical baselines back to reading order.
-    let points: Vec<_> = short
+    let mut points: Vec<_> = short
         .iter()
         .map(|block| {
             let [x, y, w, h] = block.bounds;
@@ -69,20 +71,24 @@ pub(super) fn prefer_grid_preview(
         .select_nth_unstable_by(mid, f32::total_cmp)
         .1
         .max(1.);
-    let mut columns = 0;
-    let mut cells = 0;
-    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
-    // Require three sustained vertical runs, covering most of the page.
-    for col in points.chunk_by(|a, b| (a.0 - b.0).abs() <= unit * 1.5 && b.1 - a.1 >= unit) {
-        if col.len() >= 3 {
-            columns += 1;
-            cells += col.len();
-            left = left.min(col[0].0);
-            right = right.max(col[0].0);
+    if !column_runs(&points, unit, total) {
+        // Interleaved columns still jump back up the page. A normal
+        // row-by-row list must never qualify just because it aligns.
+        let resets = points
+            .windows(2)
+            .filter(|p| p[0].1 - p[1].1 >= unit * 2.)
+            .take(2)
+            .count();
+        if resets < 2 {
+            return;
         }
-    }
-    if columns < 3 || cells * 2 < total || right - left <= unit * 6. {
-        return;
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for col in points.chunk_by_mut(|a, b| (a.0 - b.0).abs() <= unit * 1.5) {
+            col.sort_by(|a, b| a.1.total_cmp(&b.1));
+        }
+        if !column_runs(&points, unit, total) {
+            return;
+        }
     }
     if let Some(ReadingBlock::PagePreview { art, .. }) = layout.first_mut() {
         *art = true;
@@ -96,6 +102,22 @@ pub(super) fn prefer_grid_preview(
             },
         );
     }
+}
+
+fn column_runs(points: &[(f32, f32, f32)], unit: f32, total: usize) -> bool {
+    let mut columns = 0;
+    let mut cells = 0;
+    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+    // Require three sustained vertical runs, covering most of the page.
+    for col in points.chunk_by(|a, b| (a.0 - b.0).abs() <= unit * 1.5 && b.1 - a.1 >= unit) {
+        if col.len() >= 3 {
+            columns += 1;
+            cells += col.len();
+            left = left.min(col[0].0);
+            right = right.max(col[0].0);
+        }
+    }
+    columns >= 3 && cells * 2 >= total && right - left > unit * 6.
 }
 
 // Layouts can predate the current image classifier. Bound legacy JPEGs before
@@ -280,6 +302,29 @@ mod tests {
             }))
             .unwrap();
         let original = page.clone();
+        for (count, numbers, expected) in [
+            (11, 11, false),
+            (12, 2, false),
+            (12, 3, true),
+            (16, 16, true),
+        ] {
+            let mut interleaved = original.clone();
+            interleaved.blocks.truncate(count);
+            // Read two rows at a time across columns, breaking every vertical run.
+            interleaved
+                .blocks
+                .sort_by_key(|b| (b.order % 4 / 2, b.order / 4, b.order % 2));
+            for (i, block) in interleaved.blocks.iter_mut().enumerate() {
+                block.order = i as u32;
+                if i >= numbers {
+                    block.text = "بيانات".into();
+                }
+            }
+            let before = interleaved.clone();
+            prefer_grid_preview(&mut interleaved, || Some("preview".into()));
+            assert_eq!(interleaved != before, expected);
+            assert_eq!(interleaved.blocks, before.blocks);
+        }
         prefer_grid_preview(&mut page, || None);
         assert_eq!(page, original);
         prefer_grid_preview(&mut page, || Some("source".into()));
