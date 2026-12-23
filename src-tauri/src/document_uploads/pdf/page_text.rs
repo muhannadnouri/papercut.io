@@ -11,6 +11,8 @@ const SCHEMA_VERSION: u32 = 1;
 const PAGE_TEXT_DIR: &str = "page-text";
 const OCR_TEXT_MARKER_FILE: &str = ".has-ocr-text";
 const MAX_LAYER_BYTES: u64 = 4 * 1024 * 1024;
+// Recognition and persisted layouts must agree on the allocation bound.
+pub(super) const MAX_TABLE_COLUMNS: usize = 16;
 const MAX_BLOCKS: usize = 50_000;
 const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 
@@ -37,6 +39,9 @@ pub(crate) enum ReadingBlock {
         jpeg: String,
         #[serde(default)]
         art: bool,
+        // A text page can still contain artwork that no figure crop represents.
+        #[serde(default)]
+        uncovered: bool,
     },
     Footnote {
         number: u16,
@@ -45,7 +50,84 @@ pub(crate) enum ReadingBlock {
     Table {
         rows: Vec<Vec<Option<String>>>,
         headers: usize,
+        // The direction used to order the stored cells, independent of surrounding prose.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rtl: Option<bool>,
     },
+}
+
+pub(crate) fn number_cell(text: &str) -> bool {
+    text.chars().any(char::is_numeric)
+        && text
+            .chars()
+            .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%٪[]()٫٬:/".contains(c))
+}
+
+impl ReadingBlock {
+    /// Twin chart axes can look like a sparse grid. Saved layouts lack
+    /// coordinates, so require two distinct, evenly spaced scales with an
+    /// almost empty gutter. Keep every label, including stray plot text.
+    pub(crate) fn demote_chart_axes(&mut self) {
+        let Self::Table {
+            rows, headers: 0, ..
+        } = self
+        else {
+            return;
+        };
+        if rows.len() < 4
+            || rows.iter().any(|row| row.len() != 3)
+            || rows.iter().filter(|row| row[1].is_some()).count() > 1
+        {
+            return;
+        }
+        let step = |column: usize| -> Option<i64> {
+            let mut ticks = rows.iter().map(|row| {
+                let text = row[column].as_deref()?.trim();
+                if text.chars().any(char::is_whitespace) {
+                    return None;
+                }
+                page_number(text).map(i64::from)
+            });
+            let first = ticks.next()??;
+            let second = ticks.next()??;
+            let delta = second - first;
+            let mut previous = second;
+            for tick in ticks {
+                let value = tick?;
+                if value - previous != delta {
+                    return None;
+                }
+                previous = value;
+            }
+            Some(delta)
+        };
+        if let (Some(left), Some(right)) = (step(0), step(2)) {
+            if left != right && left.signum() == right.signum() {
+                *self = Self::Paragraph(
+                    rows.iter()
+                        .map(|row| row.iter().flatten().cloned().collect::<Vec<_>>().join(" "))
+                        .collect(),
+                );
+            }
+        }
+    }
+
+    /// Ignore page numbers, headings and captions when deciding whether text can
+    /// stand on its own. Count letters rather than bytes or space-separated words.
+    pub(crate) fn has_body_text(blocks: &[Self]) -> bool {
+        const MIN_BODY_LETTERS: usize = 32;
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Self::Paragraph(lines) | Self::List(lines) => Some(lines),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|line| line.chars())
+            .filter(|c| c.is_alphabetic())
+            .nth(MIN_BODY_LETTERS - 1)
+            .is_some()
+    }
 }
 
 /// Keep the original OCR token when a contents destination is uncertain.
@@ -76,6 +158,10 @@ pub(crate) enum PageOcr {
     Myna {
         model_revision: String,
         text_rotation: u16,
+        // Mixed pages store one display angle per ordered line. Older
+        // sidecars use the page angle and omit this field entirely.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        block_rotations: Vec<u16>,
         #[serde(default)]
         layout_version: u8,
         #[serde(default)]
@@ -89,7 +175,7 @@ pub(crate) enum PageOcr {
 
 impl PageTextLayer {
     pub(crate) fn has_ocr_text(&self) -> bool {
-        // Version 2 uses filtered native runs, which also require indexed Find.
+        // Version 2 uses filtered or reordered native runs, which also require indexed Find.
         self.schema_version == 2
             || (self.ocr.is_some() && !self.blocks.is_empty())
             || self.blocks.iter().any(|block| block.confidence.is_some())
@@ -120,6 +206,17 @@ pub(crate) const STYLE_BOLD: u8 = 1;
 pub(crate) const STYLE_ITALIC: u8 = 2;
 pub(crate) const STYLE_SUPERSCRIPT: u8 = 4;
 
+pub(crate) fn navigation_entry(text: &str) -> bool {
+    let Some((label, last)) = text.trim().rsplit_once(char::is_whitespace) else {
+        return false;
+    };
+    let digit = |c: char| matches!(c, '0'..='9'|'٠'..='٩'|'۰'..='۹');
+    label.split_whitespace().count() <= 9
+        && label.chars().any(char::is_alphabetic)
+        && last.chars().any(digit)
+        && last.chars().all(|c| digit(c) || ",،–-f.".contains(c))
+}
+
 /// Decimal page labels may use either Arabic digit set or Western digits.
 pub(crate) fn page_number(text: &str) -> Option<u32> {
     let mut digits = text.chars().filter(|c| !c.is_whitespace());
@@ -132,6 +229,20 @@ pub(crate) fn page_number(text: &str) -> Option<u32> {
     digits.try_fold(first, |number, c| {
         number.checked_mul(10)?.checked_add(digit(c)?)
     })
+}
+
+/// Match Myna's reading order when displaying saved cells. Numbers carry
+/// values in either direction, so only letters vote on column order.
+pub(crate) fn right_to_left(text: impl Iterator<Item = char>, fallback: bool) -> bool {
+    use icu_properties::{props::BidiClass, CodePointMapData};
+    let bidi = CodePointMapData::<BidiClass>::new();
+    let (left, right) = text
+        .filter(|c| c.is_alphabetic())
+        .fold((0, 0), |(left, right), c| match bidi.get(c) {
+            BidiClass::RightToLeft | BidiClass::ArabicLetter => (left, right + 1),
+            _ => (left + 1, right),
+        });
+    right > left || (right == left && fallback)
 }
 
 /// Arabic script is shared by multiple languages. Detect script without
@@ -340,14 +451,30 @@ fn valid_reading_layout(layout: &[ReadingBlock], text_blocks: usize) -> bool {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || b"+/=".contains(&byte))
         }
-        ReadingBlock::Table { rows, headers } => {
+        ReadingBlock::Table { rows, headers, .. } => {
             let has_body = rows.len() >= 3 && *headers < rows.len();
             has_body
-                && (2..=8).contains(&rows[0].len())
+                && (2..=MAX_TABLE_COLUMNS).contains(&rows[0].len())
                 && rows.iter().all(|row| row.len() == rows[0].len())
         }
         _ => true,
     })
+}
+
+#[test]
+fn validates_the_same_column_limit_as_recognition() {
+    let valid = |columns| {
+        valid_reading_layout(
+            &[ReadingBlock::Table {
+                rtl: None,
+                rows: vec![vec![Some("١".into()); columns]; 3],
+                headers: 1,
+            }],
+            3 * columns,
+        )
+    };
+    assert!(valid(MAX_TABLE_COLUMNS));
+    assert!(!valid(MAX_TABLE_COLUMNS + 1));
 }
 
 /// Enforce the sidecar trust boundary on both writes and reads. Derived files
@@ -373,11 +500,22 @@ pub(super) fn validate(layer: &PageTextLayer) -> Result<(), String> {
     if let Some(PageOcr::Myna {
         model_revision,
         text_rotation,
+        block_rotations,
         reading_layout,
         blank_page,
         ..
     }) = &layer.ocr
     {
+        if !block_rotations.is_empty()
+            && (*text_rotation != 0
+                || block_rotations.len() != layer.blocks.len()
+                || block_rotations
+                    .iter()
+                    .any(|turn| !matches!(turn, 0 | 90 | 180 | 270))
+                || layer.blocks.iter().any(|block| !block.text.ends_with('\n')))
+        {
+            return Err("Invalid PDF text line rotations".into());
+        }
         if *blank_page
             && (!layer.blocks.is_empty()
                 || reading_layout
@@ -453,6 +591,64 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
+
+    #[test]
+    fn saved_tables_round_trip_across_the_old_eight_column_limit() {
+        for columns in [2, 8, 9, 16, 17] {
+            let blocks = (0..columns * 3)
+                .map(|order| {
+                    serde_json::json!({
+                        "text":"١\n", "order":order, "bounds":[10,10,10,10]
+                    })
+                })
+                .collect::<Vec<_>>();
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "schemaVersion": 1, "pageIndex": 0, "width": 200, "height": 200,
+                "ocr": {"engine":"myna","modelRevision":"a".repeat(40),"textRotation":0,
+                    "readingLayout":[{"kind":"table","value":{
+                        "headers":1,"rows":vec![vec!["١"; columns]; 3]
+                    }}]},
+                "blocks": blocks
+            }))
+            .unwrap();
+            let result = decode_layer(&bytes, 0);
+            if columns > 16 {
+                assert!(result.unwrap_err().contains("layout is invalid"));
+                continue;
+            }
+            let layer = result.unwrap();
+            assert_eq!(
+                decode_layer(&encode_layer(&layer).unwrap(), 0).unwrap(),
+                layer
+            );
+        }
+    }
+
+    #[test]
+    fn mixed_rotations_round_trip_and_require_one_cardinal_angle_per_line() {
+        let mut layer: PageTextLayer = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 2, "pageIndex": 0, "width": 200, "height": 200,
+            "ocr": {"engine":"myna","modelRevision":"a".repeat(40),
+                    "textRotation":0,"blockRotations":[0,270]},
+            "blocks":[{"text":"Title\n","order":0,"bounds":[10,10,100,15]},
+                      {"text":"عدن ٢١\n","order":1,"bounds":[20,50,15,80]}]
+        }))
+        .unwrap();
+        assert_eq!(
+            decode_layer(&encode_layer(&layer).unwrap(), 0).unwrap(),
+            layer
+        );
+        for invalid in [vec![0], vec![0, 45]] {
+            let Some(PageOcr::Myna {
+                block_rotations, ..
+            }) = &mut layer.ocr
+            else {
+                unreachable!()
+            };
+            *block_rotations = invalid;
+            assert!(validate(&layer).is_err());
+        }
+    }
 
     #[test]
     fn page_text_layer_replaces_atomically_and_rejects_invalid_geometry() {

@@ -61,6 +61,8 @@ export function hasFormattingWarnings(document: UploadedDocument) {
 
 export type LibraryNoticeTone = Exclude<DocumentImportStatus['status'], 'cancelled'> | 'info' | 'warning'
 
+/** Tone also controls dismissal. Surface partial failures before cancellation
+ * or duplicates so the list of files needing attention stays available. */
 export function libraryNoticeTone(status: DocumentImportStatus): LibraryNoticeTone {
   const { batchResult: batch, deleteResult: deletion } = status
   const needsRecovery = status.message === PDF_OCR_INTERRUPTED || status.recognitionDeferred

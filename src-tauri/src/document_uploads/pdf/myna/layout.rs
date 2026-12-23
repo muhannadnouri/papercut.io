@@ -2,13 +2,14 @@
 //! Reading order uses whitespace cuts in the upright page. Tables require
 //! repeated cell alignment and numeric rows before they receive table semantics.
 
+use super::super::number_cell;
+use super::super::page_text::MAX_TABLE_COLUMNS;
 use super::page::Line;
 use crate::document_uploads::pdf::{
-    catalog_number, heading_label_tail, page_number, predominantly_arabic, ContentsPage,
-    ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
+    catalog_number, heading_label_tail, index_entry_complete, navigation_entry, page_number,
+    predominantly_arabic, ContentsPage, ReadingBlock, STYLE_BOLD, STYLE_SUPERSCRIPT,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use icu_properties::{props::BidiClass, CodePointMapData};
 use image::{DynamicImage, GenericImageView};
 
 // Coverage rectangles are page coordinates [left, top, right, bottom].
@@ -24,7 +25,7 @@ pub(super) fn analyze<'a>(
         return (Vec::new(), Vec::new(), Vec::new());
     };
     let unit = unit.max(1.0);
-    let rtl = right_to_left(lines);
+    let rtl = super::super::right_to_left(lines.iter().flat_map(|line| line.text.chars()), false);
     let mut ordered: Vec<_> = lines.iter().collect();
     // Short table cells may keep some vertical drift after deskew.
     let overlap = if deskewed { 0.4 } else { 0.5 };
@@ -50,7 +51,9 @@ pub(super) fn analyze<'a>(
     let mut ordered = Vec::with_capacity(lines.len());
     let mut index = 0;
     while index < rows.len() {
-        if let Some((count, table)) = table_at(&rows[index..], unit, rtl) {
+        if let Some((count, mut table)) = table_at(&rows[index..], unit, rtl) {
+            // Consume the whole group so its tail cannot become another table.
+            table.demote_chart_axes();
             text_blocks(
                 std::mem::take(&mut pending),
                 unit,
@@ -60,7 +63,16 @@ pub(super) fn analyze<'a>(
                 &mut result,
                 &mut covered,
             );
-            ordered.extend(rows[index..index + count].iter().flatten().copied());
+            for row in &mut rows[index..index + count] {
+                if let ReadingBlock::Table {
+                    rtl: Some(direction),
+                    ..
+                } = &table
+                {
+                    sort_inline(row, *direction);
+                }
+                ordered.extend(row.iter().copied());
+            }
             result.push(table);
             index += count;
         } else {
@@ -405,7 +417,7 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
     let mut length = 0;
     for row in rows {
         if row.len() < 2
-            || row.len() > 8
+            || row.len() > MAX_TABLE_COLUMNS
             || row
                 .iter()
                 .any(|line| line.text.split_whitespace().count() > 7)
@@ -424,16 +436,40 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
         return None;
     }
     let template = rows[..length].iter().max_by_key(|row| row.len())?;
+    if template.len() > 8 {
+        // A footer with a page number can align to two of the columns.
+        // Leave sparse edges for the normal text pass.
+        let sparse = |row: &Vec<&Line>| row.len() * 2 < template.len();
+        if sparse(&rows[0]) {
+            return None;
+        }
+        while sparse(&rows[length - 1]) {
+            length -= 1;
+        }
+    }
+    // A translated introduction can outweigh every label in the table.
+    // Choose the label edge before counting numeric cells in the other columns.
+    let rtl = super::super::right_to_left(
+        rows[..length]
+            .iter()
+            .flatten()
+            .flat_map(|line| line.text.chars()),
+        rtl,
+    );
     let mut columns = template.clone();
     sort_inline(&mut columns, rtl);
-    if columns.windows(2).any(|pair| {
+    let mut tight = false;
+    for pair in columns.windows(2) {
         let left = pair[0].layout_bounds;
         let right = pair[1].layout_bounds;
-        (right[0] - left[2]).max(left[0] - right[2]) < unit
-    }) {
-        return None;
+        let gap = (right[0] - left[2]).max(left[0] - right[2]);
+        if gap < unit * 0.5 {
+            return None;
+        }
+        tight |= gap < unit;
     }
     let mut mapped = Vec::new();
+    let mut dense_rows = 0;
     let mut numeric_rows = 0;
     let mut headers = 0;
     for row in &rows[..length] {
@@ -464,6 +500,9 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
             .count();
         if numeric > 0 {
             numeric_rows += 1;
+            if numeric * 2 >= columns.len() {
+                dense_rows += 1;
+            }
         } else if numeric_rows == 0 {
             headers += 1;
         } else {
@@ -471,20 +510,19 @@ fn table_at(rows: &[Vec<&Line>], unit: f32, rtl: bool) -> Option<(usize, Reading
         }
         mapped.push(cells);
     }
+    // A single long row could be a line of labels above unrelated text.
+    // Require repeated alignment across most of a wide numeric grid.
+    if (columns.len() > 8 || tight) && (dense_rows < 3 || dense_rows * 2 < numeric_rows) {
+        return None;
+    }
     (numeric_rows >= 2).then_some((
         length,
         ReadingBlock::Table {
+            rtl: Some(rtl),
             rows: mapped,
             headers,
         },
     ))
-}
-
-fn number_cell(text: &str) -> bool {
-    text.chars().any(char::is_numeric)
-        && text
-            .chars()
-            .all(|c| c.is_numeric() || c.is_whitespace() || ".,+-−%[]()٫٬:/".contains(c))
 }
 
 /// Merge adjacent display lines only when their alignment and type size match.
@@ -619,9 +657,13 @@ fn text_blocks<'a>(
                 let previous_ends = old.text.trim_end().ends_with(['.', '!', '?', '。', '؟']);
                 let new_column = overlap <= 0.0 || b[1] < a[1];
                 let extra_spacing = b[1] - a[3] > 0.95 * unit;
-                let indented_sentence = indent > 0.8 * unit && previous_ends;
+                // In a hanging index, a deeper line continues the previous
+                // label. The leading edge is on the right for RTL columns.
+                let continuation = index_page && indent > 0.8 * unit;
+                let indented_sentence = !index_page && indent > 0.8 * unit && previous_ends;
                 let new_subject = index_page
-                    && navigation_entry(&old.text)
+                    && !continuation
+                    && index_entry_complete(&old.text)
                     && line.text.starts_with(char::is_alphabetic);
                 let hanging_indent = indent < -0.8 * unit && (index_page || bibliography);
                 new_column || extra_spacing || indented_sentence || new_subject || hanging_indent
@@ -637,18 +679,6 @@ fn text_blocks<'a>(
         blocks.push(ReadingBlock::List(items));
     }
     flush_paragraph(&mut paragraph, blocks);
-}
-
-fn navigation_entry(text: &str) -> bool {
-    let Some((label, last)) = text.trim().rsplit_once(char::is_whitespace) else {
-        return false;
-    };
-    label.split_whitespace().count() <= 9
-        && label.chars().any(char::is_alphabetic)
-        && last.chars().any(|c| c.is_ascii_digit())
-        && last
-            .chars()
-            .all(|c| c.is_ascii_digit() || ",–-f.".contains(c))
 }
 
 fn flush_paragraph(paragraph: &mut Vec<String>, blocks: &mut Vec<ReadingBlock>) {
@@ -866,6 +896,8 @@ pub(super) fn insert_native_images(
             continue;
         }
         let image = raster.crop_imm(left, top, right - left, bottom - top);
+        // A merged line can span an inline icon. Leave mask removal to
+        // remove_crop_noise, which checks the painted pixels on saved pages too.
         let Some(figure) = cropped_figure(String::new(), &image, raster.width()) else {
             complete = false;
             continue;
@@ -1146,19 +1178,6 @@ fn midpoint(line: &Line) -> f32 {
     (line.layout_bounds[1] + line.layout_bounds[3]) * 0.5
 }
 
-fn right_to_left(lines: &[Line]) -> bool {
-    let bidi = CodePointMapData::<BidiClass>::new();
-    let (left, right) = lines
-        .iter()
-        .flat_map(|line| line.text.chars())
-        .filter(|c| c.is_alphabetic())
-        .fold((0, 0), |(left, right), c| match bidi.get(c) {
-            BidiClass::RightToLeft | BidiClass::ArabicLetter => (left, right + 1),
-            _ => (left + 1, right),
-        });
-    right > left
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1287,6 +1306,116 @@ mod tests {
     }
 
     #[test]
+    fn wide_grids_require_repeated_numeric_rows_and_respect_direction() {
+        for (width, dense, expected) in [
+            (9, true, true),
+            (16, true, true),
+            (17, true, false),
+            (12, false, false),
+        ] {
+            let mut lines = vec![];
+            for j in 0..4 {
+                for i in 0..width {
+                    let x = i as f32 * 40.;
+                    let y = j as f32 * 16.;
+                    let label = if i == width - 1 {
+                        "عدن"
+                    } else if i == 0 || dense {
+                        "١٢٫٤"
+                    } else {
+                        "نص"
+                    };
+                    lines.push(line(label, [x, y, x + 20., y + 10.]));
+                }
+            }
+            let (_, blocks, _) = analyze(&lines, false, None);
+            assert_eq!(
+                matches!(blocks.as_slice(), [ReadingBlock::Table{rows,..}]
+                if rows[0].len()==width && rows[0][0].as_deref()==Some("عدن")),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn wide_table_stops_before_a_numbered_footer() {
+        let mut lines = vec![];
+        for i in 0..27 {
+            let x = (i % 9) as f32 * 40.;
+            let y = (i / 9) as f32 * 14.;
+            lines.push(line("17", [x, y, x + 15., y + 10.]));
+        }
+        lines.push(line("Report", [0., 42., 15., 52.]));
+        lines.push(line("151", [40., 42., 55., 52.]));
+        let (_, blocks, _) = analyze(&lines, false, None);
+        assert!(matches!(&blocks[0], ReadingBlock::Table{rows,..} if rows.len()==3));
+        assert!(blocks.len() > 1);
+    }
+
+    #[test]
+    fn chart_ticks_keep_their_labels_without_table_semantics() {
+        let mut lines = Vec::new();
+        for (i, tick) in ["١٠", "٨", "٦", "٤", "٢"].iter().enumerate() {
+            let y = i as f32 * 15.;
+            lines.push(line(tick, [10., y, 20., y + 10.]));
+            if i == 1 {
+                lines.push(line("س", [100., y, 110., y + 10.]));
+            }
+            lines.push(line(&(75 - i * 5).to_string(), [200., y, 210., y + 10.]));
+        }
+        let (ordered, blocks, _) = analyze(&lines, false, None);
+        assert_eq!(ordered.len(), lines.len());
+        assert!(
+            matches!(blocks.as_slice(), [ReadingBlock::Paragraph(labels)]
+            if labels.len() == 5 && labels[1].contains("س") && labels[1].contains("٨")),
+            "{blocks:?}"
+        );
+        lines.last_mut().unwrap().text = "51".into();
+        assert!(matches!(
+            analyze(&lines, false, None).1.as_slice(),
+            [ReadingBlock::Table { .. }]
+        ));
+    }
+
+    #[test]
+    fn table_order_is_local_to_the_grid() {
+        for (rtl, intro, label) in [
+            (
+                true,
+                "The following table compares stations along the coast.",
+                "عدن",
+            ),
+            (
+                false,
+                "يقارن الجدول التالي بين المحطات المختلفة على طول الساحل",
+                "Aden",
+            ),
+        ] {
+            for width in [2, 9] {
+                let mut lines = vec![line(intro, [0., 0., 350., 10.])];
+                for row in 0..4 {
+                    let y = 100. + row as f32 * 15.;
+                    for col in 0..width {
+                        let x = col as f32 * 45.;
+                        let text = if col == (if rtl { width - 1 } else { 0 }) {
+                            label
+                        } else {
+                            "١٢"
+                        };
+                        lines.push(line(text, [x, y, x + 20., y + 10.]));
+                    }
+                }
+                let (ordered, layout, _) = analyze(&lines, false, None);
+                assert_eq!(ordered[1].text, label);
+                assert!(
+                    matches!(layout.last(), Some(ReadingBlock::Table {rows, rtl: Some(direction), ..})
+                    if *direction == rtl && rows.len()==4 && rows[0][0].as_deref()==Some(label))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn arabic_numeric_table_is_not_a_contents_page() {
         let mut lines = Vec::new();
         for (i, text) in [
@@ -1343,6 +1472,44 @@ mod tests {
             ordered.iter().map(|line| &line.text).collect::<Vec<_>>(),
             expected.iter().collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn hanging_rows_stay_with_their_index_entry() {
+        for rtl in [false, true] {
+            let mut lines = Vec::new();
+            for (row, text) in [
+                "Author, 11",
+                "later works, 23",
+                "Bridge, 29",
+                "Cedar, 36",
+                "Delta, 44",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let y = 20. + row as f32 * 14.;
+                let indent = if row == 1 { 15. } else { 0. };
+                let bounds = if rtl {
+                    [10., y, 190. - indent, y + 10.]
+                } else {
+                    [10. + indent, y, 190., y + 10.]
+                };
+                lines.push(line(text, bounds));
+            }
+            let mut blocks = Vec::new();
+            text_blocks(
+                lines.iter().collect(),
+                10.,
+                rtl,
+                None,
+                &mut Vec::new(),
+                &mut blocks,
+                &mut Vec::new(),
+            );
+            assert_eq!(blocks.len(), 4, "{blocks:?}");
+            assert!(matches!(&blocks[0],ReadingBlock::Paragraph(lines) if lines.len()==2));
+        }
     }
 
     #[test]
@@ -1468,6 +1635,40 @@ mod tests {
         assert!(caption.is_empty());
         let decoded = image::load_from_memory(&STANDARD.decode(jpeg).unwrap()).unwrap();
         assert_eq!(decoded.dimensions(), (10, 10));
+    }
+
+    #[test]
+    fn skips_text_masks_without_losing_an_inline_or_neighboring_icon() {
+        let mut body = line(
+            "هذا نص عربي طويل لاختبار الصور داخل السطر وخارجه",
+            [10., 10., 90., 20.],
+        );
+        body.source = "text";
+        let mut blocks = vec![ReadingBlock::Paragraph(vec![body.text.clone()])];
+        let mut covered = vec![];
+        let mut raster = image::RgbImage::from_pixel(100, 100, image::Rgb([255; 3]));
+        for y in 10..20 {
+            for x in 44..54 {
+                raster.put_pixel(x, y, image::Rgb([0, 180, 0]));
+            }
+            raster.put_pixel(77, y, image::Rgb([0; 3]));
+            raster.put_pixel(77, y + 30, image::Rgb([0, 0, 255]));
+        }
+        assert!(insert_native_images(
+            &mut blocks,
+            &[body],
+            &DynamicImage::ImageRgb8(raster),
+            100.,
+            100.,
+            &[
+                [76., 10., 10., 10.],
+                [44., 10., 10., 10.],
+                [76., 40., 10., 10.]
+            ],
+            &mut covered
+        ));
+        crate::document_uploads::pdf::visuals::remove_crop_noise(&mut blocks, None);
+        assert_eq!(blocks.len(), 3);
     }
 
     #[test]

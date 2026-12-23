@@ -1,5 +1,6 @@
 use super::html::{join_lines, line_separator};
 use super::*;
+use crate::document_uploads::pdf::ReadingMargins;
 use std::io::Cursor;
 
 #[test]
@@ -31,12 +32,12 @@ fn removes_repeated_edge_furniture_and_keeps_sequential_print_labels() {
         })
         .collect::<Vec<_>>();
     let edges = (10..13)
-        .map(|number| {
-            vec![
+        .map(|number| ReadingMargins {
+            top: vec![
                 "Long Running Header Listing Multiple Authors And Contributors To The Volume"
                     .into(),
-                number.to_string(),
-            ]
+            ],
+            bottom: vec![number.to_string()],
         })
         .collect::<Vec<_>>();
     let labels = remove_running_furniture(&mut pages, &edges);
@@ -51,11 +52,14 @@ fn rejects_conflicting_print_number_runs_inside_a_stable_sequence() {
     let numbers = [1, 2, 3, 4, 20, 21, 7, 8, 9, 10, 1, 2];
     let edges: Vec<_> = numbers
         .iter()
-        .map(|number| vec![number.to_string()])
+        .map(|number| ReadingMargins {
+            bottom: vec![number.to_string()],
+            ..Default::default()
+        })
         .collect();
     let mut pages: Vec<_> = edges
         .iter()
-        .map(|lines| vec![ReadingBlock::Paragraph(lines.clone())])
+        .map(|lines| vec![ReadingBlock::Paragraph(lines.bottom.clone())])
         .collect();
     let labels = remove_running_furniture(&mut pages, &edges);
     assert_eq!(&labels[4..6], &[None, None]);
@@ -90,7 +94,17 @@ fn arabic_numbers_and_direction_preserve_verified_destinations() {
     ];
     let labels = remove_running_furniture(
         &mut pages,
-        &[vec![], vec!["٩".into(), "١٢".into()], vec!["۱۳".into()]],
+        &[
+            Default::default(),
+            ReadingMargins {
+                bottom: vec!["٩".into(), "١٢".into()],
+                ..Default::default()
+            },
+            ReadingMargins {
+                bottom: vec!["۱۳".into()],
+                ..Default::default()
+            },
+        ],
     );
     assert!(
         matches!(&pages[1][0], ReadingBlock::Paragraph(lines) if lines.last().is_some_and(|line| line == "٩"))
@@ -112,6 +126,7 @@ fn arabic_numbers_and_direction_preserve_verified_destinations() {
     .unwrap();
     let html = String::from_utf8(html).unwrap();
     assert!(html.contains(r#"<html lang="und-Arab" dir="rtl">"#));
+    assert!(html.contains("h1, h2, h3, h4, p, li, figcaption { overflow-wrap: anywhere }"));
     assert!(html.contains(r#"<p id="page-2-block-1" dir="rtl" lang="und-Arab">PDF تاريخ العلوم"#));
     assert!(html.contains(r##"<a href="#page-2">تاريخ العلوم العربية الحديثة</a>"##));
     assert!(html.contains(r#"<span>النتائج النهائية للدراسة</span><span class="uncertain-page""#));
@@ -462,7 +477,11 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
     let paragraph = |text: &str| ReadingBlock::Paragraph(vec![text.into()]);
     let pages = vec![
         vec![paragraph("The expedition followed the river,")],
-        vec![paragraph("through the valley and across")],
+        vec![
+            serde_json::from_str(r#"{"kind":"pagePreview","value":{"jpeg":"/9j/legacy"}}"#)
+                .unwrap(),
+            paragraph("through the winding valley and across"),
+        ],
         vec![
             paragraph("the bridge before returning."),
             ReadingBlock::Figure {
@@ -478,8 +497,9 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
             ..Default::default()
         },
         ReadingSeamEdges {
-            top: HashSet::from(["through the valley and across".into()]),
-            bottom: HashSet::from(["through the valley and across".into()]),
+            top: HashSet::from(["through the winding valley and across".into()]),
+            bottom: HashSet::from(["through the winding valley and across".into()]),
+            ..Default::default()
         },
         ReadingSeamEdges {
             top: HashSet::from(["the bridge before returning.".into()]),
@@ -514,7 +534,8 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
                 .split("</p>")
                 .next()
                 .unwrap();
-            assert!(paragraph.contains("through the valley and across"));
+            assert!(!html.contains("/9j/legacy"));
+            assert!(paragraph.contains("through the winding valley and across"));
             assert!(paragraph.contains("the bridge before returning."));
             for page in 1..=3 {
                 assert_eq!(html.matches(&format!(r#"id="page-{page}""#)).count(), 1);
@@ -531,8 +552,73 @@ fn both_export_options_keep_a_three_page_sentence_and_source_navigation() {
                 html.matches("data-papercut-pdf-link=").count(),
                 if show_source_page_links { 5 } else { 1 }
             );
-            assert_eq!(html.matches("through the valley and across").count(), 1);
+            assert_eq!(
+                html.matches("through the winding valley and across")
+                    .count(),
+                1
+            );
         }
+    }
+}
+
+#[test]
+fn arabic_prose_keeps_review_warnings_and_only_necessary_previews() {
+    let prose = ReadingBlock::Paragraph(vec![
+        "عند غروب الشمس عاد المسافرون إلى القرية بعد رحلة طويلة.".into(),
+    ]);
+    let preview = |jpeg: &str, uncovered| ReadingBlock::PagePreview {
+        jpeg: jpeg.into(),
+        art: false,
+        uncovered,
+    };
+    for continuous in [true, false] {
+        let mut html = Vec::new();
+        write_html(
+            &mut html,
+            "كتاب",
+            "source",
+            true,
+            [
+                vec![preview("/9j/legacy", false), prose.clone()],
+                vec![preview("/9j/artwork", true), prose.clone()],
+                vec![
+                    preview("/9j/short", false),
+                    ReadingBlock::Paragraph(vec!["١٢".into()]),
+                ],
+                vec![
+                    ReadingBlock::PagePreview {
+                        jpeg: "/9j/cover".into(),
+                        art: true,
+                        uncovered: false,
+                    },
+                    prose.clone(),
+                ],
+            ],
+            &[],
+            &[PdfPageReview::Flagged; 4],
+            &[],
+            &[],
+            ReadingCopyOptions {
+                continuous,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(html).unwrap();
+        assert!(html.contains(r#"dir="rtl""#));
+        assert!(!html.contains("/9j/legacy"));
+        assert!(html.contains("Pages to Review: 4"));
+        assert!(html.contains("Check recognized text"));
+        for (page, jpeg) in [(2, "/9j/artwork"), (3, "/9j/short")] {
+            let summary = format!(
+                r#"<details><summary lang="en" dir="ltr">Preview PDF Page {page}</summary>"#
+            );
+            let (_, rest) = html.split_once(&summary).unwrap();
+            assert!(rest.split_once("</details>").unwrap().0.contains(jpeg));
+        }
+        assert!(html.contains("/9j/cover"));
+        assert!(!html.contains("Preview PDF Page 4"));
+        assert!(html.contains("Recognized Text</summary>"));
     }
 }
 
@@ -552,6 +638,7 @@ fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
                     ReadingBlock::PagePreview {
                         jpeg: "/9j/preview".into(),
                         art: false,
+                        uncovered: false,
                     },
                     ReadingBlock::Figure {
                         caption: String::new(),
@@ -563,6 +650,7 @@ fn blank_pages_keep_anchors_and_unrecognized_pages_keep_source_images() {
                 vec![ReadingBlock::PagePreview {
                     jpeg: "/9j/example".into(),
                     art: true,
+                    uncovered: false,
                 }],
             ],
             &[],
@@ -755,4 +843,266 @@ fn keeps_cross_page_paragraphs_notes_and_source_links_after_import() {
     assert_eq!(safe, crate::document_uploads::sanitize_html(&safe));
     let wrong = format!(r#"<a href="other.pdf#page=2" data-papercut-pdf-link="{sha}:2">Wrong</a>"#);
     assert!(!crate::document_uploads::sanitize_html(&wrong).contains("href="));
+}
+
+#[test]
+fn alternating_margin_variants_do_not_remove_a_chapter_title() {
+    let titles = [
+        "S U M M E R",
+        "فصل الشّتاء",
+        "Summ er",
+        "فـصل الشتاء",
+        "SUMMER",
+        "فصل الشتاء",
+    ];
+    let edges: Vec<_> = titles
+        .iter()
+        .map(|s| ReadingMargins {
+            top: vec![s.to_string()],
+            ..Default::default()
+        })
+        .collect();
+    let mut pages: Vec<_> = titles
+        .iter()
+        .map(|s| {
+            vec![
+                ReadingBlock::Heading {
+                    text: s.to_string(),
+                    secondary: false,
+                },
+                ReadingBlock::Paragraph(vec!["Body text".into()]),
+            ]
+        })
+        .collect();
+    pages[0].push(ReadingBlock::Heading {
+        text: titles[0].into(),
+        secondary: false,
+    });
+    remove_running_furniture(&mut pages, &edges);
+    assert_eq!(pages[0].len(), 2);
+    assert!(pages
+        .iter()
+        .all(|blocks| matches!(blocks.first(), Some(ReadingBlock::Paragraph(_)))));
+}
+
+#[test]
+fn recovers_only_corroborated_contents_rows_in_both_layouts() {
+    for continuous in [false, true] {
+        let title = |text: &str| ReadingBlock::Heading {
+            text: text.into(),
+            secondary: false,
+        };
+        let row = |text: &str| ReadingBlock::Paragraph(vec![text.into()]);
+        let pages = vec![
+            vec![
+                ReadingBlock::Contents(vec![("Overview".into(), ContentsPage::Number(1))]),
+                row("2 A NEW JOURNEY II"),
+                row("Foreword ix"),
+                row("٣ رحلة جديدة ١٢–١٣"),
+                row("Appendix IV"),
+                row("Unknown V"),
+            ],
+            vec![title("A New Journey")],
+            vec![title("Foreword")],
+            vec![title("رحلة جديدة")],
+            vec![title("Appendix")],
+            vec![title("Appendix")],
+        ];
+        let mut out = Vec::new();
+        write_html(
+            &mut out,
+            "Guide",
+            "source",
+            false,
+            pages,
+            &[],
+            &[],
+            &[],
+            &[],
+            ReadingCopyOptions {
+                continuous,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(out).unwrap();
+        assert!(html.contains(r##"href="#page-2">2 A NEW JOURNEY</a>"##));
+        assert!(html.contains(r##"href="#page-3">Foreword</a>"##));
+        assert!(html.contains(r##"href="#page-4">٣ رحلة جديدة</a>"##));
+        assert!(html.contains(">١٢–١٣</span>"));
+        assert!(html.contains("Appendix IV</p>"));
+        assert!(html.contains("Unknown V</p>"));
+    }
+}
+
+#[test]
+fn omitted_chapters_and_duplicate_titles_do_not_gain_contents_links() {
+    let mut pages = vec![
+        vec![
+            ReadingBlock::Contents(vec![("Start".into(), ContentsPage::Number(1))]),
+            ReadingBlock::Paragraph(vec!["2 Hidden Chapter XI".into()]),
+            ReadingBlock::Paragraph(vec!["3 Shared Title XII".into()]),
+        ],
+        vec![],
+        vec![],
+    ];
+    let headings = HashMap::from([
+        ("hidden chapter".into(), Some(2)),
+        ("shared title".into(), None),
+    ]);
+    recover_contents_rows(&mut pages, &headings, &[true, false, true]);
+    assert!(pages[0][1..]
+        .iter()
+        .all(|b| matches!(b, ReadingBlock::Paragraph(_))));
+}
+
+#[test]
+fn hanging_index_rows_survive_both_html_layouts() {
+    for continuous in [false, true] {
+        let edges = ReadingSeamEdges {
+            hanging: HashSet::from(["later works, 23".into()]),
+            ..Default::default()
+        };
+        let lines = [
+            "Author, 11",
+            "later works, 23",
+            "Bridge, 29",
+            "Cedar, 36",
+            "Delta, 44",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut out = Vec::new();
+        write_html(
+            &mut out,
+            "Index",
+            "source",
+            false,
+            vec![vec![ReadingBlock::Paragraph(lines)]],
+            &[],
+            &[],
+            &[],
+            &[edges],
+            ReadingCopyOptions {
+                continuous,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let html = String::from_utf8(out).unwrap();
+        assert!(html.contains("Author, 11 later works, 23</p>"));
+        assert!(html.contains(">Bridge, 29</p>"));
+    }
+}
+
+#[test]
+fn punctuation_led_fragments_finish_the_previous_paragraph() {
+    for continuous in [true, false] {
+        for (first, fragment, last) in [
+            (
+                "She walked away",
+                ", as though the meeting was over. 12",
+                "The next day came.",
+            ),
+            ("سار نحو المدينة", "، ثم عاد.", "في اليوم التالي."),
+        ] {
+            let pages = vec![vec![
+                ReadingBlock::Paragraph(vec![first.into()]),
+                ReadingBlock::Heading {
+                    text: fragment.into(),
+                    secondary: false,
+                },
+                ReadingBlock::Paragraph(vec![last.into()]),
+            ]];
+            let mut bytes = Vec::new();
+            write_html(
+                &mut bytes,
+                "Book",
+                "source",
+                false,
+                pages,
+                &[],
+                &[],
+                &[],
+                &[],
+                ReadingCopyOptions {
+                    continuous,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let html = String::from_utf8(bytes).unwrap();
+            assert!(html.contains(&format!("{first}{fragment}</p>")));
+            assert!(html.contains(&format!(">{last}</p>")));
+        }
+    }
+}
+
+#[test]
+fn reexport_uses_saved_layout_and_falls_back_to_finalized_text_per_page() {
+    // Older snapshots have no current model metadata. Keep the serialized
+    // fixture independent of today's layout detector and its field defaults.
+    let layout = serde_json::from_str(
+        r#"[{"kind":"table","value":{"headers":1,
+        "rows":[["C932","AB-704"],["الكمية المتاحة","≤ ١٢"],["بيروت",null]]}}]"#,
+    )
+    .unwrap();
+    let snapshot = PdfReadingText {
+        title: "تقرير المخزون".into(),
+        text_sources: vec!["Myna OCR"],
+        partial: false,
+        pages: vec!["Flattened index".into(), "تصحيح نهائي ١٢ AB-704".into()],
+        layouts: vec![Some(layout), None],
+        edges: vec![Default::default(), Default::default()],
+        review_pages: vec![PdfPageReview::Unflagged, PdfPageReview::MissingGeometry],
+        styles: vec![Default::default(), Default::default()],
+        seam_edges: vec![Default::default(), Default::default()],
+    };
+    let mut zip = Cursor::new(Vec::new());
+    write_copy(
+        &mut zip,
+        snapshot,
+        &mut Cursor::new(b"%PDF-1.7"),
+        Default::default(),
+    )
+    .unwrap();
+    let mut html = String::new();
+    zip::ZipArchive::new(zip)
+        .unwrap()
+        .by_name("reading.html")
+        .unwrap()
+        .read_to_string(&mut html)
+        .unwrap();
+    assert!(html.contains(r#"<table id="page-1-block-1" dir="rtl">"#));
+    assert!(html.contains("Check mathematical notation"));
+    assert!(html.contains("Check missing or unreadable table values"));
+    assert!(html.contains("Pages to Review: 2"));
+    assert!(html.contains("≤ ١٢"));
+    assert!(html.contains("تصحيح نهائي ١٢ AB-704"));
+    assert!(!html.contains("Flattened index"));
+}
+
+#[test]
+fn repeated_footer_keeps_an_identical_chapter_heading() {
+    for text in ["Summer", "فصل الصيف"] {
+        let title = ReadingBlock::Heading {
+            text: text.into(),
+            secondary: false,
+        };
+        let footer = ReadingBlock::Paragraph(vec!["Body".into(), text.into()]);
+        let mut pages = vec![vec![title.clone(), footer]; 3];
+        let margins = (0..3)
+            .map(|_| ReadingMargins {
+                top: vec![],
+                bottom: vec![text.into()],
+            })
+            .collect::<Vec<_>>();
+        remove_running_furniture(&mut pages, &margins);
+        for page in pages {
+            assert_eq!(
+                page,
+                vec![title.clone(), ReadingBlock::Paragraph(vec!["Body".into()])]
+            );
+        }
+    }
 }

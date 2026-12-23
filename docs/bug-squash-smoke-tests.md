@@ -224,9 +224,30 @@ profiled.
 
 ## npm audit policy
 
-CI runs `npm audit --audit-level=high` against the full dependency tree,
-including development dependencies. High or critical findings fail the job;
-lower-severity findings remain visible in the report.
+CI prints the full npm audit report, including development dependencies.
+High and critical findings block CI. Lower severities remain visible.
+
+### Temporary WebdriverIO exception
+
+Until **January 6, 2027 at 04:15 UTC**, CI warns on
+[GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf) and
+[GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr)
+in the development-only copy of `domutils` 3.2.2 used by WebdriverIO.
+The exception covers inherited high findings only if all their high causes
+trace to these advisories through the expected Cheerio dependencies. Other
+high findings and all critical findings still fail CI. At the cutoff, the
+same findings fail automatically.
+
+The desktop smoke tests do not call WebdriverIO's `getHTML()` directly.
+Forcing domutils 4 breaks selectors in the published Cheerio dependency tree.
+Track [Cheerio](https://github.com/cheeriojs/cheerio/issues/5852) and
+[cheerio-select](https://github.com/cheeriojs/cheerio-select/issues/1305)
+for compatible releases. Refresh the lockfile and verify `npm ci` and
+`npm audit --audit-level=high` before restoring that direct audit command
+in CI. Remove `scripts/checks/check-npm-audit.mjs`, its self-test, and
+this subsection together.
+
+### Retired picomatch exception
 
 GitHub withdrew [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
 on November 18, 2026. The temporary exception for the transitive development

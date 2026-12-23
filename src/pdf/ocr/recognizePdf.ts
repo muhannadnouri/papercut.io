@@ -1,3 +1,12 @@
+import { preparePage } from './recognitionPage'
+import {
+  evaluateReplacement,
+  nativeRepair,
+  LOW_OCR_CONFIDENCE,
+  pdfOcrPageQuality,
+} from './recognitionReplacement'
+import { hasBrokenArabicMapping } from '../nativeArabic'
+import { pageText } from './mynaTextQuality'
 import { newPdfRecognitionAttempt } from './pdfRecognitionJob'
 import {
   beginUploadedPdfRecognition,
@@ -15,13 +24,7 @@ import {
   pdfJsAssetRoot,
 } from '../pdfJs'
 import {
-  inspectPdfPage,
-  pageTextLayer,
-} from '../pdfImport'
-import {
   finalizedPdfTextStatus,
-  pdfImageRegions,
-  hasUsableNativePdfText,
 } from './pdfOcrReadiness'
 import {
   pdfOcrEngineOf,
@@ -35,7 +38,7 @@ import {
 
 export { pdfOcrRenderScale } from './tesseractOcr'
 
-const LOW_OCR_CONFIDENCE = 0.5
+export { pdfOcrPageQuality, isPdfOcrPageImprovement } from './recognitionReplacement'
 
 export const PDF_OCR_NO_TEXT = 'pdf-ocr-no-text'
 
@@ -189,7 +192,6 @@ async function recognizePdfAttempt(
         hasPreview ||= Boolean(existing?.hasPreview)
         continue
       }
-      const priorEngine = existing && pdfOcrEngineOf(existing)
       const improvingPage = improvePages.has(pageNumber)
       const defaultTesseractPass = engine.id === 'tesseract' && !improvingPage
       // Repairs outside a targeted retry don't count toward its progress.
@@ -211,27 +213,17 @@ async function recognizePdfAttempt(
       let page
       try {
         page = await pdf.getPage(pageNumber)
-        const { content: sourceText, visibility, mixed, hasImages, operatorList } = await inspectPdfPage(page, pdfjs.OPS)
-        // Unmappable mixed text needs a raster pass. Never forward the unfiltered layer.
-        const repairTextOnly = !existing && defaultTesseractPass && !hasImages
-        const nativeUsable = Boolean(sourceText && visibility !== 'hidden' && (mixed || hasUsableNativePdfText(sourceText)))
-        const viewport = page.getViewport({ scale: 1 })
-        const native = (nativeUsable || (repairTextOnly && visibility !== 'hidden')) && sourceText
-          ? pageTextLayer(pdfjs.Util.transform, sourceText, pageIndex, viewport.width, viewport.height, viewport.transform, page, mixed)
-          : undefined
-        if (native && defaultTesseractPass) {
-          // Repair empty imports and filtered native text without replacing a
-          // previous OCR result, even an image-only Myna page.
-          const needsNativeRepair = mixed || previousLength === 0
-          const hasSavedRecognition = Boolean(priorEngine || existing?.ocr)
-          if (needsNativeRepair && !hasSavedRecognition) {
-            await store(native)
-            hasUsableText ||= pdfOcrPageQuality(native).characters > 0
-          }
-          continue
-        }
-        if (existing && defaultTesseractPass && sourceText && !hasImages) {
-          if (visibility === 'hidden' || existing.ocr?.needsReview) {
+        const prepared = await preparePage(page, pageIndex, pdfjs, engine, !existing && defaultTesseractPass)
+        const { sourceText, native, nativeUsable, visibility, rotation, imageRegions, preserveImages } = prepared
+        const repair = defaultTesseractPass && nativeRepair(prepared, existing, previousLength)
+        if (repair) {
+          if (repair.kind === 'accept') {
+            await store(repair.layer)
+            hasUsableText ||= pdfOcrPageQuality(repair.layer).characters > 0
+            if (hasBrokenArabicMapping(pageText(repair.layer))) {
+              issues.lowConfidencePages.push(pageNumber)
+            }
+          } else if (repair.kind === 'review') {
             issues.lowConfidencePages.push(pageNumber)
           }
           continue
@@ -243,7 +235,8 @@ async function recognizePdfAttempt(
         jobFailure = false
         throwIfPdfAborted(options.signal)
         // Resumed and newly accepted pages must produce the same review list.
-        function recordPage(layer: PdfPageTextLayer, quality: ReturnType<typeof pdfOcrPageQuality>) {
+        function recordPage(layer: PdfPageTextLayer) {
+          const quality = pdfOcrPageQuality(layer)
           if (quality.characters === 0) {
             hasPreview ||= Boolean(layer.hasPreview || layer.ocr?.readingLayout?.some(block =>
               block.kind === 'pagePreview' || block.kind === 'figure'))
@@ -254,19 +247,16 @@ async function recognizePdfAttempt(
           }
           hasUsableText = true
           const weakConfidence = quality.confidence !== null && quality.confidence < LOW_OCR_CONFIDENCE
-          if (!sourceText || layer.ocr?.needsReview || weakConfidence) {
+          if (!sourceText || layer.ocr?.needsReview || weakConfidence || hasBrokenArabicMapping(pageText(layer))) {
             issues.lowConfidencePages.push(pageNumber)
           }
         }
         if (staged && matchesEngine(staged, engine)) {
           acceptedPages.push(pageIndex)
-          recordPage(staged, pdfOcrPageQuality(staged))
+          recordPage(staged)
           continue
         }
-        const inspectNativeImages = engine.id === 'myna' && native && visibility === 'visible' && hasImages
-        const imageRegions = inspectNativeImages
-          ? pdfImageRegions(operatorList, pdfjs.OPS, pdfjs.Util.transform, viewport) : []
-        const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, hasImages, imageRegions)
+        const candidate = await engine.recognize(page, pageIndex, options.signal, native, visibility, preserveImages, imageRegions ?? [], rotation)
         throwIfPdfAborted(options.signal)
         if (!candidate) {
           if (!nativeUsable) {
@@ -276,28 +266,25 @@ async function recognizePdfAttempt(
           }
           continue
         }
-        const quality = pdfOcrPageQuality(candidate)
-        // Confidence covers recognized words only. A lone page number can score 100%.
-        const sameTesseract = priorEngine === 'tesseract' && engine.id === 'tesseract'
-        const degraded = existing && sameTesseract && lostCoverage(existing, previousLength, candidate, quality, language)
-        const switchingEngine = priorEngine !== engine.id
-        const compareOcr = priorEngine && (switchingEngine || improvingPage || engine.id === 'myna')
-        const protectNativeText = native && !candidate.ocr
-        const requireImprovement = existing?.structure || protectNativeText || compareOcr
-        const rejected = existing && requireImprovement && !isPdfOcrPageImprovement(existing, candidate, native)
-        if (degraded || rejected) {
-          const flagged = existing?.ocr?.needsReview || candidate.ocr?.needsReview
-          if (degraded || improvingPage || switchingEngine || flagged) {
-            issues.lowConfidencePages.push(pageNumber)
-          }
-          continue
+        const decision = await evaluateReplacement({
+          prepared,
+          existing,
+          candidate,
+          engine,
+          language,
+          improvingPage,
+          previousLength,
+          signal: options.signal,
+        })
+        throwIfPdfAborted(options.signal)
+        if (decision.kind === 'review') {
+          issues.lowConfidencePages.push(pageNumber)
+        } else if (decision.kind === 'accept') {
+          await store(decision.layer)
+          recordPage(decision.layer)
+        } else if (decision.layer) {
+          recordPage(decision.layer)
         }
-        // An empty Myna result may still carry artwork or an intentional blank.
-        const preserveLayout = candidate.ocr && previousLength === 0
-        if (quality.characters > 0 || preserveLayout || !existing) {
-          await store(candidate)
-        }
-        recordPage(candidate, quality)
       } catch (error) {
         throwIfPdfAborted(options.signal)
         if (jobFailure) {
@@ -368,34 +355,6 @@ async function recognizePdfAttempt(
   }
 }
 
-/** Summarize persisted OCR without treating confidence as proof of correctness.
- * Character weighting prevents a short punctuation token from dominating the
- * page score; the conservative threshold asks for review rather than repeating
- * the same deterministic recognition pass. */
-export function pdfOcrPageQuality(layer: PdfPageTextLayer): {
-  characters: number
-  confidence: number | null
-} {
-  let characters = 0
-  let confidenceCharacters = 0
-  let weightedConfidence = 0
-
-  for (const block of layer.blocks) {
-    const length = block.text.replace(/\s/gu, '').length
-    characters += length
-    if (block.confidence === null || length === 0) {
-      continue
-    }
-    confidenceCharacters += length
-    weightedConfidence += block.confidence * length
-  }
-
-  return {
-    characters,
-    confidence: confidenceCharacters > 0 ? weightedConfidence / confidenceCharacters : null,
-  }
-}
-
 // Missing staged rows are normal. Only rebuild committed data when native
 // validation reports a missing or corrupt layer. Propagate I/O and SQL failures.
 async function readRecognitionLayer(url: string, index: number, attempt?: string) {
@@ -408,66 +367,4 @@ async function readRecognitionLayer(url: string, index: number, attempt?: string
     }
     throw error
   }
-}
-
-// Older pages lack a language tag. Allow shorter results for a clear script
-// change, but never if fewer than one in ten characters survived.
-function lostCoverage(
-  existing: PdfPageTextLayer,
-  previousLength: number,
-  candidate: PdfPageTextLayer,
-  next: ReturnType<typeof pdfOcrPageQuality>,
-  language: PdfOcrLanguage,
-) {
-  if (next.characters * 2 >= previousLength) {
-    return false
-  }
-  if (next.characters * 10 < previousLength || (next.confidence ?? 0) < LOW_OCR_CONFIDENCE) {
-    return true
-  }
-  const requested = language === 'ara' ? /(?=\p{L})\p{Script=Arabic}/u : /\p{Script=Latin}/u
-  const matches = (layer: PdfPageTextLayer) => layer.blocks.some(block => requested.test(block.text))
-  return matches(existing) || !matches(candidate)
-}
-
-/** Compare confidence only for Tesseract retries. Myna uses explicit review flags. */
-export function isPdfOcrPageImprovement(
-  existing: PdfPageTextLayer,
-  candidate: PdfPageTextLayer,
-  native?: PdfPageTextLayer,
-): boolean {
-  if (native && !candidate.ocr) {
-    const text = (layer: PdfPageTextLayer) => layer.blocks.map(block => block.text).join('').replace(/\s/gu, '')
-    if (!text(candidate).includes(text(native))) {
-      return false
-    }
-  }
-  const current = pdfOcrPageQuality(existing)
-  const next = pdfOcrPageQuality(candidate)
-  // Compare multiplicity too. One heading cannot stand in for two figures.
-  if (existing.structure) {
-    const layout = candidate.ocr?.readingLayout ?? []
-    for (const [kind, count] of Object.entries(existing.structure)) {
-      const retained = layout.filter(block => block.kind === kind && (kind !== 'pagePreview' || block.value?.art))
-      if (retained.length < count) {
-        return false
-      }
-    }
-  }
-  if (!candidate.ocr && (existing.ocr || !pdfOcrEngineOf(existing)) &&
-      (next.confidence === null || next.confidence < LOW_OCR_CONFIDENCE)) {
-    return false
-  }
-  if (existing.ocr || candidate.ocr) {
-    // Engines score confidence differently. Protect coverage and Myna's structured layout.
-    if (existing.ocr && !candidate.ocr && next.characters <= current.characters) {
-      return false
-    }
-    return next.characters >= current.characters && (!candidate.ocr?.needsReview || Boolean(existing.ocr?.needsReview))
-  }
-  const currentConfidence = current.confidence ?? -1
-  const nextConfidence = next.confidence ?? -1
-  return next.characters >= current.characters &&
-    nextConfidence >= currentConfidence &&
-    (next.characters > current.characters || nextConfidence > currentConfidence)
 }

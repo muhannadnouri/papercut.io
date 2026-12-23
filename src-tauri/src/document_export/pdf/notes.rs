@@ -183,3 +183,45 @@ pub(super) fn mark_cross_page_notes(pages: &mut [Vec<ReadingBlock>]) {
         }
     }
 }
+
+/// Index every note before filtering links. An omitted destination must not
+/// redirect a reference to the same note number in another chapter.
+pub(super) fn index_notes(
+    pages: &[Vec<ReadingBlock>],
+    included: &[bool],
+    native_notes: &[NativeNote],
+) -> NoteIndex {
+    let mut notes = NoteIndex {
+        excluded: included
+            .iter()
+            .enumerate()
+            .filter_map(|(index, keep)| (!keep).then_some(index + 1))
+            .collect(),
+        ..Default::default()
+    };
+    for (index, blocks) in pages.iter().enumerate() {
+        for (block_index, block) in blocks.iter().enumerate() {
+            if let ReadingBlock::Footnote { number, .. } = block {
+                notes
+                    .blocks
+                    .entry(*number)
+                    .or_default()
+                    .push((index + 1, block_index + 1));
+            }
+        }
+    }
+    for note in native_notes.iter().take(4000) {
+        if (1..=pages.len()).contains(&note.page) && (1..=pages.len()).contains(&note.target_page) {
+            notes
+                .native
+                .entry((note.page, note.number))
+                .and_modify(|page| {
+                    if *page != Some(note.target_page) {
+                        *page = None;
+                    }
+                })
+                .or_insert(Some(note.target_page));
+        }
+    }
+    notes
+}

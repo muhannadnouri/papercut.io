@@ -26,15 +26,56 @@ describe('PDF OCR readiness', () => {
   })
 
   it('recovers positioned image rectangles and restores graphics state', () => {
-    const ops = { ...imageOperations(), save: 1, restore: 2, transform: 3, paintFormXObjectBegin: 4, paintFormXObjectEnd: 5 }
+    const ops = {
+      ...imageOperations(),
+      save: 1,
+      restore: 2,
+      transform: 3,
+      paintFormXObjectBegin: 4,
+      paintFormXObjectEnd: 5,
+    }
     const transform = (a: number[], b: number[]) => [
       a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
       a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
       a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5],
     ]
-    const list = { fnArray: [ops.save, ops.transform, ops.paintImageXObject, ops.restore, ops.paintImageXObject],
-      argsArray: [[], [20, 0, 0, 30, 10, 40], [], [], []] }
-    expect(pdfImageRegions(list, ops, transform, { transform: [1, 0, 0, -1, 0, 100], width: 100, height: 100 })).toEqual([[10, 30, 20, 30]])
+    const list = {
+      fnArray: [ops.save, ops.transform, ops.paintImageXObject, ops.restore, ops.paintImageXObject],
+      argsArray: [[], [20, 0, 0, 30, 10, 40], [], [], []],
+    }
+    expect(pdfImageRegions(list, ops, transform, {
+      transform: [1, 0, 0, -1, 0, 100],
+      width: 100,
+      height: 100,
+    })).toEqual([[10, 30, 20, 30]])
+  })
+
+  it('distinguishes reconstruction specks, thin artwork and unknown image coverage', () => {
+    const ops = {
+      ...imageOperations(),
+      save: 1,
+      restore: 2,
+      transform: 3,
+      paintFormXObjectBegin: 4,
+      paintFormXObjectEnd: 5,
+    }
+    const regions = (matrix: number[], ...paint: number[]) => pdfImageRegions({
+      fnArray: [ops.transform, ...paint],
+      argsArray: [matrix],
+    }, ops, (_, b) => b, {
+      transform: [1, 0, 0, 1, 0, 0],
+      width: 100,
+      height: 100,
+    })
+    const tiny = [3, 0, 0, 2, 4, 7]
+    const thin = [40, 0, 0, 2, 4, 7]
+    expect(regions(tiny, ops.paintImageMaskXObject, ops.paintInlineImageXObject)).toEqual([])
+    expect(regions(thin, ops.paintImageXObject)).toEqual([[4, 7, 40, 2]])
+    expect(regions([-2, 0, 0, 8, 90, 5], ops.paintImageMaskXObject)).toEqual([[88, 5, 2, 8]])
+    expect(regions(tiny, ops.paintImageXObject, ops.paintImageMaskXObjectGroup)).toBeNull()
+    expect(regions(thin, ops.paintImageXObjectRepeat)).toBeNull()
+    expect(regions([NaN], ops.paintImageXObject)).toBeNull()
+    expect(regions(thin, ...Array(17).fill(ops.paintImageXObject))).toBeNull()
   })
 
   it('requires OCR only when the document has no usable text', () => {

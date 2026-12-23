@@ -8,9 +8,11 @@ mod crop;
 mod detector;
 mod layout;
 mod models;
+mod native_lines;
 mod page;
 
 pub(crate) use commands::*;
+pub(super) use native_lines::recover_saved_grid;
 
 type NativeResult<T> = Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -218,3 +220,6 @@ fn collapse(ids: &[i64], confidence: &[f32], _frame_width: f64) -> Vec<Glyph> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod reread;

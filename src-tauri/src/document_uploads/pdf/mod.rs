@@ -9,6 +9,8 @@ pub(crate) mod myna;
 pub(super) mod narration;
 pub(super) mod page_text;
 mod source;
+mod table_recovery;
+pub(crate) mod visuals;
 
 pub(crate) use index::{
     begin_pdf_recognition, discard_pdf_recognition, finalize_pdf_index, get_pdf_narration_segments,
@@ -17,14 +19,15 @@ pub(crate) use index::{
     PdfPageTextResponse, PdfReadingText, PdfRecognitionRequest,
 };
 pub(crate) use narration::{
-    collect_compounds, reading_continues, visual_line_join, LineJoin, PdfNarrationSegment,
-    ReadingSeamEdges, ReadingStyles,
+    collect_compounds, index_entry_complete, reading_continues, running_key, visual_line_join,
+    LineJoin, PdfNarrationSegment, ReadingMargins, ReadingSeamEdges, ReadingStyles,
 };
 #[cfg(feature = "myna-ocr-linked")]
 pub(crate) use page_text::{catalog_number, PageTextLayer};
 pub(crate) use page_text::{
-    heading_label_tail, page_number, predominantly_arabic, ContentsPage, ReadingBlock,
-    TextStyleRun, STYLE_BOLD, STYLE_ITALIC, STYLE_SUPERSCRIPT,
+    heading_label_tail, navigation_entry, number_cell, page_number, predominantly_arabic,
+    right_to_left, ContentsPage, ReadingBlock, TextStyleRun, STYLE_BOLD, STYLE_ITALIC,
+    STYLE_SUPERSCRIPT,
 };
 #[cfg(feature = "native-tts-core")]
 pub(crate) use source::restore_audiobook_pdf;

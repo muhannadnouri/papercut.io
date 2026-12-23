@@ -93,8 +93,19 @@ pub(crate) fn reconstruct_narration_segments<E>(
     mut read_page: impl FnMut(u32) -> Result<PageTextLayer, E>,
 ) -> Result<Vec<PdfNarrationSegment>, E> {
     let mut compounds = HashSet::new();
+    let mut counts = std::collections::HashMap::new();
     for page_index in 0..page_count {
-        for line in page_lines(read_page(page_index)?) {
+        let page = read_page(page_index)?;
+        let structured = structured_page(&page);
+        let lines = page_lines(page);
+        let keys: HashSet<_> = margin_lines(&lines, structured)
+            .map(|line| running_key(&line.text()))
+            .filter(|key| key.chars().filter(|c| c.is_alphabetic()).count() >= 4)
+            .collect();
+        for key in keys {
+            *counts.entry(key).or_insert(0usize) += 1;
+        }
+        for line in lines {
             collect_compounds(&line.text(), &mut compounds);
         }
     }
@@ -103,7 +114,21 @@ pub(crate) fn reconstruct_narration_segments<E>(
     let mut current = Vec::new();
 
     for page_index in 0..page_count {
-        for line in page_lines(read_page(page_index)?) {
+        let page = read_page(page_index)?;
+        let structured = structured_page(&page);
+        let lines = page_lines(page);
+        let skip: HashSet<_> = margin_lines(&lines, structured)
+            .filter(|line| {
+                counts
+                    .get(&running_key(&line.text()))
+                    .is_some_and(|n| *n >= 3)
+            })
+            .map(|line| line.pieces[0].block_order)
+            .collect();
+        for line in lines {
+            if skip.contains(&line.pieces[0].block_order) {
+                continue;
+            }
             if current
                 .last()
                 .is_some_and(|previous| !continues_paragraph(previous, &line))
@@ -213,10 +238,31 @@ pub(crate) fn reading_styles(page: PageTextLayer) -> ReadingStyles {
 pub(crate) struct ReadingSeamEdges {
     pub(crate) top: HashSet<String>,
     pub(crate) bottom: HashSet<String>,
+    pub(crate) hanging: HashSet<String>,
 }
 
 pub(crate) fn reading_seam_edges(page: PageTextLayer) -> ReadingSeamEdges {
     let mut edges = ReadingSeamEdges::default();
+    // Carry exact continuation evidence through export without modifying
+    // persisted layouts or the source text used by Find.
+    for pair in page.blocks.windows(2) {
+        let [previous, current] = pair else { continue };
+        let text = current.text.trim();
+        if !text.contains([',', '،']) || !super::page_text::navigation_entry(text) {
+            continue;
+        }
+        let [x, y, w, h] = previous.bounds;
+        let [left, top, width, _] = current.bounds;
+        let indent = if super::page_text::predominantly_arabic(text.chars()) {
+            x + w - left - width
+        } else {
+            left - x
+        };
+        let same_column = left < x + w && left + width > x;
+        if same_column && top > y + h * 0.5 && top <= y + h * 2. && indent > h * 0.8 {
+            edges.hanging.insert(text.into());
+        }
+    }
     for line in page_lines(page) {
         // A short line in the running-header band may be a damaged header.
         if line.top <= line.page_height * PAGE_EDGE_RATIO
@@ -236,7 +282,11 @@ pub(crate) fn reading_seam_edges(page: PageTextLayer) -> ReadingSeamEdges {
 pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool) -> bool {
     let previous = previous.trim_end();
     let next = next.trim_start();
-    if ends_sentence(previous) || catalog_number(next).is_some() {
+    if ends_sentence(previous)
+        || catalog_number(next).is_some()
+        || inline_index_reference(previous)
+        || index_cross_reference(previous)
+    {
         return false;
     }
     let last = previous.chars().next_back();
@@ -261,24 +311,109 @@ pub(crate) fn reading_continues(previous: &str, next: &str, at_page_edges: bool)
 }
 
 /// Candidate running furniture in page margins, excluding larger display text.
-pub(crate) fn reading_edges(page: PageTextLayer) -> Vec<String> {
-    let lines = page_lines(page);
-    if lines.len() < 4 {
-        return Vec::new();
+#[derive(Default)]
+pub(crate) struct ReadingMargins {
+    pub top: Vec<String>,
+    pub bottom: Vec<String>,
+}
+
+impl ReadingMargins {
+    pub fn lines(&self) -> impl Iterator<Item = &String> {
+        self.top.iter().chain(&self.bottom)
     }
+}
+
+pub(crate) fn reading_edges(page: PageTextLayer) -> ReadingMargins {
+    let structured = structured_page(&page);
+    let mut margins = ReadingMargins::default();
+    for line in margin_lines(&page_lines(page), structured) {
+        if line.top < line.page_height * 0.16 {
+            margins.top.push(line.text());
+        } else {
+            margins.bottom.push(line.text());
+        }
+    }
+    margins
+}
+
+// Mixed pages include verified stamps in display coordinates. Table cells
+// and form labels can also repeat at the same positions on every page.
+pub(super) fn structured_page(page: &PageTextLayer) -> bool {
+    use super::{page_text::PageOcr, ReadingBlock};
+    page.ocr.as_ref().is_some_and(
+        |PageOcr::Myna {
+             block_rotations,
+             text_rotation,
+             reading_layout,
+             ..
+         }| {
+            *text_rotation != 0
+                || !block_rotations.is_empty()
+                || reading_layout
+                    .iter()
+                    .flatten()
+                    .any(|b| matches!(b, ReadingBlock::Table { .. } | ReadingBlock::Contents(_)))
+        },
+    )
+}
+
+/// Collect candidates for comparison across pages. Position alone would
+/// mistake chapter openings and the last lines of short pages for furniture.
+fn margin_lines(lines: &[TextLine], structured: bool) -> impl Iterator<Item = &TextLine> {
     let mut heights: Vec<_> = lines.iter().map(|line| line.height).collect();
     heights.sort_by(f32::total_cmp);
-    let typical = heights[heights.len() / 2];
-    lines
-        .iter()
-        .filter(|line| line.top < line.page_height * 0.16 || line.bottom > line.page_height * 0.87)
-        .filter(|line| {
-            let text = line.text();
-            line.height <= typical * 1.2
-                && (text.split_whitespace().count() <= 8
-                    || (edge(line) && text.chars().count() <= 512))
+    let typical = heights.get(heights.len() / 2).copied().unwrap_or_default();
+    // Few lines provide little evidence that repeated text is furniture.
+    let sparse = lines.len() < 8;
+    // A long form can have many isolated fields but no closely set prose.
+    let close_pairs = lines
+        .windows(2)
+        .filter(|pair| {
+            let gap = pair[1].top - pair[0].bottom;
+            (0.0..=typical).contains(&gap)
         })
-        .map(TextLine::text)
+        .count();
+    let isolated_fields = close_pairs * 2 < lines.len();
+    lines.iter().filter(move |line| {
+        let in_body = line.top >= line.page_height * 0.16 && line.bottom <= line.page_height * 0.87;
+        let display_size = line.height > typical * 1.2;
+        if structured || lines.len() < 4 || in_body || display_size || (sparse && !edge(line)) {
+            return false;
+        }
+        let text = line.text();
+        let short = text.split_whitespace().take(9).count() <= 8;
+        // Body-sized decisions repeat on forms, even in the outer margin.
+        let body_size = line.height >= typical * 0.95;
+        if (sparse || isolated_fields)
+            && short
+            && body_size
+            && !text.trim().chars().all(char::is_numeric)
+        {
+            return false;
+        }
+        let spaced = text
+            .split_whitespace()
+            .filter(|s| s.chars().count() == 1)
+            .take(4)
+            .count()
+            == 4;
+        text.len() <= 2048 && (short || edge(line) || (spaced && text.chars().count() <= 80))
+    })
+}
+
+/// Comparison only. Keep the original glyphs and source offsets in every layer.
+pub(crate) fn running_key(text: &str) -> String {
+    ComposingNormalizer::new_nfkc()
+        .normalize(text)
+        .chars()
+        .filter(|c| {
+            !c.is_whitespace()
+                && !matches!(
+                    c,
+                    '\u{0640}' | '\u{064b}'..='\u{0652}' | '\u{200e}' | '\u{200f}' | '\u{061c}'
+                )
+        })
+        .flat_map(char::to_lowercase)
         .collect()
 }
 
@@ -287,12 +422,10 @@ fn edge(line: &TextLine) -> bool {
 }
 
 fn edge_key(text: &str) -> String {
-    text.chars()
+    running_key(text)
+        .chars()
         .filter(|ch| !ch.is_numeric())
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect()
 }
 
 /// Classify derived spans without sorting columns or changing canonical text/reader offsets.
@@ -463,6 +596,80 @@ fn printed_reference(text: &str) -> bool {
             .any(|number| number.len() == 4 && matches!(number.as_bytes()[0], b'1' | b'2'))
 }
 
+fn unfinished_label(line: &str) -> bool {
+    line.ends_with(['-', '‐', '\u{ad}']) || (line.contains('(') && !line.contains(')'))
+}
+
+// In dense indexes a line with a locator can finish a wrapped label.
+// Require evidence that the preceding entry actually ended before splitting.
+pub(crate) fn index_entry_complete(line: &str) -> bool {
+    let line = line.trim();
+    if unfinished_label(line) || line.ends_with([',', '،', '–', '—']) {
+        return false;
+    }
+    let token = line.split_whitespace().next_back().unwrap_or_default();
+    index_cross_reference(line)
+        || inline_index_reference(line)
+        || super::page_text::navigation_entry(line)
+        || super::page_text::page_number(token).is_some()
+        || page_references(token)
+}
+
+// A cross-reference can close an entry without a final page number.
+// Require a delimiter and a target, since "see also" may itself wrap.
+fn inline_index_reference(line: &str) -> bool {
+    let Some((label, tail)) = line.rsplit_once([';', '؛', ',', '،']) else {
+        return false;
+    };
+    if !label.chars().any(char::is_alphabetic) {
+        return false;
+    }
+    let tail = tail.trim().to_lowercase();
+    let Some(rest) = tail
+        .strip_prefix("see ")
+        .or_else(|| tail.strip_prefix("انظر "))
+    else {
+        return false;
+    };
+    let target = rest.trim().trim_start_matches([':', '：']).trim();
+    let first = target
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches([':', '：']);
+    let target = if matches!(first, "also" | "أيضا" | "أيضًا" | "أيضاً" | "ايضا")
+    {
+        target[first.len()..].trim_start_matches([' ', ':'])
+    } else {
+        target
+    };
+    target.chars().any(char::is_alphabetic)
+}
+
+#[test]
+fn cross_references_need_a_destination_before_the_next_subject() {
+    for line in [
+        "Harbor, 12; see also Port",
+        "Harbor (see also Port)",
+        "Harbor, see Port",
+        "الميناء، ١٢؛ انظر أيضًا المرفأ",
+    ] {
+        assert!(index_entry_complete(line), "{line}");
+        assert!(!reading_continues(line, "Boats, 13", true));
+        assert!(!reading_continues(line, "المراكب، ١٣", true));
+    }
+    for line in [
+        "Harbor, 12; see also",
+        "Harbor, 12; see also:",
+        "Harbor (see also",
+        "Harbor, see",
+        "الميناء، ١٢؛ انظر أيضًا",
+        "Coast, north of",
+    ] {
+        assert!(!index_entry_complete(line), "{line}");
+    }
+}
+
 /// Combine independent page-list cues; numbers alone cannot distinguish an index from a table.
 fn subject_index(lines: &[String]) -> bool {
     // Join only cued wraps for classification; canonical text and source locators stay untouched.
@@ -472,8 +679,7 @@ fn subject_index(lines: &[String]) -> bool {
         if let Some(previous) = logical.last_mut() {
             let wrapping = (page_references(value)
                 && (index_entry(previous).is_none() || previous.ends_with(',')))
-                || previous.ends_with(['-', '‐', '\u{ad}'])
-                || (previous.contains('(') && !previous.contains(')'));
+                || unfinished_label(previous);
             if wrapping {
                 let joined = format!("{previous} {value}");
                 if index_entry(&joined).is_some() || index_cross_reference(&joined) {
@@ -1031,7 +1237,7 @@ mod tests {
             ],
         );
         assert_eq!(
-            reading_edges(page),
+            reading_edges(page).top,
             vec!["A Long Running Header With Multiple Contributors And More Words"]
         );
     }
@@ -1047,7 +1253,7 @@ mod tests {
                 block(3, "Harbor Guide | 12", 760.0, 10.0),
             ],
         );
-        let repeated = std::collections::HashSet::from(["Harbor Guide |".into()]);
+        let repeated = std::collections::HashSet::from([edge_key("Harbor Guide |")]);
         let canonical = reconstruct_search_text(page.clone());
         let (text, ranges) = search_content(page, &repeated);
         assert_eq!(text, canonical);
@@ -1106,6 +1312,91 @@ mod tests {
             edge_keys(layer(0, vec![block(0, "Harbor Guide | 14", 760.0, 10.0)])),
             edge_keys(layer(1, vec![block(0, "Harbor Guide | 15", 760.0, 10.0)]))
         );
+    }
+
+    #[test]
+    fn repeated_decisions_survive_in_narration_and_export() {
+        for (warning, top) in [
+            ("NOT APPROVED", 720.),
+            ("NOT APPROVED", 750.),
+            ("غير معتمد", 750.),
+            ("غير معتمد", 25.),
+        ] {
+            let pages: Vec<_> = (0..3)
+                .map(|i| {
+                    layer(
+                        i,
+                        vec![
+                            block(0, "Account", 100., 12.),
+                            block(1, "Item", 240., 12.),
+                            block(2, "Total", 340., 12.),
+                            block(3, warning, top, 12.),
+                        ],
+                    )
+                })
+                .collect();
+            assert!(reading_edges(pages[0].clone()).lines().next().is_none());
+            let spoken = reconstruct(pages);
+            assert_eq!(
+                spoken.iter().filter(|s| s.text.contains(warning)).count(),
+                3
+            );
+        }
+    }
+
+    #[test]
+    fn eight_fields_keep_body_sized_decisions_but_dense_prose_loses_running_titles() {
+        for warning in ["NOT APPROVED", "غير معتمد"] {
+            for spacing in [80., 16.] {
+                let warning = if spacing == 80. {
+                    warning
+                } else {
+                    "Harbor Guide"
+                };
+                let pages = (0..3)
+                    .map(|i| {
+                        let mut fields: Vec<_> = (0..7)
+                            .map(|j| block(j, "Field\n", 160. + j as f32 * spacing, 12.))
+                            .collect();
+                        fields.push(block(7, warning, 750., 12.));
+                        layer(i, fields)
+                    })
+                    .collect::<Vec<_>>();
+                let is_form = spacing == 80.;
+                assert_eq!(
+                    reading_edges(pages[0].clone()).lines().next().is_none(),
+                    is_form
+                );
+                let spoken = reconstruct(pages);
+                assert_eq!(spoken.iter().any(|s| s.text.contains(warning)), is_form);
+            }
+        }
+    }
+
+    #[test]
+    fn narration_skips_spaced_margins_but_keeps_title_and_source_runs() {
+        let pages = ["S U M M E R", "Summ er", "SUMMER"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, title)| {
+                layer(
+                    i as u32,
+                    vec![
+                        block(0, title, 30., 10.),
+                        block(1, "Summer", 85., 25.),
+                        block(2, "Body text.", 300., 12.),
+                        block(3, ["فصل الشتاء", "فـصل الشتاء", "فصل الشّتاء"][i], 760., 10.),
+                    ],
+                )
+            })
+            .collect();
+        let spoken = reconstruct(pages);
+        let text = spoken.iter().map(|s| s.text.as_str()).collect::<String>();
+        assert_eq!(text.matches("Summer").count(), 3);
+        assert!(spoken
+            .iter()
+            .flat_map(|s| &s.source_runs)
+            .all(|run| matches!(run.block_order, 1 | 2)));
     }
 
     #[test]
@@ -1852,6 +2143,20 @@ mod tests {
                 .unwrap()
                 .trim()
                 .is_empty());
+        }
+    }
+
+    #[test]
+    fn hanging_rows_follow_the_leading_edge_in_both_directions() {
+        for (text, x) in [("later works, 13", 60.), ("أعمال أخرى، ١٣", 40.)] {
+            let first = block(0, "First, 12", 40., 10.);
+            let mut second = block(1, text, 55., 10.);
+            second.bounds = [x, 55., 480., 10.];
+            let edges = reading_seam_edges(layer(
+                0,
+                vec![first, second, block(2, "Next, 15", 70., 10.)],
+            ));
+            assert_eq!(edges.hanging, HashSet::from([text.to_owned()]));
         }
     }
 

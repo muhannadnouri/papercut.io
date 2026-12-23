@@ -3,6 +3,9 @@
 //! prepared by the shared recognition job.
 
 use super::super::{page_number, predominantly_arabic, PageTextLayer};
+use super::native_lines::{
+    mask_native_runs, ordered_native_lines, recover_wrap_hyphens, remove_contained_ltr_fragments,
+};
 use super::{
     cpu_session, crop, detector, Detector, LineCrop, LineReader, NativeResult, MAX_DETECTOR_PIXELS,
 };
@@ -17,7 +20,7 @@ use std::{
 };
 
 const ROUTER_WIDTH: usize = 320;
-const MAX_DETECTED_LINES: usize = 2_000;
+pub(super) const MAX_DETECTED_LINES: usize = 2_000;
 type Detection = (Vec<detector::DetectedLine>, f32);
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -88,14 +91,24 @@ impl PageReader {
         }
         // PDF.js text extraction includes suppressed drawing operations. A
         // mixed page needs per-run mapping before any native run can be trusted.
-        let recovered = match visibility {
+        let mut recovered = match visibility {
             TextVisibility::None | TextVisibility::Visible => ordered_native_lines(native),
             TextVisibility::Hidden => Vec::new(),
             TextVisibility::Mixed => {
                 return Err("Mixed PDF text must be mapped to visible runs first".into())
             }
         };
-        let masked = (!recovered.is_empty()).then(|| mask_native_runs(gray, native));
+        let masked = (!recovered.is_empty()).then(|| {
+            let mut masked = mask_native_runs(gray, native);
+            recover_wrap_hyphens(
+                gray,
+                &mut masked,
+                &mut recovered,
+                native.width,
+                native.height,
+            );
+            masked
+        });
         let gray = masked.as_ref().unwrap_or(gray);
         check()?;
         let initial = self.detect(gray)?;
@@ -181,26 +194,7 @@ impl PageReader {
             }
             refine(&mut self.refiner, gray, &mut line)?;
             let strip = crop::line_ink(gray, &line.centre, line.height)?;
-            let low = strip.resize(32);
-            let probabilities = classify::<3>(&mut self.router, &low, ROUTER_WIDTH, true)?;
-            let mut groups = [0, 1, 2];
-            groups.sort_by(|&a, &b| probabilities[b].total_cmp(&probabilities[a]));
-            let mut stems = ["", "_C", "_W_woth"];
-            if groups[0] == 2 || (groups[1] == 2 && probabilities[groups[0]] < 0.9) {
-                let experts = classify::<6>(&mut self.experts, &low, ROUTER_WIDTH, true)?;
-                let options = ["_W_wina", "_W_winb", "_W_woth", "_W_wsea"];
-                let expert = (2..6)
-                    .max_by(|&a, &b| experts[a].total_cmp(&experts[b]))
-                    .unwrap();
-                stems[2] = options[expert - 2];
-            }
-            let mut result = self.read_line(stems[groups[0]], &low, &strip)?;
-            if probabilities[groups[0]] < 0.9 {
-                let alternate = self.read_line(stems[groups[1]], &low, &strip)?;
-                if alternate.1 > result.1 {
-                    result = alternate;
-                }
-            }
+            let mut result = self.read_strip(strip)?;
             let mut number_confirmed = false;
             // Page numbers near the edges need independent confirmation before
             // they can become destinations for Arabic contents links.
@@ -289,6 +283,30 @@ impl PageReader {
         ))
     }
 
+    pub(super) fn read_strip(&mut self, strip: crop::InkStrip) -> NativeResult<(String, f32)> {
+        let low = strip.resize(32);
+        let probabilities = classify::<3>(&mut self.router, &low, ROUTER_WIDTH, true)?;
+        let mut groups = [0, 1, 2];
+        groups.sort_by(|&a, &b| probabilities[b].total_cmp(&probabilities[a]));
+        let mut stems = ["", "_C", "_W_woth"];
+        if groups[0] == 2 || (groups[1] == 2 && probabilities[groups[0]] < 0.9) {
+            let experts = classify::<6>(&mut self.experts, &low, ROUTER_WIDTH, true)?;
+            let options = ["_W_wina", "_W_winb", "_W_woth", "_W_wsea"];
+            let expert = (2..6)
+                .max_by(|&a, &b| experts[a].total_cmp(&experts[b]))
+                .unwrap();
+            stems[2] = options[expert - 2];
+        }
+        let mut result = self.read_line(stems[groups[0]], &low, &strip)?;
+        if probabilities[groups[0]] < 0.9 {
+            let alternate = self.read_line(stems[groups[1]], &low, &strip)?;
+            if alternate.1 > result.1 {
+                result = alternate;
+            }
+        }
+        Ok(result)
+    }
+
     fn read_line(
         &mut self,
         stem: &'static str,
@@ -316,7 +334,7 @@ impl PageReader {
         Ok((logical_text(&logical), confidence))
     }
 
-    fn arabic_crop(
+    pub(super) fn arabic_crop(
         &mut self,
         gray: &GrayImage,
         line: &detector::DetectedLine,
@@ -416,6 +434,9 @@ fn short_line(line: &detector::DetectedLine) -> bool {
     bounds[2] - bounds[0] <= 4.0 * line.height
 }
 
+/// The flag records agreement on the numeric value across readings.
+/// A plausible isolated glyph can be retained for review without granting
+/// it the same weight as a corroborated page number.
 fn select_arabic_number(
     original: (String, f32),
     variants: [Option<(String, f32)>; 2],
@@ -756,167 +777,6 @@ fn line_bounds(line: &detector::DetectedLine, slope: f32) -> [f32; 4] {
         result[3] = result[3].max(y + line.height * 0.5);
     }
     result
-}
-
-// Mask each painted text run before detection. A merged PDF.js line can span
-// image text between its native runs, so its enclosing box is too broad.
-fn mask_native_runs(gray: &GrayImage, page: &PageTextLayer) -> GrayImage {
-    let mut masked = gray.clone();
-    let sx = gray.width() as f32 / page.width;
-    let sy = gray.height() as f32 / page.height;
-    let stride = gray.width() as usize;
-    for block in &page.blocks {
-        let [x, y, w, h] = block.bounds;
-        if block.text.trim().is_empty() || w <= 0.0 || h <= 0.0 {
-            continue;
-        }
-        // PDF.js font boxes can leave accents and descenders outside the
-        // reported run; cover these without filling the gap between runs.
-        let x0 = ((x - 0.12 * h) * sx)
-            .floor()
-            .clamp(0.0, gray.width() as f32) as usize;
-        let x1 = ((x + w + 0.12 * h) * sx)
-            .ceil()
-            .clamp(0.0, gray.width() as f32) as usize;
-        let y0 = ((y - 0.4 * h) * sy)
-            .floor()
-            .clamp(0.0, gray.height() as f32) as usize;
-        let y1 = ((y + 1.45 * h) * sy)
-            .ceil()
-            .clamp(0.0, gray.height() as f32) as usize;
-        for row in masked.chunks_exact_mut(stride).take(y1).skip(y0) {
-            row[x0..x1].fill(255);
-        }
-    }
-    masked
-}
-
-#[test]
-fn preserves_pixels_between_painted_runs_on_the_same_line() {
-    use crate::document_uploads::pdf::page_text::PageTextBlock;
-    let native = PageTextLayer {
-        schema_version: 1,
-        page_index: 0,
-        width: 10.0,
-        height: 10.0,
-        ocr: None,
-        blocks: [0.0, 7.0]
-            .into_iter()
-            .enumerate()
-            .map(|(index, x)| PageTextBlock {
-                text: "Painted".into(),
-                bounds: [x, 2.0, 3.0, 3.0],
-                order: index as u32,
-                confidence: None,
-                styles: Vec::new(),
-            })
-            .collect(),
-    };
-    let original = GrayImage::from_pixel(20, 20, image::Luma([0]));
-    let masked = mask_native_runs(&original, &native);
-    assert_eq!(masked.get_pixel(0, 4).0, [255]);
-    assert_eq!(masked.get_pixel(9, 4).0, [0]);
-    assert_eq!(masked.get_pixel(18, 4).0, [255]);
-    assert_eq!(masked.get_pixel(2, 2).0, [255]);
-    assert_eq!(masked.get_pixel(2, 12).0, [255]);
-    assert_eq!(masked.get_pixel(10, 2).0, [0]);
-}
-
-fn remove_contained_ltr_fragments(lines: Vec<Line>) -> Vec<Line> {
-    let bidi = CodePointMapData::<BidiClass>::new();
-    let rtl: Vec<_> = lines
-        .iter()
-        .map(|line| {
-            line.text
-                .chars()
-                .filter(|&c| {
-                    matches!(
-                        bidi.get(c),
-                        BidiClass::RightToLeft | BidiClass::ArabicLetter
-                    )
-                })
-                .count()
-        })
-        .collect();
-    let keep: Vec<_> = lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| {
-            if rtl[index] != 0
-                || line.text.chars().count() > 8
-                || line.text.chars().any(char::is_numeric)
-            {
-                return true;
-            }
-            let [x0, y0, x1, y1] = line.layout_bounds;
-            !lines.iter().zip(&rtl).any(|(other, &letters)| {
-                let [a, b, c, d] = other.layout_bounds;
-                letters >= 4
-                    && c - a >= 3.0 * (x1 - x0)
-                    && a <= x0
-                    && c >= x1
-                    && d.min(y1) - b.max(y0) >= 0.8 * (y1 - y0)
-            })
-        })
-        .collect();
-    lines
-        .into_iter()
-        .zip(keep)
-        .filter_map(|(line, keep)| keep.then_some(line))
-        .collect()
-}
-
-fn ordered_native_lines(page: &PageTextLayer) -> Vec<Line> {
-    let mut lines: Vec<Line> = Vec::new();
-    let mut continues = false;
-    for block in &page.blocks {
-        let [x, y, w, h] = block.bounds;
-        if block.text.trim().is_empty() && (block.text.contains('\n') || w > 1.5 * h) {
-            // PDF.js supplies wide blank runs between positioned table cells.
-            continues = false;
-            continue;
-        }
-        let bounds = [x, y, x + w, y + h];
-        if block.text.trim().is_empty() && !continues {
-            continue;
-        }
-        if let Some(last) = lines.last_mut().filter(|_| continues) {
-            let offset = last.text.len();
-            last.styles
-                .extend(block.styles.iter().cloned().map(|mut run| {
-                    run.start += offset;
-                    run.end += offset;
-                    run
-                }));
-            last.text.push_str(&block.text);
-            if w > 0.0 && h > 0.0 {
-                last.bounds = [
-                    last.bounds[0].min(x),
-                    last.bounds[1].min(y),
-                    last.bounds[2].max(x + w),
-                    last.bounds[3].max(y + h),
-                ];
-                last.layout_bounds = last.bounds;
-            }
-        } else {
-            lines.push(Line {
-                text: block.text.clone(),
-                bounds,
-                layout_bounds: bounds,
-                source: "text",
-                styles: block.styles.clone(),
-                number_confirmed: true,
-                low_contrast: false,
-            });
-        }
-        continues = !block.text.ends_with('\n');
-    }
-    lines.retain_mut(|line| {
-        super::super::page_text::trim_text_styles(&line.text, &mut line.styles);
-        line.text = line.text.trim().into();
-        !line.text.is_empty()
-    });
-    lines
 }
 
 // Myna's class labels emit RTL in drawing order. Reorder runs while

@@ -36,6 +36,8 @@ if (process.env.CI && !browser) {
   throw new Error('Viewport capture tests require Chrome/Chromium; set CHROME_BIN.')
 }
 
+/** Only load trusted local test frames. Chromium runs without its sandbox
+ * and permits file access so fixtures can exercise the built application. */
 export async function runBrowserFixture(directory: string, frame: string, viewport: number | { width: number;
   height?: number;
   wheelSteps?: number;

@@ -1,3 +1,5 @@
+/** Share input parsing between page review and export. Preserve the original
+ * numeral script in document text, labels and OCR evidence. */
 export function normalizePageDigits(value: string) {
   return value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) - (digit <= '٩' ? 0x660 : 0x6f0)))
 }

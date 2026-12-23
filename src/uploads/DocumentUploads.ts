@@ -180,7 +180,7 @@ export interface UploadedDocumentBatchResult {
 export interface PdfPageTextLayer {
   structure?: Record<string, number>
   hasPreview?: boolean
-  /** Version 2 has filtered native runs with different indices from PDF.js. */
+  /** Version 2 has filtered or reordered native runs with different indices from PDF.js. */
   schemaVersion: 1 | 2
   pageIndex: number
   width: number
@@ -189,11 +189,16 @@ export interface PdfPageTextLayer {
     engine: 'myna'
     modelRevision: string
     textRotation: 0 | 90 | 180 | 270
+    blockRotations?: Array<0 | 90 | 180 | 270>
     layoutVersion?: number
     needsReview?: boolean
     blankPage?: boolean
     readingLayout?: Array<{ kind: string;
-      value?: { art?: boolean } }>
+      value?: { art?: boolean;
+        uncovered?: boolean;
+        rows?: Array<Array<string | null>>;
+        rtl?: boolean;
+        headers?: number } | string[] }>
   }
   blocks: Array<{
     text: string

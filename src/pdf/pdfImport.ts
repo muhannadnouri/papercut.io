@@ -1,3 +1,7 @@
+import {
+  hasBrokenArabicMapping,
+  restoreNativeArabic,
+} from './nativeArabic'
 import type {
   PDFPageProxy,
   TextContent,
@@ -162,6 +166,7 @@ async function extractAndIndexPdf(
           page,
           mixed,
         )
+        hasRecognitionCandidate ||= hasBrokenArabicMapping(layer.blocks.map(block => block.text).join(''))
         hasUsableText ||= Boolean(usableText)
       } catch (error) {
         throwIfAborted(signal)
@@ -232,8 +237,14 @@ export function pageTextLayer(
   const blocks: PdfPageTextLayer['blocks'] = items.map((item, order) => {
     const matrix = transform(viewportTransform, item.transform)
     const blockHeight = Math.hypot(matrix[2], matrix[3])
+    // A standalone zero-width NUL paints nothing. Keep its EOL and index
+    // without inventing a row. Other control glyphs must survive as visible
+    // damage markers because NUL can truncate text in downstream consumers.
+    const text = item.width === 0 && item.hasEOL && item.str === '\0'
+      ? ''
+      : item.str.replace(/[^\P{Cc}\t\r\n]/gu, '\uFFFD')
     return {
-      text: item.str + (item.hasEOL ? '\n' : ''),
+      text: text + (item.hasEOL ? '\n' : ''),
       bounds: [matrix[4], matrix[5] - blockHeight, Math.abs(item.width), blockHeight] as [number, number, number, number],
       order,
       confidence: null,
@@ -243,7 +254,7 @@ export function pageTextLayer(
   const encoder = new TextEncoder()
   for (const [index, item] of items.entries()) {
     const block = blocks[index]
-    if (!item.str.trim()) {
+    if (!block.text.trim()) {
       continue
     }
     const font = page?.commonObjs?.has(item.fontName) ? page.commonObjs.get(item.fontName) : undefined
@@ -273,18 +284,40 @@ export function pageTextLayer(
     if (flags) {
       block.styles = [{
         start: 0,
-        end: encoder.encode(item.str).length,
+        end: encoder.encode(item.hasEOL ? block.text.slice(0, -1) : block.text).length,
         flags,
       }]
     }
   }
 
+  separatePositionedRuns(blocks)
+  const reordered = restoreNativeArabic(blocks, encoder)
   return {
-    schemaVersion: filtered ? 2 : 1,
+    schemaVersion: filtered || reordered ? 2 : 1,
     pageIndex,
     width,
     height,
     blocks,
+  }
+}
+
+/** PDF.js can omit both whitespace and EOL between separately drawn cells.
+ * Use the same 1.5-height gap as Myna's wide-space rule in either direction.
+ * Append outside the styled bytes so search and OCR see the same boundary. */
+function separatePositionedRuns(blocks: PdfPageTextLayer['blocks']) {
+  for (let i = 1; i < blocks.length; i++) {
+    const previous = blocks[i - 1]
+    const current = blocks[i]
+    if (previous.text.endsWith('\n') || !current.text.trim()) {
+      continue
+    }
+    const [x, y, w, h] = previous.bounds
+    const [left, top, width, height] = current.bounds
+    const sameRow = top < y + h && y < top + height
+    const gap = Math.max(left - x - w, x - left - width)
+    if (sameRow && gap > 1.5 * Math.max(h, height)) {
+      previous.text += '\n'
+    }
   }
 }
 

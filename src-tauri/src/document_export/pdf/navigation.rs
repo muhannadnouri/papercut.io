@@ -1,9 +1,10 @@
 use super::*;
+use crate::document_uploads::pdf::{running_key, ReadingMargins};
 /// Suppress only repeated edge text and verified printed page numbers. Keep a
 /// printed label only when it agrees with a neighboring page's numbering.
 pub(super) fn remove_running_furniture(
     pages: &mut [Vec<ReadingBlock>],
-    edges: &[Vec<String>],
+    edges: &[ReadingMargins],
 ) -> Vec<Option<u32>> {
     let number = |text: &str| {
         let value = text.trim();
@@ -14,15 +15,19 @@ pub(super) fn remove_running_furniture(
     };
     let mut counts = HashMap::new();
     for edge in edges {
-        for line in edge.iter().map(|line| line.trim()).collect::<HashSet<_>>() {
-            if line.chars().count() >= 4 {
+        for line in edge
+            .lines()
+            .map(|line| running_key(line))
+            .collect::<HashSet<_>>()
+        {
+            if line.chars().filter(|c| c.is_alphabetic()).count() >= 4 {
                 *counts.entry(line).or_insert(0usize) += 1;
             }
         }
     }
     let candidates: Vec<HashSet<u32>> = edges
         .iter()
-        .map(|edge| edge.iter().filter_map(|line| number(line)).collect())
+        .map(|edge| edge.lines().filter_map(|line| number(line)).collect())
         .collect();
     let mut labels: Vec<_> = candidates
         .iter()
@@ -77,34 +82,110 @@ pub(super) fn remove_running_furniture(
         }
     }
     for (i, (blocks, edge)) in pages.iter_mut().zip(edges).enumerate() {
-        let furniture = |line: &str| {
-            edge.iter().any(|candidate| candidate.trim() == line.trim())
-                && (counts.get(line.trim()).copied().unwrap_or(0) >= 3
-                    || labels[i].is_some_and(|label| number(line) == Some(label)))
-        };
-        let count = blocks.len();
-        for (position, block) in blocks.iter_mut().enumerate() {
-            if position >= 3 && position + 3 < count {
-                continue;
-            }
-            match block {
-                ReadingBlock::Paragraph(lines) => {
-                    while lines.first().is_some_and(|line| furniture(line)) {
-                        lines.remove(0);
+        // Match from the measured side. A chapter title and footer can
+        // have identical text even on a short page with just two blocks.
+        for (bottom, lines) in [(false, &edge.top), (true, &edge.bottom)] {
+            let mut candidates: Vec<_> = lines
+                .iter()
+                .map(|line| line.trim())
+                .filter(|line| {
+                    let repeated = counts.get(&running_key(line)).copied().unwrap_or(0) >= 3;
+                    let printed = labels[i].is_some_and(|label| number(line) == Some(label));
+                    repeated || printed
+                })
+                .collect();
+            let mut consume = |text: &str| {
+                let Some(index) = candidates.iter().position(|&line| line == text.trim()) else {
+                    return false;
+                };
+                candidates.swap_remove(index);
+                true
+            };
+            for offset in 0..blocks.len().min(3) {
+                let index = if bottom {
+                    blocks.len() - 1 - offset
+                } else {
+                    offset
+                };
+                match &mut blocks[index] {
+                    ReadingBlock::Paragraph(lines) if bottom => {
+                        while lines.last().is_some_and(|line| consume(line)) {
+                            lines.pop();
+                        }
                     }
-                    while lines.last().is_some_and(|line| furniture(line)) {
-                        lines.pop();
+                    ReadingBlock::Paragraph(lines) => {
+                        while lines.first().is_some_and(|line| consume(line)) {
+                            lines.remove(0);
+                        }
                     }
+                    ReadingBlock::Heading { text, .. } if consume(text) => {
+                        blocks[index] = ReadingBlock::Paragraph(Vec::new());
+                    }
+                    _ => {}
                 }
-                ReadingBlock::Heading { text, .. } if furniture(text) => {
-                    *block = ReadingBlock::Paragraph(Vec::new());
-                }
-                _ => {}
             }
         }
         blocks.retain(|block| !matches!(block, ReadingBlock::Paragraph(lines) if lines.is_empty()));
     }
     labels
+}
+
+// A chapter number can be a separate block at the destination. Prefer
+// the full title and never disambiguate duplicate titles by dropping words.
+fn chapter_target(label: &str, headings: &HashMap<String, Option<usize>>) -> Option<usize> {
+    if let Some(page) = headings.get(&heading_key(label)) {
+        return *page;
+    }
+    let (prefix, title) = label.trim().split_once(char::is_whitespace)?;
+    if prefix.chars().count() > 3
+        || page_number(prefix).is_none()
+        || title.chars().filter(|c| c.is_alphabetic()).count() < 4
+    {
+        return None;
+    }
+    headings.get(&heading_key(title)).copied().flatten()
+}
+
+// An OCR contents pass can leave Roman numerals and ranges as plain text.
+// Preserve the token verbatim. Only promote rows with a unique destination.
+pub(super) fn recover_contents_rows(
+    pages: &mut [Vec<ReadingBlock>],
+    headings: &HashMap<String, Option<usize>>,
+    included: &[bool],
+) {
+    for blocks in pages {
+        if !blocks
+            .iter()
+            .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        {
+            continue;
+        }
+        for block in blocks {
+            let ReadingBlock::Paragraph(lines) = block else {
+                continue;
+            };
+            let [line] = lines.as_slice() else { continue };
+            let Some((label, token)) = line.trim().rsplit_once(char::is_whitespace) else {
+                continue;
+            };
+            let roman = token.chars().all(|c| "ivxlcdmIVXLCDM".contains(c));
+            let range = token
+                .split_once(['-', '–', '—'])
+                .is_some_and(|(a, b)| page_number(a).is_some() && page_number(b).is_some());
+            if token.len() > 24 || !(roman || range || page_number(token).is_some()) {
+                continue;
+            }
+            let Some(page) = chapter_target(label, headings) else {
+                continue;
+            };
+            if included[page - 1] {
+                *block = ReadingBlock::Contents(vec![(
+                    label.trim().into(),
+                    ContentsPage::Uncertain(token.into()),
+                )]);
+            }
+        }
+    }
 }
 
 /// A printed page label may differ from the PDF position. For Arabic entries
@@ -124,7 +205,7 @@ pub(super) fn contents_target(
         ContentsPage::Uncertain(_) => None,
     };
     let printed = number.and_then(|number| printed_pages.get(&number).copied().flatten());
-    let heading = headings.get(&heading_key(label)).copied().flatten();
+    let heading = chapter_target(label, headings);
     let target = if arabic_title {
         heading.or_else(|| {
             printed.filter(|&page| {
@@ -157,6 +238,7 @@ pub(super) fn is_outline_page(blocks: &[ReadingBlock]) -> bool {
                     numbered += 1;
                 }
             }
+            ReadingBlock::PagePreview { .. } => return false,
             ReadingBlock::List(entries) => items += entries.len(),
             ReadingBlock::Paragraph(lines) => {
                 prose += lines
@@ -248,4 +330,194 @@ fn arabic_title_on_page(title: &str, blocks: &[ReadingBlock]) -> bool {
         let matches = words.iter().filter(|word| tokens.contains(**word)).count();
         matches >= 3 && matches * 4 >= words.len() * 3
     })
+}
+
+/// Preserve the PDF bookmark hierarchy while removing unreachable pages.
+pub(super) fn write_navigation(
+    writer: &mut impl Write,
+    pages: &[Vec<ReadingBlock>],
+    included: &[bool],
+    outlines: &[bool],
+    options: &ReadingCopyOptions,
+    english: &str,
+) -> std::io::Result<()> {
+    let contents_pages: Vec<_> = pages
+        .iter()
+        .enumerate()
+        .filter(|(index, blocks)| {
+            included[*index]
+                && blocks
+                    .iter()
+                    .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        })
+        .map(|(index, _)| index + 1)
+        .collect();
+    let native_outline: Vec<_> = options
+        .navigation
+        .outline
+        .iter()
+        .take(2000)
+        .filter(|entry| {
+            (1..=pages.len()).contains(&entry.page)
+                && (included[entry.page - 1] || options.skipped_images.is_some())
+                && !entry.title.trim().is_empty()
+                && entry.title.chars().count() <= 500
+                && entry.depth <= 12
+        })
+        .collect();
+    if !contents_pages.is_empty()
+        || outlines
+            .iter()
+            .zip(included)
+            .any(|(&outline, &keep)| outline && keep)
+        || !native_outline.is_empty()
+    {
+        writeln!(
+            writer,
+            "<nav{english} aria-label=\"Reading copy navigation\"><ul>"
+        )?;
+        for page in contents_pages {
+            writeln!(
+                writer,
+                r##"<li><a href="#page-{page}">Contents (PDF Page {page})</a></li>"##
+            )?;
+        }
+        for (index, &outline) in outlines.iter().enumerate() {
+            if outline && included[index] {
+                let page = index + 1;
+                writeln!(
+                    writer,
+                    r##"<li><a href="#page-{page}">Outline (PDF Page {page})</a></li>"##
+                )?;
+            }
+        }
+        if !native_outline.is_empty() {
+            writeln!(writer, "<li>PDF Bookmarks<ul>")?;
+            let mut depth = 0;
+            for (index, entry) in native_outline.iter().enumerate() {
+                let next_depth = if index == 0 {
+                    0
+                } else {
+                    entry.depth.min(depth + 1)
+                };
+                if index > 0 {
+                    if next_depth > depth {
+                        write!(writer, "<ul>")?;
+                    } else {
+                        write!(writer, "</li>")?;
+                        for _ in next_depth..depth {
+                            write!(writer, "</ul></li>")?;
+                        }
+                    }
+                }
+                depth = next_depth;
+                let title = escape_html_text(&entry.title);
+                let page = entry.page;
+                write!(
+                    writer,
+                    r##"<li><a href="#page-{page}" dir="auto">{title}</a>"##
+                )?;
+            }
+            write!(writer, "</li>")?;
+            for _ in 0..depth {
+                write!(writer, "</ul></li>")?;
+            }
+            writeln!(writer, "</ul></li>")?;
+        }
+        writeln!(writer, "</ul></nav>")?;
+    }
+    Ok(())
+}
+
+pub(super) fn index_headings(
+    pages: &[Vec<ReadingBlock>],
+    outlines: &[bool],
+) -> HashMap<String, Option<usize>> {
+    let mut headings = HashMap::new();
+    for (index, blocks) in pages.iter().enumerate() {
+        if outlines[index]
+            || blocks
+                .iter()
+                .any(|block| matches!(block, ReadingBlock::Contents(_)))
+        {
+            continue;
+        }
+        for block in blocks {
+            if let ReadingBlock::Heading { text, secondary } = block {
+                if *secondary && !predominantly_arabic(text.chars()) {
+                    continue;
+                }
+                headings
+                    .entry(heading_key(text))
+                    .and_modify(|page| *page = None)
+                    .or_insert(Some(index + 1));
+            }
+        }
+    }
+    headings
+}
+
+pub(super) fn page_labels(
+    native_labels: &[String],
+    labels: &[Option<u32>],
+    count: usize,
+) -> (Vec<Option<String>>, HashMap<u32, Option<usize>>) {
+    // PDF page labels are author-supplied. Use the OCR-derived labels only
+    // when the PDF has no usable label metadata.
+    let valid_labels = native_labels.len() == count
+        && native_labels
+            .iter()
+            .all(|label| label.chars().count() <= 100)
+        && native_labels
+            .iter()
+            .enumerate()
+            .any(|(index, label)| label != &(index + 1).to_string());
+    let labels = if valid_labels {
+        native_labels
+            .iter()
+            .map(|label| page_number(label))
+            .collect::<Vec<_>>()
+    } else {
+        labels.to_vec()
+    };
+    let mut printed_pages = HashMap::new();
+    for (index, label) in labels.iter().enumerate() {
+        if let Some(label) = label {
+            printed_pages
+                .entry(*label)
+                .and_modify(|page| *page = None)
+                .or_insert(Some(index + 1));
+        }
+    }
+    let observed: Vec<_> = labels
+        .iter()
+        .enumerate()
+        .filter_map(|(index, label)| label.map(|number| (index, number)))
+        .collect();
+    for pair in observed.windows(2).filter(|_| !valid_labels) {
+        let [(start, number), (end, last)] = pair else {
+            continue;
+        };
+        let distance = end - start;
+        if distance <= 4 && number.checked_add(distance as u32) == Some(*last) {
+            for offset in 1..distance {
+                printed_pages
+                    .entry(number + offset as u32)
+                    .and_modify(|page| *page = None)
+                    .or_insert(Some(start + offset + 1));
+            }
+        }
+    }
+    let display = if valid_labels {
+        native_labels
+            .iter()
+            .map(|s| (!s.trim().is_empty()).then(|| s.clone()))
+            .collect()
+    } else {
+        labels
+            .into_iter()
+            .map(|value| value.map(|n| n.to_string()))
+            .collect()
+    };
+    (display, printed_pages)
 }

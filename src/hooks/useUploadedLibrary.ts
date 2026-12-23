@@ -684,7 +684,8 @@ export function useUploadedLibrary() {
     }
   }, [beginOperation, endOperation, replaceUploadedDocument, runPdfRecognition, uploadedDocuments])
 
-  /** Native batches stop between files. PDF extraction and OCR own a separate abort signal. */
+  /** Native batches stop between files. Ignore late replies once PDF
+   * preparation or OCR takes ownership with its own abort signal. */
   const cancelDocumentBatch = useCallback(async (): Promise<void> => {
     const owner = importCancellation.current
     if (!owner || owner.nativeCancelPending || owner.abort.signal.aborted) {

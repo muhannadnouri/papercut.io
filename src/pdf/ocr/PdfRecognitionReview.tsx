@@ -18,6 +18,8 @@ import { getUploadedPdfPageText } from '../../uploads/DocumentUploads'
 import type { PdfRecognitionIssues } from './recognizePdf'
 import './PdfRecognitionReview.css'
 
+/** Navigate only affected pages. The cursor indexes the issue list while
+ * page jumps and the original PDF use one-based document page numbers. */
 export function PdfRecognitionReview({ documentUrl, issues, onClose }: {
   documentUrl: string
   issues: PdfRecognitionIssues

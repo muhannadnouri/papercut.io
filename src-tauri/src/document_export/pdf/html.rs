@@ -1,87 +1,6 @@
+use super::review::{omission_end, write_review_notice};
+use super::tables::write_table;
 use super::*;
-/// An equals sign alone is common in prose. Require a second math symbol
-/// before asking the reader to compare the line with the original.
-fn contains_math(block: &ReadingBlock) -> bool {
-    let ReadingBlock::Paragraph(lines) = block else {
-        return false;
-    };
-    lines.iter().any(|line| {
-        let formula = line.contains('=') && line.contains(['×', '÷', '−']);
-        formula || line.contains(['∫', '∑', '√', '∂', '≈', '≤', '≥', '≠'])
-    })
-}
-
-/// Open the notice summary before page-specific counts. Source names are
-/// fixed labels from the committed selection, never values from the export form.
-fn write_copy_information(
-    writer: &mut impl Write,
-    selected_count: usize,
-    total: usize,
-    text_sources: &[&str],
-    partial: bool,
-    review_count: usize,
-) -> std::io::Result<()> {
-    if review_count > 0 {
-        writeln!(writer, "<p>Some text may be missing or incorrect. Compare the flagged pages with the original PDF.</p>")?;
-    } else if partial {
-        writeln!(writer, "<p>Some text may be missing or incorrect.</p>")?;
-    }
-    writeln!(
-        writer,
-        "<ul><li>Pages Selected: {selected_count} of {}</li>",
-        total
-    )?;
-    if !text_sources.is_empty() {
-        writeln!(
-            writer,
-            "<li>Text Processing: {}</li>",
-            text_sources.join(", ")
-        )?;
-    }
-    Ok(())
-}
-
-/// Index every note before filtering links. An omitted destination must not
-/// redirect a reference to the same note number in another chapter.
-fn index_notes(
-    pages: &[Vec<ReadingBlock>],
-    included: &[bool],
-    native_notes: &[NativeNote],
-) -> NoteIndex {
-    let mut notes = NoteIndex {
-        excluded: included
-            .iter()
-            .enumerate()
-            .filter_map(|(index, keep)| (!keep).then_some(index + 1))
-            .collect(),
-        ..Default::default()
-    };
-    for (index, blocks) in pages.iter().enumerate() {
-        for (block_index, block) in blocks.iter().enumerate() {
-            if let ReadingBlock::Footnote { number, .. } = block {
-                notes
-                    .blocks
-                    .entry(*number)
-                    .or_default()
-                    .push((index + 1, block_index + 1));
-            }
-        }
-    }
-    for note in native_notes.iter().take(4000) {
-        if (1..=pages.len()).contains(&note.page) && (1..=pages.len()).contains(&note.target_page) {
-            notes
-                .native
-                .entry((note.page, note.number))
-                .and_modify(|page| {
-                    if *page != Some(note.target_page) {
-                        *page = None;
-                    }
-                })
-                .or_insert(Some(note.target_page));
-        }
-    }
-    notes
-}
 
 fn write_header(
     writer: &mut impl Write,
@@ -90,266 +9,16 @@ fn write_header(
     direction: &str,
     english: &str,
 ) -> std::io::Result<()> {
+    let styles = include_str!("reading-copy.css");
     writeln!(
         writer,
         r#"<!doctype html>
 <html lang="{language}"{direction}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
-html {{ color-scheme: light dark }}
-body {{ max-width: 44em; margin: auto; padding: 1.25em; line-height: 1.6; font-family: system-ui, sans-serif }}
-section {{ border-top: 1px solid GrayText; margin-top: 1.5em }}
-hr.section-break {{ border: 0; text-align: center; margin-block: 1.5em }}
-hr.section-break::before {{ content: "* * *" }}
-.export-note details li {{ margin-block: .6em }}
-p {{ overflow-wrap: anywhere }}
-.table-scroll {{ overflow-x: auto }}
-figure {{ margin-inline: 0 }}
-figure img {{ max-width: 100%; height: auto }}
-.page-heading {{ font-size: 1rem; font-weight: 600; margin: 0.8em 0 0.2em }}
-.printed-page {{ font-weight: 400 }}
-.page-links {{ font-size: 0.875rem; margin: 0 0 1em }}
-.page-header {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1em }}
-.page-header .page-links {{ margin: 0 }}
-.export-note {{ border: 1px solid currentColor; border-radius: .45rem; padding: .85rem 1.15rem; margin-block: 1.5rem }}
-.export-note h2 {{ font-size: 1.2rem; margin-block-start: 0 }}
-.export-note summary {{ cursor: pointer }}
-.export-page-note {{ font-size: .875em; border-inline-start: 3px solid GrayText; padding-inline-start: .75em }}
-.contents {{ list-style: none; padding: 0 }}
-.contents li {{ display: flex; justify-content: space-between; gap: 1em }}
-.uncertain-page {{ text-decoration: underline dotted; unicode-bidi: isolate }}
-.contents-note {{ font-size: 0.875em }}
-.contents li > :last-child {{ flex-shrink: 0; unicode-bidi: isolate }}
-[role="doc-footnote"] {{ border-block-start: 1px solid GrayText; margin-block: 1.25em; padding-block-start: 0.5em; font-size: 0.9em }}
-[role="doc-backlink"] {{ display: inline-flex; align-items: center; justify-content: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 0.25em }}
-:is([role="doc-footnote"], [role="doc-noteref"]):target {{ outline: 2px solid Highlight; outline-offset: 0.2em }}
-[lang="und-Arab"] {{ line-height: 1.9; font-family: "Noto Naskh Arabic", "Noto Sans Arabic", system-ui, sans-serif }}
-[lang="und-Arab"] :is(h1,h2,h3,h4) {{ line-height: 1.5 }}
-.page-preview img {{ width: auto; max-height: 36em }}
-table {{ border-collapse: collapse }}
-th, td {{ border: 1px solid GrayText; padding: 0.35em 0.6em; text-align: start }}
-</style></head><body><main><h1 dir="auto">{title}</h1>
+{styles}</style></head><body><main><h1 dir="auto">{title}</h1>
 <aside class="export-note" role="doc-notice" aria-label="About This HTML Copy" translate="no"{english}><h2 id="reading-copy-information">About This HTML Copy</h2>"#
     )?;
-    Ok(())
-}
-
-/// Only the first omitted page emits a notice. The exclusive slice end
-/// doubles as the last one-based PDF page number in the range.
-fn omission_end(included: &[bool], index: usize) -> Option<usize> {
-    if included[index] || (index > 0 && !included[index - 1]) {
-        return None;
-    }
-    Some(index + included[index..].iter().take_while(|&&keep| !keep).count())
-}
-
-/// Collect warnings before writing any book text. Counts and links use the
-/// original one-based PDF page numbers, even for a subset or continuous layout.
-fn write_review_notice(
-    writer: &mut impl Write,
-    pages: &[Vec<ReadingBlock>],
-    included: &[bool],
-    options: &ReadingCopyOptions,
-    review_pages: &[PdfPageReview],
-    partial: bool,
-    source_id: &str,
-    printed_pages: &HashMap<u32, Option<usize>>,
-    headings: &HashMap<String, Option<usize>>,
-) -> std::io::Result<()> {
-    let selected_count = included.iter().filter(|&&keep| keep).count();
-    let mut details = Vec::new();
-    let mut review_count = 0;
-    for (index, blocks) in pages.iter().enumerate() {
-        let page = index + 1;
-        if !included[index] {
-            if options.skipped_images.is_some() {
-                details.push((page, page, "Included as an image".to_owned()));
-            } else if let Some(end) = omission_end(included, index) {
-                details.push((page, end, "Omitted from this copy".to_owned()));
-            }
-            continue;
-        }
-        let review = review_pages.get(index);
-        if review == Some(&PdfPageReview::Blank) {
-            continue;
-        }
-        let mut reasons = Vec::new();
-        let preview = blocks
-            .iter()
-            .any(|block| matches!(block, ReadingBlock::PagePreview { .. }));
-        let no_text = blocks.iter().all(|block| match block {
-            ReadingBlock::PagePreview { .. } => true,
-            ReadingBlock::Figure { caption, .. } => caption.is_empty(),
-            _ => false,
-        });
-        if preview {
-            reasons.push("PDF preview included");
-        }
-        if no_text {
-            reasons.push("No text recognized");
-        } else if review == Some(&PdfPageReview::Flagged) {
-            reasons.push("Check recognized text");
-        }
-        if review == Some(&PdfPageReview::MissingGeometry) {
-            reasons.push("Layout information unavailable");
-        }
-        if blocks.iter().any(contains_math) {
-            reasons.push("Check mathematical notation");
-        }
-        let uncertain = blocks
-            .iter()
-            .filter_map(|block| match block {
-                ReadingBlock::Contents(entries) => Some(entries),
-                _ => None,
-            })
-            .flatten()
-            .any(|(label, destination)| {
-                contents_target(label, destination, printed_pages, headings, pages).1
-            });
-        if uncertain {
-            reasons.push("Check dotted page numbers in the contents");
-        }
-        // A preview alone is informational. Count a page only once even if
-        // several checks apply, and show the same reasons in both layouts.
-        if reasons.len() > usize::from(preview) {
-            review_count += 1;
-        }
-        if !reasons.is_empty() {
-            details.push((page, page, reasons.join(". ")));
-        }
-    }
-    write_copy_information(
-        writer,
-        selected_count,
-        pages.len(),
-        &options.text_sources,
-        partial,
-        review_count,
-    )?;
-    if review_count > 0 {
-        writeln!(writer, "<li>Pages to Review: {review_count}</li>")?;
-    }
-    writeln!(writer, "</ul>")?;
-    if options.skipped_images.is_some() {
-        writeln!(writer, "<p>Unselected pages are included as images. Their text cannot be searched, translated or read aloud.</p>")?;
-    }
-    writeln!(
-        writer,
-        r##"<p><a href="original.pdf" data-papercut-pdf-link="{source_id}:1">Open Original PDF</a> · <a href="#reading-copy-start">Start Reading</a></p>"##
-    )?;
-    if !details.is_empty() {
-        writeln!(writer, "<details><summary>View Page Details</summary><ul>")?;
-        for (page, end, reason) in details {
-            let label = if page == end {
-                format!("PDF Page {page}")
-            } else {
-                format!("PDF Pages {page}–{end}")
-            };
-            writeln!(
-                writer,
-                r##"<li><a href="#page-{page}">{label}</a> · {reason} · <a href="original.pdf#page={page}" data-papercut-pdf-link="{source_id}:{page}">Open Original Page {page}</a></li>"##
-            )?;
-        }
-        writeln!(writer, "</ul></details>")?;
-    }
-    writeln!(writer, "</aside>")?;
-    Ok(())
-}
-
-/// Preserve the PDF bookmark hierarchy while removing unreachable pages.
-fn write_navigation(
-    writer: &mut impl Write,
-    pages: &[Vec<ReadingBlock>],
-    included: &[bool],
-    outlines: &[bool],
-    options: &ReadingCopyOptions,
-    english: &str,
-) -> std::io::Result<()> {
-    let contents_pages: Vec<_> = pages
-        .iter()
-        .enumerate()
-        .filter(|(index, blocks)| {
-            included[*index]
-                && blocks
-                    .iter()
-                    .any(|block| matches!(block, ReadingBlock::Contents(_)))
-        })
-        .map(|(index, _)| index + 1)
-        .collect();
-    let native_outline: Vec<_> = options
-        .navigation
-        .outline
-        .iter()
-        .take(2000)
-        .filter(|entry| {
-            (1..=pages.len()).contains(&entry.page)
-                && (included[entry.page - 1] || options.skipped_images.is_some())
-                && !entry.title.trim().is_empty()
-                && entry.title.chars().count() <= 500
-                && entry.depth <= 12
-        })
-        .collect();
-    if !contents_pages.is_empty()
-        || outlines
-            .iter()
-            .zip(included)
-            .any(|(&outline, &keep)| outline && keep)
-        || !native_outline.is_empty()
-    {
-        writeln!(
-            writer,
-            "<nav{english} aria-label=\"Reading copy navigation\"><ul>"
-        )?;
-        for page in contents_pages {
-            writeln!(
-                writer,
-                r##"<li><a href="#page-{page}">Contents (PDF Page {page})</a></li>"##
-            )?;
-        }
-        for (index, &outline) in outlines.iter().enumerate() {
-            if outline && included[index] {
-                let page = index + 1;
-                writeln!(
-                    writer,
-                    r##"<li><a href="#page-{page}">Outline (PDF Page {page})</a></li>"##
-                )?;
-            }
-        }
-        if !native_outline.is_empty() {
-            writeln!(writer, "<li>PDF Bookmarks<ul>")?;
-            let mut depth = 0;
-            for (index, entry) in native_outline.iter().enumerate() {
-                let next_depth = if index == 0 {
-                    0
-                } else {
-                    entry.depth.min(depth + 1)
-                };
-                if index > 0 {
-                    if next_depth > depth {
-                        write!(writer, "<ul>")?;
-                    } else {
-                        write!(writer, "</li>")?;
-                        for _ in next_depth..depth {
-                            write!(writer, "</ul></li>")?;
-                        }
-                    }
-                }
-                depth = next_depth;
-                let title = escape_html_text(&entry.title);
-                let page = entry.page;
-                write!(
-                    writer,
-                    r##"<li><a href="#page-{page}" dir="auto">{title}</a>"##
-                )?;
-            }
-            write!(writer, "</li>")?;
-            for _ in 0..depth {
-                write!(writer, "</ul></li>")?;
-            }
-            writeln!(writer, "</ul></li>")?;
-        }
-        writeln!(writer, "</ul></nav>")?;
-    }
     Ok(())
 }
 
@@ -371,6 +40,7 @@ pub(super) fn write_html(
     let title = escape_html_text(title);
     let mut pages: Vec<_> = pages.into_iter().collect();
     let included = selection(&options, pages.len())?;
+    reflow::prepare_pages(&mut pages, labels, seam_edges);
     let arabic = predominantly_arabic(
         pages
             .iter()
@@ -392,6 +62,9 @@ pub(super) fn write_html(
     } else {
         ("und", "", "")
     };
+    let outlines: Vec<_> = pages.iter().map(|blocks| is_outline_page(blocks)).collect();
+    let headings = index_headings(&pages, &outlines);
+    recover_contents_rows(&mut pages, &headings, &included);
     mark_cross_page_notes(&mut pages);
     let notes = index_notes(&pages, &included, &options.navigation.notes);
     let mut compounds = HashSet::new();
@@ -402,103 +75,9 @@ pub(super) fn write_html(
             }
         }
     }
-    let empty_styles = ReadingStyles::new();
-    let mut backlinks: HashMap<(usize, usize), Vec<String>> = HashMap::new();
-    if !notes.blocks.is_empty() {
-        for (index, blocks) in pages.iter().enumerate() {
-            if !included[index] {
-                continue;
-            }
-            for (block_index, block) in blocks.iter().enumerate() {
-                if let ReadingBlock::Paragraph(lines) = block {
-                    let (text, runs) = join_styled_lines(
-                        lines,
-                        &compounds,
-                        styles.get(index).unwrap_or(&empty_styles),
-                    );
-                    for (target, id) in write_styled(
-                        &mut std::io::sink(),
-                        &text,
-                        &runs,
-                        index + 1,
-                        block_index + 1,
-                        &notes,
-                    )? {
-                        backlinks.entry(target).or_default().push(id);
-                    }
-                }
-            }
-        }
-    }
-    // PDF page labels are author-supplied. Use the OCR-derived labels only
-    // when the PDF has no usable label metadata.
-    let native_labels = &options.navigation.labels;
-    let valid_labels = native_labels.len() == pages.len()
-        && native_labels
-            .iter()
-            .all(|label| label.chars().count() <= 100)
-        && native_labels
-            .iter()
-            .enumerate()
-            .any(|(index, label)| label != &(index + 1).to_string());
-    let labels = if valid_labels {
-        native_labels
-            .iter()
-            .map(|label| page_number(label))
-            .collect::<Vec<_>>()
-    } else {
-        labels.to_vec()
-    };
-    let mut printed_pages = HashMap::new();
-    for (index, label) in labels.iter().enumerate() {
-        if let Some(label) = label {
-            printed_pages
-                .entry(*label)
-                .and_modify(|page| *page = None)
-                .or_insert(Some(index + 1));
-        }
-    }
-    let observed: Vec<_> = labels
-        .iter()
-        .enumerate()
-        .filter_map(|(index, label)| label.map(|number| (index, number)))
-        .collect();
-    for pair in observed.windows(2).filter(|_| !valid_labels) {
-        let [(start, number), (end, last)] = pair else {
-            continue;
-        };
-        let distance = end - start;
-        if distance <= 4 && number.checked_add(distance as u32) == Some(*last) {
-            for offset in 1..distance {
-                printed_pages
-                    .entry(number + offset as u32)
-                    .and_modify(|page| *page = None)
-                    .or_insert(Some(start + offset + 1));
-            }
-        }
-    }
-    let outlines: Vec<_> = pages.iter().map(|blocks| is_outline_page(blocks)).collect();
-    let mut headings = HashMap::new();
-    for (index, blocks) in pages.iter().enumerate() {
-        if outlines[index]
-            || blocks
-                .iter()
-                .any(|block| matches!(block, ReadingBlock::Contents(_)))
-        {
-            continue;
-        }
-        for block in blocks {
-            if let ReadingBlock::Heading { text, secondary } = block {
-                if *secondary && !predominantly_arabic(text.chars()) {
-                    continue;
-                }
-                headings
-                    .entry(heading_key(text))
-                    .and_modify(|page| *page = None)
-                    .or_insert(Some(index + 1));
-            }
-        }
-    }
+    let backlinks = index_backlinks(&pages, &included, styles, &compounds, &notes)?;
+    let (display_labels, printed_pages) =
+        page_labels(&options.navigation.labels, labels, pages.len());
     write_header(writer, &title, language, direction, english)?;
     write_review_notice(
         writer,
@@ -513,7 +92,14 @@ pub(super) fn write_html(
     )?;
     write_navigation(writer, &pages, &included, &outlines, &options, english)?;
 
-    let mut continuations = vec![None; pages.len()];
+    let mut flow = ParagraphFlow {
+        pages: &pages,
+        included: &included,
+        styles,
+        seam_edges,
+        compounds: &compounds,
+        continuations: vec![None; pages.len()],
+    };
     writeln!(writer, r#"<span id="reading-copy-start"></span>"#)?;
     for (index, blocks) in pages.iter().enumerate() {
         let page = index + 1;
@@ -538,7 +124,7 @@ pub(super) fn write_html(
             writeln!(writer, r#"<span id="page-{page}"></span>"#)?;
             continue;
         }
-        let continuation_on_this_page = continuations[index];
+        let continuation_on_this_page = flow.continuations[index];
         if options.continuous {
             if continuation_on_this_page.is_none() {
                 writeln!(writer, r#"<span id="page-{page}"></span>"#)?;
@@ -547,22 +133,11 @@ pub(super) fn write_html(
                 }
             }
         } else {
-            let printed_label = if valid_labels {
-                native_labels
-                    .get(index)
-                    .filter(|label| !label.trim().is_empty())
-                    .cloned()
-            } else {
-                labels
-                    .get(index)
-                    .copied()
-                    .flatten()
-                    .map(|number| number.to_string())
-            };
+            let printed_label = display_labels.get(index).and_then(Option::as_deref);
             let printed = printed_label.map_or(String::new(), |label| {
                 format!(
                     r#" <span class="printed-page">· Printed Page {}</span>"#,
-                    escape_html_text(&label)
+                    escape_html_text(label)
                 )
             });
             writeln!(
@@ -629,76 +204,18 @@ pub(super) fn write_html(
             }
             match block {
                 ReadingBlock::Paragraph(lines) => {
-                    let mut segments = Vec::new();
-                    let mut current_page = index;
-                    let mut current_block = block_index;
-                    let mut current_lines = lines;
-                    let mut separator = "";
-                    loop {
-                        let (mut text, mut runs) = join_styled_lines(
-                            current_lines,
-                            &compounds,
-                            styles.get(current_page).unwrap_or(&empty_styles),
-                        );
-                        let next = if !art_page
-                            && included.get(current_page + 1) == Some(&true)
-                            && pages[current_page][current_block + 1..]
-                                .iter()
-                                .all(bottom_furniture)
-                        {
-                            pages.get(current_page + 1).and_then(|next_blocks| {
-                                let first = repeated_top_heading(&pages[current_page], next_blocks)
-                                    as usize;
-                                let ReadingBlock::Paragraph(next_lines) = next_blocks.get(first)?
-                                else {
-                                    return None;
-                                };
-                                let at_edges = seam_edges
-                                    .get(current_page)
-                                    .zip(seam_edges.get(current_page + 1))
-                                    .is_some_and(|(left, right)| {
-                                        current_lines
-                                            .last()
-                                            .is_some_and(|line| left.bottom.contains(line.trim()))
-                                            && next_lines
-                                                .first()
-                                                .is_some_and(|line| right.top.contains(line.trim()))
-                                    });
-                                let (next_text, _) =
-                                    join_styled_lines(next_lines, &compounds, &empty_styles);
-                                // A superscript reference can follow a sentence-ending period.
-                                let previous = runs
-                                    .last()
-                                    .filter(|run| {
-                                        run.end == text.len() && run.flags & STYLE_SUPERSCRIPT != 0
-                                    })
-                                    .map_or(text.as_str(), |run| &text[..run.start]);
-                                reading_continues(previous, &next_text, at_edges)
-                                    .then_some((first, next_lines, next_text))
-                            })
-                        } else {
-                            None
-                        };
-                        let next_separator = next.as_ref().map(|(_, _, next_text)| {
-                            let separator = line_separator(&mut text, next_text, &compounds);
-                            clip_runs(&mut runs, text.len());
-                            separator
-                        });
-                        segments.push((current_page, current_block, separator, text, runs));
-                        let Some((first, next_lines, _)) = next else {
-                            break;
-                        };
-                        current_page += 1;
-                        current_block = first;
-                        current_lines = next_lines;
-                        continuations[current_page] = Some(first);
-                        separator = next_separator.unwrap_or(" ");
-                    }
-                    let attributes = text_attributes(
-                        segments.iter().flat_map(|(_, _, _, text, _)| text.chars()),
-                    );
+                    let segments = flow.segments(index, block_index, lines, art_page);
+                    let attributes =
+                        text_attributes(segments.iter().flat_map(|part| part.text.chars()));
                     write!(writer, r#"<p id="{id}" {attributes}>"#)?;
-                    for (segment_page, segment_block, separator, text, runs) in &segments {
+                    for part in &segments {
+                        let Segment {
+                            page: segment_page,
+                            block: segment_block,
+                            separator,
+                            text,
+                            runs,
+                        } = part;
                         let source_page = segment_page + 1;
                         if *segment_page != index {
                             write!(writer, "{separator}")?;
@@ -719,8 +236,8 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</p>")?;
                     if options.continuous && options.show_source_page_links {
-                        for (segment_page, _, _, _, _) in segments.iter().skip(1) {
-                            write_source_page_link(writer, source_id, segment_page + 1, english)?;
+                        for part in segments.iter().skip(1) {
+                            write_source_page_link(writer, source_id, part.page + 1, english)?;
                         }
                     }
                 }
@@ -809,12 +326,14 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</ul>")?;
                 }
-                ReadingBlock::PagePreview { jpeg, art } => {
-                    // A fallback preview includes every figure already cropped on this page.
+                ReadingBlock::PagePreview { jpeg, art, .. } => {
                     let supplementary = !art
-                        && blocks
-                            .iter()
-                            .any(|b| matches!(b, ReadingBlock::Figure { .. }));
+                        && blocks.iter().any(|b| {
+                            !matches!(
+                                b,
+                                ReadingBlock::PagePreview { .. } | ReadingBlock::SectionBreak
+                            )
+                        });
                     if supplementary {
                         write!(
                             writer,
@@ -863,7 +382,9 @@ pub(super) fn write_html(
                     }
                     writeln!(writer, "</aside>")?;
                 }
-                ReadingBlock::Table { rows, headers } => write_table(writer, &id, rows, *headers)?,
+                ReadingBlock::Table { rows, headers, rtl } => {
+                    write_table(writer, &id, rows, *headers, *rtl, arabic)?
+                }
             }
         }
         if art_text_open {
@@ -946,6 +467,9 @@ pub(super) fn line_separator(
     next: &str,
     compounds: &HashSet<String>,
 ) -> &'static str {
+    if next.starts_with([',', '،', '؛', ';']) {
+        return "";
+    }
     match visual_line_join(text, next, compounds) {
         LineJoin::Space => " ",
         LineJoin::RemoveHyphen => {
@@ -1003,81 +527,142 @@ fn join_styled_lines(
     (text, runs)
 }
 
-fn write_table(
-    writer: &mut impl Write,
-    id: &str,
-    rows: &[Vec<Option<String>>],
-    headers: usize,
-) -> std::io::Result<()> {
-    let spans =
-        if headers == 2 && rows.len() > 2 && rows.iter().all(|row| row.len() == rows[0].len()) {
-            two_tier_headers(&rows[0], &rows[1])
-        } else {
-            None
-        };
-    writeln!(
-        writer,
-        r#"<div class="table-scroll"><table id="{id}" dir="auto">"#
-    )?;
-    for (index, cells) in rows.into_iter().enumerate() {
-        if index == 0 && headers > 0 {
-            writeln!(writer, "<thead>")?;
-        }
-        if index == headers {
-            if headers > 0 {
-                writeln!(writer, "</thead>")?;
-            }
-            writeln!(writer, "<tbody>")?;
-        }
-        writeln!(writer, "<tr>")?;
-        for (column, cell) in cells.into_iter().enumerate() {
-            let text = escape_html_text(cell.as_deref().unwrap_or(""));
-            let (rowspan, colspan) = spans.as_ref().map_or((1, 1), |values| values[column]);
-            let covered_by_previous_column = index == 0 && colspan == 0;
-            let covered_by_previous_row = index == 1 && rowspan == 2;
-            if covered_by_previous_column || covered_by_previous_row {
+/// Resolve note links with the same styled text used by the body writer.
+fn index_backlinks(
+    pages: &[Vec<ReadingBlock>],
+    included: &[bool],
+    styles: &[ReadingStyles],
+    compounds: &HashSet<String>,
+    notes: &NoteIndex,
+) -> std::io::Result<HashMap<(usize, usize), Vec<String>>> {
+    let empty_styles = ReadingStyles::new();
+    let mut backlinks: HashMap<(usize, usize), Vec<String>> = HashMap::new();
+    if !notes.blocks.is_empty() {
+        for (index, blocks) in pages.iter().enumerate() {
+            if !included[index] {
                 continue;
             }
-            if index == 0 && rowspan == 2 {
-                writeln!(writer, r#"<th scope="col" rowspan="2">{text}</th>"#)?;
-            } else if index == 0 && colspan > 1 {
-                writeln!(
-                    writer,
-                    r#"<th scope="colgroup" colspan="{colspan}">{text}</th>"#
-                )?;
-            } else if index < headers {
-                writeln!(writer, r#"<th scope="col">{text}</th>"#)?;
-            } else {
-                writeln!(writer, "<td>{text}</td>")?;
+            for (block_index, block) in blocks.iter().enumerate() {
+                if let ReadingBlock::Paragraph(lines) = block {
+                    let (text, runs) = join_styled_lines(
+                        lines,
+                        compounds,
+                        styles.get(index).unwrap_or(&empty_styles),
+                    );
+                    for (target, id) in write_styled(
+                        &mut std::io::sink(),
+                        &text,
+                        &runs,
+                        index + 1,
+                        block_index + 1,
+                        notes,
+                    )? {
+                        backlinks.entry(target).or_default().push(id);
+                    }
+                }
             }
         }
-        writeln!(writer, "</tr>")?;
     }
-    writeln!(writer, "</tbody></table></div>")
+    Ok(backlinks)
 }
 
-fn two_tier_headers(
-    top: &[Option<String>],
-    lower: &[Option<String>],
-) -> Option<Vec<(usize, usize)>> {
-    if top.len() != lower.len() {
-        return None;
-    }
-    let mut spans = vec![(1, 1); top.len()];
-    let mut group: Option<usize> = None;
-    for (i, (above, below)) in top.iter().zip(lower).enumerate() {
-        match (above, below) {
-            (Some(_), Some(_)) => group = Some(i),
-            (Some(_), None) => {
-                spans[i].0 = 2;
-                group = None;
-            }
-            (None, Some(_)) => {
-                spans[group?].1 += 1;
-                spans[i].1 = 0;
-            }
-            (None, None) => return None,
+// Join text before emitting markup so a cross-page word keeps its styles
+// and both source anchors. Consumed blocks must not be printed a second time.
+struct ParagraphFlow<'a> {
+    pages: &'a [Vec<ReadingBlock>],
+    included: &'a [bool],
+    styles: &'a [ReadingStyles],
+    seam_edges: &'a [ReadingSeamEdges],
+    compounds: &'a HashSet<String>,
+    continuations: Vec<Option<usize>>,
+}
+
+struct Segment {
+    page: usize,
+    block: usize,
+    separator: &'static str,
+    text: String,
+    runs: Vec<TextStyleRun>,
+}
+
+impl ParagraphFlow<'_> {
+    fn segments(
+        &mut self,
+        index: usize,
+        block_index: usize,
+        lines: &[String],
+        art_page: bool,
+    ) -> Vec<Segment> {
+        let empty_styles = ReadingStyles::new();
+        let mut segments = Vec::new();
+        let mut current_page = index;
+        let mut current_block = block_index;
+        let mut current_lines = lines;
+        let mut separator = "";
+        loop {
+            let (mut text, mut runs) = join_styled_lines(
+                current_lines,
+                self.compounds,
+                self.styles.get(current_page).unwrap_or(&empty_styles),
+            );
+            let next = if !art_page
+                && self.included.get(current_page + 1) == Some(&true)
+                && self.pages[current_page][current_block + 1..]
+                    .iter()
+                    .all(bottom_furniture)
+            {
+                self.pages.get(current_page + 1).and_then(|next_blocks| {
+                    let first =
+                        repeated_top_heading(&self.pages[current_page], next_blocks) as usize;
+                    let ReadingBlock::Paragraph(next_lines) = next_blocks.get(first)? else {
+                        return None;
+                    };
+                    let at_edges = self
+                        .seam_edges
+                        .get(current_page)
+                        .zip(self.seam_edges.get(current_page + 1))
+                        .is_some_and(|(left, right)| {
+                            current_lines
+                                .last()
+                                .is_some_and(|line| left.bottom.contains(line.trim()))
+                                && next_lines
+                                    .first()
+                                    .is_some_and(|line| right.top.contains(line.trim()))
+                        });
+                    let (next_text, _) =
+                        join_styled_lines(next_lines, self.compounds, &empty_styles);
+                    // A superscript reference can follow a sentence-ending period.
+                    let previous = runs
+                        .last()
+                        .filter(|run| run.end == text.len() && run.flags & STYLE_SUPERSCRIPT != 0)
+                        .map_or(text.as_str(), |run| &text[..run.start]);
+                    reading_continues(previous, &next_text, at_edges)
+                        .then_some((first, next_lines, next_text))
+                })
+            } else {
+                None
+            };
+            let next_separator = next.as_ref().map(|(_, _, next_text)| {
+                let separator = line_separator(&mut text, next_text, self.compounds);
+                clip_runs(&mut runs, text.len());
+                separator
+            });
+            segments.push(Segment {
+                page: current_page,
+                block: current_block,
+                separator,
+                text,
+                runs,
+            });
+            let Some((first, next_lines, _)) = next else {
+                break;
+            };
+            current_page += 1;
+            current_block = first;
+            current_lines = next_lines;
+            self.continuations[current_page] = Some(first);
+            separator = next_separator.unwrap_or(" ");
         }
+        segments
     }
-    Some(spans)
 }
