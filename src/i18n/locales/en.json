@@ -1,6 +1,7 @@
 {
   "app": {
-    "subtitle": "Search, Read, Translate & Listen Offline"
+    "capabilities": ["Search", "Read", "Translate", "Listen"],
+    "offline": "Offline"
   },
   "navigation": {
     "label": "App sections",

@@ -1,6 +1,7 @@
 {
   "app": {
-    "subtitle": "离线搜索、阅读、翻译和收听"
+    "capabilities": ["搜索", "阅读", "翻译", "收听"],
+    "offline": "离线"
   },
   "navigation": {
     "label": "应用分区",

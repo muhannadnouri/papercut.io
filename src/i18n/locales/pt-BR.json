@@ -1,6 +1,7 @@
 {
   "app": {
-    "subtitle": "Pesquise, leia, traduza e ouça off-line"
+    "capabilities": ["Pesquise", "Leia", "Traduza", "Ouça"],
+    "offline": "Off-line"
   },
   "navigation": {
     "label": "Seções do aplicativo",

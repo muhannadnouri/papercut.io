@@ -1,5 +1,6 @@
 .app-header {
-  text-align: center;
+  text-align: start;
+  overflow-wrap: anywhere;
   margin-bottom: 2rem;
   position: relative;
   min-height: 2.5rem;
@@ -14,9 +15,9 @@
 }
 
 .app-title {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
   gap: 0.55rem;
   min-width: 0;
   font-size: 2rem;
@@ -36,6 +37,23 @@
   font-size: 0.95rem;
   color: var(--text-muted);
   margin-top: 0.25rem;
+}
+
+.app-offline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.app-offline::before,
+.app-offline::after {
+  content: '';
+  flex: 0 0 1.5rem;
+  border-top: 1px solid var(--border);
 }
 
 @media (min-width: 1024px) {
@@ -58,18 +76,11 @@
 }
 
 @media (max-width: 767px) {
-  .app-header-actions {
-    top: 0;
-    inset-inline-end: 0;
-  }
-
   .app-header {
     padding-top: 0.2rem;
   }
 
-  .app-header .app-title,
-  .app-header .app-subtitle {
+  .app-header:not(:has(.search-activity)) .app-title {
     max-width: calc(100% - 3.25rem);
-    margin-inline: auto;
   }
 }

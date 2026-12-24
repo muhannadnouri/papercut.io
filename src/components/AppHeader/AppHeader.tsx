@@ -10,6 +10,8 @@ interface AppHeaderProps {
 export function AppHeader({ actions }: AppHeaderProps) {
   const { t } = useTranslation()
 
+  const capabilities = t('app.capabilities', { returnObjects: true })
+
   return (
     <header className="app-header">
       <div className="app-header-actions">
@@ -19,7 +21,15 @@ export function AppHeader({ actions }: AppHeaderProps) {
         <img className="app-title-icon" src={papercutIcon} alt="" aria-hidden="true" />
         <span>Papercut</span>
       </h1>
-      <p className="app-subtitle">{t('app.subtitle')}</p>
+      <p className="app-subtitle">
+        {capabilities.map((word, index) => (
+          <span key={word}>
+            {index > 0 && <span aria-hidden="true"> · </span>}
+            {word}
+          </span>
+        ))}
+      </p>
+      <p className="app-offline">{t('app.offline')}</p>
     </header>
   )
 }

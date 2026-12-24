@@ -1,6 +1,7 @@
 {
   "app": {
-    "subtitle": "Rechercher, lire, traduire et écouter hors ligne"
+    "capabilities": ["Rechercher", "Lire", "Traduire", "Écouter"],
+    "offline": "Hors ligne"
   },
   "navigation": {
     "label": "Sections de l'application",

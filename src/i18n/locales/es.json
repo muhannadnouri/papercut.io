@@ -1,6 +1,7 @@
 {
   "app": {
-    "subtitle": "Buscar, leer, traducir y escuchar sin conexión"
+    "capabilities": ["Buscar", "Leer", "Traducir", "Escuchar"],
+    "offline": "Sin conexión"
   },
   "navigation": {
     "label": "Secciones de la aplicación",
