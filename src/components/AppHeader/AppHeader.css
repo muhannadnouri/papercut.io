@@ -1,5 +1,6 @@
 .app-header {
   text-align: center;
+  overflow-wrap: anywhere;
   margin-bottom: 2rem;
   position: relative;
   min-height: 2.5rem;
@@ -13,8 +14,14 @@
   justify-content: flex-end;
 }
 
+/* Keep fixed Settings dialogs outside the query container on older WebKit. */
+.app-title-container {
+  container-type: inline-size;
+}
+
 .app-title {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
@@ -38,6 +45,24 @@
   margin-top: 0.25rem;
 }
 
+.app-offline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.app-offline::before,
+.app-offline::after {
+  content: '';
+  flex: 0 0 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
 @media (min-width: 1024px) {
   .app-header {
     margin-bottom: 2.25rem;
@@ -58,18 +83,14 @@
 }
 
 @media (max-width: 767px) {
-  .app-header-actions {
-    top: 0;
-    inset-inline-end: 0;
-  }
-
   .app-header {
     padding-top: 0.2rem;
   }
+}
 
-  .app-header .app-title,
-  .app-header .app-subtitle {
-    max-width: calc(100% - 3.25rem);
-    margin-inline: auto;
+/* Move the title below Settings when enlarged text leaves too little room. */
+@container (width < 18rem) {
+  .app-header:not(:has(.search-activity)) .app-title {
+    padding-block-start: 3rem;
   }
 }

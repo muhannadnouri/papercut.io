@@ -1,6 +1,12 @@
 {
   "app": {
-    "subtitle": "Cerca, leggi, traduci e ascolta offline"
+    "capabilities": {
+      "search": "Cerca",
+      "read": "Leggi",
+      "translate": "Traduci",
+      "listen": "Ascolta"
+    },
+    "offline": "Offline"
   },
   "navigation": {
     "label": "Sezioni dell'app",

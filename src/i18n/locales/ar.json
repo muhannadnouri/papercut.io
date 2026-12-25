@@ -1,6 +1,12 @@
 {
   "app": {
-    "subtitle": "ابحث واقرأ وترجم واستمع دون اتصال بالإنترنت"
+    "capabilities": {
+      "search": "ابحث",
+      "read": "اقرأ",
+      "translate": "ترجم",
+      "listen": "استمع"
+    },
+    "offline": "دون اتصال بالإنترنت"
   },
   "navigation": {
     "label": "أقسام التطبيق",

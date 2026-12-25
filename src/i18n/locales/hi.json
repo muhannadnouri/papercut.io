@@ -1,6 +1,12 @@
 {
   "app": {
-    "subtitle": "ऑफ़लाइन खोजें, पढ़ें, अनुवाद करें और सुनें"
+    "capabilities": {
+      "search": "खोजें",
+      "read": "पढ़ें",
+      "translate": "अनुवाद करें",
+      "listen": "सुनें"
+    },
+    "offline": "ऑफ़लाइन"
   },
   "navigation": {
     "label": "ऐप अनुभाग",
