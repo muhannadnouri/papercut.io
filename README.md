@@ -45,7 +45,7 @@ Bundled starter HTML documents are indexed at build time with Pagefind. User-imp
 | Tool  | Minimum Version | Recommended Version |
 |-------|-----------------|---------------------|
 | Node  | >= 22.23.4, < 23 | .nvmrc (22.24.0)             |
-| npm   | >= 10.9.0       | 10.9.9              |
+| npm   | >= 10.9.0       | Bundled with pinned Node |
 | Rust  | >= 1.90         | Current stable      |
 | Cargo | >= 1.90         | Current stable      |
 
