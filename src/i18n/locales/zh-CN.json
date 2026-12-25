@@ -258,22 +258,23 @@
       "examplesLabel": "搜索示例",
       "exampleBroad": "搜索词",
       "exampleExact": "\"精确短语\"",
-      "helpConceptual": "查找相关段落。使用引号搜索精确短语。"
+      "helpConceptual": "引号中的短语必须原样出现在文档中。所显示的段落可能来自其他章节。"
     },
     "scope": {
       "ariaLabel": "搜索范围",
-      "title": "按文档过滤",
+      "title": "搜索范围",
       "allDocuments": "所有文件",
       "modeLabel": "文档选择模式",
       "include": "包含",
       "exclude": "排除",
       "filterPlaceholder": "过滤文档...",
-      "clear": "清除过滤器",
+      "clear": "清除范围限制",
       "selectedFiltersLabel": "选定的文档过滤器",
-      "removeFilter": "从搜索范围中删除 {{title}}",
+      "removeFilter": "从所选文档中移除 {{title}}",
       "documentCount_other": "{{count, number}} 文件"
     },
     "results": {
+      "forQuery": "“{{query}}”的搜索结果",
       "searching": "正在搜索...",
       "searchingDocuments_other": "正在搜索 {{count, number}} 个文档...",
       "findingCandidates": "正在查找匹配文档...",
@@ -321,7 +322,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "将短语括在双引号中以进行精确匹配搜索。"
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "跳转到预览",
+        "backToList": "返回列表",
+        "hasConnections": "有相关段落",
+        "centered": "地图中心",
+        "select": "选择一个段落即可阅读。",
+        "tooFew": "段落地图至少需要三个结果。",
+        "unavailable": "这些结果无法显示段落地图。",
+        "title": "段落地图",
+        "center": "以某条结果为中心",
+        "similar": "连线连接搜索结果中的相似段落。",
+        "empty": "此结果没有相关段落。",
+        "evidence": "段落预览",
+        "recenter": "以此处为地图中心",
+        "rank": "第 {{rank, number}} 名",
+        "trail": "探索路径"
+      },
+      "views": "概念搜索结果视图",
+      "list": "列表",
+      "page": "第 {{page, number}} 页",
+      "section": "第 {{section, number}} 节"
+    },
     "conceptual": {
+      "resultLimit": "返回 {{count, number}} 个文档（搜索上限）",
       "title": "概念结果",
       "description": "概念搜索查找相关含义。段落可能只涉及问题的一部分。",
       "contextTitle": "段落与相邻文本",

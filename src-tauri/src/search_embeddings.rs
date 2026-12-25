@@ -387,7 +387,7 @@ mod provider {
         }
 
         #[cfg(test)]
-        pub(super) fn activate(
+        pub(crate) fn activate(
             &self,
             dir: &Path,
             format: ModelSelection,

@@ -1,0 +1,89 @@
+[
+  [
+    "hyphen-controller",
+    "RX-410",
+    [],
+    "spec-current"
+  ],
+  [
+    "hyphen-cable",
+    "RX 410",
+    [],
+    "spec-legacy"
+  ],
+  [
+    "hyphen-legacy",
+    "RX-401",
+    [],
+    "spec-legacy"
+  ],
+  [
+    "hyphen-spanish",
+    "TM-806",
+    [],
+    "es-calibration"
+  ],
+  [
+    "hyphen-arabic",
+    "BR-207",
+    [],
+    "ar-control"
+  ],
+  [
+    "hyphen-arabic-retired",
+    "BR-270",
+    [],
+    "ar-control-old"
+  ],
+  [
+    "joined-as-authored",
+    "thermo-regulator forty minutes",
+    [],
+    "split-hyphen"
+  ],
+  [
+    "joined-as-initial",
+    "thermoregulator forty minutes",
+    [],
+    "split-hyphen"
+  ],
+  [
+    "arabic-quote-as-authored",
+    "",
+    [
+      "مُؤَشِّرُ الضَّغْطِ"
+    ],
+    "ar-control"
+  ],
+  [
+    "arabic-quote-unvowelled",
+    "",
+    [
+      "مؤشر الضغط"
+    ],
+    null
+  ],
+  [
+    "arabic-unquoted",
+    "مؤشر الضغط",
+    [],
+    "ar-control"
+  ],
+  [
+    "identifier-strict-pair",
+    "RX-410",
+    [
+      "version 4.12"
+    ],
+    "spec-current"
+  ],
+  [
+    "compound-strict-pair",
+    "RX-410",
+    [
+      "RX-410 field controller",
+      "version 4.21"
+    ],
+    null
+  ]
+]

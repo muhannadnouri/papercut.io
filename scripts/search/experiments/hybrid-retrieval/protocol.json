@@ -1,0 +1,342 @@
+{
+  "documents": [
+    [
+      "spec-current",
+      "HarborWorks field interface",
+      [
+        "Nóra Bentón approved the RX-410 field controller for version 4.12. The controller must report a stable pressure for eight seconds before the intake valve can open.",
+        "Maintenance notes describe pump inspections and the monthly shift schedule.",
+        "A blue ceramic latch secures the service cover. The blue latch itself is required only for transport."
+      ]
+    ],
+    [
+      "spec-legacy",
+      "HarborWorks compatibility appendix",
+      [
+        "Nora Benton retired the RX-401 field controller in version 4.21. It is approved only for bench testing; the intake valve stays closed during operation.",
+        "The RX 410 reference cable is listed as an accessory. It does not identify a controller or an approved release."
+      ]
+    ],
+    [
+      "es-calibration",
+      "Cuaderno de calibración",
+      [
+        "Inés Márquez certificó el sensor TM-806 en la versión 2.07. La calibración debe repetirse cuando el termómetro se desvíe más de dos grados.",
+        "El cierre de prueba se describe como válvula cerámica azul. La válvula se puede desmontar después de purgar el circuito."
+      ]
+    ],
+    [
+      "es-calibration-old",
+      "Apéndice de sensores",
+      [
+        "Inés Márquez archivó el sensor TM-860 en la versión 2.70. Su termómetro no requiere una nueva calibración.",
+        "La cerámica de las válvulas azules se sustituye en todas las revisiones."
+      ]
+    ],
+    [
+      "ar-control",
+      "دليل معايرة المنارة",
+      [
+        "اعتمدت المهندسة إيمان السَّالِم وحدة BR-207 في الإصدار 3.05. يُعاد فحص المستشعر عندما يزيد الانحراف على ثلاث درجات.",
+        "يشير اسم مُؤَشِّرُ الضَّغْطِ إلى مقياس مستقل عن وحدة التحكم."
+      ]
+    ],
+    [
+      "ar-control-old",
+      "ملحق المعايرة",
+      [
+        "اعتمدت إيمان السالم وحدة BR-270 في الإصدار 3.50. لا يُعاد فحص المستشعر قبل انتهاء الدورة.",
+        "الضغط ومؤشرات المضخة مدرجان في دليل آخر."
+      ]
+    ],
+    [
+      "split-hyphen",
+      "Workshop pressure card",
+      [
+        "The sample card calls this a thermo-regulator assembly. The shop’s rule is to wait forty minutes after isolation before it can be serviced."
+      ]
+    ],
+    [
+      "split-check",
+      "Workshop safety log",
+      [
+        "A technician saw a thermal regulator, then a valve calibration panel. The log does not establish a service interval."
+      ]
+    ]
+  ],
+  "queries": [
+    {
+      "id": "dns-dnssec",
+      "language": "en",
+      "kind": "fact",
+      "query": "RFC 9520 DNSSEC validation failure: should resolvers cache it?",
+      "target": "dns-failure",
+      "anchors": [
+        "DNSSEC validation failure",
+        "require caching"
+      ]
+    },
+    {
+      "id": "eclipse-annular",
+      "language": "en",
+      "kind": "fact",
+      "query": "Why does an annular eclipse leave a visible ring when the Moon blocks the middle of the Sun?",
+      "target": "eclipse-types-en",
+      "anchors": [
+        "farther away from Earth",
+        "appears smaller",
+        "ring around the Moon"
+      ]
+    },
+    {
+      "id": "cache-no-store",
+      "language": "es",
+      "kind": "fact",
+      "query": "¿Qué diferencia hay entre no-cache y no-store si quiero guardar una respuesta HTTP?",
+      "target": "cache-control-es",
+      "anchors": [
+        "no-cache permite almacenar",
+        "revalidarla",
+        "no-store"
+      ]
+    },
+    {
+      "id": "etag-edit",
+      "language": "es",
+      "kind": "fact",
+      "query": "¿Cómo ayuda If-Match con ETag a dos personas que editan el mismo recurso?",
+      "target": "cache-etag-es",
+      "anchors": [
+        "If-Match",
+        "colisiones de edición"
+      ]
+    },
+    {
+      "id": "fifo",
+      "language": "es",
+      "kind": "fact",
+      "query": "Si inserto elementos al final de una cola FIFO, ¿en qué orden salen?",
+      "target": "queue-es",
+      "anchors": [
+        "primer elemento en entrar",
+        "primero en salir"
+      ]
+    },
+    {
+      "id": "focus",
+      "language": "ar",
+      "kind": "fact",
+      "query": "ما الفرق بين بؤرة الزلزال والمركز السطحي؟",
+      "target": "earthquake-ar",
+      "anchors": [
+        "نقطة التصدع الأولي",
+        "على سطح الأرض مباشرة فوق البؤرة"
+      ]
+    },
+    {
+      "id": "shadow",
+      "language": "ar",
+      "kind": "fact",
+      "query": "لماذا يكون ظل المزولة أقصر في الصيف منه في الشتاء؟",
+      "target": "sundial-ar",
+      "anchors": [
+        "أصغر منه في الشتاء",
+        "ميل محور دوران الأرض"
+      ]
+    },
+    {
+      "id": "mixed-red",
+      "language": "mix",
+      "kind": "fact",
+      "query": "Why does the Moon turn red in an eclipse? Cite the Spanish Rayleigh explanation.",
+      "target": "lunar-color-es",
+      "anchors": [
+        "dispersión de Rayleigh",
+        "luz azul.*se dispersa más fácilmente"
+      ]
+    },
+    {
+      "id": "valve-wait",
+      "language": "en",
+      "kind": "fact",
+      "query": "For RX-410, how long must pressure be stable before the intake valve opens?",
+      "target": "spec-current",
+      "anchors": [
+        "stable pressure",
+        "eight seconds",
+        "intake valve"
+      ]
+    },
+    {
+      "id": "sensor-drift",
+      "language": "es",
+      "kind": "fact",
+      "query": "¿Cuándo se vuelve a calibrar el sensor TM-806 si el termómetro se desvía?",
+      "target": "es-calibration",
+      "anchors": [
+        "calibración debe repetirse",
+        "más de dos grados"
+      ]
+    },
+    {
+      "id": "ar-drift",
+      "language": "ar",
+      "kind": "fact",
+      "query": "متى يعاد فحص المستشعر لوحدة BR-207 بعد زيادة الانحراف؟",
+      "target": "ar-control",
+      "anchors": [
+        "يعاد فحص المستشعر",
+        "ثلاث درجات"
+      ]
+    },
+    {
+      "id": "en-name",
+      "language": "en",
+      "kind": "exact",
+      "query": "Nora Benton RX-410 4.12",
+      "target": "spec-current",
+      "anchors": [
+        "Nora Benton",
+        "RX-410",
+        "4[.]12"
+      ]
+    },
+    {
+      "id": "en-identifier",
+      "language": "en",
+      "kind": "exact",
+      "query": "RX-410",
+      "target": "spec-current",
+      "anchors": [
+        "RX-410",
+        "field controller"
+      ]
+    },
+    {
+      "id": "en-joined",
+      "language": "en",
+      "kind": "exact",
+      "query": "thermoregulator forty minutes",
+      "target": "split-hyphen",
+      "anchors": [
+        "thermo-regulator",
+        "forty minutes"
+      ]
+    },
+    {
+      "id": "en-quote",
+      "language": "en",
+      "kind": "exact",
+      "query": "",
+      "target": "spec-current",
+      "anchors": [
+        "blue ceramic latch"
+      ],
+      "exact_phrases": [
+        "blue ceramic latch"
+      ]
+    },
+    {
+      "id": "es-version",
+      "language": "es",
+      "kind": "exact",
+      "query": "Ines Marquez TM-806 2.07",
+      "target": "es-calibration",
+      "anchors": [
+        "Ines Marquez",
+        "TM-806",
+        "2[.]07"
+      ]
+    },
+    {
+      "id": "es-quote",
+      "language": "es",
+      "kind": "exact",
+      "query": "",
+      "target": "es-calibration",
+      "anchors": [
+        "válvula cerámica azul"
+      ],
+      "exact_phrases": [
+        "válvula cerámica azul"
+      ]
+    },
+    {
+      "id": "ar-name",
+      "language": "ar",
+      "kind": "exact",
+      "query": "إيمان السالم BR-207 3.05",
+      "target": "ar-control",
+      "anchors": [
+        "ايمان السالم",
+        "BR-207",
+        "3[.]05"
+      ]
+    },
+    {
+      "id": "ar-quote",
+      "language": "ar",
+      "kind": "exact",
+      "query": "",
+      "target": "ar-control",
+      "anchors": [
+        "مؤشر الضغط"
+      ],
+      "exact_phrases": [
+        "مؤشر الضغط"
+      ]
+    },
+    {
+      "id": "mixed-id",
+      "language": "mix",
+      "kind": "exact",
+      "query": "الإصدار BR-207 3.05",
+      "target": "ar-control",
+      "anchors": [
+        "BR-207",
+        "3[.]05"
+      ]
+    },
+    {
+      "id": "wrong-version",
+      "language": "en",
+      "kind": "control",
+      "query": "RX-410",
+      "target": null,
+      "anchors": [],
+      "exact_phrases": [
+        "version 4.21"
+      ]
+    },
+    {
+      "id": "scoped-exclusion",
+      "language": "en",
+      "kind": "control",
+      "query": "",
+      "target": null,
+      "anchors": [],
+      "exact_phrases": [
+        "blue ceramic latch"
+      ],
+      "document_ids": [
+        "spec-legacy"
+      ]
+    },
+    {
+      "id": "missing-span-es",
+      "language": "es",
+      "kind": "control",
+      "query": "¿Qué ajuste de fábrica documenta el sensor TM-809 en la versión 2.09?",
+      "target": null,
+      "anchors": []
+    },
+    {
+      "id": "missing-span-ar",
+      "language": "ar",
+      "kind": "control",
+      "query": "ما الرقم التسلسلي لوحدة BR-207 التي أرسلت إلى مصنع الإسكندرية؟",
+      "target": null,
+      "anchors": []
+    }
+  ]
+}

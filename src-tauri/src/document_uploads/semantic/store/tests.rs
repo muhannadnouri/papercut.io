@@ -1,4 +1,8 @@
-use super::super::query::{retrieve, QueryRequest};
+mod exploration;
+#[cfg(feature = "experimental-search-embeddings-core")]
+mod passage_map_evaluation;
+
+use super::super::query::{retrieve as retrieve_with_budget, QueryRequest, QueryResponse};
 use super::*;
 use crate::document_uploads::{
     parsed::{ParsedDocument, ParsedSection},
@@ -12,6 +16,16 @@ use std::{cell::Cell, path::PathBuf};
 
 fn request(value: Value) -> QueryRequest {
     serde_json::from_value(value).unwrap()
+}
+
+fn retrieve(
+    db: &mut Connection,
+    identity: &Identity,
+    request: &QueryRequest,
+    encode: impl FnMut(&str) -> Result<Vec<f32>, String>,
+    check: impl FnMut() -> Result<(), String>,
+) -> Result<QueryResponse, String> {
+    retrieve_with_budget(db, identity, request, encode, check, || true)
 }
 
 /// Use real token boundaries/vectors with the production SQLite/lexical paths, without app data or a WebView.
@@ -1371,6 +1385,87 @@ fn main_content_wins_over_a_higher_scoring_note_with_source_and_quotes_preserved
     .unwrap();
     assert_eq!(auxiliary["results"].as_array().unwrap().len(), 1);
     assert_eq!(auxiliary["results"][0]["context"], json!([]));
+}
+
+#[test]
+fn passage_map_excludes_structural_navigation_and_keeps_authored_list_items() {
+    let library = Library::new();
+    let mut db = library.db();
+    let key = identity();
+    for (id, html) in [
+        ("heading", "<h2>Harbor overview</h2>"),
+        ("navigation", "<nav><p>Other harbor chapters</p></nav>"),
+        (
+            "list",
+            "<h2>Crossing instructions</h2><ul><li>At low tide</li></ul>",
+        ),
+        (
+            "paragraph",
+            "<p>Wait for the tide to fall before crossing.</p>",
+        ),
+        ("other", "<p>A distant hillside.</p>"),
+    ] {
+        let parsed = crate::document_uploads::html::parse_html_document(html);
+        upsert_document(
+            &mut db,
+            id,
+            &format!("/uploads/{id}.html"),
+            &parsed,
+            None,
+            StoredSourceKind::Html,
+            1,
+            1,
+            PdfTextStatus::Ready,
+        )
+        .unwrap();
+    }
+    initialize(&mut db, &key).unwrap();
+    for id in ["heading", "navigation", "list", "paragraph", "other"] {
+        let snapshot = source(&mut db, id).unwrap().unwrap();
+        synchronize(
+            &mut db,
+            &key,
+            &snapshot,
+            |_, _, text| Ok(vec![0..text.len()]),
+            |text| {
+                Ok(if text.ends_with("Harbor overview") {
+                    vec![1.0, 0.0]
+                } else if text.ends_with("Other harbor chapters") {
+                    vec![0.96, 0.28]
+                } else if text.ends_with("A distant hillside.") {
+                    vec![-1.0, 0.0]
+                } else {
+                    vec![0.8, 0.6]
+                })
+            },
+            || Ok(()),
+            |_| {},
+        )
+        .unwrap();
+    }
+    let result = serde_json::to_value(
+        retrieve(
+            &mut db,
+            &key,
+            &request(json!({"query":"harbor crossing"})),
+            |_| Ok(vec![1.0, 0.0]),
+            || Ok(()),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(result["results"][0]["text"], "Harbor overview");
+    assert_eq!(result["results"][1]["text"], "Other harbor chapters");
+    assert_eq!(result["results"][2]["text"], "At low tide");
+    assert_eq!(
+        result["results"][2]["sectionTitle"],
+        "Crossing instructions"
+    );
+    assert_eq!(result["passageMapExcluded"], json!([0, 1]));
+    assert_eq!(
+        result["passageNeighborhoods"],
+        json!([[], [], [3], [2], []])
+    );
 }
 
 /// Nearby evidence keeps independent anchors and does not turn omitted notes into synthetic prose.

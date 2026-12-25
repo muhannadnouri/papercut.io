@@ -260,24 +260,25 @@
       "examplesLabel": "Esempi di ricerca",
       "exampleBroad": "parole da cercare",
       "exampleExact": "\"frase esatta\"",
-      "helpConceptual": "Trova passaggi correlati. Usa le virgolette per una frase esatta."
+      "helpConceptual": "Le frasi tra virgolette devono comparire esattamente nel documento. Il brano può provenire da un’altra sezione."
     },
     "scope": {
       "ariaLabel": "Ambito di ricerca",
-      "title": "Filtra per documento",
+      "title": "Cerca in",
       "allDocuments": "Tutti i documenti",
       "modeLabel": "Modalità di selezione dei documenti",
       "include": "Includi",
       "exclude": "Escludi",
       "filterPlaceholder": "Filtra documenti...",
-      "clear": "Cancella filtri",
+      "clear": "Azzera ambito",
       "selectedFiltersLabel": "Filtri documento selezionati",
-      "removeFilter": "Rimuovi {{title}} dall'ambito di ricerca",
+      "removeFilter": "Rimuovi {{title}} dalla selezione",
       "documentCount_one": "Documento {{count, number}}",
       "documentCount_many": "Documenti {{count, number}}",
       "documentCount_other": "Documenti {{count, number}}"
     },
     "results": {
+      "forQuery": "Risultati per «{{query}}»",
       "searching": "Ricerca...",
       "searchingDocuments_one": "Ricerca in {{count, number}} documento...",
       "searchingDocuments_many": "Ricerca in {{count, number}} documenti...",
@@ -333,7 +334,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "Racchiudi una frase tra virgolette doppie per la ricerca con corrispondenza esatta."
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "Vai all’anteprima",
+        "backToList": "Torna all’elenco",
+        "hasConnections": "Ha collegamenti",
+        "centered": "Centro della mappa",
+        "select": "Seleziona un brano per leggerlo.",
+        "tooFew": "La mappa dei brani richiede almeno tre risultati.",
+        "unavailable": "La mappa dei brani non è disponibile per questi risultati.",
+        "title": "Mappa dei brani",
+        "center": "Centra su un risultato",
+        "similar": "Le linee collegano brani simili tra i risultati.",
+        "empty": "Nessun passaggio correlato a questo risultato.",
+        "evidence": "Anteprima del passaggio",
+        "recenter": "Centra la mappa qui",
+        "rank": "Posizione {{rank, number}}",
+        "trail": "Percorso di esplorazione"
+      },
+      "views": "Vista dei risultati concettuali",
+      "list": "Elenco",
+      "page": "Pagina {{page, number}}",
+      "section": "Sezione {{section, number}}"
+    },
     "conceptual": {
+      "resultLimit": "{{count, number}} documenti trovati (limite di ricerca)",
       "title": "Risultati concettuali",
       "description": "La ricerca concettuale trova significati correlati. Un passaggio può rispondere solo a parte della domanda.",
       "contextTitle": "Passaggio e Testo Vicino",

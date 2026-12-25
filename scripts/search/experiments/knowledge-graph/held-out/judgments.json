@@ -1,0 +1,65 @@
+{
+  "en-dns": {
+    "start": "dns-ttl",
+    "labels": {
+      "cache-control-en": "off-topic",
+      "dns-concepts": "background",
+      "dns-failure": "background",
+      "dns-resolution": "background",
+      "liberty-federalist": "off-topic",
+      "liberty-locke": "off-topic",
+      "liberty-mill": "off-topic"
+    }
+  },
+  "es-etag": {
+    "start": "cache-304-es",
+    "labels": {
+      "cache-conditional-es": "duplicate",
+      "cache-control-es": "background",
+      "cache-etag-es": "useful",
+      "cache-overview-es": "background"
+    }
+  },
+  "ar-seismic": {
+    "start": "primary-ar",
+    "labels": {
+      "division-ar": "off-topic",
+      "secondary-ar": "useful",
+      "seismic-ar": "duplicate",
+      "tsunami-ar": "off-topic"
+    }
+  },
+  "mix-eclipse": {
+    "start": "lunar-en",
+    "labels": {
+      "eclipse-background-en": "useful",
+      "eclipse-geometry-en": "background",
+      "eclipse-types-en": "background",
+      "lcc-ar": "useful",
+      "phases-ar": "background",
+      "solar-ar": "useful"
+    }
+  },
+  "mix-bidi": {
+    "start": "dir-es",
+    "unavailable": "The fixed Spanish dir winner only describes CSS overrides and does not establish a prescribed or automatic base direction."
+  },
+  "en-liberty": {
+    "start": "liberty-mill",
+    "labels": {
+      "bidi-string-en": "off-topic",
+      "liberty-ar": "background",
+      "liberty-federalist": "useful",
+      "liberty-locke": "background"
+    }
+  },
+  "control-es": {
+    "control": true
+  },
+  "control-ar": {
+    "control": true
+  },
+  "control-en": {
+    "control": true
+  }
+}

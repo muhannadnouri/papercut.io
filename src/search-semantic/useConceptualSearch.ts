@@ -12,6 +12,8 @@ import type { DocumentInfo } from '../types/search'
 import type { SubmittedSearch } from '../hooks/useSearch'
 import type { SemanticSearchController } from './useSemanticSearch'
 
+export const CONCEPTUAL_RESULT_LIMIT = 50
+
 export interface SourceContext {
   sectionIndex: number
   pageIndex: number | null
@@ -35,6 +37,8 @@ export interface ConceptualResponse {
   indexedDocuments: number
   eligibleDocuments: number
   scannedPassages: number
+  passageNeighborhoods?: number[][]
+  passageMapExcluded?: number[]
 }
 export type ConceptualState = {
   phase: 'loading' | 'ready' | 'fallback'
@@ -83,7 +87,7 @@ export function useConceptualSearch({ semantic, submittedSearch, library }: {
             query: submission.unquotedText,
             exactPhrases: submission.exactPhrases,
             documentUrls: submission.documentUrls,
-            limit: 50,
+            limit: CONCEPTUAL_RESULT_LIMIT,
           },
         })
       }).then((response) => {

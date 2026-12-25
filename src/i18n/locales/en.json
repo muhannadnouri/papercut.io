@@ -259,11 +259,11 @@
       "examplesLabel": "Search examples",
       "exampleBroad": "green gables",
       "exampleExact": "\"Anne Shirley\"",
-      "helpConceptual": "Find related passages. Use quotes for an exact phrase."
+      "helpConceptual": "Quotes require an exact phrase in the document. The passage may come from another section."
     },
     "scope": {
       "ariaLabel": "Search scope",
-      "title": "Filter By Document",
+      "title": "Search In",
       "allDocuments": "All documents",
       "modeLabel": "Document selection mode",
       "include": "Include",
@@ -271,11 +271,12 @@
       "documentCount_one": "{{count, number}} document",
       "documentCount_other": "{{count, number}} documents",
       "filterPlaceholder": "Filter Documents...",
-      "clear": "Clear Filters",
+      "clear": "Clear Scope",
       "selectedFiltersLabel": "Selected document filters",
-      "removeFilter": "Remove {{title}} from the search scope"
+      "removeFilter": "Remove {{title}} from the selection"
     },
     "results": {
+      "forQuery": "Results for “{{query}}”",
       "searching": "Searching...",
       "searchingDocuments_one": "Searching {{count, number}} document...",
       "searchingDocuments_other": "Searching {{count, number}} documents...",
@@ -327,7 +328,31 @@
       "count": "{{count, number}}",
       "welcomeHint": "Wrap a phrase in double quotes for exact-match search."
     },
+    "exploration": {
+      "neighborhood": {
+        "jumpToPreview": "Jump to Preview",
+        "backToList": "Back to List",
+        "hasConnections": "Has Connections",
+        "centered": "Map Center",
+        "select": "Select a passage to read it.",
+        "tooFew": "Passage Map needs at least three results.",
+        "unavailable": "Passage Map is unavailable for these results.",
+        "title": "Passage Map",
+        "center": "Center on a Result",
+        "similar": "Connections show similar passages among the returned results.",
+        "empty": "No related passages for this result.",
+        "evidence": "Passage Preview",
+        "recenter": "Center Map Here",
+        "rank": "Rank {{rank, number}}",
+        "trail": "Exploration Trail"
+      },
+      "views": "Conceptual result view",
+      "list": "List",
+      "page": "Page {{page, number}}",
+      "section": "Section {{section, number}}"
+    },
     "conceptual": {
+      "resultLimit": "{{count, number}} documents returned (search limit)",
       "title": "Conceptual Results",
       "description": "Conceptual search finds related meanings. A passage may address only part of your question.",
       "contextTitle": "Passage & Nearby Text",
