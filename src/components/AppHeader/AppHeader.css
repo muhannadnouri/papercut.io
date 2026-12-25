@@ -1,6 +1,5 @@
 .app-header {
   text-align: center;
-  container-type: inline-size;
   overflow-wrap: anywhere;
   margin-bottom: 2rem;
   position: relative;
@@ -13,6 +12,11 @@
   inset-inline-end: 0;
   display: flex;
   justify-content: flex-end;
+}
+
+/* Keep fixed Settings dialogs outside the query container on older WebKit. */
+.app-title-container {
+  container-type: inline-size;
 }
 
 .app-title {

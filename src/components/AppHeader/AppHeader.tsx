@@ -22,10 +22,12 @@ export function AppHeader({ actions }: AppHeaderProps) {
       <div className="app-header-actions">
         {actions}
       </div>
-      <h1 className="app-title">
-        <img className="app-title-icon" src={papercutIcon} alt="" aria-hidden="true" />
-        <span>Papercut</span>
-      </h1>
+      <div className="app-title-container">
+        <h1 className="app-title">
+          <img className="app-title-icon" src={papercutIcon} alt="" aria-hidden="true" />
+          <span>Papercut</span>
+        </h1>
+      </div>
       <p className="app-subtitle">
         {capabilities.map((word, index) => (
           <span key={word}>
