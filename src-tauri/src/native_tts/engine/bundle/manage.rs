@@ -17,8 +17,8 @@ use crate::document_uploads::sanitize_html;
 use crate::native_tts::lock_audiobook_directory;
 use crate::native_tts::types::{
     NativeAudiobookDeleteRequest, NativeAudiobookDeleteResponse,
-    NativeImportedAudiobookMetadataResponse, NativeImportedAudiobookSourceRequest,
-    NativeTtsInputChunk,
+    NativeImportedAudiobookMetadataResponse, NativeImportedAudiobookSource,
+    NativeImportedAudiobookSourceRequest, NativeTtsInputChunk,
 };
 
 /// Default old Kokoro-only export metadata to Kokoro's catalog id.
@@ -56,17 +56,14 @@ struct ImportedAudiobookAudioMetadata {
     bytes: usize,
 }
 
-/// Return the stored `source.html` for an imported audiobook document.
-///
-/// Imported documents have URLs like `/user-uploads/<id>.html`; this extracts
-/// the id, locates the upload directory, and reads the HTML back as a String
-/// for the reader UI.
+/// Read the stored HTML and its optional publisher navigation in one request.
 pub(crate) fn get_imported_audiobook_source(
     app: tauri::AppHandle,
     request: NativeImportedAudiobookSourceRequest,
-) -> Result<String, String> {
+) -> Result<NativeImportedAudiobookSource, String> {
     let upload_id = imported_upload_id_from_document_url(&request.document_url)?;
-    let path = imported_upload_dir(&app, &upload_id)?.join("source.html");
+    let dir = imported_upload_dir(&app, &upload_id)?;
+    let path = dir.join("source.html");
     let source = fs::read_to_string(&path).map_err(|err| {
         format!(
             "Failed to read imported audiobook source {}: {err}",
@@ -75,7 +72,13 @@ pub(crate) fn get_imported_audiobook_source(
     })?;
     // Imported bundles can outlive the sanitizer version that first accepted
     // them, so the reader receives content checked against today's allowlist.
-    Ok(sanitize_html(&source))
+    let html = sanitize_html(&source);
+    let outline = if request.include_outline {
+        crate::document_uploads::audiobook_outline(&dir, &html)
+    } else {
+        Vec::new()
+    };
+    Ok(NativeImportedAudiobookSource { html, outline })
 }
 
 /// Return original bundle chunks/options for an imported audiobook document.

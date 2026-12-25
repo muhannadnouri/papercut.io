@@ -338,12 +338,17 @@ pub(crate) fn list_audiobook_transfer_payloads(
                 relative_path: "source/source.html".into(),
                 source_path,
             });
-            let metadata_path = upload_dir.join("metadata.json");
-            if metadata_path.is_file() {
-                files.push(NativeAudiobookTransferFile {
-                    relative_path: "source/metadata.json".into(),
-                    source_path: metadata_path,
-                });
+            for name in ["metadata.json", crate::document_uploads::OUTLINE_FILE_NAME] {
+                let source_path = upload_dir.join(name);
+                if source_path
+                    .symlink_metadata()
+                    .is_ok_and(|metadata| metadata.is_file())
+                {
+                    files.push(NativeAudiobookTransferFile {
+                        relative_path: format!("source/{name}"),
+                        source_path,
+                    });
+                }
             }
         }
 

@@ -149,6 +149,23 @@ mod tests {
     }
 
     #[test]
+    fn markdown_assigns_section_targets_to_setext_and_atx_headings_but_not_code() {
+        let parsed = parse_text_document(
+            "Guide\n=====\n\n## Setup\n\n```\n# Example\n```",
+            "Notes".into(),
+            TextDocumentFormat::Markdown,
+        );
+        assert!(parsed
+            .view_html
+            .contains(r#"<h1 data-papercut-section="0">Guide</h1>"#));
+        assert!(parsed
+            .view_html
+            .contains(r#"<h2 data-papercut-section="1">Setup</h2>"#));
+        assert_eq!(parsed.view_html.matches("<h1").count(), 1);
+        assert!(parsed.view_html.contains("<pre><code># Example"));
+    }
+
+    #[test]
     fn text_decoder_requires_unambiguous_unicode() {
         assert_eq!(decode_text_bytes(b"UTF-8 text").unwrap(), "UTF-8 text");
         assert_eq!(

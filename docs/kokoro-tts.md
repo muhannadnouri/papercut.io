@@ -91,6 +91,27 @@ on success or failure, including open errors. The earlier magic probe releases i
 own access separately. Cleanup preserves the original import error when both the
 import and access release fail. Bundle formats and saved-audio identities are unchanged.
 
+## Contents in imported audiobooks
+
+HTML-based `.papercut-audiobook` bundles remain at version 2. When a saved EPUB or
+an imported audiobook has a valid publisher outline, export includes it as
+`outline.json` with the optional file role `publisherOutline`. Older readers skip
+unknown roles. PDF bundles retain version 3 and use the embedded PDF outline.
+
+Import checks the outline against the sanitized body before installing it.
+Opening or re-exporting the book checks that each destination still resolves
+uniquely. A repeated import can add a missing outline after the audio installs
+successfully if both stored HTML copies match. [Library Transfer](library-transfer.md)
+uses the same rule for new recordings that share an existing source. Concurrent
+imports cannot replace an outline that another recording has already installed.
+
+Without usable publisher navigation, the reader builds Contents from at least
+two nonempty headings outside navigation regions. It keeps references to the
+mounted headings because older bundles can lack reliable section numbers.
+This leaves the stored HTML, narration chunks, highlights and audio unchanged.
+Selecting a passage browses the reader without seeking playback. Older bundles
+cannot recover publisher-specific labels or grouping from headings alone.
+
 ## Model Catalog And Download
 
 The app does not package voice models into desktop installers or Android APKs. The model selector uses Rust capabilities as the authoritative catalog; a matching TypeScript fallback keeps startup and browser UI deterministic. Adding a model requires catalog metadata, required-file validation, and a sherpa family loader, not a parallel save/playback implementation.

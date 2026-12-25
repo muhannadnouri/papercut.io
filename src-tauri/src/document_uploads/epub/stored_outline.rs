@@ -148,3 +148,90 @@ fn valid_target(id: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':' | b'.'))
         })
 }
+
+/// An optional publisher outline must resolve against today's sanitized source.
+/// A stale or damaged sidecar leaves the reader free to generate heading navigation.
+pub(crate) fn audiobook_outline(dir: &Path, html: &str) -> Vec<OutlineEntry> {
+    read_outline_bytes(dir)
+        .and_then(|bytes| match bytes {
+            Some(bytes) => validate_transfer_outline(&bytes, html),
+            None => Ok(Vec::new()),
+        })
+        .unwrap_or_else(|error| {
+            log::warn!("Ignoring audiobook outline: {error}");
+            Vec::new()
+        })
+}
+
+/// Only install canonical, validated entries from an untrusted bundle or transfer.
+/// Invalid navigation must not prevent restoring otherwise usable audio.
+pub(crate) fn normalize_audiobook_outline(dir: &Path, html: &str) -> Result<(), String> {
+    if dir.join(OUTLINE_FILE_NAME).is_file() {
+        store_outline(dir, &audiobook_outline(dir, html))?;
+    }
+    Ok(())
+}
+
+/// Publish only normalized, staged navigation after the recording commits.
+/// The stable upload ID alone does not establish identical source markup.
+pub(crate) fn upgrade_missing_outline(staged: &Path, destination: &Path) {
+    if let Err(error) = try_install_outline(staged, destination) {
+        if error.kind() != ErrorKind::AlreadyExists {
+            log::warn!("Could not add audiobook outline: {error}");
+        }
+    }
+}
+
+fn try_install_outline(staged: &Path, destination: &Path) -> std::io::Result<bool> {
+    let outline = staged.join(OUTLINE_FILE_NAME);
+    let target = destination.join(OUTLINE_FILE_NAME);
+    if !outline.is_file() || target.exists() {
+        return Ok(false);
+    }
+    fn source_digest(dir: &Path) -> std::io::Result<[u8; 32]> {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        std::io::copy(&mut fs::File::open(dir.join("source.html"))?, &mut hash)?;
+        Ok(hash.finalize().into())
+    }
+    if source_digest(destination)? != source_digest(staged)? {
+        return Ok(false);
+    }
+    // Different recordings can share this directory. The existence check above
+    // saves hashing work, but only the no-clobber operation decides who wins.
+    tempfile::TempPath::try_from_path(outline)?
+        .persist_noclobber(target)
+        .map_err(|err| err.error)?;
+    Ok(true)
+}
+
+#[test]
+fn concurrent_recordings_publish_exactly_one_complete_outline() {
+    let live = tempfile::tempdir().unwrap();
+    let html = r#"<p id="chapter-0">Intro</p>"#;
+    fs::write(live.path().join("source.html"), html).unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    let publish = |label: &str| {
+        let staged = tempfile::tempdir().unwrap();
+        fs::write(staged.path().join("source.html"), html).unwrap();
+        let json = format!(r#"[{{"label":"{label}","target":"chapter-0","children":[]}}]"#);
+        fs::write(staged.path().join(OUTLINE_FILE_NAME), &json).unwrap();
+        barrier.wait();
+        match try_install_outline(staged.path(), live.path()) {
+            Ok(true) => Some(json),
+            Ok(false) => None,
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => None,
+            Err(err) => panic!("{err}"),
+        }
+    };
+    let winners = std::thread::scope(|scope| {
+        let first = scope.spawn(|| publish("First"));
+        let second = scope.spawn(|| publish("Second"));
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+    let installed: Vec<_> = winners.into_iter().flatten().collect();
+    assert_eq!(
+        installed,
+        [fs::read_to_string(live.path().join(OUTLINE_FILE_NAME)).unwrap()]
+    );
+}

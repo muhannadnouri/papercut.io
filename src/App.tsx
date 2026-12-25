@@ -111,7 +111,7 @@ async function loadOtherDocumentHtml(url: string): Promise<string> {
     return ''
   }
   if (isUserUploadUrl(url)) {
-    return getImportedAudiobookSource(url)
+    return (await getImportedAudiobookSource(url)).html
   }
   if (!isBundledDocumentUrl(url)) {
     throw new Error('Unsupported document URL')
@@ -129,10 +129,13 @@ function loadHtmlDocument(url: string): Promise<string> {
   return isUploadedHtmlDocumentUrl(url) ? getUploadedDocumentSource(url) : loadOtherDocumentHtml(url)
 }
 
-/** Uploaded EPUBs have HTML reader URLs. Rust knows which of those uploads have an outline. */
+/** Load publisher navigation with the corresponding reader HTML. */
 async function loadReaderDocument(url: string): Promise<ReaderDocument> {
   if (isUploadedHtmlDocumentUrl(url)) {
     return getUploadedReaderDocument(url)
+  }
+  if (isUserUploadUrl(url)) {
+    return getImportedAudiobookSource(url, true)
   }
   return {
     html: await loadOtherDocumentHtml(url),

@@ -12,10 +12,10 @@ use super::types::{
     NativeAudiobookExportRequest, NativeAudiobookExportResponse, NativeAudiobookImportResponse,
     NativeAudiobookPlaybackRequest, NativeAudiobookPlaybackResponse, NativeAudiobookSaveRequest,
     NativeAudiobookSaveResponse, NativeAudiobookStatusRequest, NativeAudiobookStatusResponse,
-    NativeImportedAudiobookMetadataResponse, NativeImportedAudiobookSourceRequest,
-    NativeSavedAudiobookRecord, NativeSilmaSidecarProbeResponse, NativeTtsCapabilities,
-    NativeTtsChunkResponse, NativeTtsModelInstallResponse, NativeTtsModelStatus,
-    NativeTtsPreviewRequest,
+    NativeImportedAudiobookMetadataResponse, NativeImportedAudiobookSource,
+    NativeImportedAudiobookSourceRequest, NativeSavedAudiobookRecord,
+    NativeSilmaSidecarProbeResponse, NativeTtsCapabilities, NativeTtsChunkResponse,
+    NativeTtsModelInstallResponse, NativeTtsModelStatus, NativeTtsPreviewRequest,
 };
 
 const NOT_COMPILED: &str =
@@ -146,7 +146,7 @@ pub(super) fn audiobook_source_is_bundle(
 pub(super) fn get_imported_audiobook_source(
     _app: tauri::AppHandle,
     _request: NativeImportedAudiobookSourceRequest,
-) -> Result<String, String> {
+) -> Result<NativeImportedAudiobookSource, String> {
     Err(NOT_COMPILED.into())
 }
 

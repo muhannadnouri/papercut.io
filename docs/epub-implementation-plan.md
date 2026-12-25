@@ -393,7 +393,7 @@ and verify that the header has no empty control. For touch discovery, ask a firs
 reader to “jump to Chapter 4” without naming the icon. Record whether they find it unaided.
 Report any device, assistive-technology, performance, or usability checks still outstanding.
 
-## Heading outline for uploaded HTML
+## Heading outline for uploaded HTML and Markdown
 
 **Status.** Stages 1–4 and automated stage 5 verification are complete. HTML
 Contents follows section ordinals in the active article, and EPUB Contents follows
@@ -401,7 +401,9 @@ publisher fragments. Switching uploads while the dialog is open dismisses the ol
 list even when both uploads reuse ordinals. Installed WebView and audible playback
 acceptance remain with the manual checks below.
 
-An HTML upload can supply its own navigation through the semantic headings in its
+HTML and Markdown uploads share the same heading outline. The Markdown importer
+renders both ATX and Setext headings as HTML before section ordinals are assigned.
+The reader builds navigation from the semantic headings in each document’s
 sanitized reading copy. Show the existing icon-only **Table of Contents** button beside
 Find when the article has at least two usable headings, counting nested entries.
 Skip headings inside navigation regions. Compute the list in the reader so an existing
@@ -409,11 +411,11 @@ or restored upload can use it the next time it opens. The stored publisher outli
 remains authoritative for EPUB, including when it contains just one entry.
 
 1. **Define eligibility and lock down the examples.** In the viewer tests, distinguish
-   an uploaded HTML document using the upload URL check and HTML source format.
+   HTML and Markdown uploads using the upload URL check and source format.
    EPUB uploads also have HTML reader URLs, and bundled pages use the HTML viewer.
    Cover zero headings, one usable heading plus several navigation headings, and
    two usable headings with one nested inside the other's outline entry. Only the
-   last HTML case gets the button. Retain coverage for EPUBs with and without an
+   last case gets the button for either format. Retain coverage for EPUBs with and without an
    authored outline and for switching to bundled content or PDF.
 
 2. **Build the heading tree from the mounted article.** Read native `h1` through
@@ -440,7 +442,7 @@ remains authoritative for EPUB, including when it contains just one entry.
 4. **Reuse the dialog and destination handling.** Let the caller of
    [DocumentOutline](../src/components/DocumentViewer/DocumentOutline.tsx) interpret
    the selected target. Keep fragment construction and lookup with the EPUB caller.
-   For HTML, use the existing [section selector and scroll helper](../src/components/DocumentViewer/readerTarget.ts)
+   For HTML and Markdown, use the existing [section selector and scroll helper](../src/components/DocumentViewer/readerTarget.ts)
    against the active reader, then return the destination element to the dialog's
    existing focus handling. Retain browse-during-playback behavior. Verify keyboard
    selection lands on the second of two identically named headings below the header,

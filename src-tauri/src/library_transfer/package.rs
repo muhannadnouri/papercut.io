@@ -13,6 +13,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 use crate::document_uploads::is_reader_asset_file_name;
 
 pub(super) const PACKAGE_KIND: &str = "papercut-library";
+pub(super) const AUDIOBOOK_OUTLINE_VERSION: u32 = 7;
 pub(super) const DRAFT_PACKAGE_VERSION: u32 = 6;
 pub(super) const OUTLINE_PACKAGE_VERSION: u32 = 5;
 pub(super) const IMAGE_PACKAGE_VERSION: u32 = 4;
@@ -645,6 +646,7 @@ fn validate_manifest(manifest: &TransferManifest) -> Result<(), String> {
                 | AUDIOBOOK_PACKAGE_VERSION
                 | PDF_PACKAGE_VERSION
                 | IMAGE_PACKAGE_VERSION
+                | AUDIOBOOK_OUTLINE_VERSION
                 | DRAFT_PACKAGE_VERSION
                 | OUTLINE_PACKAGE_VERSION
         )
@@ -813,13 +815,18 @@ fn validate_manifest(manifest: &TransferManifest) -> Result<(), String> {
     }
 
     validate_organization(&manifest.organization, &document_ids)?;
-    validate_audiobooks(&manifest.audiobooks, &mut total_source_bytes)
+    validate_audiobooks(
+        &manifest.audiobooks,
+        manifest.schema_version,
+        &mut total_source_bytes,
+    )
 }
 
 /// Validate the exact canonical audiobook file set without interpreting native
 /// manifest JSON; the native registry performs that semantic check after staging.
 fn validate_audiobooks(
     audiobooks: &[TransferAudiobook],
+    version: u32,
     total_payload_bytes: &mut u64,
 ) -> Result<(), String> {
     if audiobooks.len() > MAX_AUDIOBOOKS {
@@ -854,6 +861,8 @@ fn validate_audiobooks(
             let valid_relative = file.relative_path == "manifest.json"
                 || file.relative_path == "source/source.html"
                 || file.relative_path == "source/metadata.json"
+                || (version >= AUDIOBOOK_OUTLINE_VERSION
+                    && file.relative_path == "source/outline.json")
                 || is_canonical_chunk_path(&file.relative_path);
             let expected_path = audiobook_file_path(&audiobook.storage_key, &file.relative_path);
             if !valid_relative
@@ -868,6 +877,8 @@ fn validate_audiobooks(
                 && file.bytes > MAX_NATIVE_AUDIOBOOK_MANIFEST_BYTES)
                 || (file.relative_path == "source/source.html"
                     && file.bytes > MAX_IMPORTED_AUDIOBOOK_SOURCE_BYTES)
+                || (file.relative_path == "source/outline.json"
+                    && file.bytes > crate::document_uploads::MAX_OUTLINE_BYTES as u64)
                 || (file.relative_path == "source/metadata.json"
                     && file.bytes > MAX_IMPORTED_AUDIOBOOK_METADATA_BYTES);
             if exceeds_role_limit {
@@ -887,7 +898,8 @@ fn validate_audiobooks(
                 return Err("Library-transfer package expands beyond the supported size".into());
             }
         }
-        let has_source_metadata = relative_paths.contains("source/metadata.json");
+        let has_source_metadata = relative_paths.contains("source/metadata.json")
+            || relative_paths.contains("source/outline.json");
         if !has_manifest || !has_chunk || (has_source_metadata && !has_source) {
             return Err(format!(
                 "Transferred audiobook payload is incomplete: {}",
@@ -1785,6 +1797,36 @@ mod tests {
         copy_audiobook_file(&mut archive, &restored.audiobooks[0].files[1], &mut output)
             .expect("copy audio");
         assert_eq!(output, wav);
+    }
+
+    #[test]
+    fn audiobook_outline_requires_v7_bounded_bytes_and_source_html() {
+        let mut manifest = test_manifest(b"<p>Sample</p>");
+        let key = "b".repeat(16);
+        manifest.audiobooks.push(TransferAudiobook {
+            id: "kokoro|test".into(),
+            title: "Test audio".into(),
+            storage_key: key.clone(),
+            files: vec![
+                test_audiobook_file(&key, "manifest.json", b"{}"),
+                test_audiobook_file(&key, "chunks/00001-test.wav", b"RIFF"),
+                test_audiobook_file(&key, "source/outline.json", b"[]"),
+            ],
+        });
+        manifest.schema_version = AUDIOBOOK_OUTLINE_VERSION;
+        assert!(validate_manifest(&manifest).is_err());
+        manifest.audiobooks[0].files.push(test_audiobook_file(
+            &key,
+            "source/source.html",
+            b"<p>Text</p>",
+        ));
+        assert!(validate_manifest(&manifest).is_ok());
+        manifest.schema_version = DRAFT_PACKAGE_VERSION;
+        assert!(validate_manifest(&manifest).is_err());
+        manifest.schema_version = AUDIOBOOK_OUTLINE_VERSION;
+        manifest.audiobooks[0].files[2].bytes =
+            crate::document_uploads::MAX_OUTLINE_BYTES as u64 + 1;
+        assert!(validate_manifest(&manifest).is_err());
     }
 
     #[test]

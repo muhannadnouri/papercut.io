@@ -28,9 +28,9 @@ function headingLabel(heading: HTMLElement): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-/** Read existing section ordinals from the mounted article. Counting usable headings
- * before returning the tree lets a single top-level heading with children qualify. */
-export function buildHtmlOutline(article: HTMLElement): OutlineEntry[] {
+/** Imported audiobooks may have missing or duplicate section markers. Keep their
+ * destinations in the mounted reader, leaving the narration source untouched. */
+export function buildHtmlOutline(article: HTMLElement, destinations?: HTMLElement[]): OutlineEntry[] {
   const roots: OutlineEntry[] = []
   const parents: {
     rank: number
@@ -38,7 +38,7 @@ export function buildHtmlOutline(article: HTMLElement): OutlineEntry[] {
   }[] = []
   let count = 0
   for (const heading of article.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')) {
-    const target = heading.dataset.papercutSection
+    const target = destinations ? String(destinations.length) : heading.dataset.papercutSection
     const ordinal = Number(target)
     if (target !== String(ordinal) || !Number.isSafeInteger(ordinal) || ordinal < 0 || inNavigation(heading, article)) {
       continue
@@ -47,6 +47,7 @@ export function buildHtmlOutline(article: HTMLElement): OutlineEntry[] {
     if (!label) {
       continue
     }
+    destinations?.push(heading)
     const rank = Number(heading.tagName.slice(1))
     while (parents.length && parents[parents.length - 1].rank >= rank) {
       parents.pop()

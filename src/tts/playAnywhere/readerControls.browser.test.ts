@@ -757,16 +757,21 @@ describe.skipIf(!browser)('Reader controls in Chromium', { timeout: 20_000 }, ()
     })
   })
 
-  it('selects the second matching HTML heading by keyboard and cancels back to Contents', async () => {
+  it.each(['html', 'markdown', 'audiobook'])('selects the second matching %s heading by keyboard and cancels back to Contents', async source => {
     const frame = join(directory, 'html-contents.html')
-    const restored = readFileSync('scripts/fixtures/reader/html-outline.reader.json', 'utf8')
+    const restored = JSON.parse(readFileSync('scripts/fixtures/reader/html-outline.reader.json', 'utf8'))
+    const imported = source === 'audiobook'
+    const book = {
+      url: imported ? '/user-uploads/ab.html' : '/uploads/ab.html',
+      format: imported ? 'html' : source,
+      html: imported ? restored.html.replace(/ data-papercut-section="\d+"/g, '') : restored.html,
+    }
     writeFileSync(frame, `<!doctype html><meta charset="utf-8"><style>${css}
       .document-html-content h2{margin-top:100vh}.document-html-content{padding-bottom:120vh}</style>
       <div id="header-fixture"></div><script>${bundle.replace(/<\/script/gi, '<\\/script')}</script><script>
       const paint=()=>new Promise(requestAnimationFrame);
       window.keyboardReady=(async()=>{
-        await ReaderControls.mountHeader('en',false,'idle',true,false,{url:'/uploads/ab.html',format:'html',
-          ...${restored}});
+        await ReaderControls.mountHeader('en',false,'idle',true,false,${JSON.stringify(book)});
         while(!document.querySelector('.document-outline-trigger')) await paint();
         const trigger=document.querySelector('.document-outline-trigger');
         const url=location.href;

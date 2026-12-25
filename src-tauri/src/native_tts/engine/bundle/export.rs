@@ -23,11 +23,14 @@ use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
 use super::super::cache::audiobook_status_for_dir;
 use super::super::config::{BUNDLE_MAGIC, CACHE_VERSION};
 use super::super::paths::{
-    audiobook_dir, chunk_path, chunk_source_signature, sanitize_export_basename, speakable_chunks,
+    audiobook_dir, chunk_path, chunk_source_signature, imported_upload_dir,
+    imported_upload_id_from_document_url, sanitize_export_basename, speakable_chunks,
     unique_export_work_dir,
 };
 use super::{stitch_audiobook_wav, WavExportSummary};
-use crate::document_uploads::get_pdf_source_path;
+use crate::document_uploads::{
+    get_pdf_source_path, upload_dir, upload_id_from_url, OUTLINE_FILE_NAME,
+};
 use crate::native_tts::types::{
     NativeAudiobookExportRequest, NativeAudiobookExportResponse, NativeAudiobookStatusRequest,
     NativeTtsInputChunk,
@@ -39,6 +42,7 @@ struct BundleSource {
     role: &'static str,
     content_type: &'static str,
     kind: &'static str,
+    outline: Option<Vec<u8>>,
 }
 
 /// Top-level export entry point. The frontend chooses between the re-importable
@@ -120,8 +124,14 @@ fn export_audiobook_bundle(
         &metadata_path,
     )?;
     write_export_bundle(
-        &app,
-        destination,
+        &dir,
+        || {
+            let mut options = OpenOptions::new();
+            options.write(true).create(true).truncate(true);
+            app.fs()
+                .open(destination, options)
+                .map_err(|err| format!("Failed to open the selected audiobook export file: {err}"))
+        },
         &request,
         &chunks,
         &export,
@@ -217,6 +227,7 @@ fn bundle_source(
             role: "sourcePdf",
             content_type: "application/pdf",
             kind: "pdf",
+            outline: None,
         });
     }
 
@@ -224,6 +235,24 @@ fn bundle_source(
         .source_html
         .as_deref()
         .ok_or_else(|| "Source HTML is required for audiobook bundle export".to_string())?;
+    let source_dir = if let Ok(id) = upload_id_from_url(&request.document_url) {
+        Some(upload_dir(app, &id)?)
+    } else if let Ok(id) = imported_upload_id_from_document_url(&request.document_url) {
+        Some(imported_upload_dir(app, &id)?)
+    } else {
+        None
+    };
+    html_bundle_source(export_dir, source_dir.as_deref(), source_html)
+}
+
+fn html_bundle_source(
+    export_dir: &Path,
+    source_dir: Option<&Path>,
+    source_html: &str,
+) -> Result<BundleSource, String> {
+    let outline = source_dir
+        .map(|dir| crate::document_uploads::audiobook_outline(dir, source_html))
+        .unwrap_or_default();
     let path = export_dir.join("source.html");
     fs::write(&path, source_html.as_bytes())
         .map_err(|err| format!("Failed to write source HTML {}: {err}", path.display()))?;
@@ -233,6 +262,10 @@ fn bundle_source(
         role: "sourceHtml",
         content_type: "text/html; charset=utf-8",
         kind: "html",
+        outline: (!outline.is_empty())
+            .then(|| serde_json::to_vec(&outline))
+            .transpose()
+            .map_err(|err| err.to_string())?,
     })
 }
 
@@ -298,9 +331,9 @@ fn write_export_sidecars(
 /// magic bytes → manifest length → manifest JSON → each payload in order.
 /// Payload order here must match the offsets recorded in the manifest.
 #[allow(clippy::too_many_arguments)]
-fn write_export_bundle(
-    app: &tauri::AppHandle,
-    destination: FilePath,
+fn write_export_bundle<W: Write>(
+    dir: &Path,
+    open_destination: impl FnOnce() -> Result<W, String>,
     request: &NativeAudiobookExportRequest,
     chunks: &[NativeTtsInputChunk],
     export: &WavExportSummary,
@@ -309,7 +342,6 @@ fn write_export_bundle(
     source: &BundleSource,
     audio_filename: &str,
 ) -> Result<(), String> {
-    let dir = audiobook_dir(app, &request.audiobook_id)?;
     let metadata_bytes = fs::metadata(metadata_path)
         .map_err(|err| format!("Failed to inspect export metadata: {err}"))?
         .len();
@@ -343,12 +375,23 @@ fn write_export_bundle(
         &mut payload_offset,
         None,
     );
+    if let Some(bytes) = &source.outline {
+        push_bundle_entry(
+            &mut manifest_entries,
+            OUTLINE_FILE_NAME,
+            "publisherOutline",
+            "application/json",
+            bytes.len() as u64,
+            &mut payload_offset,
+            None,
+        );
+    }
 
     for (index, chunk) in chunks.iter().enumerate() {
         if chunk.text.trim().is_empty() {
             continue;
         }
-        let path = chunk_path(&dir, index, chunk);
+        let path = chunk_path(dir, index, chunk);
         let bytes = fs::metadata(&path)
             .map_err(|err| {
                 format!(
@@ -403,15 +446,8 @@ fn write_export_bundle(
     let manifest_json = serde_json::to_vec_pretty(&manifest)
         .map_err(|err| format!("Failed to serialize audiobook bundle manifest: {err}"))?;
 
-    // The destination came from the dialog plugin, so open it through the fs
-    // plugin (which understands those handles) rather than std::fs.
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    let file = app
-        .fs()
-        .open(destination, options)
-        .map_err(|err| format!("Failed to open the selected audiobook export file: {err}"))?;
-    let mut writer = BufWriter::new(file);
+    // Delay truncating the chosen file until the full manifest is ready.
+    let mut writer = BufWriter::new(open_destination()?);
     // Header: magic + manifest length (u64, little-endian) + manifest JSON.
     writer.write_all(BUNDLE_MAGIC).map_err(write_export_err)?;
     writer
@@ -421,11 +457,14 @@ fn write_export_bundle(
     // Payloads, in the exact order their offsets were assigned above.
     write_file_payload(&mut writer, metadata_path)?;
     write_file_payload(&mut writer, &source.path)?;
+    if let Some(bytes) = &source.outline {
+        writer.write_all(bytes).map_err(write_export_err)?;
+    }
     for (index, chunk) in chunks.iter().enumerate() {
         if chunk.text.trim().is_empty() {
             continue;
         }
-        write_file_payload(&mut writer, &chunk_path(&dir, index, chunk))?;
+        write_file_payload(&mut writer, &chunk_path(dir, index, chunk))?;
     }
     write_file_payload(&mut writer, audio_path)?;
     writer.flush().map_err(write_export_err)
@@ -506,4 +545,43 @@ fn write_file_payload<W: Write>(writer: &mut W, path: &Path) -> Result<(), Strin
 /// the many `writer.write_all(...).map_err(write_export_err)?` calls stay terse.
 fn write_export_err(err: std::io::Error) -> String {
     format!("Failed to write audiobook export: {err}")
+}
+
+/// Exercise the real bundle writer without opening a native Save As dialog.
+#[cfg(test)]
+pub(super) fn fixture_bundle(dir: &Path, html: &str) -> Vec<u8> {
+    let request: NativeAudiobookExportRequest = serde_json::from_value(json!({
+        "audiobookId": "fixture", "documentUrl": "/user-uploads/ab.html",
+        "title": "Fixture", "voice": "af_heart", "speed": 1.0, "dtype": "native",
+        "modelId": "sherpa-onnx/kokoro-multi-lang-v1_0",
+        "chunks": [{"id":"chunk-1","text":"Walk upstream."}]
+    }))
+    .unwrap();
+    let source = html_bundle_source(dir, Some(dir), html).unwrap();
+    let summary = WavExportSummary {
+        chunks: 1,
+        audio_duration_sec: 1.0,
+        wav_bytes: 4,
+        chunk_timings: vec![],
+    };
+    let metadata = dir.join("metadata.json");
+    let audio = dir.join("audio.wav");
+    fs::create_dir_all(dir.join("chunks")).unwrap();
+    fs::write(&metadata, "{}").unwrap();
+    fs::write(chunk_path(dir, 0, &request.chunks[0]), b"test").unwrap();
+    fs::write(&audio, b"RIFF").unwrap();
+    let mut bytes = Vec::new();
+    write_export_bundle(
+        dir,
+        || Ok(&mut bytes),
+        &request,
+        &request.chunks,
+        &summary,
+        &audio,
+        &metadata,
+        &source,
+        "audio.wav",
+    )
+    .unwrap();
+    bytes
 }

@@ -94,7 +94,7 @@ it('reveals the same restored HTML viewer and preserves its success notice', asy
   }
 })
 
-it('shows publisher Contents only for EPUB and clears it across document switches', async () => {
+it('selects the outline source and clears Contents across document switches', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CSS', {})
   const host = document.createElement('div')
@@ -111,6 +111,9 @@ it('shows publisher Contents only for EPUB and clears it across document switche
     for (const [url, format, outline, visible] of [
       ['/uploads/aa.html', 'epub', entries, true],
       ['/uploads/bb.html', 'epub', [], false],
+      ['/uploads/dd.html', 'markdown', [], true],
+      ['/uploads/ee.html', 'txt', [], false],
+      ['/user-uploads/af.html', 'html', [], true],
       ['/book.html', 'html', entries, false],
       ['/uploads/cc.pdf', 'pdf', [], false],
     ] as const) {
@@ -162,6 +165,45 @@ it.each([
   }
 })
 
+it('uses publisher destinations before unmarked or duplicate audiobook headings', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('CSS', {})
+  vi.stubGlobal('scrollTo', vi.fn())
+  const browse = vi.fn()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const html = navigationHeadings + '<h2>Notes</h2><p id="ch0-start">Start</p>' +
+    '<h2 data-papercut-section="1">Notes</h2><h2 data-papercut-section="1">Notes</h2>'
+  try {
+    for (const publisher of [true, false]) {
+      const outline = publisher ? [{
+        label: 'Publisher chapter',
+        target: 'ch0-start',
+        children: [],
+      }] : []
+      await act(async () => root.render(<DocumentViewer url="/user-uploads/ab.html" format="html"
+        content={html} outline={outline} onReaderBrowse={browse} onClose={() => {}} />))
+      const article = host.querySelector('article')!
+      const before = article.innerHTML
+      await act(async () => host.querySelector<HTMLButtonElement>('.document-outline-trigger')!.click())
+      const items = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] nav button'))
+      expect(items.map(item => item.textContent)).toEqual(publisher ? ['Publisher chapter'] : ['Notes', 'Notes', 'Notes'])
+      expect(article.innerHTML).toBe(before)
+      await act(async () => items.at(-1)!.click())
+      expect(document.activeElement).toBe(article.querySelector(publisher ? '#ch0-start' : 'h2:last-child'))
+    }
+    expect(browse).toHaveBeenCalledTimes(2)
+    await act(async () => root.render(<DocumentViewer url="/user-uploads/ab.html" format="html"
+      content="<h1>Just a title</h1>" onClose={() => {}} />))
+    expect(host.querySelector('.document-outline-trigger')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('dismisses an open HTML outline when the next upload reuses its section ordinals', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CSS', {})
@@ -196,7 +238,7 @@ it('dismisses an open HTML outline when the next upload reuses its section ordin
   }
 })
 
-it('toggles a navigable parent from its label or chevron and only jumps from its leaf', async () => {
+it.each(['html', 'markdown'])('toggles a %s parent from its label or chevron and only jumps from its leaf', async format => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('CSS', {})
   const scroll = vi.fn()
@@ -206,7 +248,7 @@ it('toggles a navigable parent from its label or chevron and only jumps from its
   document.body.append(host)
   const root = createRoot(host)
   try {
-    await act(async () => root.render(<DocumentViewer url="/uploads/aa.html" format="html"
+    await act(async () => root.render(<DocumentViewer url="/uploads/aa.html" format={format}
       content={bodyHeading + '<h3 data-papercut-section="1">Details</h3>'} onReaderBrowse={browse} onClose={() => {}} />))
     await act(async () => host.querySelector<HTMLButtonElement>('.document-outline-trigger')!.click())
     const nav = document.querySelector<HTMLElement>('[role="dialog"] nav')!

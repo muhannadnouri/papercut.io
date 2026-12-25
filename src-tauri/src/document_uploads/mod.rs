@@ -52,8 +52,11 @@ pub(crate) use derived::{
     delete_derived_document, open_document_uploads_db, persist_derived_document,
     read_uploaded_document_source, recover_derived_document_locked, restore_derived_document,
 };
+#[cfg(feature = "native-tts-core")]
+pub(crate) use epub::audiobook_outline;
 pub(crate) use epub::{
-    read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
+    normalize_audiobook_outline, read_outline_bytes, upgrade_missing_outline,
+    validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
 };
 pub(crate) use state::DocumentUploadState;
 pub(crate) use store::schedule_search_index_rebuild;
@@ -61,7 +64,9 @@ pub(crate) use store::schedule_search_index_rebuild;
 // Library transfer consumes this narrow storage API so its removable package
 // module never duplicates document parsing, sanitization, indexing, or folder rules.
 pub(crate) use organization::{create_folder, list_organization, move_items};
-pub(crate) use parsed::{is_reader_asset_file_name, ParsedDocumentAsset, SourceFormatting};
+pub(crate) use parsed::{
+    is_reader_asset_file_name, OutlineEntry, ParsedDocumentAsset, SourceFormatting,
+};
 #[cfg(feature = "native-tts-core")]
 pub(crate) use pdf::restore_audiobook_pdf;
 pub(crate) use pdf::{
