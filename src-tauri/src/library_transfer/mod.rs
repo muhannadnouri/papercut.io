@@ -639,7 +639,15 @@ fn prepare_manifest(
 
     let manifest = TransferManifest {
         kind: PACKAGE_KIND.into(),
-        schema_version: export_version(&transfer_documents, transfer_audiobooks.is_empty()),
+        schema_version: if transfer_audiobooks
+            .iter()
+            .flat_map(|book| &book.files)
+            .any(|file| file.relative_path == "source/outline.json")
+        {
+            package::AUDIOBOOK_OUTLINE_VERSION
+        } else {
+            export_version(&transfer_documents, transfer_audiobooks.is_empty())
+        },
         created_at_ms: u64::try_from(now_ms()?)
             .map_err(|_| "System timestamp is invalid".to_string())?,
         documents: transfer_documents,
@@ -1380,11 +1388,10 @@ fn restore_imported_audiobook_source(
     }
     let source_html = fs::read_to_string(&source_path)
         .map_err(|err| format!("Failed to read transferred audiobook source: {err}"))?;
-    fs::write(
-        &source_path,
-        crate::document_uploads::sanitize_html(&source_html),
-    )
-    .map_err(|err| format!("Failed to sanitize transferred audiobook source: {err}"))?;
+    let sanitized = crate::document_uploads::sanitize_html(&source_html);
+    crate::document_uploads::normalize_audiobook_outline(staging_source, &sanitized)?;
+    fs::write(&source_path, sanitized)
+        .map_err(|err| format!("Failed to sanitize transferred audiobook source: {err}"))?;
 
     let destination = crate::native_tts::imported_upload_dir(app, &upload_id)?;
     if destination.exists() {

@@ -495,10 +495,16 @@ source document’s SHA-256 before storing them. This enables **Export**
 on the receiving device. The sender must have the original for this to work.
 Export uses the committed reader generation even after an interrupted save.
 An interrupted first import can be retried from the same package.
-Receivers that only understand versions 1–5 reject version 6. Transfers without
-drafts continue to use the earlier format appropriate to their contents.
+Receivers that only understand versions 1–5 reject version 6.
 
-All versions are limited to 500 documents. Versions 2 through 6 are also limited to 500
+Version 7 carries `audiobooks/<storage-key>/source/outline.json` when an imported
+audiobook has a publisher outline. The package must also contain that audiobook’s
+`source/source.html`. Restore checks the file path, 32 MiB limit and checksum,
+then validates the outline against the sanitized HTML. Invalid navigation data
+falls back to headings. Older receivers reject v7 packages. Packages without
+these audiobook outlines continue to use the earliest suitable version.
+
+All versions are limited to 500 documents. Versions 2 through 7 are also limited to 500
 completed audiobooks and 100,000 audiobook files, with an 8 GiB expanded package
 limit. EPUB reader images retain the import limits of 5 MB per image and 100 MB
 per document. Before the library-package ZIP reader allocates entry metadata,

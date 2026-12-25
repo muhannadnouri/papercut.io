@@ -16,10 +16,11 @@ use super::types::{
     NativeAudiobookExportRequest, NativeAudiobookExportResponse, NativeAudiobookImportResponse,
     NativeAudiobookPlaybackRequest, NativeAudiobookPlaybackResponse, NativeAudiobookSaveRequest,
     NativeAudiobookSaveResponse, NativeAudiobookStatusRequest, NativeAudiobookStatusResponse,
-    NativeImportedAudiobookMetadataResponse, NativeImportedAudiobookSourceRequest,
-    NativeSavedAudiobookRecord, NativeSilmaSidecarProbeResponse, NativeTtsCapabilities,
-    NativeTtsChunkResponse, NativeTtsCommandError, NativeTtsModelInstallResponse,
-    NativeTtsModelStatus, NativeTtsPreviewRequest,
+    NativeImportedAudiobookMetadataResponse, NativeImportedAudiobookSource,
+    NativeImportedAudiobookSourceRequest, NativeSavedAudiobookRecord,
+    NativeSilmaSidecarProbeResponse, NativeTtsCapabilities, NativeTtsChunkResponse,
+    NativeTtsCommandError, NativeTtsModelInstallResponse, NativeTtsModelStatus,
+    NativeTtsPreviewRequest,
 };
 
 #[cfg(feature = "native-tts-core")]
@@ -213,13 +214,16 @@ pub async fn tts_audiobook_source_is_bundle(
     result.map_err(Into::into)
 }
 
-/// Read the stored source HTML of an imported audiobook document.
+/// Sanitize the imported HTML and validate optional navigation off the UI thread.
 #[tauri::command]
-pub fn tts_get_imported_audiobook_source(
+pub async fn tts_get_imported_audiobook_source(
     app: tauri::AppHandle,
     request: NativeImportedAudiobookSourceRequest,
-) -> Result<String, NativeTtsCommandError> {
-    get_imported_audiobook_source(app, request).map_err(Into::into)
+) -> Result<NativeImportedAudiobookSource, NativeTtsCommandError> {
+    tauri::async_runtime::spawn_blocking(move || get_imported_audiobook_source(app, request))
+        .await
+        .map_err(|err| NativeTtsCommandError::new(format!("Audiobook source task failed: {err}")))?
+        .map_err(Into::into)
 }
 
 /// Read the original bundle chunks/options for an imported audiobook document.

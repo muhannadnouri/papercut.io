@@ -403,6 +403,14 @@ pub(crate) struct NativeAudiobookExportResponse {
 #[cfg_attr(not(feature = "native-tts-core"), allow(dead_code))]
 pub(crate) struct NativeImportedAudiobookSourceRequest {
     pub(crate) document_url: String,
+    #[serde(default)]
+    pub(crate) include_outline: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub(crate) struct NativeImportedAudiobookSource {
+    pub(crate) html: String,
+    pub(crate) outline: Vec<crate::document_uploads::OutlineEntry>,
 }
 
 #[derive(Debug, Serialize)]

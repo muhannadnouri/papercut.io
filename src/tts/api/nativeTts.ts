@@ -9,6 +9,7 @@ import {
   type TtsOptions,
   type TtsChunk,
 } from '../types'
+import type { ReaderDocument } from '../../viewers/types'
 import { FALLBACK_TTS_MODELS } from '../models'
 
 const SAVE_PROGRESS_EVENT = 'tts-native-save-progress'
@@ -560,9 +561,12 @@ export async function probeNativeSilmaSidecar(): Promise<NativeSilmaSidecarProbe
   return invokeNative<NativeSilmaSidecarProbeResult>('tts_probe_silma_sidecar')
 }
 
-export async function getImportedAudiobookSource(documentUrl: string): Promise<string> {
-  return invokeNative<string>('tts_get_imported_audiobook_source', {
-    request: { documentUrl },
+export async function getImportedAudiobookSource(documentUrl: string, includeOutline = false): Promise<ReaderDocument> {
+  return invokeNative<ReaderDocument>('tts_get_imported_audiobook_source', {
+    request: {
+      documentUrl,
+      includeOutline,
+    },
   })
 }
 

@@ -2,7 +2,7 @@ import type React from 'react'
 import type { PdfTtsSourceSpan } from '../tts/types'
 import type { SearchOpenTarget } from '../types/search'
 
-/** EPUB targets are reader-local IDs. HTML heading targets are section ordinals as strings. Null groups child entries. */
+/** EPUB targets are reader-local IDs. Generated targets are section ordinals or imported audiobook heading indexes. Null groups child entries. */
 export interface OutlineEntry {
   label: string
   target: string | null

@@ -148,3 +148,26 @@ fn valid_target(id: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':' | b'.'))
         })
 }
+
+/// An optional publisher outline must resolve against today's sanitized source.
+/// A stale or damaged sidecar leaves the reader free to generate heading navigation.
+pub(crate) fn audiobook_outline(dir: &Path, html: &str) -> Vec<OutlineEntry> {
+    read_outline_bytes(dir)
+        .and_then(|bytes| match bytes {
+            Some(bytes) => validate_transfer_outline(&bytes, html),
+            None => Ok(Vec::new()),
+        })
+        .unwrap_or_else(|error| {
+            log::warn!("Ignoring audiobook outline: {error}");
+            Vec::new()
+        })
+}
+
+/// Only install canonical, validated entries from an untrusted bundle or transfer.
+/// Invalid navigation must not prevent restoring otherwise usable audio.
+pub(crate) fn normalize_audiobook_outline(dir: &Path, html: &str) -> Result<(), String> {
+    if dir.join(OUTLINE_FILE_NAME).is_file() {
+        store_outline(dir, &audiobook_outline(dir, html))?;
+    }
+    Ok(())
+}

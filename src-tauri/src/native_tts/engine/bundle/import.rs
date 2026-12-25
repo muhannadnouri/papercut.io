@@ -30,7 +30,10 @@ use super::super::paths::{
     playback_track_path, speakable_chunks, stable_hex_hash,
 };
 use super::super::silma_sidecar::DEFAULT_SILMA_NFE_STEP;
-use crate::document_uploads::{release_source_access, restore_audiobook_pdf, sanitize_html};
+use crate::document_uploads::{
+    release_source_access, restore_audiobook_pdf, sanitize_html, MAX_OUTLINE_BYTES,
+    OUTLINE_FILE_NAME,
+};
 use crate::native_tts::lock_audiobook_directory;
 use crate::native_tts::types::{
     NativeAudiobookImportResponse, NativeAudiobookInstallReceipt, NativeAudiobookSaveRequest,
@@ -253,6 +256,14 @@ fn import_audiobook_core<R: Read>(
     let mut imported_chunks = 0usize;
     let mut imported_source = false;
     let mut imported_pdf_source = None;
+    // Unknown roles are skippable in v2. Ignore ambiguous or oversized optional outlines.
+    let accept_outline = html_upload_destination.is_some()
+        && manifest
+            .files
+            .iter()
+            .filter(|file| file.role == "publisherOutline")
+            .count()
+            == 1;
     let mut imported_metadata = false;
     let mut imported_track = false;
     // Keep the imported single track staged until the source document, every
@@ -288,6 +299,13 @@ fn import_audiobook_core<R: Read>(
                     entry.bytes,
                 )?;
                 imported_source = true;
+            }
+            "publisherOutline" if accept_outline && entry.bytes <= MAX_OUTLINE_BYTES as u64 => {
+                copy_payload_to_path(
+                    &mut reader,
+                    &staged_html_upload_dir.join(OUTLINE_FILE_NAME),
+                    entry.bytes,
+                )?;
             }
             "sourcePdf" => {
                 imported_pdf_source = Some(read_pdf_payload(&mut reader, entry.bytes)?);
@@ -398,6 +416,11 @@ fn import_audiobook_core<R: Read>(
         restore_audiobook_pdf(&app, &document_url, manifest.title.clone(), source)?;
     }
     let installed_html_upload = if let Some((_, destination)) = &html_upload_destination {
+        if staged_html_upload_dir.join(OUTLINE_FILE_NAME).is_file() {
+            let html = fs::read_to_string(staged_html_upload_dir.join("source.html"))
+                .map_err(|err| format!("Failed to read staged audiobook HTML: {err}"))?;
+            crate::document_uploads::normalize_audiobook_outline(&staged_html_upload_dir, &html)?;
+        }
         install_staged_html_upload(&staged_html_upload_dir, destination)?
     } else {
         false
@@ -414,6 +437,12 @@ fn import_audiobook_core<R: Read>(
             }
         }
     })?;
+
+    if !installed_html_upload {
+        if let Some((_, destination)) = &html_upload_destination {
+            upgrade_missing_outline(&staged_html_upload_dir, destination);
+        }
+    }
 
     Ok(NativeAudiobookImportResponse {
         document_url,
@@ -703,6 +732,29 @@ fn skip_payload<R: Read>(reader: &mut R, bytes: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// A repeat import can add navigation to an older installation after audio commits.
+/// The stable upload ID alone does not establish identical source markup.
+fn upgrade_missing_outline(staged: &Path, destination: &Path) {
+    let outline = staged.join(OUTLINE_FILE_NAME);
+    let target = destination.join(OUTLINE_FILE_NAME);
+    if !outline.is_file() || target.exists() {
+        return;
+    }
+    fn source_digest(dir: &Path) -> std::io::Result<[u8; 32]> {
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        std::io::copy(&mut fs::File::open(dir.join("source.html"))?, &mut hash)?;
+        Ok(hash.finalize().into())
+    }
+    if let (Ok(current), Ok(incoming)) = (source_digest(destination), source_digest(staged)) {
+        if current == incoming {
+            if let Err(error) = fs::rename(outline, target) {
+                log::warn!("Could not add audiobook outline: {error}");
+            }
+        }
+    }
+}
+
 /// Derive a stable 24-char hex id from the bundle's identifying fields (title,
 /// source URL, model, preprocessor, voice, speed, dtype, and chunk text hashes).
 /// Same content in
@@ -823,6 +875,65 @@ mod tests {
         assert!(stored.contains(r##"href="#note""##));
         assert!(stored.contains(r#"id="note""#));
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn publisher_outline_survives_import_reexport_and_matching_legacy_upgrade() {
+        use crate::document_uploads::{audiobook_outline, normalize_audiobook_outline};
+        let book: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../scripts/fixtures/epub/publisher-outline-3.reader.json"
+        ))
+        .unwrap();
+        let staged = tempfile::tempdir().unwrap();
+        let existing = tempfile::tempdir().unwrap();
+        let html = sanitize_html(book["html"].as_str().unwrap());
+        fs::write(staged.path().join("source.html"), &html).unwrap();
+        let bytes = serde_json::to_vec(&book["outline"]).unwrap();
+        let path = staged.path().join(OUTLINE_FILE_NAME);
+        copy_payload_to_path(&mut Cursor::new(&bytes), &path, bytes.len() as u64).unwrap();
+        normalize_audiobook_outline(staged.path(), &html).unwrap();
+
+        fs::write(existing.path().join("source.html"), "different").unwrap();
+        upgrade_missing_outline(staged.path(), existing.path());
+        assert!(!existing.path().join(OUTLINE_FILE_NAME).exists());
+        fs::write(existing.path().join("source.html"), &html).unwrap();
+        upgrade_missing_outline(staged.path(), existing.path());
+        let bytes = super::super::export::fixture_bundle(existing.path(), &html);
+        let mut reader = Cursor::new(bytes);
+        let manifest = read_bundle_manifest(&mut reader).unwrap();
+        validate_bundle_manifest(&manifest).unwrap();
+        assert_eq!(manifest.version, 2);
+        let start = reader.position();
+        for file in manifest.files {
+            assert_eq!(reader.position(), start + file.payload_offset);
+            match file.role.as_str() {
+                "publisherOutline" => copy_payload_to_path(&mut reader, &path, file.bytes).unwrap(),
+                "sourceHtml" => copy_sanitized_html_payload_to_path(
+                    &mut reader,
+                    &staged.path().join("source.html"),
+                    file.bytes,
+                )
+                .unwrap(),
+                _ => skip_payload(&mut reader, file.bytes).unwrap(),
+            }
+        }
+        assert_eq!(reader.position(), reader.get_ref().len() as u64);
+        let restored = audiobook_outline(
+            staged.path(),
+            &fs::read_to_string(staged.path().join("source.html")).unwrap(),
+        );
+        assert_eq!(serde_json::to_value(restored).unwrap(), book["outline"]);
+        assert!(audiobook_outline(existing.path(), "<p>Changed</p>").is_empty());
+
+        for invalid in [
+            "bad JSON",
+            "[]",
+            r#"[{"label":"Missing","target":"chapter-9","children":[]}]"#,
+        ] {
+            fs::write(&path, invalid).unwrap();
+            normalize_audiobook_outline(staged.path(), &html).unwrap();
+            assert!(!path.exists());
+        }
     }
 
     #[test]

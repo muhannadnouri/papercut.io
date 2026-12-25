@@ -24,6 +24,7 @@ import { ReaderSettings } from '../ReaderSettings/ReaderSettings'
 import { useReaderSettings } from '../ReaderSettings/useReaderSettings'
 import { ExternalLinkPrompt } from '../ExternalLinkPrompt/ExternalLinkPrompt'
 import { isUploadedHtmlDocumentUrl } from '../../uploads/DocumentUploads'
+import { isUserUploadUrl } from '../../tts/storage/UserUploads'
 import { useHtmlOutline } from './useHtmlOutline'
 import { DocumentOutline } from './DocumentOutline'
 import { ReaderBookmarkButton } from './ReaderBookmarkButton'
@@ -142,9 +143,12 @@ export function DocumentViewer({
   const fullscreenPointerActivityRef = useRef(0)
   const fullscreenTouchStartRef = useRef<(PointerPosition & { id: number }) | null>(null)
   const plugin = resolveViewer(url, format)
-  const htmlUploadReady = format === 'html' && isUploadedHtmlDocumentUrl(url) && !loading && !loadError
-  const htmlOutline = useHtmlOutline(htmlUploadReady ? url : undefined, content)
-  const readerOutline = format === 'epub' ? outline : htmlOutline.entries
+  const importedAudio = isUserUploadUrl(url)
+  const publisherOutline = format === 'epub' || (importedAudio && Boolean(outline?.length))
+  const headingUpload = (format === 'html' || format === 'markdown') && isUploadedHtmlDocumentUrl(url)
+  const collectHeadings = !loading && !loadError && !publisherOutline && (headingUpload || importedAudio)
+  const htmlOutline = useHtmlOutline(collectHeadings ? url : undefined, content, importedAudio)
+  const readerOutline = publisherOutline ? outline : htmlOutline.entries
   const getTextTargetViewport = useCallback(() => {
     const shell = readerShellRef.current
     return shell ? readerTextViewport(shell) : null
@@ -481,11 +485,13 @@ export function DocumentViewer({
   }, [onReaderBrowse])
 
   function navigateOutline(target: string) {
-    if (format === 'epub') {
+    if (publisherOutline) {
       return scrollToHash('#' + target)
     }
     const selector = readerSectionSelector(Number(target))
-    const section = selector && readerRef.current?.querySelector<HTMLElement>(selector)
+    const section = importedAudio
+      ? htmlOutline.destinations?.[Number(target)]
+      : selector && readerRef.current?.querySelector<HTMLElement>(selector)
     if (section) {
       onReaderBrowse?.()
       scrollToReaderElement(section)
