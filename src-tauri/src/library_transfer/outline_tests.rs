@@ -304,3 +304,67 @@ fn html_heading_locators_survive_file_transfer_without_a_sidecar() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn transferred_recording_only_adds_missing_navigation_to_matching_html_after_commit() {
+    use crate::document_uploads::{sanitize_html, OUTLINE_FILE_NAME};
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("live");
+    let staged = root.path().join("source");
+    let audio = root.path().join("recording");
+    let incoming = root.path().join("audio");
+    let html = sanitize_html(r#"<p id="chapter-0">Intro</p>"#);
+    let outline = r#"[{"label":"Opening","target":"chapter-0","children":[]}]"#;
+    let target = live.join(OUTLINE_FILE_NAME);
+    let install = || install_transferred_audiobook(&incoming, &audio, &staged, Some(&live));
+    let stage = || {
+        fs::create_dir_all(&staged).unwrap();
+        fs::write(staged.join("source.html"), &html).unwrap();
+        fs::write(staged.join(OUTLINE_FILE_NAME), outline).unwrap();
+    };
+
+    // Missing staged audio forces the final rename to fail.
+    stage();
+    assert!(install().is_err());
+    assert!(!live.exists());
+    stage();
+    fs::create_dir(&live).unwrap();
+    fs::write(live.join("source.html"), &html).unwrap();
+    assert!(install().is_err());
+    assert!(!target.exists());
+    assert_eq!(fs::read_to_string(live.join("source.html")).unwrap(), html);
+
+    fs::create_dir(&incoming).unwrap();
+    install().unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), outline);
+    assert_eq!(fs::read_to_string(live.join("source.html")).unwrap(), html);
+
+    stage();
+    fs::write(
+        staged.join(OUTLINE_FILE_NAME),
+        outline.replace("Opening", "Alternate"),
+    )
+    .unwrap();
+    fs::create_dir(&incoming).unwrap();
+    install_transferred_audiobook(&incoming, &root.path().join("second"), &staged, Some(&live))
+        .unwrap();
+    assert_eq!(fs::read_to_string(&target).unwrap(), outline);
+
+    let different = root.path().join("different");
+    fs::create_dir(&different).unwrap();
+    fs::write(
+        different.join("source.html"),
+        r#"<p id="chapter-0">Other</p>"#,
+    )
+    .unwrap();
+    stage();
+    fs::create_dir(&incoming).unwrap();
+    install_transferred_audiobook(
+        &incoming,
+        &root.path().join("third"),
+        &staged,
+        Some(&different),
+    )
+    .unwrap();
+    assert!(!different.join(OUTLINE_FILE_NAME).exists());
+}

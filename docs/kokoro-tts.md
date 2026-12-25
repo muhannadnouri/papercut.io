@@ -101,8 +101,9 @@ unknown roles. PDF bundles retain version 3 and use the embedded PDF outline.
 Import checks the outline against the sanitized body before installing it.
 Opening or re-exporting the book checks that each destination still resolves
 uniquely. A repeated import can add a missing outline after the audio installs
-successfully if both stored HTML copies match. It preserves the existing source.
-[Library Transfer](library-transfer.md) also carries these outlines.
+successfully if both stored HTML copies match. [Library Transfer](library-transfer.md)
+uses the same rule for new recordings that share an existing source. Concurrent
+imports cannot replace an outline that another recording has already installed.
 
 Without usable publisher navigation, the reader builds Contents from at least
 two nonempty headings outside navigation regions. It keeps references to the

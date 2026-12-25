@@ -55,8 +55,8 @@ pub(crate) use derived::{
 #[cfg(feature = "native-tts-core")]
 pub(crate) use epub::audiobook_outline;
 pub(crate) use epub::{
-    normalize_audiobook_outline, read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES,
-    OUTLINE_FILE_NAME,
+    normalize_audiobook_outline, read_outline_bytes, upgrade_missing_outline,
+    validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
 };
 pub(crate) use state::DocumentUploadState;
 pub(crate) use store::schedule_search_index_rebuild;

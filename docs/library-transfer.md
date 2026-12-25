@@ -471,8 +471,8 @@ checksum before restoring it. Versions 1 through 3 remain import-compatible.
 Version 5 adds `documents/<document-id>/outline.json`. Each EPUB carrying an
 outline declares its byte count and SHA-256 in an optional `outline` object.
 Both ends derive the filename from the document ID. An image-free EPUB with an
-outline also selects v5. Packages without outlines keep the previous v1/v4 export
-selection. A v5 export requires a receiver with v5 support. The nearby protocol
+outline also selects v5 when no newer feature is present. A v5 export requires
+a receiver with v5 support. The nearby protocol
 transports the same package as file export.
 
 Before packaging an outline, export checks its JSON tree and destinations against the
@@ -500,9 +500,20 @@ Receivers that only understand versions 1–5 reject version 6.
 Version 7 carries `audiobooks/<storage-key>/source/outline.json` when an imported
 audiobook has a publisher outline. The package must also contain that audiobook’s
 `source/source.html`. Restore checks the file path, 32 MiB limit and checksum,
-then validates the outline against the sanitized HTML. Invalid navigation data
-falls back to headings. Older receivers reject v7 packages. Packages without
-these audiobook outlines continue to use the earliest suitable version.
+then validates the outline against the sanitized HTML. Without a usable publisher
+outline, Contents appears only for at least two nonempty headings outside
+navigation regions. A single usable heading leaves the button hidden.
+
+When a new recording shares a source already on the receiver, restore can add a
+missing outline after the audio installs successfully. The sanitized incoming
+HTML must match the stored HTML byte for byte. Existing outlines and source
+files are preserved, including when two recordings arrive concurrently.
+A recording already installed on the receiver is still skipped.
+
+Older receivers reject the entire v7 package. Without audiobook outlines,
+exports use v6 for drafts or originals, then v5 for EPUB outlines. Otherwise
+HTML-only packages without assets or audio use v1 and all other packages use
+v4, including audiobook-only packages. Versions 2 and 3 remain import-only.
 
 All versions are limited to 500 documents. Versions 2 through 7 are also limited to 500
 completed audiobooks and 100,000 audiobook files, with an 8 GiB expanded package

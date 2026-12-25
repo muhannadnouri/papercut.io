@@ -31,8 +31,8 @@ use super::super::paths::{
 };
 use super::super::silma_sidecar::DEFAULT_SILMA_NFE_STEP;
 use crate::document_uploads::{
-    release_source_access, restore_audiobook_pdf, sanitize_html, MAX_OUTLINE_BYTES,
-    OUTLINE_FILE_NAME,
+    release_source_access, restore_audiobook_pdf, sanitize_html, upgrade_missing_outline,
+    MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
 };
 use crate::native_tts::lock_audiobook_directory;
 use crate::native_tts::types::{
@@ -730,29 +730,6 @@ fn skip_payload<R: Read>(reader: &mut R, bytes: u64) -> Result<(), String> {
         return Err("Audiobook bundle ended unexpectedly".into());
     }
     Ok(())
-}
-
-/// A repeat import can add navigation to an older installation after audio commits.
-/// The stable upload ID alone does not establish identical source markup.
-fn upgrade_missing_outline(staged: &Path, destination: &Path) {
-    let outline = staged.join(OUTLINE_FILE_NAME);
-    let target = destination.join(OUTLINE_FILE_NAME);
-    if !outline.is_file() || target.exists() {
-        return;
-    }
-    fn source_digest(dir: &Path) -> std::io::Result<[u8; 32]> {
-        use sha2::{Digest, Sha256};
-        let mut hash = Sha256::new();
-        std::io::copy(&mut fs::File::open(dir.join("source.html"))?, &mut hash)?;
-        Ok(hash.finalize().into())
-    }
-    if let (Ok(current), Ok(incoming)) = (source_digest(destination), source_digest(staged)) {
-        if current == incoming {
-            if let Err(error) = fs::rename(outline, target) {
-                log::warn!("Could not add audiobook outline: {error}");
-            }
-        }
-    }
 }
 
 /// Derive a stable 24-char hex id from the bundle's identifying fields (title,

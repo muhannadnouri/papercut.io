@@ -723,7 +723,7 @@ fn capture_transfer_document<R: Runtime>(
     })
 }
 
-/// Select the oldest format that represents every selected payload.
+/// Exports without audiobook outlines use v1, v4, v5 or v6. Versions 2 and 3 are import-only.
 fn export_version(documents: &[TransferDocument], no_audiobooks: bool) -> u32 {
     if documents
         .iter()
@@ -1303,14 +1303,14 @@ fn restore_audiobook<T: Read + std::io::Seek>(
 
         let record =
             crate::native_tts::validate_transferred_audiobook(&staging_audio, &audiobook.id)?;
-        validate_transferred_audiobook_document(app, &record, &staging_source)?;
-        let installed_source = restore_imported_audiobook_source(app, &record, &staging_source)?;
-        if let Err(err) = fs::rename(&staging_audio, &destination) {
-            if let Some(path) = installed_source {
-                let _ = fs::remove_dir_all(path);
-            }
-            return Err(format!("Failed to install transferred audiobook: {err}"));
-        }
+        let source_destination =
+            validate_transferred_audiobook_document(app, &record, &staging_source)?;
+        install_transferred_audiobook(
+            &staging_audio,
+            &destination,
+            &staging_source,
+            source_destination.as_deref(),
+        )?;
         Ok(record)
     })();
     let _ = fs::remove_dir_all(&staging_root);
@@ -1324,25 +1324,24 @@ fn validate_transferred_audiobook_document(
     app: &tauri::AppHandle,
     record: &crate::native_tts::NativeSavedAudiobookRecord,
     staging_source: &Path,
-) -> Result<(), String> {
-    if crate::native_tts::imported_upload_id_from_document_url(&record.document_url).is_ok() {
-        return staging_source
-            .join("source.html")
-            .is_file()
-            .then_some(())
-            .ok_or_else(|| "Transferred imported audiobook is missing its source document".into());
+) -> Result<Option<PathBuf>, String> {
+    if let Ok(id) = crate::native_tts::imported_upload_id_from_document_url(&record.document_url) {
+        if !staging_source.join("source.html").is_file() {
+            return Err("Transferred imported audiobook is missing its source document".into());
+        }
+        return crate::native_tts::imported_upload_dir(app, &id).map(Some);
     }
     if let Ok(upload_id) = upload_id_from_url(&record.document_url) {
         let canonical_url = format!("/uploads/{upload_id}.html");
         if record.document_url == canonical_url
             && upload_dir(app, &upload_id)?.join("source.html").is_file()
         {
-            return Ok(());
+            return Ok(None);
         }
         return Err("Transferred audiobook references a missing uploaded document".into());
     }
     if is_bundled_document_url(&record.document_url) {
-        return Ok(());
+        return Ok(None);
     }
     Err("Transferred audiobook document URL is not app-owned".into())
 }
@@ -1370,22 +1369,39 @@ fn is_bundled_document_url(document_url: &str) -> bool {
             .all(|component| matches!(component, std::path::Component::Normal(_)))
 }
 
-/// Imported audiobook bundles own their reading HTML outside the audio cache.
-/// Re-sanitize it at this trust boundary and never overwrite an existing upload.
-fn restore_imported_audiobook_source(
-    app: &tauri::AppHandle,
-    record: &crate::native_tts::NativeSavedAudiobookRecord,
+/// Only roll back a source created by this transfer. Existing sources may
+/// already serve other recordings, so add missing navigation only after success.
+fn install_transferred_audiobook(
+    staging_audio: &Path,
+    destination: &Path,
     staging_source: &Path,
-) -> Result<Option<PathBuf>, String> {
-    let Ok(upload_id) =
-        crate::native_tts::imported_upload_id_from_document_url(&record.document_url)
-    else {
-        return Ok(None);
+    source_destination: Option<&Path>,
+) -> Result<(), String> {
+    let installed = match source_destination {
+        Some(dir) => restore_imported_audiobook_source(staging_source, dir)?,
+        None => false,
     };
-    let source_path = staging_source.join("source.html");
-    if !source_path.is_file() {
-        return Err("Transferred imported audiobook is missing its source document".into());
+    let result = fs::rename(staging_audio, destination);
+    if let Some(dir) = source_destination {
+        match (&result, installed) {
+            (Err(_), true) => {
+                let _ = fs::remove_dir_all(dir);
+            }
+            (Ok(()), false) => {
+                crate::document_uploads::upgrade_missing_outline(staging_source, dir)
+            }
+            _ => {}
+        }
     }
+    result.map_err(|err| format!("Failed to install transferred audiobook: {err}"))
+}
+
+/// Re-sanitize at the transfer boundary. Return whether this transfer installed the source.
+fn restore_imported_audiobook_source(
+    staging_source: &Path,
+    destination: &Path,
+) -> Result<bool, String> {
+    let source_path = staging_source.join("source.html");
     let source_html = fs::read_to_string(&source_path)
         .map_err(|err| format!("Failed to read transferred audiobook source: {err}"))?;
     let sanitized = crate::document_uploads::sanitize_html(&source_html);
@@ -1393,18 +1409,17 @@ fn restore_imported_audiobook_source(
     fs::write(&source_path, sanitized)
         .map_err(|err| format!("Failed to sanitize transferred audiobook source: {err}"))?;
 
-    let destination = crate::native_tts::imported_upload_dir(app, &upload_id)?;
     if destination.exists() {
-        return Ok(None);
+        return Ok(false);
     }
     let parent = destination
         .parent()
         .ok_or_else(|| "Imported audiobook destination is invalid".to_string())?;
     fs::create_dir_all(parent)
         .map_err(|err| format!("Failed to create imported audiobook directory: {err}"))?;
-    fs::rename(staging_source, &destination)
+    fs::rename(staging_source, destination)
         .map_err(|err| format!("Failed to install imported audiobook source: {err}"))?;
-    Ok(Some(destination))
+    Ok(true)
 }
 
 /// Reuse same-name target siblings and move only newly imported documents,

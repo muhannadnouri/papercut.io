@@ -23,8 +23,8 @@ mod stored_outline;
 #[cfg(feature = "native-tts-core")]
 pub(crate) use stored_outline::audiobook_outline;
 pub(crate) use stored_outline::{
-    normalize_audiobook_outline, read_outline_bytes, validate_transfer_outline, MAX_OUTLINE_BYTES,
-    OUTLINE_FILE_NAME,
+    normalize_audiobook_outline, read_outline_bytes, upgrade_missing_outline,
+    validate_transfer_outline, MAX_OUTLINE_BYTES, OUTLINE_FILE_NAME,
 };
 pub(super) use stored_outline::{read_outline, store_outline};
 mod paths;
