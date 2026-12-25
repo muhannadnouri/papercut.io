@@ -1,4 +1,6 @@
-export const NODE_VERSION = "22.22.1"
+import { readFileSync } from "node:fs"
+
+export const NODE_VERSION = readFileSync(new URL("../../.nvmrc", import.meta.url), "utf8").trim()
 export const SHERPA_VERSION = "2.0.1"
 export const SHERPA_REQUIRED_LIBS = ["libsherpa-onnx-c-api.so", "libonnxruntime.so"]
 

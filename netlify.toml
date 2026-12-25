@@ -5,8 +5,7 @@
   ignore = "test -n \"$CACHED_COMMIT_REF\" && test -n \"$COMMIT_REF\" && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- site netlify.toml src/tts/playback/playbackTimeline.ts"
 
 [build.environment]
-  # site/build.mjs uses module.stripTypeScriptTypes (Node 22.13+); matches the repo's Node.
-  NODE_VERSION = "22.22.1"
+  # Netlify reads the repository's .nvmrc for the Node version.
 
 # cast: the Cast receiver. Google's receiver library must load from gstatic (and
 # pulls Shaka Player from ajax.googleapis.com) and cannot be pinned with SRI
