@@ -1,6 +1,11 @@
 {
   "app": {
-    "capabilities": ["Pesquise", "Leia", "Traduza", "Ouça"],
+    "capabilities": {
+      "search": "Pesquise",
+      "read": "Leia",
+      "translate": "Traduza",
+      "listen": "Ouça"
+    },
     "offline": "Off-line"
   },
   "navigation": {

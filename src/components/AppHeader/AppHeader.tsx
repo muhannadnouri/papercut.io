@@ -10,7 +10,12 @@ interface AppHeaderProps {
 export function AppHeader({ actions }: AppHeaderProps) {
   const { t } = useTranslation()
 
-  const capabilities = t('app.capabilities', { returnObjects: true })
+  const capabilities = [
+    t('app.capabilities.search'),
+    t('app.capabilities.read'),
+    t('app.capabilities.translate'),
+    t('app.capabilities.listen'),
+  ]
 
   return (
     <header className="app-header">

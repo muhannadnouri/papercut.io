@@ -1,6 +1,11 @@
 {
   "app": {
-    "capabilities": ["ابحث", "اقرأ", "ترجم", "استمع"],
+    "capabilities": {
+      "search": "ابحث",
+      "read": "اقرأ",
+      "translate": "ترجم",
+      "listen": "استمع"
+    },
     "offline": "دون اتصال بالإنترنت"
   },
   "navigation": {

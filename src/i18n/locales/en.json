@@ -1,6 +1,11 @@
 {
   "app": {
-    "capabilities": ["Search", "Read", "Translate", "Listen"],
+    "capabilities": {
+      "search": "Search",
+      "read": "Read",
+      "translate": "Translate",
+      "listen": "Listen"
+    },
     "offline": "Offline"
   },
   "navigation": {
