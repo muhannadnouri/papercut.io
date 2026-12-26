@@ -80,12 +80,15 @@ while IFS= read -r -d '' path; do
   case "$path" in
     # Narrow platform helpers take their own routes below. Other shared helpers
     # still fan out because packaging scripts across platforms can import them.
+    # Node pins and npm install policy also affect every packaging target.
     scripts/lib/desktop/* | scripts/lib/linux/* | scripts/lib/macos/* | \
     scripts/lib/android/* | scripts/lib/ios/*)
       ;;
     .github/workflows/ci.yml | \
     scripts/checks/route-ci.sh | \
     package.json | \
+    .nvmrc | \
+    .npmrc | \
     package-lock.json | \
     .cargo/config.toml | \
     src-tauri/Cargo.toml | \
@@ -108,6 +111,8 @@ while IFS= read -r -d '' path; do
   # App code a user can reach: run the fast desktop smoke group on the PR.
   case "$path" in
     index.html | \
+    .nvmrc | \
+    .npmrc | \
     package-lock.json | \
     vite.config.ts | \
     src/* | \

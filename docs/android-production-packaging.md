@@ -286,7 +286,7 @@ compiling the app. Both wrappers default to `.cache/android-production/source-ar
 
 ~~~bash
 # Use a clean checkout of the commit or release tag you intend to compare.
-# Linux x86-64 with Node 22.22.1, JDK 17 and Android SDK command-line tools.
+# Linux x86-64 with Node pinned in .nvmrc, JDK 17 and Android SDK command-line tools.
 export ANDROID_SDK_ROOT=/path/to/android-sdk
 export ANDROID_HOME="$ANDROID_SDK_ROOT"
 sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
@@ -482,7 +482,7 @@ tracked edits and untracked files outside upstream ignore rules. Existing source
 checkouts are never reset. Named *-work directories are disposable and replaced
 on each OCR/PDF run. Do not store personal work there.
 
-Prerequisites: npm ci for the application, Node 22.22.1, Git,
+Prerequisites: npm ci for the application, Node pinned in `.nvmrc`, Git,
 OpenJDK 17, CMake 4.4.5, make, patch, autoconf, automake, libtool,
 pkg-config, a host C/C++ compiler and Android SDK/NDK 30.0.16248370.
 Production Rust builds select the named 1.98.1 toolchain, not the floating

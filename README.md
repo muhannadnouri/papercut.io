@@ -44,8 +44,8 @@ Bundled starter HTML documents are indexed at build time with Pagefind. User-imp
 
 | Tool  | Minimum Version | Recommended Version |
 |-------|-----------------|---------------------|
-| Node  | >= 22.13.0      | 22.22.1             |
-| npm   | >= 10.9.0       | 10.9.4              |
+| Node  | >= 22.23.4, < 23 | .nvmrc (22.24.0)             |
+| npm   | >= 10.9.0       | Bundled with pinned Node |
 | Rust  | >= 1.90         | Current stable      |
 | Cargo | >= 1.90         | Current stable      |
 
@@ -54,18 +54,21 @@ Bundled starter HTML documents are indexed at build time with Pagefind. User-imp
 
 ### Install Node.js
 
+Run the commands below from the repository root. `.nvmrc` pins the Node version used in CI; npm rejects unsupported Node versions via `engines` and `engine-strict`.
+
 **Linux / macOS** — using [nvm](https://github.com/nvm-sh/nvm) (recommended):
 
 ```bash
-nvm install 22
-nvm use 22
+nvm install
+nvm use
 ```
 
 **Windows** — using [nvm-windows](https://github.com/coreybutler/nvm-windows) (recommended):
 
 ```powershell
-nvm install 22.22.1
-nvm use 22.22.1
+$nodeVersion = (Get-Content .nvmrc -Raw).Trim()
+nvm install $nodeVersion
+nvm use $nodeVersion
 ```
 
 Or install directly from the [Node.js download page](https://nodejs.org/en/download).

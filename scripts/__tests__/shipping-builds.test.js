@@ -11,8 +11,11 @@ import {
   PAGEFIND_WASM_PATH_PREFIX,
 } from "../lib/android/constants.js"
 import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
+// Exercise a real configuration read before any mock fixtures are registered.
+const pinnedNodeVersion = readFileSync(new URL("../../.nvmrc", import.meta.url), "utf8").trim()
 const pagefindPath = join(ROOT, ".cache/android-production/source-pagefind/pagefind")
 const pagefindReceiptPath = join(ROOT, ".cache/android-production/source-pagefind/source-receipt.json")
 const pagefindBytes = Buffer.from("source-built Pagefind")
@@ -67,19 +70,22 @@ vi.mock("../lib/ios/sherpa.js", () => ({
   iosSherpaLibDir: slice => "/prepared/" + slice,
   ensureIosSherpaLibs: calls.iosLibs,
 }))
+// Vitest installs mocks before static imports run. Hoist the empty fixture maps
+// too; otherwise an unrelated import-time filesystem read can hit uninitialized
+// test variables. Only intercept generated artifacts; tracked configuration
+// should be read from the real checkout.
+const filesystem = vi.hoisted(() => ({
+  exists: new Map(),
+  reads: new Map(),
+}))
 vi.mock("node:fs", async importOriginal => {
   const fs = await importOriginal()
   return {
     ...fs,
     copyFileSync: calls.copyRuntime,
     mkdirSync: vi.fn(),
-    existsSync: file => file !== pagefindPath || calls.pagefindExists(),
-    readFileSync: (file, ...args) => {
-      if (file === pagefindPath) {
-        return pagefindBytes
-      }
-      return file === pagefindReceiptPath ? calls.pagefindReceipt() : fs.readFileSync(file, ...args)
-    },
+    existsSync: file => filesystem.exists.has(file) ? filesystem.exists.get(file)() : fs.existsSync(file),
+    readFileSync: (file, ...args) => filesystem.reads.has(file) ? filesystem.reads.get(file)() : fs.readFileSync(file, ...args),
   }
 })
 vi.mock("node:fs/promises", () => ({
@@ -101,6 +107,17 @@ beforeEach(() => {
   vi.stubEnv("SHERPA_REQUIRE_SOURCE", undefined)
   vi.resetModules()
   vi.clearAllMocks()
+  filesystem.exists.clear()
+  filesystem.reads.clear()
+  // These build outputs are intentionally absent in a clean frontend checkout.
+  filesystem.exists.set(pagefindPath, calls.pagefindExists)
+  filesystem.exists.set(pagefindReceiptPath, () => true)
+  filesystem.exists.set(join("/prepared/android", "libsherpa-onnx-c-api.so"), () => true)
+  for (const name of ["vulkan-1.dll", "VulkanRT-License.txt"]) {
+    filesystem.exists.set(join(ROOT, "src-tauri", "target", "windows-vulkan-runtime", name), () => true)
+  }
+  filesystem.reads.set(pagefindPath, () => pagefindBytes)
+  filesystem.reads.set(pagefindReceiptPath, calls.pagefindReceipt)
   calls.pagefindExists.mockReturnValue(true)
   calls.pagefindReceipt.mockReturnValue(JSON.stringify({
     tools: { filePrefix: PAGEFIND_WASM_PATH_PREFIX },
@@ -130,6 +147,12 @@ async function build(file, target, args = []) {
   process.argv = ["node", file, ...args]
   await import("../" + file)
 }
+
+it("reads the real Node pin through the scoped filesystem mock", async () => {
+  const { readPinnedNodeVersion } = await import("../lib/node-version.js")
+  expect(readPinnedNodeVersion()).toBe(pinnedNodeVersion)
+  expect(calls.pagefindReceipt).not.toHaveBeenCalled()
+})
 
 it.each(["linux", "win32", "darwin"])("desktop ships the shared provider and platform translation backend on %s", async target => {
   const bundles = target === "linux" ? ["--bundles", "deb"] : []
