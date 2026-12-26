@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs"
-
-export const NODE_VERSION = readFileSync(new URL("../../.nvmrc", import.meta.url), "utf8").trim()
+// Keep native library pins importable without reading build configuration.
 export const SHERPA_VERSION = "2.0.1"
 export const SHERPA_REQUIRED_LIBS = ["libsherpa-onnx-c-api.so", "libonnxruntime.so"]
 

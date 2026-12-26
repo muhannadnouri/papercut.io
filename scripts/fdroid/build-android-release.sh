@@ -4,10 +4,12 @@ cd "$(dirname "$0")/../.."
 
 cache="$PWD/.cache/android-production"
 export EMSDK="$cache/emsdk"
+# Source-built Android releases must use the checkout pin, not just a compatible
+# Node version: F-Droid and our own release build need matching tooling.
 node --input-type=module -e '
   import assert from "node:assert/strict"
-  import { NODE_VERSION } from "./scripts/lib/constants.js"
-  assert.equal(process.versions.node, NODE_VERSION, "Use the pinned Node.js version for Android releases")
+  import { readPinnedNodeVersion } from "./scripts/lib/node-version.js"
+  assert.equal(process.versions.node, readPinnedNodeVersion(), "Use the pinned Node.js version for Android releases")
 '
 if [[ -x "$cache/cmake-4.4.5-linux-x86_64/bin/cmake" ]]; then
   export PATH="$cache/cmake-4.4.5-linux-x86_64/bin:$PATH"
