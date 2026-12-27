@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Papercut local evidence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "sourceCommit", "collectedAt", "suite", "status", "summary"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "sourceCommit": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "collectedAt": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "suite": { "enum": ["frontend", "chromium", "search"] },
+    "status": {},
+    "summary": {}
+  },
+  "if": { "properties": { "suite": { "const": "search" } } },
+  "then": {
+    "properties": {
+      "status": { "const": "measured" },
+      "summary": { "$ref": "#/$defs/search" }
+    }
+  },
+  "else": {
+    "properties": {
+      "status": { "enum": ["passed", "failed", "skipped"] },
+      "summary": { "$ref": "#/$defs/tests" }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "positive": { "$ref": "#/$defs/count", "minimum": 1 },
+    "ratio": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "label": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "passed", "failed", "skipped", "todo"],
+      "properties": {
+        "total": { "$ref": "#/$defs/count" },
+        "passed": { "$ref": "#/$defs/count" },
+        "failed": { "$ref": "#/$defs/count" },
+        "skipped": { "$ref": "#/$defs/count" },
+        "todo": { "$ref": "#/$defs/count" }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recallAt10", "mrrAt10", "ndcgAt10"],
+      "properties": {
+        "recallAt10": { "$ref": "#/$defs/ratio" },
+        "mrrAt10": { "$ref": "#/$defs/ratio" },
+        "ndcgAt10": { "$ref": "#/$defs/ratio" }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpusVersion", "corpusSha256", "documents", "sections", "queries", "sqliteBytes",
+        "os", "arch", "build", "peakRssKiB", "document", "passage", "firstP95Ms", "warmP95Ms"
+      ],
+      "properties": {
+        "corpusVersion": { "$ref": "#/$defs/count" },
+        "corpusSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "documents": { "$ref": "#/$defs/positive" },
+        "sections": { "$ref": "#/$defs/positive" },
+        "queries": { "$ref": "#/$defs/positive" },
+        "sqliteBytes": { "$ref": "#/$defs/count" },
+        "os": { "$ref": "#/$defs/label" },
+        "arch": { "$ref": "#/$defs/label" },
+        "build": { "enum": ["debug", "release"] },
+        "peakRssKiB": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/count" }] },
+        "document": { "$ref": "#/$defs/quality" },
+        "passage": { "$ref": "#/$defs/quality" },
+        "firstP95Ms": { "type": "number", "minimum": 0 },
+        "warmP95Ms": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}
