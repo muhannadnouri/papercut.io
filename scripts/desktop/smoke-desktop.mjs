@@ -82,7 +82,8 @@ if (!linux) {
 
 const started = Date.now()
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
-console.log('Desktop smoke', git('rev-parse', 'HEAD'), git('status', '--porcelain') ? '(dirty)' : '(clean)', process.platform)
+const sourceCommit = git('rev-parse', 'HEAD')
+console.log('Desktop smoke', sourceCommit, git('status', '--porcelain') ? '(dirty)' : '(clean)', process.platform)
 let artifact = values.artifact && resolve(values.artifact)
 if (!artifact) {
   const release = resolve(process.env.CARGO_TARGET_DIR || 'src-tauri/target', 'release')
@@ -158,7 +159,9 @@ async function runCase(id, caseFile) {
       if (id === translationCase) {
         // The scoped X11 file chooser has a predictable title and cannot reach the host desktop.
         env.GTK_USE_PORTAL = '0'
-        for (const key of translationInputs) env[key] = resolve(env[key])
+        for (const key of translationInputs) {
+          env[key] = resolve(env[key])
+        }
       }
       execFileSync(artifact, ['--appimage-extract'], {
         cwd: profile,
@@ -193,18 +196,37 @@ function archiveWindowsCaseStores(id) {
   }
 }
 
-let previousCase
-for (const [id, file] of cases) {
-  if (!values.case || values.case.includes(id)) {
+// Record selected cases only. A failure stops execution, leaving later cases unrun.
+const { saveReport } = await import('../evidence/output.mjs')
+const { smokeReport } = await import('../evidence/report.mjs')
+const results = [...cases.keys()]
+  .filter(id => !values.case || values.case.includes(id))
+  .map(id => ({
+    id,
+    status: 'not-run',
+    durationMs: 0,
+  }))
+await withCleanup('Save smoke summary', async () => {
+  let previousCase
+  for (const item of results) {
+    const { id } = item
     if (id === translationCase && !translationReady) {
       console.log(id, 'Skipped. Set the packaged translation smoke paths to run it on Linux.')
+      item.status = 'skipped'
       continue
     }
-    if (!linux && previousCase) {
-      archiveWindowsCaseStores(previousCase)
+    const start = performance.now()
+    item.status = 'failed'
+    try {
+      if (!linux && previousCase) {
+        archiveWindowsCaseStores(previousCase)
+      }
+      await runCase(id, cases.get(id))
+      item.status = 'passed'
+      previousCase = id
+    } finally {
+      item.durationMs = Math.round(performance.now() - start)
     }
-    await runCase(id, file)
-    previousCase = id
   }
-}
+}, () => saveReport(evidence, smokeReport(results, sourceCommit)))
 console.log('Desktop smoke passed. Total ms', Date.now() - started)

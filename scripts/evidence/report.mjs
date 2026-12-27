@@ -21,12 +21,51 @@ function fields(value, rules) {
   return true
 }
 
-const tests = value => fields(value, {
+const counts = {
   total: count,
   passed: count,
   failed: count,
   skipped: count,
   todo: count,
+}
+const tests = value => fields(value, counts)
+const platform = {
+  os: label,
+  arch: label,
+}
+const rust = value => fields(value, {
+  ...counts,
+  ...platform,
+  target: label,
+  filtered: count,
+})
+const smoke = value => fields(value, {
+  ...counts,
+  ...platform,
+  cases: cases => {
+    assert(Array.isArray(cases) && cases.length && cases.length === value.total)
+    const ids = new Set()
+    const totals = {
+      passed: 0,
+      failed: 0,
+      skipped: 0,
+      todo: 0,
+    }
+    for (const item of cases) {
+      fields(item, {
+        id: id => typeof id === 'string' && /^DS-\d{3}$/.test(id),
+        status: status => ['passed', 'failed', 'skipped', 'not-run'].includes(status),
+        durationMs: duration,
+      })
+      assert(!ids.has(item.id))
+      ids.add(item.id)
+      totals[item.status === 'not-run' ? 'todo' : item.status]++
+    }
+    for (const key of Object.keys(totals)) {
+      assert.equal(value[key], totals[key])
+    }
+    return true
+  },
 })
 const quality = value => fields(value, {
   recallAt10: ratio,
@@ -54,11 +93,15 @@ export function validate(report) {
   const evaluation = report?.suite === 'search'
   fields(report, {
     schemaVersion: version => version === 1,
-    suite: suite => ['frontend', 'chromium', 'search'].includes(suite),
+    suite: suite => ['frontend', 'chromium', 'search', 'rust', 'desktop-smoke'].includes(suite),
     sourceCommit: sha,
     collectedAt: stamp => typeof stamp === 'string' && new Date(stamp).toISOString() === stamp,
     status: status => evaluation ? status === 'measured' : ['passed', 'failed', 'skipped'].includes(status),
-    summary: evaluation ? search : tests,
+    summary: {
+      search,
+      rust,
+      'desktop-smoke': smoke,
+    }[report?.suite] ?? tests,
   })
   const s = report.summary
   if (evaluation) {
@@ -67,6 +110,9 @@ export function validate(report) {
     assert.equal(s.total, s.passed + s.failed + s.skipped + s.todo, 'Inconsistent test totals')
     if (report.status !== 'failed') {
       assert.equal(s.failed, 0)
+      if (report.suite === 'desktop-smoke') {
+        assert.equal(s.todo, 0)
+      }
       assert.equal(report.status, s.passed ? 'passed' : 'skipped')
     }
   }
@@ -136,5 +182,27 @@ export function searchReport(raw) {
       firstP95Ms: raw.performance.firstMs.p95,
       warmP95Ms: raw.performance.warmPhases.total_ms.p95,
     },
+  })
+}
+
+export function smokeReport(cases, sourceCommit) {
+  const tally = status => cases.filter(item => item.status === status).length
+  const summary = {
+    os: process.platform,
+    arch: process.arch,
+    total: cases.length,
+    passed: tally('passed'),
+    failed: tally('failed'),
+    skipped: tally('skipped'),
+    todo: tally('not-run'),
+    cases,
+  }
+  return validate({
+    schemaVersion: 1,
+    suite: 'desktop-smoke',
+    sourceCommit,
+    collectedAt: new Date().toISOString(),
+    status: summary.failed || summary.todo ? 'failed' : summary.passed ? 'passed' : 'skipped',
+    summary,
   })
 }

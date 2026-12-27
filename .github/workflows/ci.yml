@@ -112,11 +112,14 @@ jobs:
       - name: Lint
         run: npm run lint -- --quiet
 
+      - name: Evidence collector self-tests
+        run: node --test scripts/evidence/*-selftest.mjs
+
       - name: Frontend tests
-        run: npm test -- --exclude '**/*.browser.test.ts'
+        run: node scripts/evidence/collect.mjs frontend
 
       - name: Chromium fixture tests
-        run: npm test -- --no-file-parallelism .browser.test.ts
+        run: node scripts/evidence/collect.mjs chromium
 
       - name: Model archive and download monitor regression checks
         run: node --test scripts/checks/__tests__/prepare-model-archives-selftest.js scripts/checks/__tests__/check-model-downloads-selftest.js
@@ -198,13 +201,13 @@ jobs:
         run: |
           # Tauri validates this generated Linux bundle resource before tests run.
           mkdir -p src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1
-          cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
+          node scripts/evidence/cargo.mjs lib --manifest-path src-tauri/Cargo.toml --locked --lib
 
       - name: Compile opt-in search provider with native TTS
         run: |
           cargo build --manifest-path src-tauri/Cargo.toml --locked --lib \
             --features native-tts-shared,experimental-search-embeddings
-          cargo test --manifest-path src-tauri/Cargo.toml --locked \
+          node scripts/evidence/cargo.mjs native-build --manifest-path src-tauri/Cargo.toml --locked \
             --features native-tts-shared --test native_build
 
       - name: Opt-in search provider regressions
@@ -213,7 +216,7 @@ jobs:
           node scripts/desktop/copy-sherpa-linux-libs.js
           task_shared_dir="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1"
           LD_LIBRARY_PATH="$task_shared_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-            cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
+            node scripts/evidence/cargo.mjs search-provider --manifest-path src-tauri/Cargo.toml --locked --lib \
             --features native-tts-shared,experimental-search-embeddings
 
       - name: Cache explicit provider inference models
@@ -231,7 +234,7 @@ jobs:
         run: |
           task_shared_dir="$PWD/src-tauri/tts/runtime/linux-x64-shared-libs-2.0.1"
           LD_LIBRARY_PATH="$task_shared_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-            cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
+            node scripts/evidence/cargo.mjs provider-inference --manifest-path src-tauri/Cargo.toml --locked --lib \
             --features native-tts-shared,experimental-search-embeddings \
             search_embeddings::provider::tests::cached_provider_activation_switch_failure_and_unload \
             -- --ignored --exact --nocapture
@@ -246,6 +249,15 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 1
+
+      - name: Upload validation summaries
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-checks-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/papercut-evidence/*/results.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   build:
     needs: [changes, checks]
@@ -339,11 +351,11 @@ jobs:
       - name: Test desktop translation without downloading weights
         if: matrix.platform == 'linux'
         run: |
-          cargo test --release --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features --features native-translation-vulkan translation::
+          node scripts/evidence/cargo.mjs translation-vulkan --release --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features --features native-translation-vulkan translation::
 
       - name: Test native DNS-SD discovery adapters
         if: matrix.platform != 'linux'
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features -- library_transfer::network::discovery lan::dns_sd
+        run: node scripts/evidence/cargo.mjs discovery --manifest-path src-tauri/Cargo.toml --locked --lib --no-default-features -- library_transfer::network::discovery lan::dns_sd
 
       - name: Verify AppImage media bundle
         if: matrix.platform == 'linux'
@@ -413,7 +425,7 @@ jobs:
         run: |
           task_shared_dir="$PWD/src-tauri/tts/runtime/macos-shared-libs-2.0.1"
           DYLD_LIBRARY_PATH="$task_shared_dir${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
-            cargo test --manifest-path src-tauri/Cargo.toml --locked --release --lib \
+            node scripts/evidence/cargo.mjs provider-inference --manifest-path src-tauri/Cargo.toml --locked --release --lib \
             --features native-tts-shared,experimental-search-embeddings \
             search_embeddings::provider::tests::cached_provider_activation_switch_failure_and_unload \
             -- --ignored --exact --nocapture
@@ -426,7 +438,7 @@ jobs:
           PAPERCUT_EMBEDDING_TEST_DOWNLOAD: "1"
         run: |
           $env:PATH = "$env:CARGO_TARGET_DIR/release;$env:PATH"
-          cargo test --manifest-path src-tauri/Cargo.toml --locked --release --lib `
+          node scripts/evidence/cargo.mjs provider-inference --manifest-path src-tauri/Cargo.toml --locked --release --lib `
             --features "native-tts-shared,experimental-search-embeddings" `
             search_embeddings::provider::tests::cached_provider_activation_switch_failure_and_unload `
             -- --ignored --exact --nocapture
@@ -451,6 +463,15 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Cannot inspect exports: $($file.Name)" }
             }
           }
+
+      - name: Upload validation summaries
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-${{ matrix.os }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/papercut-evidence/*/results.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   desktop-smoke:
     needs: changes

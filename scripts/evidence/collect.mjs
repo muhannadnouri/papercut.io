@@ -3,13 +3,14 @@ import {
   spawnSync,
 } from 'node:child_process'
 import {
-  mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import {
+  runDirectory,
+  saveReport,
+} from './output.mjs'
 import { ROOT } from '../lib/paths.js'
 import {
   searchReport,
@@ -19,13 +20,9 @@ import {
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
 
-// Per-run directories prevent a failed invocation from reusing old measurements.
 function collect(suite, input) {
-  const base = join(ROOT, '.cache/evidence')
-  mkdirSync(base, { recursive: true })
-  const directory = mkdtempSync(join(base, suite + '-'))
+  const directory = runDirectory(suite)
   const raw = join(directory, 'raw.json')
-  const output = join(directory, 'results.json')
   try {
     const search = suite === 'search'
     const commit = search ? null : execFileSync('git', ['rev-parse', 'HEAD'], {
@@ -33,9 +30,14 @@ function collect(suite, input) {
       encoding: 'utf8',
     }).trim()
     const selection = suite === 'frontend' ? ['--exclude', '**/*.browser.test.ts'] : ['--no-file-parallelism', '.browser.test.ts']
+    // Explicit reporters replace Vitest defaults, including PR failure annotations.
+    const reporters = ['--reporter=default', '--reporter=json']
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      reporters.push('--reporter=github-actions')
+    }
     const args = search
       ? ['scripts/search/search-eval.mjs', raw]
-      : ['node_modules/vitest/vitest.mjs', 'run', ...selection, '--reporter=default', '--reporter=json', '--outputFile', raw]
+      : ['node_modules/vitest/vitest.mjs', 'run', ...selection, ...reporters, '--outputFile', raw]
     const child = input ? { status: 0 } : spawnSync(process.execPath, args, {
       cwd: ROOT,
       stdio: 'inherit',
@@ -51,11 +53,7 @@ function collect(suite, input) {
     if (report.status === 'failed' && !process.exitCode) {
       process.exitCode = 1
     }
-    writeFileSync(output, JSON.stringify(report, null, 2) + '\n', {
-      flag: 'wx',
-      mode: 0o600,
-    })
-    console.log(output)
+    saveReport(directory, report)
   } finally {
     rmSync(raw, { force: true })
   }
