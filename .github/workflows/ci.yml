@@ -154,6 +154,7 @@ jobs:
 
       - name: Verify Rust audit waiver conditions
         run: |
+          python3 -B -m unittest scripts/checks/__tests__/test_zbus_waiver.py
           # rkyv 0.7 remains in Cargo.lock through rust_decimal's optional feature.
           # Fail if any Papercut feature or target activates that vulnerable edge.
           dependency_tree="$(
@@ -190,9 +191,12 @@ jobs:
         # RUSTSEC-2026-0459 waives the C SQLite bundled through rusqlite's active
         # `bundled` edge; the committed rusqlite 0.41 migration removes it.
         # Triage and removal conditions: docs/library-transfer.md.
-        run: >-
-          cargo audit --file src-tauri/Cargo.lock
-          --ignore RUSTSEC-2026-0235 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0620
+        # Keep the temporary Linux zbus guard and its ignore in the same step.
+        run: |
+          python3 scripts/checks/check_zbus_waiver.py
+          cargo audit --file src-tauri/Cargo.lock \
+            --ignore RUSTSEC-2026-0235 --ignore RUSTSEC-2026-0459 --ignore RUSTSEC-2026-0620 \
+            --ignore RUSTSEC-2026-0724
 
       - name: Rust tests
         run: |

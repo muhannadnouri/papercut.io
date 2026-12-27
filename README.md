@@ -316,6 +316,36 @@ npm run build
 Commit the changed version files together with the release changes.
 Create or update `RELEASE_NOTES/vX.Y.Z.md`, and prefer a new patch tag instead of replacing a published tag if release validation finds an installer/runtime packaging issue.
 
+**Temporary Linux release review for [RUSTSEC-2026-0724](https://github.com/RustSec/advisory-db/blob/main/crates/zbus/RUSTSEC-2026-0724.md).**
+The audit exception expires at **00:00 UTC on January 10, 2027**. The locked
+`tauri-plugin-opener` 2.5.3 and `tauri-plugin-single-instance` 2.4.3 pull in
+`zbus` 5.17.0 on Linux. A local peer allowed to send D-Bus messages can disrupt
+the connection, including forwarding documents and focusing an existing window.
+The waiver leaves this risk in the shipped application.
+
+Before tagging, a maintainer must review the risk for that release, test a
+second launch with a document on Linux and check window activation. If they
+accept the remaining risk, record the actual tag and their GitHub handle on a
+separate line in the tagged release notes using this format:
+
+```html
+<!-- RUSTSEC-2026-0724 vX.Y.Z Linux risk accepted by @REVIEWER -->
+```
+
+Confirm the named maintainer's approval in the release PR. Automation checks
+the record, not the reviewer's identity. Run
+`python3 scripts/checks/check_zbus_waiver.py --release vX.Y.Z` (Python 3.11+).
+All published bundles include Linux, so missing review, expiry or changes to
+the reviewed lockfile entries stop the release workflow before builds.
+Artifact-only candidates remain available.
+
+Track the [5.x backport](https://github.com/z-galaxy/zbus/issues/2264) and
+[Tauri migration](https://github.com/tauri-apps/plugins-workspace/issues/3716).
+When both plugins resolve to patched versions of zbus (currently 6.9.0 or
+later), remove this advisory's ignore, guard, tests and release requirement.
+Re-run the audit with the other existing exceptions and verify Linux second
+launch, file forwarding and window focus before shipping.
+
 After publishing an app release, update the pinned version in
 `site/source/release.mjs`. Verify its filenames against the assets on that
 specific GitHub tag. Voice models also have releases in this repository.

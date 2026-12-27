@@ -56,6 +56,10 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
+      # All published releases include Linux. Check the tagged tree before building.
+      - name: Require Linux zbus risk review for publication
+        if: ${{ !inputs.cuda_candidate }}
+        run: python3 scripts/checks/check_zbus_waiver.py --release "$RELEASE_TAG"
       - name: Require published, checksum-matching model assets
         env:
           GITHUB_TOKEN: ${{ github.token }}
