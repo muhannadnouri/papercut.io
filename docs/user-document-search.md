@@ -354,13 +354,20 @@ Saving must succeed before enabling; disabling still stops work if saving fails
 and warns that an old preference may return after restart. Saved opt-in reloads a
 cached verified model, never downloads or resumes indexing automatically.
 
-In **Settings → Manage Models → Search**, download consent names Hugging Face and resets on model changes and completed
-attempts. **Verify Cache** uses the installer too: intact files need no HTTP request,
-but missing files can be fetched, so consent is still required. Presence by regular
-file/size is not checksum verification. A successful explicit preparation shows
-session-local **Model Files Verified**; selection/reopening clears it. Activation
-always rechecks the actual bytes supplied to the loader. Only one model is resident;
-turn off before changing model/format or removing its active files.
+In **Settings → Manage Models → Search**, each model and format has a file row.
+**Download** opens the consent form. **Options → Verify Files** appears when all
+expected files are present at the expected sizes. It checks their hashes locally.
+The shared installer can download a fresh copy if the entire cache directory
+disappears before verification starts. It cannot repair an incomplete cache.
+Both actions require explicit Hugging Face consent. Closing the row, moving to
+another row or completing an attempt clears consent. **Cancel Download** requests
+cancellation and waits for cleanup. **Options → Remove** asks for confirmation
+and affects only that row's files. Remove incomplete or corrupt files before downloading again.
+
+**Downloaded** indicates file presence and expected size. Successful preparation
+shows **Model Files Verified** until the row changes or the dialog reopens.
+Activation always rechecks the bytes supplied to the loader. Only one model can
+be resident. Turn off Semantic Search before managing its active files.
 
 The installer checks full payload plus 64 MiB reserve on the same filesystem. It
 streams bounded, checksum-pinned assets over HTTPS (including redirects), writes a
@@ -545,7 +552,36 @@ rings. The first card has one status/switch row, stably named by its Semantic Se
 heading; live status and conditional Model Download Required describe it. Opt-in alone
 never means ready. General Settings keeps its observed readiness summary.
 
-Search Setup selects the model and controls activation. **Manage Models** opens the Search downloads, where readers can prepare, verify or remove a model without changing their selection. Library Index owns coverage,
+Expand **Model** to compare model and precision pairs while Semantic Search is on.
+A checkmark marks the saved choice. **In Use** identifies the resident model.
+**Downloaded** means that files are present. **Download** opens **Manage Models**
+with the requested row expanded. The transfer requires a separate action.
+If the enabled model has missing files, **Files Missing** explains how to recover.
+Turn off Semantic Search with the switch, then choose **Download**. If incomplete
+files remain, use **Options → Remove** before downloading again.
+
+**Search Settings** is the only place to select a model. Browsing, downloading,
+verifying and removing files leave the preference and resident model unchanged.
+From the settings flow, use **Search Settings** to return to the picker. After a
+download, focus moves to the downloaded row. Choose it to change the preference.
+When search is off and unloaded, this only saves the selection.
+
+When enabled or resident, choosing another downloaded model opens
+**Change Search Model?**. **Cancel** or
+Escape keeps the current model. **Turn Off and Change** uses the same disable path
+as the Semantic Search switch. The switch and picker stay locked until native
+unloading and cleanup finish and a new cache read confirms the target is present.
+A poll started before cleanup cannot authorize the preference change. A failed disable, failed preference write,
+unavailable status or leaving the screen while waiting stops the pending change.
+A confirmed disable can still leave search off. The switch remains available for
+unloading without choosing a replacement.
+
+Other Manage Models entry points keep their existing Back destination. Turn Semantic Search on explicitly, then
+choose **Build Index** or **Update Index** when needed. Coverage from an
+incompatible model does not count toward readiness. Keyword search remains
+available throughout.
+
+Library Index owns coverage,
 processed counts, Build/Update/Stop and separate index removal. Empty libraries request
 imports, not 0/0 readiness. **How It Works** explains Matching, Device Resources and
 Saved Work. The 64 MiB reserve is grouped under Download Size; general information and

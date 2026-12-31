@@ -67,6 +67,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
   const [snapshot, setSnapshot] = useState<{ provider: ProviderStatus;
     index: IndexStatus } | null>(null)
   const [operation, setOperation] = useState<'activate' | 'disable' | 'build' | 'remove' | null>(null)
+  const [disableFailed, setDisableFailed] = useState(false)
   const [error, setError] = useState('')
   // Retrying a status read must not erase a failed indexing/activation diagnostic.
   const [statusError, setStatusError] = useState('')
@@ -82,7 +83,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
   const mounted = useRef(false)
   const generation = useRef(0)
   const request = useRef(0)
-  const action = useRef(false)
+  const action = useRef<typeof operation>(null)
   const currentPreference = useRef(preference)
   const invalidate = useCallback(() => {
     mounted.current = false
@@ -116,19 +117,21 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
   }, [])
 
   const configure = useCallback(async (format: ModelSelection | null, version: number) => {
-    action.current = true
-    setOperation(format ? 'activate' : 'disable')
+    action.current = format ? 'activate' : 'disable'
+    setDisableFailed(false)
+    setOperation(action.current)
     try {
       await invoke('search_embedding_configure', { format })
     } catch (err) {
       if (mounted.current && version === generation.current) {
+        setDisableFailed(format === null)
         setError(String(err))
       }
     } finally {
       if (mounted.current && version === generation.current) {
         await refresh().catch(() => {})
         if (mounted.current && version === generation.current) {
-          action.current = false
+          action.current = null
           setOperation(null)
         }
       }
@@ -155,7 +158,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
     if (enabled && (action.current || busy || !provider?.compiled)) {
       return
     }
-    if (!enabled && operation === 'disable') {
+    if (!enabled && action.current === 'disable') {
       return
     }
     const value = {
@@ -175,8 +178,8 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
   }
 
   function setFormat(format: ModelSelection) {
-    if (currentPreference.current.enabled || action.current || busy) {
-      return
+    if (currentPreference.current.enabled || action.current || busy || disableFailed || statusError || provider?.activeFormat !== null) {
+      return false
     }
     const value = {
       enabled: false,
@@ -185,10 +188,11 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
     setError('')
     setActivityNotice(null)
     if (!save(value)) {
-      return
+      return false
     }
     currentPreference.current = value
     setPreference(value)
+    return true
   }
 
   async function run(kind: 'build' | 'remove') {
@@ -201,7 +205,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
     if (kind === 'build' && (!currentPreference.current.enabled || provider.activeFormat !== preference.format)) {
       return
     }
-    action.current = true
+    action.current = kind
     const version = generation.current
     setOperation(kind)
     setCancelling(false)
@@ -231,7 +235,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
           }
         }
         if (mounted.current && version === generation.current) {
-          action.current = false
+          action.current = null
           setOperation(null)
           setCancelling(false)
           setActivityNotice(notice ? { kind: notice } : null)
@@ -277,7 +281,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
         }
       } catch {
         if (mounted.current && version === generation.current) {
-          action.current = false
+          action.current = null
           setOperation(null)
         }
       }
@@ -387,6 +391,7 @@ export function useSemanticSearch(library?: readonly UploadedDocument[]) {
     index,
     busy,
     operation,
+    disableFailed,
     cancelling,
     error,
     statusError,
