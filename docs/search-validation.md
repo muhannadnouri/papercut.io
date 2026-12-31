@@ -298,29 +298,45 @@ env XDG_DATA_HOME="$task_smoke_dir/data" XDG_CONFIG_HOME="$task_smoke_dir/config
   Semantic Search (Experimental) destination row; its current status is the accessible
   description, and the whole row opens the task view;
   no introduction follows Semantic Search (Experimental). Semantic Search comes before
-  Download Model/Manage Model and conditional Library Index. One clickable status/switch
+  Model and conditional Library Index. One clickable status/switch
   row has the fixed accessible name Semantic Search, changing descriptions and valid
   IDs. Off/loading/indexing/stopping/required/ready/error summaries agree with root;
   opt-in alone is not readiness. No separate Enable label or repeated status line.
 - [ ] **M03 — Consent and storage information.** Hugging Face permission starts unchecked,
-  resets on model/format changes and completed attempts, and never starts work by itself.
+  resets when closing or switching rows and after completed attempts, and never starts work by itself.
   Label-click toggles consent, with accent/focus, 44px row and first-line alignment in
   narrow/RTL views. Download Size groups the 64 MiB reserve beneath its value; muted
   information with an icon is distinct from explicit verified-success feedback.
-- [ ] **M04 — Model choices and switching.** Small FP32/INT8, Base/Large FP32; selection
-  starts no work and locks when enabled/busy. Wide selectors share a row and narrow/RTL
-  stack. Check INT8 caveats and Base/Large memory/rebuild warnings without host RAM/CI
-  claims in product copy. On suitable hardware, explicitly download/enable/build another
-  model; incompatible coverage requires rebuild, switching back after replacement too.
-  Preserve sources/Keyword and other models' caches. Record untested choices honestly.
-- [ ] **M05 — Stored versus verified versus loaded.** Verify Cache reuses intact files
-  offline with explicit consent; it can fetch missing files. Pending/failed/cancelled
-  work never shows verified success. Successful preparation shows a success-colored
-  check-circle and Model Files Verified
-  without enabling/indexing; selection/reopening clears it. Stored unloaded files say
-  Files Stored, loaded files Model Loaded. Size presence alone is never integrity proof.
+- [ ] **M04 — Model choices and switching.** Compare Small FP32/INT8 and Base/Large
+  FP32 in the picker while search is running. Check the selected mark, In Use,
+  Downloaded and Download states at narrow widths and in RTL. Check the INT8 and
+  memory warnings. Download opens the matching files without transfer or activation.
+  Prepare Base with Small active. Confirm Small stays active and has no file actions.
+  No picker or apply button appears in Manage Models. **Search Settings** focuses
+  Base without selecting it. Choose Base there. Cancel and Escape preserve Small
+  and restore focus. Check Back from Search and from other settings entry points.
+  **Turn Off and Change** waits for unloading and cleanup. Check failed unload, failed
+  storage, duplicate clicks and leaving settings during unload. No late switch or
+  automatic enable/build. Enable Base explicitly and rebuild for incompatible coverage.
+  Hold the final cache read after disabling. Confirm the switch and picker remain
+  disabled. Fail the read or leave Search Settings and check that a late response
+  or **Retry** cannot change the preference. Simulate a successful poll during
+  disable followed by missing Base files. Small must remain selected and off.
+  Preserve documents, keyword search and other caches. Record untested choices.
+- [ ] **M05 — Stored versus verified versus loaded.**
+  Open **Options** on a downloaded row. **Verify Files** requests consent
+  before reusing intact files offline or fetching missing files. **Remove** needs
+  confirmation. Changing rows clears that confirmation. **Cancel Download** only
+  appears during a job. Failed, pending or cancelled work never shows success.
+  Success shows a checkmark and **Model Files Verified** without enabling or
+  indexing. Switching rows or reopening clears it. Check **Downloaded** for stored
+  files and **In Use** for the resident model. Size alone cannot prove integrity.
+  With saved opt-in and missing files, check **Files Missing** and recovery guidance
+  in Search Settings and Manage Models. Turn off explicitly, then confirm **Download**
+  opens the right row with consent unchecked. Check the **Options** chevron and
+  expanded state with a keyboard and screen reader.
 - [ ] **M06 — Activation feedback.** Enable only cached files; failure offers retry and
-  Keyword availability. Manage Model announces Loading Model once with a spinner even
+  Keyword availability. Model announces Loading Model once with a spinner even
   when collapsed. Off remains usable; completion/failure/disable clear activity, and late
   load completion cannot re-enable. Check reopening during load and restart on a slow
   device. Download/verification is a separate phase; only one model is resident.

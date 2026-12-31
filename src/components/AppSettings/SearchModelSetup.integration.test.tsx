@@ -20,6 +20,7 @@ import {
 } from './SearchModelSetup'
 import {
   useSemanticSearch,
+  type ModelSelection,
   type ProviderStatus,
   type SemanticSearchController,
   type DownloadProgress,
@@ -47,8 +48,10 @@ let semantic: SemanticSearchController
 let provider: ProviderStatus
 let resolveActivation: () => void
 let rejectActivation: (error: Error) => void
-let filesPresent: boolean
-let storedFiles: boolean
+let smallCache: { filesPresent: boolean;
+  hasStoredFiles: boolean }
+let baseCache: typeof smallCache
+let downloadFormat: ModelSelection
 let resolveDownload: () => void
 let rejectDownload: (error: string) => void
 let downloadJob: number
@@ -60,7 +63,7 @@ function downloadEvent(phase: DownloadProgress['phase'], error: string | null = 
       id: 0,
       payload: {
         jobId: `download-${downloadJob}`,
-        format: 'float32',
+        format: downloadFormat,
         phase,
         downloadedBytes: 50,
         totalBytes: 100,
@@ -71,12 +74,17 @@ function downloadEvent(phase: DownloadProgress['phase'], error: string | null = 
 }
 
 let downloads: boolean
+const manage = vi.fn()
+const openSearch = vi.fn()
+const prepared = vi.fn()
 function Harness() {
   const controller = useSemanticSearch()
   useEffect(() => {
     semantic = controller
   }, [controller])
-  return downloads ? <SearchModelDownloads semantic={controller} /> : <SearchModelSetup semantic={controller} />
+  return downloads
+    ? <SearchModelDownloads semantic={controller} initialFormat={manage.mock.lastCall?.[0]} onSearchSettings={openSearch} onPrepared={prepared} />
+    : <SearchModelSetup semantic={controller} focusFormat={prepared.mock.lastCall?.[0]} onManageModels={manage} />
 }
 
 beforeEach(async () => {
@@ -86,8 +94,14 @@ beforeEach(async () => {
   document.body.append(container)
   root = createRoot(container)
   downloads = false
-  filesPresent = true
-  storedFiles = true
+  smallCache = {
+    filesPresent: true,
+    hasStoredFiles: true,
+  }
+  baseCache = {
+    filesPresent: false,
+    hasStoredFiles: false,
+  }
   downloadJob = 0
   downloadListeners.clear()
   vi.mocked(listen).mockImplementation(async (_, callback) => {
@@ -110,16 +124,24 @@ beforeEach(async () => {
     if (command === 'search_embedding_cache_status') {
       return [{
         format: 'float32',
-        filesPresent,
-        hasStoredFiles: storedFiles,
+        ...smallCache,
         expectedBytes: 465000000,
+      }, {
+        format: 'dynamic-int8',
+        filesPresent: false,
+        hasStoredFiles: false,
+        expectedBytes: 135430819,
+      }, {
+        format: 'base-float32',
+        ...baseCache,
+        expectedBytes: 1100000000,
       }]
     }
     if (command === 'search_semantic_index_status') {
       return {
         running: false,
         cancelRequested: false,
-        indexedDocuments: 2,
+        indexedDocuments: provider.activeFormat === 'base-float32' ? 0 : 2,
         eligibleDocuments: 2,
         passages: 100,
         hasStoredIndex: true,
@@ -130,9 +152,10 @@ beforeEach(async () => {
     }
     if (command === 'search_embedding_download') {
       downloadJob++
+      downloadFormat = (args as { format: ModelSelection }).format
       provider = {
         ...provider,
-        downloadingFormat: 'float32',
+        downloadingFormat: downloadFormat,
       }
       downloadEvent('starting')
       return new Promise<void>((resolve, reject) => {
@@ -219,13 +242,9 @@ it('announces activation once, keeps Off usable, then clears loading and exposes
   expect(phase()).toBeNull()
   expect(container.querySelector('.search-model-management > summary')?.textContent).toContain('settings.searchModel.loaded')
   assertToggleRow('ready')
-  const modelFields = [...container.querySelectorAll<HTMLSelectElement>('.search-model-management select')]
-  expect(modelFields).toHaveLength(2)
-  for (const field of modelFields) {
-    expect(field.disabled).toBe(true)
-    expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent)
-      .toBe('settings.searchModel.changeWhileOff')
-  }
+  expect(container.querySelector('.search-model-choice[aria-current="true"]')?.textContent).toContain('settings.searchModel.active')
+  expect(baseRow().disabled).toBe(false)
+  expect(baseRow().textContent).toContain('common.download')
   expect(container.querySelector('.search-library-index')?.textContent).toContain('settings.semantic.indexReady')
   // Settings without the switch still need their compact readiness summary.
   expect(semanticSearchStatus(semantic)).toBe('ready')
@@ -296,14 +315,21 @@ async function reopen() {
   root = createRoot(container)
   await act(() => root.render(<Harness />))
 }
+function fileRow(id = 'float32') {
+  return container.querySelector<HTMLElement>(`.search-model-file-row[data-format="${id}"]`)!
+}
+async function expandFiles(id = 'float32') {
+  await act(() => fileRow(id).querySelector('button')!.click())
+}
 async function startDownload() {
   downloads = true
-  filesPresent = false
-  storedFiles = false
+  smallCache.filesPresent = false
+  smallCache.hasStoredFiles = false
   await reopen()
-  expect(button('common.download')?.disabled).toBe(true)
+  await expandFiles()
+  expect(button('settings.searchModel.download')?.disabled).toBe(true)
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('common.download')!.click())
+  await act(() => button('settings.searchModel.download')!.click())
 }
 function downloadCalls() {
   return vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_download')
@@ -312,7 +338,7 @@ function downloadCalls() {
 it.each([true, false])('keeps cancellation local and guarded through cleanup (terminal event: %s)', async (withEvent) => {
   vi.useFakeTimers()
   await startDownload()
-  const cancel = button('common.cancel')!
+  const cancel = button('settings.searchModel.cancel')!
   expect(cancel.classList.contains('search-remove-confirm')).toBe(false)
   expect(cancel.firstElementChild?.tagName.toLowerCase()).toBe('svg')
   expect(cancel.firstElementChild?.getAttribute('aria-hidden')).toBe('true')
@@ -321,16 +347,16 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   await act(() => cancel.click())
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'search_embedding_cancel_download')).toHaveLength(1)
   expect(container.querySelector('.search-removal-confirmation')).toBeNull()
-  expect(button('common.cancel')?.disabled).toBe(true)
+  expect(button('settings.searchModel.cancel')?.disabled).toBe(true)
   expect(container.querySelector('[role="switch"]')).toBeNull()
-  expect(container.querySelector('.search-model-management')?.textContent).not.toContain('settings.searchModel.cancelled')
+  expect(fileRow().textContent).not.toContain('settings.searchModel.cancelled')
   expect(downloadCalls()).toHaveLength(1)
   await act(() => {
     provider = {
       ...provider,
       downloadingFormat: null,
     }
-    storedFiles = true
+    smallCache.hasStoredFiles = true
     if (withEvent) {
       downloadEvent('cancelled', 'Embedding download cancelled')
     }
@@ -338,14 +364,13 @@ it.each([true, false])('keeps cancellation local and guarded through cleanup (te
   })
   // Native polling reconciles the controller even when its terminal event is missed.
   await act(() => vi.advanceTimersByTimeAsync(1000))
-  const panel = container.querySelector<HTMLDetailsElement>('.search-model-management')!
-  expect(panel.tagName).toBe('DIV')
+  const panel = container.querySelector('.search-model-setup')!
   expect([...panel.querySelectorAll('[role="status"]')].filter(item => item.textContent === 'settings.searchModel.cancelled')).toHaveLength(1)
   expect(container.textContent).not.toContain('Embedding download cancelled')
   expect(container.querySelector('[role="alert"]')).toBeNull()
   expect(button('common.retry')).toBeUndefined()
-  expect(panel.querySelector<HTMLInputElement>('.search-model-consent input')?.checked).toBe(false)
-  expect(button('common.download')?.disabled).toBe(true)
+  expect(panel.querySelector('.search-model-consent')).toBeNull()
+  expect(button('settings.searchModel.download')).toBeUndefined()
   expect(button('common.removeModel')?.disabled).toBe(false)
   expect(downloadCalls()).toHaveLength(1)
   expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'search_embedding_configure')).toBe(false)
@@ -359,12 +384,18 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
   expect(guidance.getAttribute('role')).toBeNull()
   downloads = true
   await reopen()
+  expect(container.querySelector('select')).toBeNull()
+  expect(button('settings.searchModel.verify')).toBeUndefined()
+  await expandFiles()
+  expect(button('common.removeModel')).toBeDefined()
+  await act(() => button('settings.searchModel.verify')!.click())
+  expect(document.activeElement).toBe(container.querySelector('input[type=checkbox]'))
   const metadata = container.querySelector('.search-model-metadata')!
   expect(metadata.querySelector('dt')?.textContent).toBe('settings.searchModel.downloadSize')
   expect(metadata.querySelector('dd')?.textContent).toContain('444 MB')
   expect(metadata.querySelector('dd .search-model-reserve')?.textContent).toBe('settings.searchModel.reserve')
-  const fileStatus = () => container.querySelector('.search-model-file-status')
-  expect(fileStatus()?.textContent).toBe('settings.searchModel.present')
+  const fileStatus = () => fileRow().querySelector('small[role="status"]')
+  expect(fileStatus()?.textContent).toBe('settings.searchModel.downloaded')
   expect(fileStatus()?.querySelector('svg')).toBeNull()
   expect(button('common.verify')?.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(0)
@@ -390,28 +421,20 @@ it('groups storage guidance and distinguishes stored, pending and explicitly ver
   expect(semantic.enabled).toBe(false)
   expect(semantic.provider?.activeFormat).toBeNull()
   expect(vi.mocked(invoke).mock.calls.some(([command]) => ['search_embedding_configure', 'search_semantic_index_build'].includes(command))).toBe(false)
-  expect(button('common.verify')?.disabled).toBe(true)
-
-  const format = container.querySelectorAll<HTMLSelectElement>('select')[1]
-  await act(() => {
-    format.value = 'dynamic-int8'
-    format.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  expect(button('common.verify')).toBeUndefined()
+  await expandFiles('dynamic-int8')
   expect(container.querySelector('.search-model-verified')).toBeNull()
-  await act(() => {
-    format.value = 'float32'
-    format.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  expect(fileStatus()?.textContent).toBe('settings.searchModel.present')
+  await expandFiles()
+  expect(fileStatus()?.textContent).toBe('settings.searchModel.downloaded')
   await reopen()
-  expect(fileStatus()?.textContent).toBe('settings.searchModel.present')
+  expect(fileStatus()?.textContent).toBe('settings.searchModel.downloaded')
   expect(container.querySelector('.search-model-verified')).toBeNull()
   expect(downloadCalls()).toHaveLength(1)
 })
 
 it('keeps real download failure and Retry in the model panel, even after a cancellation request', async () => {
   await startDownload()
-  await act(() => button('common.cancel')!.click())
+  await act(() => button('settings.searchModel.cancel')!.click())
   const diagnostic = 'Embedding download unavailable: connection cancelled by proxy'
   await act(() => {
     provider = {
@@ -421,19 +444,18 @@ it('keeps real download failure and Retry in the model panel, even after a cance
     downloadEvent('failed', diagnostic)
     rejectDownload(diagnostic)
   })
-  const panel = container.querySelector<HTMLDetailsElement>('.search-model-management')!
-  expect(panel.tagName).toBe('DIV')
+  const panel = container.querySelector('.search-model-setup')!
   expect(panel.querySelector('[role="alert"]')?.textContent).toBe(diagnostic)
   expect(panel.querySelector('.search-model-verified')).toBeNull()
   expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1)
   expect(panel.contains(button('common.retry')!)).toBe(true)
   expect(panel.textContent).not.toContain('settings.searchModel.cancelled')
   await act(() => button('common.retry')!.click())
-  expect(container.querySelector('.search-model-management [role="alert"]')?.textContent).toBe(diagnostic)
-  expect(button('common.download')?.disabled).toBe(true)
+  expect(fileRow().querySelector('[role="alert"]')?.textContent).toBe(diagnostic)
+  expect(button('settings.searchModel.download')?.disabled).toBe(true)
   expect(downloadCalls()).toHaveLength(1)
   await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
-  await act(() => button('common.download')!.click())
+  await act(() => button('settings.searchModel.download')!.click())
   expect(downloadCalls()).toHaveLength(2)
   expect(container.querySelector('[role="alert"]')).toBeNull()
   await act(() => {
@@ -441,12 +463,12 @@ it('keeps real download failure and Retry in the model panel, even after a cance
       ...provider,
       downloadingFormat: null,
     }
-    filesPresent = true
-    storedFiles = true
+    smallCache.filesPresent = true
+    smallCache.hasStoredFiles = true
     downloadEvent('installed')
     resolveDownload()
   })
-  expect(container.querySelector('.search-model-management')?.textContent).toContain('settings.searchModel.verified')
+  expect(fileRow().textContent).toContain('settings.searchModel.verified')
   expect(semantic.enabled).toBe(false)
 })
 
@@ -641,8 +663,8 @@ it('keeps the switch name and row interaction stable across coverage, native wor
 })
 
 it('keeps the missing-model warning tied to the stable switch and blocks status-label clicks without consent or files', async () => {
-  filesPresent = false
-  storedFiles = false
+  smallCache.filesPresent = false
+  smallCache.hasStoredFiles = false
   await reopen()
   assertToggleRow('off')
   const warning = container.querySelector<HTMLElement>('.search-semantic-setup .search-model-attention')!
@@ -652,4 +674,323 @@ it('keeps the missing-model warning tied to the stable switch and blocks status-
   await act(() => container.querySelector<HTMLElement>('.search-semantic-setup label [role="status"]')!.click())
   expect(toggle().checked).toBe(false)
   expect(vi.mocked(invoke).mock.calls.some(([cmd]) => ['search_embedding_configure', 'search_embedding_download', 'search_semantic_index_build'].includes(cmd))).toBe(false)
+})
+
+const changeModel = 'settings.searchModel.confirmChange'
+function baseRow() {
+  return container.querySelector<HTMLButtonElement>('.search-model-choice[value="base-float32"]')!
+}
+async function pickBase() {
+  baseRow().closest('details')!.open = true
+  baseRow().focus()
+  await act(() => baseRow().click())
+}
+async function activateSmall() {
+  await enable()
+  await act(() => {
+    provider.activeFormat = 'float32'
+    resolveActivation()
+  })
+  assertToggleRow('ready')
+}
+
+it('downloads Base separately, waits for unload and cleanup, then needs explicit activation and indexing', async () => {
+  await activateSmall()
+  await pickBase()
+  expect(manage).toHaveBeenCalledWith('base-float32')
+  expect(downloadCalls()).toHaveLength(0)
+  downloads = true
+  await act(() => root.render(<Harness />))
+  expect(container.querySelector('select')).toBeNull()
+  expect(fileRow('base-float32').querySelector('button')?.getAttribute('aria-expanded')).toBe('true')
+  expect(fileRow().querySelector('button')).toBeNull()
+  await act(() => container.querySelector<HTMLInputElement>('.search-model-consent input')!.click())
+  await act(() => button('settings.searchModel.download')!.click())
+  expect(downloadCalls()).toEqual([['search_embedding_download', { format: 'base-float32' }]])
+  await act(() => {
+    baseCache.filesPresent = true
+    baseCache.hasStoredFiles = true
+    provider.downloadingFormat = null
+    downloadEvent('installed')
+    resolveDownload()
+  })
+  expect(fileRow('base-float32').textContent).toContain('settings.searchModel.verified')
+  expect(prepared).toHaveBeenCalledWith('base-float32')
+  expect(semantic.format).toBe('float32')
+  await act(() => button('search.conceptual.openSettings')!.click())
+  expect(openSearch).toHaveBeenCalledOnce()
+  downloads = false
+  await act(() => root.render(<Harness />))
+  assertToggleRow('ready')
+  expect(semantic.format).toBe('float32')
+  expect(provider.activeFormat).toBe('float32')
+  expect(document.activeElement).toBe(baseRow())
+  expect(baseRow().textContent).toContain('settings.searchModel.downloaded')
+  await pickBase()
+  const dialog = container.querySelector('[role="dialog"]')!
+  expect(dialog.textContent).toContain('multilingual-e5-small')
+  expect(dialog.textContent).toContain('multilingual-e5-base')
+  expect(dialog.textContent).toContain('settings.searchModel.changeIndex')
+  expect(dialog.contains(document.activeElement)).toBe(true)
+  await act(() => button('common.cancel')!.click())
+  expect(document.activeElement).toBe(baseRow())
+  assertToggleRow('ready')
+  await pickBase()
+  vi.useFakeTimers()
+  const change = button(changeModel)!
+  let finishDisable!: () => void
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise<void>((resolve) => {
+    finishDisable = resolve
+  }))
+  await act(() => {
+    change.click()
+    change.click()
+  })
+  assertToggleRow('disabling')
+  expect(baseRow().disabled).toBe(true)
+  expect(semantic.format).toBe('float32')
+  // Hold the cache poll that observed Small until after native cleanup.
+  const invokeNormally = vi.mocked(invoke).getMockImplementation()!
+  let finishPoll!: () => void
+  vi.mocked(invoke).mockImplementation(async (command, args, options) => {
+    if (command === 'search_embedding_cache_status') {
+      vi.mocked(invoke).mockImplementation(invokeNormally)
+      await new Promise<void>((resolve) => {
+        finishPoll = resolve
+      })
+    }
+    return invokeNormally(command, args, options)
+  })
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  await act(() => {
+    provider.activeFormat = null
+    provider.loadingFormat = 'float32'
+    finishDisable()
+  })
+  expect(baseRow().disabled).toBe(true)
+  expect(semantic.format).toBe('float32')
+  provider.loadingFormat = null
+  await act(() => semantic.refresh())
+  expect(semantic.format).toBe('float32')
+  await act(() => finishPoll())
+  expect(document.activeElement).toBe(toggle())
+  expect(semantic.format).toBe('base-float32')
+  expect(toggle().checked).toBe(false)
+  expect(provider.activeFormat).toBeNull()
+  await enable()
+  await act(() => {
+    provider.activeFormat = 'base-float32'
+    resolveActivation()
+  })
+  assertToggleRow('needsIndex')
+  expect(button('settings.semantic.update')?.disabled).toBe(false)
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'search_embedding_configure')).toEqual([
+    ['search_embedding_configure', { format: 'float32' }],
+    ['search_embedding_configure', { format: null }],
+    ['search_embedding_configure', { format: 'base-float32' }],
+  ])
+  expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'search_semantic_index_build')).toBe(false)
+})
+
+async function startWithBothModels() {
+  baseCache.filesPresent = true
+  baseCache.hasStoredFiles = true
+  await activateSmall()
+}
+
+it('keeps the old preference after failure and drops a pending choice when leaving Search', async () => {
+  await startWithBothModels()
+  await pickBase()
+  vi.mocked(invoke).mockRejectedValueOnce(new Error('Unload failed'))
+  await act(() => button(changeModel)!.click())
+  expect(container.textContent).toContain('Unload failed')
+  expect(semantic.format).toBe('float32')
+  expect(provider.activeFormat).toBe('float32')
+  await pickBase()
+  let finishDisable!: () => void
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise<void>((resolve) => {
+    finishDisable = resolve
+  }))
+  await act(() => button(changeModel)!.click())
+  downloads = true
+  await act(() => root.render(<Harness />))
+  await act(() => {
+    provider.activeFormat = null
+    finishDisable()
+  })
+  expect(semantic.format).toBe('float32')
+  expect(openSearch).not.toHaveBeenCalled()
+  downloads = false
+  await act(() => root.render(<Harness />))
+  expect(baseRow().disabled).toBe(false)
+  expect(baseRow().closest('details')!.open).toBe(false)
+})
+
+it('keeps file actions separate from model selection and resets confirmation across rows', async () => {
+  await startWithBothModels()
+  downloads = true
+  await act(() => root.render(<Harness />))
+  expect(container.querySelector('select')).toBeNull()
+  expect(fileRow().querySelector('button')).toBeNull()
+  expect(fileRow('base-float32').querySelectorAll('button')).toHaveLength(1)
+  await expandFiles('base-float32')
+  await act(() => button('common.removeModel')!.click())
+  expect(container.textContent).toContain('settings.searchModel.confirmRemove')
+  expect(button('settings.searchModel.verify')).toBeUndefined()
+  await expandFiles('dynamic-int8')
+  expect(container.textContent).not.toContain('settings.searchModel.confirmRemove')
+  expect(semantic.format).toBe('float32')
+  expect(provider.activeFormat).toBe('float32')
+  expect(openSearch).not.toHaveBeenCalled()
+  expect(JSON.parse(localStorage.getItem('papercut.semantic-search.v1')!)).toEqual({
+    enabled: true,
+    format: 'float32',
+  })
+  expect(downloadCalls()).toHaveLength(0)
+})
+
+it.each([1, 2])('does not finish switching if preference write %i fails', async (failure) => {
+  await startWithBothModels()
+  await pickBase()
+  const write = Storage.prototype.setItem
+  let calls = 0
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (++calls === failure) {
+      throw new Error('Quota')
+    }
+    write.call(this, key, value)
+  })
+  try {
+    await act(() => button(changeModel)!.click())
+    expect(semantic.error).toContain('Unable to save')
+    expect(provider.activeFormat).toBeNull()
+    expect(semantic.format).toBe('float32')
+    expect(calls).toBe(failure)
+  } finally {
+    spy.mockRestore()
+  }
+})
+
+it('drops a confirmed switch if the target files disappeared during unload', async () => {
+  await startWithBothModels()
+  await pickBase()
+  baseCache.filesPresent = false
+  baseCache.hasStoredFiles = false
+  await act(() => button(changeModel)!.click())
+  expect(semantic.enabled).toBe(false)
+  expect(semantic.format).toBe('float32')
+  expect(baseRow().textContent).toContain('common.download')
+  expect(downloadCalls()).toHaveLength(0)
+})
+
+it('keeps a reported resident model until a fresh confirmation succeeds', async () => {
+  await startWithBothModels()
+  await pickBase()
+  vi.mocked(invoke).mockResolvedValueOnce({ ...provider })
+  await act(() => button(changeModel)!.click())
+  expect(semantic.format).toBe('float32')
+  expect(semantic.provider?.activeFormat).toBe('float32')
+  await pickBase()
+  await act(() => button(changeModel)!.click())
+  expect(semantic.format).toBe('base-float32')
+  expect(toggle().checked).toBe(false)
+})
+
+it('allows a downloaded choice while off without prompting or starting work', async () => {
+  baseCache.filesPresent = true
+  baseCache.hasStoredFiles = true
+  await reopen()
+  await pickBase()
+  expect(container.querySelector('[role="dialog"]')).toBeNull()
+  expect(semantic.format).toBe('base-float32')
+  expect(toggle().checked).toBe(false)
+  expect(vi.mocked(invoke).mock.calls.every(([command]) => command.endsWith('_status'))).toBe(true)
+})
+
+it.each(['success', 'failure', 'navigate'])('locks the switch and picker through final cache validation (%s)', async (outcome) => {
+  await startWithBothModels()
+  await pickBase()
+  const normal = vi.mocked(invoke).getMockImplementation()!
+  let release!: () => void
+  vi.mocked(invoke).mockImplementation(async (command, args, options) => {
+    if (command === 'search_embedding_cache_status') {
+      vi.mocked(invoke).mockImplementation(normal)
+      await new Promise<void>((resolve) => {
+        release = resolve
+      })
+      if (outcome === 'failure') {
+        throw new Error('Final cache read failed')
+      }
+    }
+    return normal(command, args, options)
+  })
+  await act(() => button(changeModel)!.click())
+  expect(provider.activeFormat).toBeNull()
+  expect(semantic.format).toBe('float32')
+  expect(toggle().disabled).toBe(true)
+  expect(baseRow().disabled).toBe(true)
+  await enable()
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'search_embedding_configure')).toHaveLength(2)
+  if (outcome === 'navigate') {
+    downloads = true
+    await act(() => root.render(<Harness />))
+  }
+  await act(() => release())
+  if (outcome === 'failure') {
+    expect(container.textContent).toContain('Final cache read failed')
+    await act(() => button('common.retry')!.click())
+  }
+  expect(semantic.enabled).toBe(false)
+  expect(semantic.format).toBe(outcome === 'success' ? 'base-float32' : 'float32')
+  if (!downloads) {
+    expect(toggle().disabled).toBe(false)
+    expect(baseRow().disabled).toBe(false)
+  }
+})
+
+it('rejects an idle cache poll made before disable finishes after a failed activation', async () => {
+  vi.useFakeTimers()
+  baseCache.filesPresent = baseCache.hasStoredFiles = true
+  await enable()
+  await act(() => rejectActivation(new Error('Activation failed')))
+  await pickBase()
+  let release!: () => void
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise<void>((resolve) => {
+    release = resolve
+  }))
+  await act(() => button(changeModel)!.click())
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  baseCache.filesPresent = baseCache.hasStoredFiles = false
+  await act(() => release())
+  expect(baseRow().textContent).toContain('common.download')
+  expect(semantic.format).toBe('float32')
+  expect(JSON.parse(localStorage.getItem('papercut.semantic-search.v1')!)).toEqual({
+    enabled: false,
+    format: 'float32',
+  })
+})
+
+it('guides recovery when enabled model files disappear and restores Download after explicit disable', async () => {
+  await enable()
+  smallCache.filesPresent = smallCache.hasStoredFiles = false
+  await act(() => rejectActivation(new Error('Missing files')))
+  const selected = () => container.querySelector<HTMLButtonElement>('.search-model-choice[value="float32"]')!
+  expect(selected().textContent).toContain('settings.searchModel.missing')
+  expect(selected().disabled).toBe(true)
+  expect(container.textContent).toContain('settings.searchModel.turnOffToDownload')
+  downloads = true
+  await act(() => root.render(<Harness />))
+  expect(fileRow().textContent).toContain('settings.searchModel.turnOffToDownload')
+  expect(fileRow().querySelector('button')).toBeNull()
+  await act(() => button('search.conceptual.openSettings')!.click())
+  downloads = false
+  await act(() => root.render(<Harness />))
+  await act(() => toggle().click())
+  expect(selected().textContent).toContain('common.download')
+  await act(() => selected().click())
+  expect(manage).toHaveBeenCalledWith('float32')
+  downloads = true
+  await act(() => root.render(<Harness />))
+  expect(button('settings.searchModel.download')!.disabled).toBe(true)
+  expect(downloadCalls()).toHaveLength(0)
 })

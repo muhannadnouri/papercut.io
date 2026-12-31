@@ -11,7 +11,10 @@ import './App.css'
 import { usePagefind } from './hooks/usePagefind'
 import { useSearch } from './hooks/useSearch'
 import { semanticSearchStatus } from './search-semantic/semanticSearchStatus'
-import { useSemanticSearch } from './search-semantic/useSemanticSearch'
+import {
+  type ModelSelection,
+  useSemanticSearch,
+} from './search-semantic/useSemanticSearch'
 import { useConceptualSearch } from './search-semantic/useConceptualSearch'
 import { AppHeader } from './components/AppHeader/AppHeader'
 import {
@@ -369,17 +372,43 @@ function App() {
   })
   const { refresh: refreshTranslations } = translation
 
+  const [downloadFormat, setDownloadFormat] = useState<ModelSelection>()
+  function changeSearchSettings(open: boolean) {
+    setSearchSettingsOpen(open)
+    if (!open) {
+      setDownloadFormat(undefined)
+    }
+  }
+  function openSettingsModels(origin: 'settings' | 'search' = 'settings', format?: ModelSelection) {
+    setDownloadFormat(format)
+    setModelsOrigin(origin)
+  }
   const mynaModel = useMynaModel(isTauri())
   const manageModelsDialog = modelsOrigin && (
     <ManageModelsDialog
       translation={translation}
       initialSection={initialSection}
-      searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch} />}
+      searchDownloads={isTauri() && <SearchModelDownloads semantic={semanticSearch}
+        initialFormat={modelsOrigin === 'search' ? downloadFormat : undefined}
+        onPrepared={modelsOrigin === 'search' || modelsOrigin === 'settings' ? setDownloadFormat : undefined}
+        onSearchSettings={modelsOrigin === 'settings' || modelsOrigin === 'search' ? () => {
+          setModelsOrigin(null)
+          setSettingsOpen(true)
+          setSearchSettingsOpen(true)
+        } : undefined} />}
       voiceDownloads={isTauri() && <VoiceDownloads {...audiobook.voiceDownloadsProps} contextModelId={modelsOrigin === 'audio' ? audioSetupProps.modelId : undefined} />}
       showOcr={isTauri()}
       mynaModel={mynaModel}
-      onClose={() => setModelsOrigin(null)}
-      onBack={returnFromModels}
+      onClose={() => {
+        setDownloadFormat(undefined)
+        setModelsOrigin(null)
+      }}
+      onBack={() => {
+        if (modelsOrigin !== 'search') {
+          setDownloadFormat(undefined)
+        }
+        returnFromModels()
+      }}
     />
   )
 
@@ -613,7 +642,7 @@ function App() {
                 <AppSettings
                   open={settingsOpen}
                   onOpenChange={setSettingsOpen}
-                  onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
+                  onManageModels={openSettingsModels}
                   themeChoice={theme.choice}
                   onThemeChange={theme.setChoice}
                   developerMode={ttsDiagnosticsEnabled}
@@ -621,7 +650,8 @@ function App() {
                   onLibraryImported={handleLibraryTransferImported}
                   semanticSearch={semanticSearch}
                   searchOpen={searchSettingsOpen}
-                  onSearchOpenChange={setSearchSettingsOpen}
+                  focusFormat={downloadFormat}
+                  onSearchOpenChange={changeSearchSettings}
                   eraseBlockedBy={eraseBlockedBy}
                 />
               </>
@@ -735,7 +765,7 @@ function App() {
           <AppSettings
             open={settingsOpen}
             onOpenChange={setSettingsOpen}
-            onManageModels={(origin = 'settings') => setModelsOrigin(origin)}
+            onManageModels={openSettingsModels}
             themeChoice={theme.choice}
             onThemeChange={theme.setChoice}
             developerMode={ttsDiagnosticsEnabled}
@@ -743,7 +773,8 @@ function App() {
             onLibraryImported={handleLibraryTransferImported}
             semanticSearch={semanticSearch}
             searchOpen={searchSettingsOpen}
-            onSearchOpenChange={setSearchSettingsOpen}
+            focusFormat={downloadFormat}
+            onSearchOpenChange={changeSearchSettings}
             eraseBlockedBy={eraseBlockedBy}
           />
         )} />

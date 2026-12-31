@@ -33,7 +33,10 @@ import { TrashIcon } from '../TrashIcon/TrashIcon'
 import { SearchModelSetup } from './SearchModelSetup'
 import { SearchActivity } from '../../search-semantic/SearchActivity'
 import { semanticSearchStatus } from '../../search-semantic/semanticSearchStatus'
-import type { SemanticSearchController } from '../../search-semantic/useSemanticSearch'
+import type {
+  ModelSelection,
+  SemanticSearchController,
+} from '../../search-semantic/useSemanticSearch'
 import aiAudioUseNotice from '../../../AI_AUDIO_USE_NOTICE.md?raw'
 import papercutLicense from '../../../LICENSE.md?raw'
 import thirdPartyNotices from '../../../THIRD_PARTY_NOTICES.md?raw'
@@ -61,13 +64,14 @@ const LEGAL_NOTICE_CONTENT: Record<LegalNoticeId, string> = {
 interface AppSettingsProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onManageModels?: (origin?: 'search' | 'settings') => void
+  onManageModels?: (origin?: 'search' | 'settings', format?: ModelSelection) => void
   themeChoice: ThemeChoice
   onThemeChange: (choice: ThemeChoice) => void
   developerMode: boolean
   onDeveloperModeChange: (enabled: boolean) => void
   onLibraryImported: () => void | Promise<void>
   semanticSearch: SemanticSearchController
+  focusFormat?: ModelSelection
   searchOpen: boolean
   onSearchOpenChange: (open: boolean) => void
   eraseBlockedBy: AppResetBlocker | null
@@ -83,6 +87,7 @@ export function AppSettings({
   onDeveloperModeChange,
   onLibraryImported,
   semanticSearch,
+  focusFormat,
   searchOpen,
   onSearchOpenChange: setSearchOpen,
   eraseBlockedBy,
@@ -151,10 +156,10 @@ export function AppSettings({
   ]
   const selectedNotice = legalNotices.find(({ id }) => id === selectedLegalNotice)
 
-  function openSearchDownloads() {
+  function openSearchDownloads(format?: ModelSelection) {
     setSearchOpen(false)
     setOpen(false)
-    onManageModels?.('search')
+    onManageModels?.('search', format)
   }
 
   return (
@@ -190,7 +195,7 @@ export function AppSettings({
             setOpen(true)
             setSearchOpen(false)
           }}>
-          <SearchModelSetup semantic={semanticSearch} onManageModels={onManageModels && openSearchDownloads} />
+          <SearchModelSetup semantic={semanticSearch} focusFormat={focusFormat} onManageModels={onManageModels && openSearchDownloads} />
         </AppDialog>
       )}
 

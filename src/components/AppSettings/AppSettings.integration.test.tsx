@@ -74,6 +74,7 @@ beforeEach(async () => {
     format: 'float32',
     busy: false,
     operation: null,
+    disableFailed: false,
     cancelling: false,
     error: '',
     statusError: '',
@@ -115,6 +116,11 @@ beforeEach(async () => {
         filesPresent: true,
         hasStoredFiles: true,
         expectedBytes: 465000000,
+      }, {
+        format: 'base-float32',
+        filesPresent: true,
+        hasStoredFiles: true,
+        expectedBytes: 1127143136,
       }]
     }
     throw new Error(`Unexpected work while opening Settings: ${command}`)
@@ -321,4 +327,22 @@ it('focuses the transfer heading on entry, the Library Transfer row on Back, and
   await click(transfer())
   await click(container.querySelector('.library-transfer-dialog .app-dialog-close')!)
   expect(document.activeElement).toBe(settings)
+})
+
+it('dismisses only the model confirmation on Escape and restores the picker row', async () => {
+  await openSearch()
+  const row = container.querySelector<HTMLButtonElement>('.search-model-choice[value="base-float32"]')!
+  row.closest('details')!.open = true
+  row.focus()
+  await click(row)
+  expect(document.activeElement?.textContent).toBe('common.cancel')
+  await act(() => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true,
+  })))
+  expect(container.querySelector('.search-model-confirmation')).toBeNull()
+  expect(document.activeElement).toBe(row)
+  expect(semantic.setFormat).not.toHaveBeenCalled()
+  assertNoPreparationStarted()
 })
