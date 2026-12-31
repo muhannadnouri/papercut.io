@@ -19,13 +19,13 @@ it("keeps native library constants and Node configuration imports free of filesy
 })
 
 it("reads the exact checkout pin on demand, ignoring trailing whitespace", async () => {
-  readFileSync.mockReturnValue("22.24.0\n")
+  readFileSync.mockReturnValue("24.24.0\n")
   const { readPinnedNodeVersion } = await import("../node-version.js")
-  expect(readPinnedNodeVersion()).toBe("22.24.0")
+  expect(readPinnedNodeVersion()).toBe("24.24.0")
   expect(readFileSync).toHaveBeenCalledWith(new URL("../../../.nvmrc", import.meta.url), "utf8")
 })
 
-it.each(["", "22", "lts/*", "22.24.0; echo unexpected"])("rejects a non-exact version: %j", async version => {
+it.each(["", "24", "lts/*", "24.24.0; echo unexpected"])("rejects a non-exact version: %j", async version => {
   readFileSync.mockReturnValue(version)
   const { readPinnedNodeVersion } = await import("../node-version.js")
   expect(() => readPinnedNodeVersion()).toThrow(".nvmrc must contain an exact Node.js version")

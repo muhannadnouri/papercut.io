@@ -178,6 +178,7 @@ while IFS= read -r -d '' path; do
       ;;
   esac
   case "$path" in
+    .nvmrc | \
     sidecars/silma/* | \
     scripts/silma/prepare-silma-sidecar.js | \
     scripts/silma/package-silma-runtime-pack.js | \

@@ -40,7 +40,7 @@ function route(t, { paths = [], event = 'pull_request', scope = '' }) {
 
 const prCases = [
   ['no changed paths', [], []],
-  ['Node version pin', ['.nvmrc'], ['android_packaging', 'code_checks', 'desktop_packaging', 'desktop_smoke', 'ios_packaging']],
+  ['Node version pin', ['.nvmrc'], jobs],
   ['npm install policy', ['.npmrc'], ['android_packaging', 'code_checks', 'desktop_packaging', 'desktop_smoke', 'ios_packaging']],
   ['docs and site', ['docs/offline-translation.md', 'site/index.html'], []],
   ['desktop helpers', ['scripts/lib/macos/sherpa.js'], ['code_checks', 'desktop_packaging', 'desktop_smoke']],

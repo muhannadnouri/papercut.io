@@ -45,7 +45,7 @@ A second run exercised coexistence with an ordinary, non-automated instance on a
 
 ### Running the reading journey
 
-For desktop smoke, use Node 22.19 or later (WebdriverIO 10.1.0), run `npm ci`, and install the normal desktop build prerequisites. Use an English desktop for the smoke fixture. Put the official `tauri-driver` (tested with 2.1.0) and the platform tools on PATH before starting.
+For desktop smoke, use the [pinned Node version](../.nvmrc), run `npm ci`, and install the normal desktop build prerequisites. Use an English desktop for the smoke fixture. Put the official `tauri-driver` (tested with 2.1.0) and the platform tools on PATH before starting.
 
 - Linux requires WebKitWebDriver compatible with the app’s WebKitGTK, dbus-run-session, xvfb-run, Xvfb, xauth and xdotool. The launcher builds the AppImage and extracts it under a new private profile. Ordinary Papercut can remain open.
 - Windows requires a fresh disposable account or a fresh GitHub-hosted runner, WebView2, and msedgedriver matching the installed runtime. For a disposable local account set `$env:PAPERCUT_DISPOSABLE_USER = "1"` in PowerShell. Dispose of the account or VM after the run. Native app data uses that account’s known folders. WebView2 uses a temporary user data folder shared by both launches.
