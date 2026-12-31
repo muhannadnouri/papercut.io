@@ -20,6 +20,7 @@ function controller(overrides: Partial<SemanticSearchController> = {}): Semantic
     format: 'float32',
     busy: false,
     operation: null,
+    disableFailed: false,
     cancelling: false,
     error: '',
     statusError: '',

@@ -347,6 +347,8 @@ it('disable interrupts pending activation and ignores late failure', async () =>
   expect(value.enabled).toBe(false)
   expect(value.busy).toBe(true) // Native loading keeps its slot until cleanup.
   expect(JSON.parse(storage.get(key)!).enabled).toBe(false)
+  value.setFormat('base-float32')
+  expect(render().format).toBe('float32')
   provider.loadingFormat = null
   loading.reject('Old activation cancelled')
   await enabling
@@ -448,6 +450,12 @@ it('refuses opt-in if saving fails, but still unloads when saving disable fails'
   expect(value.enabled).toBe(false)
   expect(provider.activeFormat).toBeNull()
   expect(value.error).toContain('previous preference may return')
+  value.setFormat('base-float32')
+  expect(render().format).toBe('float32')
+  expect(JSON.parse(storage.get(key)!)).toEqual({
+    enabled: true,
+    format: 'float32',
+  })
 })
 
 it('ignores startup completion after unmount and bounds polling while status is slow', async () => {
@@ -701,4 +709,32 @@ it('retains a background download failure after settings navigation, review and 
     },
   })
   expect(render().downloadFailure).toBeNull()
+})
+
+it('serializes disable calls and requires a successful retry even if failed cleanup reports no model', async () => {
+  render()
+  let value = await settle()
+  await value.setEnabled(true)
+  value = await settle()
+  const unload = deferred()
+  mocked.invoke.mockClear().mockImplementationOnce(() => unload.promise)
+  const pending = value.setEnabled(false)
+  await value.setEnabled(false)
+  expect(commands()).toEqual(['search_embedding_configure'])
+  render().setFormat('base-float32')
+  expect(render().format).toBe('float32')
+  provider.activeFormat = null
+  unload.reject('Disable failed')
+  await pending
+  value = await settle()
+  expect(value.error).toBe('Disable failed')
+  value.setFormat('base-float32')
+  expect(render().format).toBe('float32')
+  await value.setEnabled(false)
+  value = await settle()
+  value.setFormat('base-float32')
+  expect(JSON.parse(storage.get(key)!)).toEqual({
+    enabled: false,
+    format: 'base-float32',
+  })
 })
