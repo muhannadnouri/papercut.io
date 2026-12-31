@@ -320,13 +320,16 @@ env XDG_DATA_HOME="$task_smoke_dir/data" XDG_CONFIG_HOME="$task_smoke_dir/config
   automatic enable/build. Enable Base explicitly and rebuild for incompatible coverage.
   Hold the final cache read after disabling. Confirm the switch and picker remain
   disabled. Fail the read or leave Search Settings and check that a late response
-  or **Retry** cannot change the preference. Simulate a successful poll during
-  disable followed by missing Base files. Small must remain selected and off.
+  or **Retry** cannot change the preference. After a failure, check that focus
+  returns to the requested row or a recovery control unless the user moved it.
+  Simulate a successful poll during disable followed by missing Base files.
+  Small must remain selected and off.
   Preserve documents, keyword search and other caches. Record untested choices.
 - [ ] **M05 — Stored versus verified versus loaded.**
   Open **Options** on a downloaded row. **Verify Files** requests consent
-  before reusing intact files offline or fetching missing files. **Remove** needs
-  confirmation. Changing rows clears that confirmation. **Cancel Download** only
+  before checking intact files offline. Incomplete files offer **Remove** only.
+  For incomplete files or a failed checksum, confirm **Remove** and download again.
+  Changing rows clears the confirmation. **Cancel Download** only
   appears during a job. Failed, pending or cancelled work never shows success.
   Success shows a checkmark and **Model Files Verified** without enabling or
   indexing. Switching rows or reopening clears it. Check **Downloaded** for stored

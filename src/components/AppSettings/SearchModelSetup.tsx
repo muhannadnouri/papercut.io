@@ -165,7 +165,7 @@ function useSearchCache(semantic: SemanticSearchController, { operationPending =
 
   const errorRecovery = error && <>
     <p className="app-dialog-error" role="alert" dir="auto">{error}</p>
-    <button type="button" className="app-settings-data-action" onClick={() => {
+    <button type="button" className="app-settings-data-action search-cache-retry" onClick={() => {
       setError('')
       setReady(false)
       setConnecting((value) => value + 1)
@@ -278,7 +278,7 @@ function useModelChange(semantic: SemanticSearchController) {
   </AppDialog>
   return {
     cache,
-    switching: !!pending,
+    pending,
     choose,
     canChoose,
     confirmation,
@@ -571,9 +571,9 @@ export function SearchModelSetup({ semantic, onManageModels, focusFormat }: { se
   focusFormat?: ModelSelection;
   onManageModels?: (format?: ModelSelection) => void }) {
   const { t } = useTranslation()
-  const { cache: searchCache, switching, choose, canChoose, confirmation } = useModelChange(semantic)
+  const { cache: searchCache, pending, choose, canChoose, confirmation } = useModelChange(semantic)
   const { snapshot, ready, status, errorRecovery } = searchCache
-  const busy = searchCache.busy || switching
+  const busy = searchCache.busy || !!pending
   const { setup, removalControls } = useRemovalControls()
   const returnFormat = useRef(focusFormat)
   useEffect(() => {
@@ -614,12 +614,26 @@ export function SearchModelSetup({ semantic, onManageModels, focusFormat }: { se
   const cache = snapshot?.caches.find((item) => item.format === format)
   const loaded = semantic.provider?.activeFormat === format || status?.activeFormat === format
   const previousFormat = useRef(format)
+  const previousTarget = useRef(pending)
   useEffect(() => {
-    if (previousFormat.current !== format) {
-      previousFormat.current = format
-      setup.current?.querySelector<HTMLInputElement>('input[role="switch"]:not(:disabled)')?.focus()
+    const changed = previousFormat.current !== format
+    const target = previousTarget.current
+    previousFormat.current = format
+    previousTarget.current = pending
+    const section = setup.current
+    if (!section || pending || (!changed && !target)) {
+      return
     }
-  }, [format, setup])
+    // The confirmation closes while its opener is disabled. Respect subsequent Tab moves.
+    if (target && document.activeElement !== document.body) {
+      return
+    }
+    const fallback = section.querySelector<HTMLElement>('input[role="switch"]:not(:disabled), .search-model-management > summary')
+    const recovery = !changed && section.querySelector<HTMLElement>(
+      `.search-cache-retry, .search-status-recovery button, details[open] .search-model-choice[value="${target}"]:not(:disabled)`,
+    )
+    ;(recovery || fallback)?.focus()
+  }, [format, pending, setup])
   const loadingModel = semanticSearchStatus(semantic) === 'loading'
   const small = format === 'float32' || format === 'dynamic-int8'
   const canRemoveIndex = !busy && !semantic.statusError && !!semantic.provider?.compiled && !!semantic.index?.hasStoredIndex

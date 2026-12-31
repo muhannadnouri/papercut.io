@@ -355,12 +355,14 @@ and warns that an old preference may return after restart. Saved opt-in reloads 
 cached verified model, never downloads or resumes indexing automatically.
 
 In **Settings → Manage Models → Search**, each model and format has a file row.
-**Download** opens the consent form. **Options → Verify Files** uses the same
-installer. Intact files need no HTTP request, but missing files can be fetched.
+**Download** opens the consent form. **Options → Verify Files** appears when all
+expected files are present at the expected sizes. It checks their hashes locally.
+The shared installer can download a fresh copy if the entire cache directory
+disappears before verification starts. It cannot repair an incomplete cache.
 Both actions require explicit Hugging Face consent. Closing the row, moving to
 another row or completing an attempt clears consent. **Cancel Download** requests
 cancellation and waits for cleanup. **Options → Remove** asks for confirmation
-and affects only that row's files. Remove incomplete files before downloading again.
+and affects only that row's files. Remove incomplete or corrupt files before downloading again.
 
 **Downloaded** indicates file presence and expected size. Successful preparation
 shows **Model Files Verified** until the row changes or the dialog reopens.

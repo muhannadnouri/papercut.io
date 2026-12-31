@@ -804,6 +804,7 @@ it('keeps the old preference after failure and drops a pending choice when leavi
   vi.mocked(invoke).mockRejectedValueOnce(new Error('Unload failed'))
   await act(() => button(changeModel)!.click())
   expect(container.textContent).toContain('Unload failed')
+  expect(document.activeElement).toBe(baseRow())
   expect(semantic.format).toBe('float32')
   expect(provider.activeFormat).toBe('float32')
   await pickBase()
@@ -824,6 +825,20 @@ it('keeps the old preference after failure and drops a pending choice when leavi
   await act(() => root.render(<Harness />))
   expect(baseRow().disabled).toBe(false)
   expect(baseRow().closest('details')!.open).toBe(false)
+})
+
+it('leaves focus on a control chosen while the model change was pending', async () => {
+  await startWithBothModels()
+  await pickBase()
+  let fail!: (error: Error) => void
+  vi.mocked(invoke).mockImplementationOnce(() => new Promise<void>((_, reject) => {
+    fail = reject
+  }))
+  await act(() => button(changeModel)!.click())
+  const summary = baseRow().closest('details')!.querySelector('summary')!
+  summary.focus()
+  await act(() => fail(new Error('Unload failed')))
+  expect(document.activeElement).toBe(summary)
 })
 
 it('keeps file actions separate from model selection and resets confirmation across rows', async () => {
@@ -866,6 +881,7 @@ it.each([1, 2])('does not finish switching if preference write %i fails', async 
     expect(provider.activeFormat).toBeNull()
     expect(semantic.format).toBe('float32')
     expect(calls).toBe(failure)
+    expect(document.activeElement).toBe(baseRow())
   } finally {
     spy.mockRestore()
   }
@@ -938,6 +954,7 @@ it.each(['success', 'failure', 'navigate'])('locks the switch and picker through
   await act(() => release())
   if (outcome === 'failure') {
     expect(container.textContent).toContain('Final cache read failed')
+    expect(document.activeElement).toBe(button('common.retry'))
     await act(() => button('common.retry')!.click())
   }
   expect(semantic.enabled).toBe(false)
