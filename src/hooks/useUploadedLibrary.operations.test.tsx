@@ -82,21 +82,26 @@ const folder: uploads.UploadedLibraryFolder = {
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => {
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((done, fail) => {
     resolve = done
+    reject = fail
   })
   return {
     promise,
     resolve,
+    reject,
   }
 }
 
 async function mount(onViewDocument?: (url: string) => void) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = window.document.createElement('div')
+  const viewKey = 'papercut.library-view.v1'
+  const previousView = localStorage.getItem(viewKey)
   if (onViewDocument) {
-    localStorage.setItem('papercut.library-view.v1', 'list')
-    vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/:/g, '\\:') })
+    localStorage.setItem(viewKey, 'list')
+    vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
     window.document.body.appendChild(host)
   }
   const root = createRoot(host)
@@ -138,7 +143,27 @@ async function mount(onViewDocument?: (url: string) => void) {
       />
     )
   }
-  await act(() => root.render(<Test />))
+  async function dispose() {
+    try {
+      await act(() => root.unmount())
+    } finally {
+      vi.unstubAllGlobals()
+      host.remove()
+      if (onViewDocument) {
+        if (previousView === null) {
+          localStorage.removeItem(viewKey)
+        } else {
+          localStorage.setItem(viewKey, previousView)
+        }
+      }
+    }
+  }
+  try {
+    await act(() => root.render(<Test />))
+  } catch (error) {
+    await dispose()
+    throw error
+  }
   return {
     host,
     get library() {
@@ -151,14 +176,7 @@ async function mount(onViewDocument?: (url: string) => void) {
       })
       return { operation }
     },
-    async dispose() {
-      await act(() => root.unmount())
-      if (onViewDocument) {
-        localStorage.removeItem('papercut.library-view.v1')
-        host.remove()
-      }
-      vi.unstubAllGlobals()
-    },
+    dispose,
   }
 }
 
@@ -378,6 +396,39 @@ it('lets a newer pending refresh restore folder placement after fallback', async
     })
     expect(view.library.uploadedLibraryOrganization).toEqual(organized)
     expect(view.library.documentImport.libraryRefreshFailed).toBe(false)
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps a newer snapshot when the older folder refresh fails last', async () => {
+  const view = await mount()
+  const first = deferred<uploads.UploadedDocument[]>()
+  const updated = {
+    ...book,
+    title: 'Newer title',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(first.promise).mockResolvedValueOnce([updated])
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue(organized)
+  vi.mocked(uploads.importDocumentFolder).mockResolvedValue(copies)
+  try {
+    let operation!: ReturnType<typeof view.library.importDocumentFolder>
+    await act(async () => {
+      operation = view.library.importDocumentFolder()
+    })
+    await act(() => view.library.refreshUploadedLibrary({ requireReconciled: true }))
+    expect(view.library.uploadedDocuments).toEqual([updated])
+    await act(async () => {
+      first.reject(new Error('Older inventory failed'))
+      expect(await operation).toEqual(copies)
+    })
+    expect(view.library.uploadedDocuments).toEqual([updated])
+    expect(view.library.uploadedLibraryOrganization).toEqual(organized)
+    expect(view.library.documentImport).toMatchObject({
+      status: 'imported',
+      libraryRefreshFailed: false,
+      batchResult: copies,
+    })
   } finally {
     await view.dispose()
   }
