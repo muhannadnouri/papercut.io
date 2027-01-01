@@ -754,6 +754,137 @@ mod tests {
         FilePath::Path(PathBuf::from(name))
     }
 
+    #[cfg(desktop)]
+    fn test_library(root: &Path) -> tauri::App<tauri::test::MockRuntime> {
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().identifier = root.to_str().unwrap().into();
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .build(context)
+            .unwrap();
+        assert_eq!(
+            super::super::storage::uploads_root(app.handle()).unwrap(),
+            root.join("document_uploads")
+        );
+        app
+    }
+
+    #[cfg(desktop)]
+    fn import_test_folder(
+        app: &tauri::AppHandle<tauri::test::MockRuntime>,
+        root: &Path,
+        name: &str,
+        files: &[(&str, &str, &str)],
+    ) -> UploadedDocumentBatchResult {
+        let mut plan = FolderOrganizationPlan {
+            root_name: name.into(),
+            folders_by_source: HashMap::new(),
+            placed_document_ids: HashSet::new(),
+            placements: Vec::new(),
+        };
+        let mut sources = Vec::new();
+        for &(folder, file, text) in files {
+            let directory = root.join(name).join(folder);
+            fs::create_dir_all(&directory).unwrap();
+            let path = directory.join(file);
+            fs::write(&path, format!("<html><body><p>{text}</p></body></html>")).unwrap();
+            plan.folders_by_source
+                .insert(path.clone(), vec![folder.into()]);
+            sources.push(FilePath::Path(path));
+        }
+        let state = super::super::state::DocumentUploadState::default();
+        import_sources(
+            app.clone(),
+            state.begin_batch().unwrap(),
+            sources,
+            None,
+            Some(plan),
+        )
+        .unwrap()
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn folder_import_counts_sources_but_places_only_new_ids_once() {
+        use super::super::organization::list_organization;
+
+        let root = tempfile::tempdir().unwrap();
+        let app = test_library(root.path());
+        let app = app.handle();
+        let import =
+            |name, files: &[(&str, &str, &str)]| import_test_folder(app, root.path(), name, files);
+        import("Original", &[("Keep", "original.html", "Existing book")]);
+        let files = [
+            ("A", "existing.html", "Existing book"),
+            ("A", "first.html", "Repeated book"),
+            ("B", "copy.html", "Repeated book"),
+            ("B", "other.html", "Unique book"),
+        ];
+        let result = import("New", &files);
+        assert!(result.failures.is_empty());
+        assert_eq!(result.imported.len(), 4);
+        assert_eq!(result.imported[1].id, result.imported[2].id);
+        assert_eq!(result.already_in_library, ["existing.html", "copy.html"]);
+        assert_eq!(list_uploads(app).unwrap().len(), 3);
+        let tree = list_organization(app).unwrap();
+        for (doc, expected) in result.imported.iter().zip(["Keep", "A", "A", "B"]) {
+            let location = tree
+                .document_locations
+                .iter()
+                .find(|l| l.document_id == doc.id)
+                .unwrap();
+            let folder = tree
+                .folders
+                .iter()
+                .find(|f| Some(&f.id) == location.folder_id.as_ref())
+                .unwrap();
+            assert_eq!(folder.name, expected);
+        }
+        let before = serde_json::to_value(tree).unwrap();
+        assert_eq!(import("Again", &files).already_in_library.len(), 4);
+        assert_eq!(
+            serde_json::to_value(list_organization(app).unwrap()).unwrap(),
+            before
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn failed_second_placement_rolls_back_folders_but_keeps_both_imports() {
+        let root = tempfile::tempdir().unwrap();
+        let app = test_library(root.path());
+        let app = app.handle();
+        open_db(app).unwrap().execute_batch(
+            "CREATE TRIGGER fail_second_placement BEFORE UPDATE OF folder_id ON uploaded_document_locations
+             WHEN (SELECT name FROM uploaded_folders WHERE id = NEW.folder_id) = 'B'
+             BEGIN SELECT RAISE(ABORT, 'injected placement failure'); END;",
+        ).unwrap();
+
+        let result = import_test_folder(
+            app,
+            root.path(),
+            "Books",
+            &[
+                ("A", "first.html", "First book"),
+                ("B", "second.html", "Second book"),
+            ],
+        );
+        assert_eq!(result.imported.len(), 2);
+        assert_eq!(result.failures.len(), 1);
+        assert_eq!(result.failures[0].file_name, "Books");
+        assert!(result.failures[0]
+            .error
+            .contains("injected placement failure"));
+        assert_eq!(list_uploads(app).unwrap().len(), 2);
+        let tree = super::super::organization::list_organization(app).unwrap();
+        assert!(tree.folders.is_empty());
+        assert_eq!(tree.document_locations.len(), 2);
+        assert!(tree
+            .document_locations
+            .iter()
+            .all(|row| row.folder_id.is_none()));
+    }
+
     #[test]
     fn batch_continues_after_failure_and_stops_between_files() {
         let sources = vec![source("one.html"), source("bad.epub"), source("later.htm")];

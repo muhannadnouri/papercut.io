@@ -10,6 +10,8 @@ import {
   it,
   vi,
 } from 'vitest'
+import '../i18n'
+import { DocumentsPanel } from '../components/DocumentsPanel/DocumentsPanel'
 import * as scanner from '../document-scanner/documentScanner'
 import * as uploads from '../uploads/DocumentUploads'
 import {
@@ -33,6 +35,7 @@ vi.mock('../uploads/DocumentUploads', async importOriginal => ({
   discardUploadedPdfRecognition: vi.fn(),
   deleteUploadedLibraryFolder: vi.fn(),
   getUploadedLibraryOrganization: vi.fn(),
+  importDocumentFolder: vi.fn(),
   importDocumentPaths: vi.fn(),
   importPastedText: vi.fn(),
   listUploadedDocuments: vi.fn(),
@@ -79,28 +82,90 @@ const folder: uploads.UploadedLibraryFolder = {
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => {
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((done, fail) => {
     resolve = done
+    reject = fail
   })
   return {
     promise,
     resolve,
+    reject,
   }
 }
 
-async function mount() {
+async function mount(onViewDocument?: (url: string) => void) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  const root = createRoot(window.document.createElement('div'))
+  const host = window.document.createElement('div')
+  const viewKey = 'papercut.library-view.v1'
+  const previousView = localStorage.getItem(viewKey)
+  if (onViewDocument) {
+    localStorage.setItem(viewKey, 'list')
+    vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, character => `\\${character}`) })
+    window.document.body.appendChild(host)
+  }
+  const root = createRoot(host)
   let library!: ReturnType<typeof useUploadedLibrary>
   function Test() {
     const current = useUploadedLibrary()
     useLayoutEffect(() => {
       library = current
     }, [current])
-    return null
+    if (!onViewDocument) {
+      return null
+    }
+    const docs = current.uploadedDocuments.map(upload => ({
+      ...upload,
+      source: 'upload' as const,
+    }))
+    return (
+      <DocumentsPanel
+        allDocuments={docs}
+        groupedDocs={[{
+          author: 'Uploads',
+          docs,
+        }]}
+        libraryOrganization={current.uploadedLibraryOrganization}
+        showDocuments
+        collapsedAuthors={new Set()}
+        documentFilter=""
+        docFilterLower=""
+        documentsLoading={false}
+        onViewDocument={onViewDocument}
+        onFilterChange={vi.fn()}
+        onToggleAuthor={vi.fn()}
+        onToggleShow={vi.fn()}
+        onCreateLibraryFolder={current.createLibraryFolder}
+        onDeleteDocuments={current.deleteDocuments}
+        onDeleteLibraryFolder={current.deleteLibraryFolder}
+        onMoveLibraryItems={current.moveLibraryItems}
+        onRenameLibraryFolder={current.renameLibraryFolder}
+      />
+    )
   }
-  await act(() => root.render(<Test />))
+  async function dispose() {
+    try {
+      await act(() => root.unmount())
+    } finally {
+      vi.unstubAllGlobals()
+      host.remove()
+      if (onViewDocument) {
+        if (previousView === null) {
+          localStorage.removeItem(viewKey)
+        } else {
+          localStorage.setItem(viewKey, previousView)
+        }
+      }
+    }
+  }
+  try {
+    await act(() => root.render(<Test />))
+  } catch (error) {
+    await dispose()
+    throw error
+  }
   return {
+    host,
     get library() {
       return library
     },
@@ -111,10 +176,7 @@ async function mount() {
       })
       return { operation }
     },
-    async dispose() {
-      await act(() => root.unmount())
-      vi.unstubAllGlobals()
-    },
+    dispose,
   }
 }
 
@@ -127,6 +189,249 @@ beforeEach(() => {
   })
   vi.mocked(uploads.listenDocumentBatchProgress).mockResolvedValue(() => {})
   vi.mocked(indexImportedPdfs).mockImplementation(async result => result)
+})
+
+const book = {
+  ...document,
+  id: 'aa',
+  url: '/uploads/aa.html',
+}
+const copies = {
+  ...imported,
+  processed: 2,
+  imported: [book, book],
+  alreadyInLibrary: ['copy.html'],
+}
+const organized = {
+  folders: [folder, {
+    ...folder,
+    id: 'child',
+    parentId: folder.id,
+    depth: 1,
+    name: 'Notes',
+  }],
+  documentLocations: [{
+    documentId: book.id,
+    folderId: 'child',
+    sortOrder: 0,
+  }],
+}
+
+it('publishes folder imports together and opens repeated content once in the mounted List', async () => {
+  const errors = vi.spyOn(console, 'error')
+  const open = vi.fn()
+  const startup = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(startup.promise)
+  const view = await mount(open)
+  const inventory = deferred<uploads.UploadedDocument[]>()
+  const organization = deferred<uploads.UploadedLibraryOrganization>()
+  vi.mocked(uploads.importDocumentFolder).mockResolvedValue(copies)
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(inventory.promise)
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockReturnValueOnce(organization.promise)
+  try {
+    let operation!: ReturnType<typeof view.library.importDocumentFolder>
+    await act(async () => {
+      operation = view.library.importDocumentFolder()
+    })
+    expect(view.library.documentImport.refreshing).toBe(true)
+    expect.soft(view.host.textContent).not.toContain(book.title)
+    await act(() => inventory.resolve([book]))
+    expect.soft(view.library.uploadedDocuments).toEqual([])
+    await act(async () => {
+      organization.resolve(organized)
+      expect(await operation).toEqual(copies)
+    })
+    await act(() => startup.resolve([]))
+    expect(view.library.uploadedDocuments).toEqual([book])
+    expect(view.library.uploadedLibraryOrganization).toEqual(organized)
+    expect.soft(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/i)
+    expect.soft(view.host.textContent).not.toContain(book.title)
+    for (const [index, name] of ['Research', 'Notes'].entries()) {
+      const button = view.host.querySelectorAll<HTMLButtonElement>('.uploaded-library-name-button')[index]
+      expect(button?.textContent).toBe(name + ' (1)')
+      await act(() => button.click())
+    }
+    const buttons = view.host.querySelectorAll<HTMLButtonElement>('.document-row-action-view')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].closest('[role="row"]')?.getAttribute('aria-level')).toBe('3')
+    await act(() => buttons[0].click())
+    expect(open).toHaveBeenCalledWith(book.url)
+  } finally {
+    errors.mockRestore()
+    await view.dispose()
+  }
+})
+
+it.each([
+  ['inventory', 'cancelled'],
+  ['organization', 'imported'],
+  ['organization', 'error'],
+])('recovers from a failed %s read while retaining the %s outcome', async (failed, status) => {
+  const view = await mount(vi.fn())
+  const latest = {
+    ...book,
+    title: 'Updated title',
+  }
+  const batch = {
+    ...copies,
+    selected: status === 'imported' ? 2 : 4,
+    processed: status === 'error' ? 3 : 2,
+    imported: [book, latest],
+    cancelled: status !== 'imported',
+    failures: status === 'error' ? [{
+      fileName: 'bad.txt',
+      error: 'Unreadable',
+    }] : [],
+  }
+  const unlisten = vi.fn()
+  vi.mocked(uploads.listenDocumentBatchProgress).mockResolvedValue(unlisten)
+  vi.mocked(uploads.importDocumentFolder).mockResolvedValue(batch)
+  if (failed === 'inventory') {
+    vi.mocked(uploads.listUploadedDocuments).mockRejectedValueOnce(new Error(failed))
+  } else {
+    vi.mocked(uploads.getUploadedLibraryOrganization).mockRejectedValueOnce(new Error(failed))
+  }
+  try {
+    await act(async () => {
+      expect(await view.library.importDocumentFolder()).toEqual(batch)
+    })
+    expect(view.library.uploadedDocuments).toEqual([latest])
+    expect(view.host.textContent).toContain(latest.title)
+    expect(view.library.documentImport).toMatchObject({
+      status,
+      libraryRefreshFailed: true,
+      batchResult: {
+        ...batch,
+        imported: [book, latest],
+      },
+    })
+    expect(unlisten).toHaveBeenCalledOnce()
+    vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue(organized)
+    vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([latest])
+    await act(() => view.library.refreshUploadedLibrary())
+    expect(view.library.documentImport.libraryRefreshFailed).toBe(false)
+    expect(view.library.uploadedLibraryOrganization).toEqual(organized)
+    expect(view.host.textContent).not.toContain(latest.title)
+    expect(view.host.textContent).toContain('Research (1)')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('publishes file drops immediately with one updated row per ID while preserving source counts', async () => {
+  vi.mocked(uploads.listUploadedDocuments).mockResolvedValue([document, book])
+  const view = await mount()
+  const latest = {
+    ...book,
+    title: 'Updated title',
+  }
+  const inventory = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(inventory.promise)
+  vi.mocked(uploads.importDocumentPaths).mockResolvedValue({
+    ...copies,
+    imported: [book, latest],
+    alreadyInLibrary: ['book.html', 'copy.html'],
+  })
+  try {
+    let operation!: ReturnType<typeof view.library.importDocumentPaths>
+    await act(async () => {
+      operation = view.library.importDocumentPaths(['/book.html', '/copy.html'])
+    })
+    expect(view.library.uploadedDocuments).toEqual([latest, document])
+    await act(async () => {
+      inventory.resolve([latest, document])
+      expect(await operation).toMatchObject({
+        imported: [book, latest],
+        alreadyInLibrary: ['book.html', 'copy.html'],
+      })
+    })
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('releases the listener when cancelled before the folder picker starts', async () => {
+  const listener = deferred<() => void>()
+  const unlisten = vi.fn()
+  vi.mocked(uploads.listenDocumentBatchProgress).mockReturnValue(listener.promise)
+  const view = await mount()
+  try {
+    await act(async () => {
+      const operation = view.library.importDocumentFolder()
+      await view.library.cancelDocumentBatch()
+      listener.resolve(unlisten)
+      expect(await operation).toBeNull()
+    })
+    expect(uploads.importDocumentFolder).not.toHaveBeenCalled()
+    expect(uploads.cancelDocumentBatch).not.toHaveBeenCalled()
+    expect(unlisten).toHaveBeenCalledOnce()
+    expect(view.library.documentImport.status).toBe('cancelled')
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('lets a newer pending refresh restore folder placement after fallback', async () => {
+  const view = await mount()
+  const first = deferred<uploads.UploadedDocument[]>()
+  const next = deferred<uploads.UploadedDocument[]>()
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise)
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue(organized)
+  vi.mocked(uploads.importDocumentFolder).mockResolvedValue(copies)
+  try {
+    let operation!: ReturnType<typeof view.library.importDocumentFolder>
+    await act(async () => {
+      operation = view.library.importDocumentFolder()
+    })
+    const refresh = view.library.refreshUploadedLibrary({ requireReconciled: true })
+    await act(async () => {
+      first.resolve([book])
+      expect(await operation).toEqual(copies)
+    })
+    expect(view.library.documentImport.libraryRefreshFailed).toBe(true)
+    expect(view.library.uploadedDocuments).toEqual([book])
+    await act(async () => {
+      next.resolve([book])
+      await refresh
+    })
+    expect(view.library.uploadedLibraryOrganization).toEqual(organized)
+    expect(view.library.documentImport.libraryRefreshFailed).toBe(false)
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps a newer snapshot when the older folder refresh fails last', async () => {
+  const view = await mount()
+  const first = deferred<uploads.UploadedDocument[]>()
+  const updated = {
+    ...book,
+    title: 'Newer title',
+  }
+  vi.mocked(uploads.listUploadedDocuments).mockReturnValueOnce(first.promise).mockResolvedValueOnce([updated])
+  vi.mocked(uploads.getUploadedLibraryOrganization).mockResolvedValue(organized)
+  vi.mocked(uploads.importDocumentFolder).mockResolvedValue(copies)
+  try {
+    let operation!: ReturnType<typeof view.library.importDocumentFolder>
+    await act(async () => {
+      operation = view.library.importDocumentFolder()
+    })
+    await act(() => view.library.refreshUploadedLibrary({ requireReconciled: true }))
+    expect(view.library.uploadedDocuments).toEqual([updated])
+    await act(async () => {
+      first.reject(new Error('Older inventory failed'))
+      expect(await operation).toEqual(copies)
+    })
+    expect(view.library.uploadedDocuments).toEqual([updated])
+    expect(view.library.uploadedLibraryOrganization).toEqual(organized)
+    expect(view.library.documentImport).toMatchObject({
+      status: 'imported',
+      libraryRefreshFailed: false,
+      batchResult: copies,
+    })
+  } finally {
+    await view.dispose()
+  }
 })
 
 it('cancels the native import and indexes its already copied files', async () => {

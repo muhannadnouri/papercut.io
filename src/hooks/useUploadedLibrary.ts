@@ -193,13 +193,16 @@ export function useUploadedLibrary() {
     }
   }, [refreshUploadedLibrary])
 
-  // A committed write is newer than any inventory read already in flight.
-  const applyConfirmedImports = useCallback((imported: UploadedDocument[]) => {
-    inventoryRead.current += 1
-    const importedIds = new Set(imported.map(document => document.id))
+  const applyConfirmedImports = useCallback((imported: UploadedDocument[], readAtCommit = inventoryRead.current) => {
+    // A folder fallback must leave any newer reconciliation in flight.
+    if (inventoryRead.current === readAtCommit) {
+      inventoryRead.current += 1
+    }
+    // Batch results count sources, but the Library needs one row per document.
+    const byId = new Map(imported.map(document => [document.id, document]))
     setUploadedDocuments(current => [
-      ...imported,
-      ...current.filter(document => !importedIds.has(document.id)),
+      ...byId.values(),
+      ...current.filter(document => !byId.has(document.id)),
     ])
   }, [])
 
@@ -522,15 +525,23 @@ export function useUploadedLibrary() {
         }
         return batchResult
       }
-      const importedDocuments = batchResult.imported.length > 0
-      if (importedDocuments) {
-        applyConfirmedImports(batchResult.imported)
+      let libraryRefreshFailed = false
+      if (batchResult.imported.length > 0) {
+        // Folder imports need the refreshed locations before their first render.
+        if (format !== 'folder') {
+          applyConfirmedImports(batchResult.imported)
+        }
         setDocumentImport(current => ({
           ...current,
           refreshing: true,
         }))
+        const refresh = refreshLibraryAfterMutation()
+        const request = inventoryRead.current
+        libraryRefreshFailed = !await refresh && appliedInventoryRead.current < request
+        if (format === 'folder' && libraryRefreshFailed) {
+          applyConfirmedImports(batchResult.imported, request)
+        }
       }
-      const libraryRefreshFailed = importedDocuments && !await refreshLibraryAfterMutation()
       setDocumentImport({
         status: batchResult.failures.length > 0
           ? 'error'
