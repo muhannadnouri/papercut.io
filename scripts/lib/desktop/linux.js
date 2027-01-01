@@ -2,7 +2,7 @@ import {
   existsSync,
   mkdirSync,
 } from "node:fs"
-import { NODE_VERSION } from "../constants.js"
+import { readPinnedNodeVersion } from "../node-version.js"
 import {
   SHERPA_LINUX_SHARED_OUT_DIR,
   linuxSherpaSourceDir,
@@ -40,6 +40,7 @@ function isFlatpak() {
 
 // linuxdeploy needs host libraries. Pass build switches as positional arguments so
 // Flatpak preserves the selected bundles and features without shell interpolation.
+// Pin Node in the host shell too: its nvm selection is independent of the editor.
 function delegateToHost() {
   const command = `
 set -eu
@@ -55,7 +56,7 @@ export NO_STRIP=1
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 if command -v nvm >/dev/null 2>&1; then
-  nvm use ${NODE_VERSION} >/dev/null
+  nvm use ${shQuote(readPinnedNodeVersion())} >/dev/null
 fi
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 npm run desktop -- "$@"

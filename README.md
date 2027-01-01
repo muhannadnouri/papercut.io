@@ -44,8 +44,8 @@ Bundled starter HTML documents are indexed at build time with Pagefind. User-imp
 
 | Tool  | Minimum Version | Recommended Version |
 |-------|-----------------|---------------------|
-| Node  | >= 22.13.0      | 22.22.1             |
-| npm   | >= 10.9.0       | 10.9.4              |
+| Node  | >= 24.24.0, < 25 | [Exact version in .nvmrc](.nvmrc) |
+| npm   | >= 10.9.0       | Bundled with pinned Node |
 | Rust  | >= 1.90         | Current stable      |
 | Cargo | >= 1.90         | Current stable      |
 
@@ -54,18 +54,24 @@ Bundled starter HTML documents are indexed at build time with Pagefind. User-imp
 
 ### Install Node.js
 
+Run the commands below from the repository root. Development supports Node 24
+from 24.24.0 onward. Use the exact version in `.nvmrc` and its bundled npm to
+match CI. Run `npm ci` after switching versions. Project-level `engine-strict`
+rejects unsupported Node versions during installation.
+
 **Linux / macOS** — using [nvm](https://github.com/nvm-sh/nvm) (recommended):
 
 ```bash
-nvm install 22
-nvm use 22
+nvm install
+nvm use
 ```
 
 **Windows** — using [nvm-windows](https://github.com/coreybutler/nvm-windows) (recommended):
 
 ```powershell
-nvm install 22.22.1
-nvm use 22.22.1
+$nodeVersion = (Get-Content .nvmrc -Raw).Trim()
+nvm install $nodeVersion
+nvm use $nodeVersion
 ```
 
 Or install directly from the [Node.js download page](https://nodejs.org/en/download).
@@ -287,6 +293,10 @@ If you previously used `sudo dpkg -i ...` and the app did not launch, run `sudo 
 **AppImage troubleshooting:** `npm run desktop` sets `NO_STRIP=1` because the `linuxdeploy` tool used to bundle the AppImage can fail when its bundled `strip` cannot handle the host ELF format. If AppImage packaging reports `Could not find dependency: libwebkit2gtk-4.1.so.0`, the build is running in an environment that cannot see host WebKitGTK libraries. If the build succeeds but `npm run verify:appimage-media` reports missing files, install the GStreamer base and good plugin packages above and rebuild. The desktop build wrapper handles Flatpak editor terminals by re-running the build on the host; outside Flatpak, install the Linux system dependencies above and rerun `npm run desktop`. Tauri's AppImage media bundling is fully supported on Ubuntu build systems, and Papercut builds and verifies its Linux release artifacts on Ubuntu 24.04 CI.
 
 ### Version bump checklist
+
+For Papercut 2.0 onward, the release workflow reads `.nvmrc` from the source
+revision. Use the original workflow and toolchain to reproduce a published
+1.x tag that predates this file. Leave published tags and recipes intact.
 
 For an app release, keep the frontend package version, Tauri bundle version, and Rust crate version in sync.
 

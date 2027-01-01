@@ -1,5 +1,13 @@
 # F-Droid recipe preflight
 
+For Papercut 2.0, match the exact [Node pin](../../.nvmrc) in the target checkout.
+The Android release wrapper checks this before building. Record the Debian
+package revision and npm version, then repeat the offline build and APK
+comparison for that revision. The v1.11.0 evidence below applies only to that
+release. Emscripten’s bundled Node for Pagefind is a separate build input.
+
+## Historical Recipe
+
 The [metadata](metadata/io.papercut.desktop.yml) tracks the first-inclusion
 [merge request](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/56711)
 for the signed v1.11.0 APK (version code 1011000). Its Android wrapper uses

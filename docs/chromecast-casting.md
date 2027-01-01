@@ -264,10 +264,10 @@ Encoding 40 minutes takes 1.8 s on an 8-core PC; phones are unmeasured.
   `src/tts/playback/playbackTimeline.ts` (re-exported by `playbackState.ts`, so
   existing imports do not change). `site/build.mjs` turns it into
   `site/cast/receiver/timeline.js` with Node's built-in
-  `module.stripTypeScriptTypes` (Node 22.13+; the repo pins 22.22.1, and
+  `module.stripTypeScriptTypes` (Node 22.13+; the repo pins Node via `.nvmrc`, and
   `tsconfig.app.json` already enforces `erasableSyntaxOnly`). The output is
   committed and the build rejects a stale copy, the same way it already treats
-  locale pages. `netlify.toml` pins `NODE_VERSION` to match.
+  locale pages. Netlify reads `.nvmrc`.
 
 ### Rust Modules (`src-tauri/src/cast/`)
 
@@ -690,7 +690,7 @@ Acceptance criteria:
 - [x] `site/build.mjs` generates `timeline.js` from
       `src/tts/playback/playbackTimeline.ts`; the stale-copy check is
       `site/source/receiverTimeline.test.mjs` (runs in `npm test`, which CI runs
-      whenever `src/` changes). `netlify.toml` pins `NODE_VERSION`, sets the
+      whenever `src/` changes). Netlify reads `.nvmrc`; `netlify.toml` sets the
       receiver security headers, and rebuilds when `playbackTimeline.ts`
       changes.
 - [x] Browser-fallback message, `noindex`. Google's receiver library is loaded

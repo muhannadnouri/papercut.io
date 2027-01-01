@@ -1,4 +1,4 @@
-export const NODE_VERSION = "22.22.1"
+// Keep native library pins importable without reading build configuration.
 export const SHERPA_VERSION = "2.0.1"
 export const SHERPA_REQUIRED_LIBS = ["libsherpa-onnx-c-api.so", "libonnxruntime.so"]
 
